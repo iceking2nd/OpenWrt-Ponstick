@@ -1,0 +1,29 @@
+#!/bin/sh /etc/rc.common
+
+START=10
+
+mk_char_dev() {
+	local name="$1"
+	local dev
+	for p in /sys/class/*/"$name"/dev /sys/devices/*/"$name"/dev; do
+		[ -f "$p" ] || continue
+		dev=$(cat "$p")
+		[ -n "$dev" ] || continue
+		local maj="${dev%%:*}"
+		local min="${dev##*:}"
+		[ -c "/dev/$name" ] || mknod "/dev/$name" c "$maj" "$min"
+		return 0
+	done
+}
+
+boot() {
+	echo 10240 > /proc/sys/vm/min_free_kbytes 2>/dev/null || true
+
+	for mod in ca-plat-kernel.ko libscfg.ko ca-ne.ko ca-sdk-cb.ko; do
+		[ -f "/lib/modules/saturn/$mod" ] && insmod "/lib/modules/saturn/$mod"
+	done
+
+	mk_char_dev ca-sdk-dev
+	mk_char_dev ca_pal_ioctl
+	mk_char_dev calog-ioctl-dev
+}

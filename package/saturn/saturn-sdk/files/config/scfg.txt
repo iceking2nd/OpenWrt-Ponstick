@@ -1,0 +1,10 @@
+#===== Customized Startup Configurations ========
+# Saturn - 8271S (Nokia XS-010S-Q)
+STRING          CFG_ID_PON_VENDOR_ID                            = HUAWEI;
+INT             CFG_ID_PON_VSSN                                 = 0x23300003;
+MAC             CFG_ID_MAC_ADDRESS                              = 10:39:4e:b5:dc:82;
+MAC             CFG_ID_NE_MAC_ADDR0                             = 10:39:4e:b5:dc:82;
+MAC             CFG_ID_NE_MAC_ADDR1                             = 10:39:4e:b5:dc:83;
+CHAR            CFG_ID_PON_MAC_MODE                             = 0x04;
+CHAR-ARRAY      CFG_ID_PHY_INTERFACE                            = {0x00,0x00,0x00,0x00,0x02,0x08,0x09};
+STRING          CFG_ID_PON_OLT_TYPE                             = ALCL;

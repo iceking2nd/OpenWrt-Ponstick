@@ -1,0 +1,21 @@
+#!/bin/sh
+
+. /lib/functions/uci-defaults.sh
+
+board_config_update
+
+ucidef_set_interface_lan 'eth0'
+ucidef_set_network_device_mac 'eth0' '10:39:4e:b5:dc:82'
+
+board_config_flush
+
+uci -q batch <<-EOF
+	set network.lan.proto='static'
+	set network.lan.ipaddr='192.168.11.33'
+	set network.lan.netmask='255.255.255.0'
+	set network.lan.gateway='192.168.11.1'
+	set network.lan.dns='192.168.11.1'
+	commit network
+EOF
+
+exit 0
