@@ -334,6 +334,33 @@ function identDecode(text, len) {
 	return { bytes: bytes, n: n, fits: fits, tailZero: tailZero };
 }
 
+function hexBytes(hex, len) {
+	const n = (typeof len === 'number' && len > 0) ? len : 0, out = [];
+	let s = String(hex == null ? '' : hex).replace(/^0x/i, '').replace(/[\s:]/g, '');
+	const isHex = s.length > 0 && /^[0-9a-fA-F]+$/.test(s) && s.length % 2 === 0;
+	for (let i = 0; i < n; i++)
+		out.push(0);
+	for (let i = 0; i < n; i++)
+		out[i] = isHex ? (i * 2 + 1 < s.length ? parseInt(s.substr(i * 2, 2), 16) : 0) : (i < s.length ? s.charCodeAt(i) & 0xff : 0);
+	return out;
+}
+
+function identRender(bytes) {
+	if (!Array.isArray(bytes) || !bytes.length)
+		return '';
+	let last = bytes.length - 1;
+	while (last >= 0 && bytes[last] === 0)
+		last--;
+	if (last < 0)
+		return '';
+	let n = 0;
+	while (n <= last && bytes[n] >= 0x20 && bytes[n] <= 0x7e)
+		n++;
+	if (n > last)
+		return String.fromCharCode.apply(null, bytes.slice(0, last + 1));
+	return bytes.slice(0, last + 1).map(function(b) { return ('0' + ((b || 0) & 0xff).toString(16)).slice(-2); }).join(' ');
+}
+
 /* `ubus call system board` — its `model` is /tmp/sysinfo/model, which the boot writes from stick_id's detected model (W1291; the
  * device tree's own model is the image's family name). One request per document. stickName(): the model as words ("Nokia
  * G-010S-P"); '' when unknown. The DT convention "SFP - …" of the family name loses its prefix. */
@@ -4116,6 +4143,9 @@ return baseclass.extend({
 	openTab: openTab,
 	onTab: onTab,
 	followUntil: followUntil,
+	hexBytes: hexBytes,
+	identRender: identRender,
+	identDecode: identDecode,
 	pollShown: pollShown,
 	tdKbit: tdKbit,
 	rateKbit: rateKbit,
