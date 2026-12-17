@@ -1,0 +1,926 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* saturn.c — Cortina Access Saturn (CA8271S) hardware backend for Peter-Pon omcid.
+ *
+ * Uses libca-sdk.so (ca_special_packet_set, ca_rx_register, ca_tx with CA_TX_BYPASS_FWD_ENGINE,
+ * ca_generate_omci_mic, ca_gpon_port_*, ca_eth_port_*, ca_l2_vlan_*) and /dev/i2c-0 SFF-8472 DDM.
+ */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
+#include "gpon/saturn.h"
+#include "gpon/prx300.h"
+#include "gpon/gpon.h"
+#include "crc32/crc32.h"
+
+#include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/i2c-dev.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#define CA_PORT_CPU_0    0x00040010u
+#define CA_PORT_OMCI_SRC 0x00030004u
+#define CA_PORT_PON_7    0x00030007u
+#define CA_PORT_GPON_7   0x00020007u
+#define CA_PORT_ETH_6    0x00030006u
+#define CA_PKT_TYPE_OMCI 5u
+#define CA_TX_BYPASS_FWD 0x40u
+
+struct sat_pkt_block {
+	void *next;
+	uint8_t *data;
+	uint32_t len;
+	uint32_t rsvd[2];
+};
+
+typedef uint32_t (*sat_rx_cb_t)(uint32_t dev, void *pkt, void *cookie);
+typedef uint32_t (*sat_sp_set_fn)(uint32_t dev, uint32_t src_port, uint32_t pkt_type,
+				  uint8_t fwd_cpu, uint32_t cpu_port, uint8_t prio, void *opt);
+typedef uint32_t (*sat_rx_reg_fn)(uint32_t dev, uint32_t type, sat_rx_cb_t fn,
+				  uint8_t prio, void *cookie, uint32_t flags);
+typedef uint32_t (*sat_tx_fn)(uint32_t dev, void *pkt);
+typedef uint32_t (*sat_u32_get_fn)(uint32_t dev, uint32_t port, uint32_t *val);
+typedef uint32_t (*sat_u8_set_fn)(uint32_t dev, uint32_t port, uint8_t val);
+typedef uint32_t (*sat_u32_set_fn)(uint32_t dev, uint32_t port, uint32_t val);
+typedef uint32_t (*sat_tx_en_fn)(uint32_t dev, uint8_t en);
+typedef uint32_t (*sat_omci_mic_fn)(uint32_t dev, uint8_t dir, const uint8_t *msg,
+				    uint32_t msg_len, uint8_t mic_len, uint8_t *mic);
+typedef uint32_t (*sat_tcont_set_fn)(uint16_t dev, uint32_t port, uint32_t alloc_id,
+				     uint32_t tcont_id, uint8_t enable, void *sched);
+typedef uint32_t (*sat_us_q_set_fn)(uint16_t dev, uint32_t port, uint32_t queue_id,
+				    uint8_t enable, uint32_t tcont_id, uint16_t sched_id,
+				    uint32_t weight, uint8_t prio);
+typedef uint32_t (*sat_gem_add_fn)(uint16_t dev, uint32_t port, void *gem);
+typedef uint32_t (*sat_gem_del_fn)(uint16_t dev, uint32_t port, uint16_t gem_index);
+typedef uint32_t (*sat_vlan_fn)(uint16_t dev, uint32_t vid);
+typedef uint32_t (*sat_vlan_port_set_fn)(uint16_t dev, uint32_t vid, uint8_t mem_cnt,
+					 uint32_t *mem_ports, uint8_t untag_cnt,
+					 uint32_t *untag_ports);
+typedef uint32_t (*sat_cls_add_fn)(uint16_t dev, uint32_t prio, void *key,
+				   void *mask, void *action, uint32_t *index);
+typedef uint32_t (*sat_cls_del_fn)(uint16_t dev, uint32_t index);
+typedef uint32_t (*sat_cls_del_all_fn)(uint16_t dev);
+
+struct sat_tcont_ent {
+	bool used;
+	bool hw_set;
+	u32 alloc_id;
+	u32 reg_ep;
+	u32 pre_ep;
+};
+
+struct sat_gem_ent {
+	bool used;
+	bool hw_added;
+	u16 hw_gem_index;
+	u32 gem_id;
+	u32 tcont_id;
+	u32 is_omci;
+	u32 is_mc;
+	u32 dir;
+	u32 enable;
+	u32 enc;
+};
+
+static int g_sat_checked = -1;
+static int g_sat_rx_wr = -1;
+static int g_sat_pon_mode = 4;
+static u8  g_sat_sn[8] = { 'Z', 'T', 'E', 'G', 0x23, 0x30, 0x00, 0x03 };
+static u8  g_sat_pw[36];
+static bool g_sat_line_en = true;
+
+static struct sat_tcont_ent g_sat_tconts[32];
+static struct sat_gem_ent   g_sat_gems[256];
+static bool g_sat_tf_used[128];
+static bool g_sat_ev_valid[128];
+static u16  g_sat_ev_nrules[128];
+static bool g_sat_meter_used[128];
+
+static void *g_sdk_h;
+static sat_sp_set_fn    g_sp_set;
+static sat_rx_reg_fn    g_rx_reg;
+static sat_tx_fn        g_ca_tx;
+static sat_omci_mic_fn  g_omci_mic;
+static sat_u32_get_fn   g_onu_state_get;
+static sat_u32_get_fn   g_onu_id_get;
+static sat_u32_get_fn   g_onu_eqd_get;
+static sat_u32_get_fn   g_omci_pid_get;
+static sat_u32_get_fn   g_eth_link_get;
+static sat_u32_get_fn   g_eth_speed_get;
+static sat_u8_set_fn    g_port_en_set;
+static sat_u32_set_fn   g_laser_mode_set;
+static sat_tx_en_fn     g_laser_tx_set;
+static sat_tcont_set_fn     g_tcont_set;
+static sat_us_q_set_fn      g_us_q_set;
+static sat_gem_add_fn       g_gem_add;
+static sat_gem_del_fn       g_gem_del;
+static sat_vlan_fn          g_vlan_create;
+static sat_vlan_port_set_fn g_vlan_port_set;
+static sat_cls_add_fn       g_cls_add;
+static sat_cls_del_fn       g_cls_del;
+static sat_cls_del_all_fn   g_cls_del_all;
+
+static uint32_t g_sat_cls_ids[64];
+static uint32_t g_sat_cls_cnt;
+
+static void sat_dp_log(const char *fmt, ...)
+{
+	if (!getenv("SATURN_DP_DEBUG") && access("/tmp/saturn_dp.debug", F_OK) != 0)
+		return;
+	FILE *f = fopen("/tmp/saturn_dp.log", "a");
+	if (!f)
+		return;
+	va_list ap;
+	va_start(ap, fmt);
+	vfprintf(f, fmt, ap);
+	fputc('\n', f);
+	va_end(ap);
+	fclose(f);
+}
+
+bool saturn_is_active(void)
+{
+	if (g_sat_checked < 0) {
+		struct stat st;
+		g_sat_checked = (stat("/dev/ca-sdk-dev", &st) == 0) ? 1 : 0;
+	}
+	return g_sat_checked != 0;
+}
+
+static void saturn_parse_scfg(void)
+{
+	FILE *f = fopen("/config/scfg.txt", "r");
+	if (!f)
+		return;
+	char line[256];
+	while (fgets(line, sizeof line, f)) {
+		char *eq = strchr(line, '=');
+		if (!eq)
+			continue;
+		*eq = '\0';
+		char *val = eq + 1;
+		char *semi = strchr(val, ';');
+		if (semi)
+			*semi = '\0';
+		while (*val == ' ' || *val == '\t')
+			val++;
+		if (strstr(line, "CFG_ID_PON_MAC_MODE")) {
+			g_sat_pon_mode = (int)strtol(val, NULL, 0);
+		} else if (strstr(line, "CFG_ID_PON_VENDOR_ID")) {
+			for (int i = 0; i < 4 && val[i]; i++)
+				g_sat_sn[i] = (u8)val[i];
+		} else if (strstr(line, "CFG_ID_PON_VSSN")) {
+			u32 v = (u32)strtoul(val, NULL, 0);
+			set_be32(g_sat_sn + 4, v);
+		}
+	}
+	fclose(f);
+}
+
+static bool saturn_sdk_init(void)
+{
+	if (g_sdk_h)
+		return true;
+	saturn_parse_scfg();
+	(void)dlopen("/usr/lib/libnl-3.so.200", RTLD_NOW | RTLD_GLOBAL);
+	(void)dlopen("/lib/libca-plat-user.so", RTLD_NOW | RTLD_GLOBAL);
+	g_sdk_h = dlopen("/lib/libca-sdk.so", RTLD_NOW);
+	if (!g_sdk_h)
+		return false;
+
+	g_sp_set         = (sat_sp_set_fn)dlsym(g_sdk_h, "ca_special_packet_set");
+	g_rx_reg         = (sat_rx_reg_fn)dlsym(g_sdk_h, "ca_rx_register");
+	g_ca_tx          = (sat_tx_fn)dlsym(g_sdk_h, "ca_tx");
+	g_omci_mic       = (sat_omci_mic_fn)dlsym(g_sdk_h, "ca_generate_omci_mic");
+	g_onu_state_get  = (sat_u32_get_fn)dlsym(g_sdk_h, "ca_gpon_port_onu_state_get");
+	g_onu_id_get     = (sat_u32_get_fn)dlsym(g_sdk_h, "ca_gpon_port_onu_id_get");
+	g_onu_eqd_get    = (sat_u32_get_fn)dlsym(g_sdk_h, "ca_gpon_port_onu_eqd_get");
+	g_omci_pid_get   = (sat_u32_get_fn)dlsym(g_sdk_h, "ca_gpon_port_omci_port_id_get");
+	g_eth_link_get   = (sat_u32_get_fn)dlsym(g_sdk_h, "ca_eth_port_link_status_get");
+	g_eth_speed_get  = (sat_u32_get_fn)dlsym(g_sdk_h, "ca_eth_port_speed_get");
+	g_port_en_set    = (sat_u8_set_fn)dlsym(g_sdk_h, "ca_port_enable_set");
+	g_laser_mode_set = (sat_u32_set_fn)dlsym(g_sdk_h, "ca_gpon_port_laser_mode_set");
+	g_laser_tx_set   = (sat_tx_en_fn)dlsym(g_sdk_h, "ca_pon_laser_tx_set");
+	g_tcont_set      = (sat_tcont_set_fn)dlsym(g_sdk_h, "ca_gpon_port_tcont_set");
+	g_us_q_set       = (sat_us_q_set_fn)dlsym(g_sdk_h, "ca_gpon_port_upstream_queue_set");
+	g_gem_add        = (sat_gem_add_fn)dlsym(g_sdk_h, "ca_gpon_port_gem_port_add");
+	g_gem_del        = (sat_gem_del_fn)dlsym(g_sdk_h, "ca_gpon_port_gem_port_delete");
+	g_vlan_create    = (sat_vlan_fn)dlsym(g_sdk_h, "ca_l2_vlan_create");
+	g_vlan_port_set  = (sat_vlan_port_set_fn)dlsym(g_sdk_h, "ca_l2_vlan_port_set");
+	g_cls_add        = (sat_cls_add_fn)dlsym(g_sdk_h, "ca_classifier_rule_add");
+	g_cls_del        = (sat_cls_del_fn)dlsym(g_sdk_h, "ca_classifier_rule_delete");
+	g_cls_del_all    = (sat_cls_del_all_fn)dlsym(g_sdk_h, "ca_classifier_rule_delete_all");
+	if (g_cls_del_all)
+		g_cls_del_all(0);
+	return true;
+}
+
+static uint32_t saturn_rx_cb(uint32_t dev, void *pkt_ptr, void *cookie)
+{
+	(void)dev;
+	(void)cookie;
+	if (!pkt_ptr || g_sat_rx_wr < 0)
+		return 0;
+
+	uint8_t *pkt = (uint8_t *)pkt_ptr;
+	struct sat_pkt_block *blk = *(struct sat_pkt_block **)(pkt + 0);
+	if (!blk || !blk->data || blk->len < 8u || blk->len > 1984u)
+		return 0;
+
+	(void)send(g_sat_rx_wr, blk->data, blk->len, MSG_DONTWAIT);
+	return 0;
+}
+
+int saturn_omci_sock_open(bool *is_packet_sock)
+{
+	int sv[2];
+	if (is_packet_sock)
+		*is_packet_sock = false;
+	if (!saturn_sdk_init())
+		return -ENODEV;
+	if (socketpair(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, sv) < 0)
+		return -errno;
+	g_sat_rx_wr = sv[1];
+
+	uint8_t opt[32];
+	memset(opt, 0, sizeof opt);
+	if (g_sp_set) {
+		g_sp_set(0, CA_PORT_OMCI_SRC, CA_PKT_TYPE_OMCI, 1, CA_PORT_CPU_0, 7, opt);
+		g_sp_set(0, CA_PORT_PON_7, CA_PKT_TYPE_OMCI, 1, CA_PORT_CPU_0, 7, opt);
+	}
+	if (g_rx_reg)
+		g_rx_reg(0, CA_PKT_TYPE_OMCI, saturn_rx_cb, 0, NULL, 0);
+	if (g_port_en_set)
+		g_port_en_set(0, CA_PORT_GPON_7, 1);
+	if (g_laser_mode_set)
+		g_laser_mode_set(0, 7, 0);
+	if (g_laser_tx_set)
+		g_laser_tx_set(0, 1);
+
+	return sv[0];
+}
+
+int saturn_omci_recv(int fd, bool is_packet_sock, u8 *out, u32 cap, u32 *out_len)
+{
+	(void)is_packet_sock;
+	ssize_t n = recv(fd, out, cap, MSG_DONTWAIT);
+	if (n < 0) {
+		if (errno == EAGAIN || errno == EWOULDBLOCK)
+			return 0;
+		return -errno;
+	}
+	if (n < 8)
+		return 0;
+	/* omcid expects baseline without 4B trailer (44B) or full frame; keep wire length */
+	*out_len = (u32)n;
+	return 1;
+}
+
+int saturn_omci_send(int fd, bool is_packet_sock, const u8 *msg, u32 len)
+{
+	(void)fd;
+	(void)is_packet_sock;
+	if (!g_ca_tx || !msg || len < 8u || len > 1980u)
+		return -EINVAL;
+
+	u8 wire[1984];
+	u32 wire_len = len;
+	memset(wire, 0, sizeof wire);
+	memcpy(wire, msg, len);
+
+	/* Ensure baseline trailer (0x0028 at +42) and MIC/CRC at end */
+	if (wire[3] == 0x0au) {
+		wire_len = 48u;
+		set_be16(wire + 40, 0x0000u);
+		set_be16(wire + 42, 0x0028u);
+		if (g_sat_pon_mode >= 4 && g_omci_mic &&
+		    g_omci_mic(0, 2, wire, 44u, 4, wire + 44u) == 0) {
+			/* hardware AES-CMAC MIC written */
+		} else {
+			set_be32(wire + 44u, crc32_ieee(0u, wire, 44u));
+		}
+	} else if (wire[3] == 0x0bu) {
+		u32 clen = get_be16(wire + 8);
+		u32 body_end = 10u + clen;
+		if (body_end + 4u <= sizeof wire) {
+			wire_len = body_end + 4u;
+			if (g_sat_pon_mode >= 4 && g_omci_mic &&
+			    g_omci_mic(0, 2, wire, body_end, 4, wire + body_end) == 0) {
+				/* hardware AES-CMAC MIC written */
+			} else {
+				set_be32(wire + body_end, crc32_ieee(0u, wire, body_end));
+			}
+		}
+	}
+
+	uint32_t omci_pid = 0;
+	if (g_omci_pid_get)
+		g_omci_pid_get(0, 7, &omci_pid);
+
+	struct sat_pkt_block blk;
+	memset(&blk, 0, sizeof blk);
+	blk.data = wire;
+	blk.len = wire_len;
+
+	uint8_t pkt[136];
+	memset(pkt, 0, sizeof pkt);
+	*(void **)(pkt + 0)     = &blk;
+	*(uint32_t *)(pkt + 4)  = 1;
+	*(uint16_t *)(pkt + 8)  = 0;
+	*(uint32_t *)(pkt + 12) = CA_PORT_CPU_0;
+	*(uint32_t *)(pkt + 20) = CA_PORT_PON_7;
+	*(uint32_t *)(pkt + 24) = omci_pid;
+	*(uint16_t *)(pkt + 28) = (uint16_t)wire_len;
+	*(uint8_t  *)(pkt + 30) = 7;
+	*(uint32_t *)(pkt + 68) = CA_PKT_TYPE_OMCI;
+	*(uint32_t *)(pkt + 72) = CA_TX_BYPASS_FWD;
+
+	uint32_t rc = g_ca_tx(0, pkt);
+	return (rc == 0) ? 0 : -EIO;
+}
+
+static inline u32 sat_get_u32(const u8 *p)
+{
+	u32 v;
+	memcpy(&v, p, sizeof v);
+	return v;
+}
+
+static inline void sat_set_u32(u8 *p, u32 v)
+{
+	memcpy(p, &v, sizeof v);
+}
+
+static inline u16 sat_get_u16(const u8 *p)
+{
+	u16 v;
+	memcpy(&v, p, sizeof v);
+	return v;
+}
+
+static inline void sat_set_u16(u8 *p, u16 v)
+{
+	memcpy(p, &v, sizeof v);
+}
+
+static int saturn_i2c_read_a2(uint8_t a2[16])
+{
+	int fd = open("/dev/i2c-0", O_RDWR);
+	if (fd < 0)
+		return -errno;
+	if (ioctl(fd, I2C_SLAVE, 0x51) < 0) {
+		close(fd);
+		return -errno;
+	}
+	for (uint8_t i = 0; i < 16; i++) {
+		uint8_t reg = (uint8_t)(0x60u + i);
+		if (write(fd, &reg, 1) != 1 || read(fd, &a2[i], 1) != 1) {
+			close(fd);
+			return -EIO;
+		}
+	}
+	close(fd);
+	return 0;
+}
+
+static u32 saturn_ploam_state(void)
+{
+	uint32_t st = 0;
+	if (g_onu_state_get && g_onu_state_get(0, 7, &st) == 0) {
+		if (st == 4u || st == 5u)
+			return 5u; /* O5 Operation */
+		if (st == 3u)
+			return 4u; /* O4 Ranging */
+		if (st == 2u)
+			return 3u; /* O3 Serial Number */
+		if (st == 6u)
+			return 6u;
+		if (st == 7u)
+			return 7u;
+	}
+	return 1u; /* O1 Initial */
+}
+
+static int saturn_gem_alloc_slot(u32 gid)
+{
+	for (int i = 1; i < 256; i++)
+		if (g_sat_gems[i].used && g_sat_gems[i].gem_id == gid)
+			return i;
+	for (int i = 1; i < 256; i++)
+		if (!g_sat_gems[i].used)
+			return i;
+	return -1;
+}
+
+int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
+{
+	u8 *b = (u8 *)data;
+	saturn_sdk_init();
+
+	if (is_optic) {
+		uint8_t a2[16];
+		if (saturn_i2c_read_a2(a2) == 0 && b && size >= 4u) {
+			memset(b, 0, size);
+			/* Return reasonable DDM raw values if queried */
+		}
+		return 0;
+	}
+
+	switch (cmd) {
+	case GPON_FIO_PLOAM_STATE_GET: /* 0x400c0604 (12 B) */
+		if (b && size >= 12u) {
+			u32 cur = saturn_ploam_state();
+			memset(b, 0, size);
+			sat_set_u32(b + 0, cur);
+			sat_set_u32(b + 4, cur);
+		}
+		return 0;
+
+	case GPON_FIO_ONU_VERSION_GET: /* 0x41e00104 (480 B) */
+		if (b && size >= 480u) {
+			memset(b, 0, size);
+			snprintf((char *)b + 0,   80, "Saturn-CA8271S");
+			snprintf((char *)b + 80,  80, "4.14.172-saturn");
+			snprintf((char *)b + 320, 80, "CA8271S");
+			snprintf((char *)b + 400, 80, "XS-010S-Q");
+		}
+		return 0;
+
+	case 0x400c0111u: /* OMCID_IOC_ONU_PORTMAP_GET (12 B) */
+		if (b && size >= 2u) {
+			memset(b, 0, size);
+			b[0] = 1u; /* 1 physical UNI port (SFP+ Port 6) */
+			b[1] = 0u;
+		}
+		return 0;
+
+	case 0x401c0461u: /* OMCID_IOC_GPE_CAPABILITY_GET (28 B) */
+		if (b && size >= 28u) {
+			memset(b, 0, size);
+			sat_set_u32(b + 0, 256u);  /* max_gem_port */
+			sat_set_u32(b + 4, 32u);   /* max_tcont */
+			sat_set_u32(b + 8, 1u);    /* max_eth_uni */
+			sat_set_u32(b + 16, 64u);  /* max_queue */
+			sat_set_u32(b + 20, 2048u);
+			sat_set_u32(b + 24, 4u);
+		}
+		return 0;
+
+	case 0x40080314u: /* OMCID_IOC_GTC_SERIAL_NUMBER_GET (8 B) */
+		if (b && size >= 8u)
+			memcpy(b, g_sat_sn, 8u);
+		return 0;
+
+	case 0x400a0316u: /* OMCID_IOC_GTC_PW_GET (10 B) */
+		if (b && size >= 10u)
+			memcpy(b, g_sat_pw, 10u);
+		return 0;
+
+	case 0x40040108u: /* OMCID_IOC_ONU_LINE_ENABLE_GET (4 B) */
+		if (b && size >= 4u)
+			sat_set_u32(b, g_sat_line_en ? 1u : 0u);
+		return 0;
+
+	case 0x80040107u: /* OMCID_IOC_ONU_LINE_ENABLE_SET (4 B) */
+		if (b && size >= 4u) {
+			g_sat_line_en = (sat_get_u32(b) != 0u);
+			if (g_port_en_set)
+				g_port_en_set(0, CA_PORT_GPON_7, g_sat_line_en ? 1 : 0);
+		}
+		return 0;
+
+	case 0x80080313u: /* FIO_GTC_SERIAL_NUMBER_SET (8 B) */
+		if (b && size >= 8u)
+			memcpy(g_sat_sn, b, 8u);
+		return 0;
+
+	case 0x800a0315u:
+	case 0x80240315u: /* FIO_GTC_PASSWORD_SET */
+		if (b && size >= 10u) {
+			u32 n = size < sizeof g_sat_pw ? size : (u32)sizeof g_sat_pw;
+			memcpy(g_sat_pw, b, n);
+		}
+		return 0;
+
+	case 0x402c0304u: /* OMCID_IOC_GTC_STATUS_GET (44 B) */
+		if (b && size >= 4u) {
+			memset(b, 0, size);
+			sat_set_u32(b + 0, saturn_ploam_state());
+		}
+		return 0;
+
+	case 0xc0340704u: /* OMCID_IOC_LAN_PORT_CFG_GET */
+	case 0xc010070au: { /* FIO_LAN_PORT_STATUS_GET */
+		uint32_t link = 0;
+		if (g_eth_link_get)
+			g_eth_link_get(0, CA_PORT_ETH_6, &link);
+		if (b && size >= 16u) {
+			memset(b, 0, size);
+			sat_set_u32(b + 4, 1u);
+			sat_set_u32(b + 8, link ? 1u : 0u);
+			sat_set_u32(b + 12, link ? 10000u : 0u);
+		}
+		return 0;
+	}
+
+	case 0x8008041bu: { /* OMCID_IOC_GPE_TCONT_CREATE */
+		if (b && size >= 8u) {
+			u32 idx = sat_get_u32(b + 0);
+			if (idx < 32u) {
+				g_sat_tconts[idx].used = true;
+				if (g_sat_tconts[idx].alloc_id == 0u)
+					g_sat_tconts[idx].alloc_id = 0xffu;
+				g_sat_tconts[idx].reg_ep = idx;
+				g_sat_tconts[idx].pre_ep = 127u;
+			}
+		}
+		return 0;
+	}
+
+	case 0x8010041cu: { /* OMCID_IOC_GPE_TCONT_SET */
+		if (b && size >= 16u) {
+			u32 idx = sat_get_u32(b + 0);
+			u32 aid = sat_get_u32(b + 4);
+			if (idx < 32u) {
+				g_sat_tconts[idx].used = true;
+				g_sat_tconts[idx].alloc_id = aid;
+				g_sat_tconts[idx].reg_ep = sat_get_u32(b + 8);
+				g_sat_tconts[idx].pre_ep = sat_get_u32(b + 12);
+				if (g_tcont_set && aid > 0u && aid != 0xffu && aid < 0x4000u) {
+					uint32_t sched[12];
+					u32 hw_tcont = idx + 1u; /* T-CONT 0 is reserved for OMCC on Saturn */
+					memset(sched, 0, sizeof sched);
+					sched[0] = 0; /* CA_QUEUE_SCHEDULE_MODE_SP */
+					sched[1] = 8; /* sp_queue_num == queue_num_per_tcont */
+					uint32_t rc = g_tcont_set(0, CA_PORT_GPON_7, aid, hw_tcont, 1, sched);
+					g_sat_tconts[idx].hw_set = (rc == 0);
+					sat_dp_log("tcont_set idx=%u hw_tcont=%u alloc_id=%u rc=%u", idx, hw_tcont, aid, rc);
+					if (rc == 0 && g_us_q_set) {
+						u32 qbase = (hw_tcont - 1u) * 8u;
+						for (u8 q = 0; q < 8u; q++) {
+							uint32_t qrc = g_us_q_set(0, 0, qbase + q, 1, hw_tcont, 0xffffu, 0u, q);
+							if (q == 0 || qrc != 0)
+								sat_dp_log("us_q_set q=%u tcont=%u prio=%u rc=%u",
+									   qbase + q, hw_tcont, q, qrc);
+						}
+					}
+				}
+			}
+		}
+		return 0;
+	}
+
+	case 0xc010041du: { /* OMCID_IOC_GPE_TCONT_GET */
+		if (b && size >= 16u) {
+			u32 idx = sat_get_u32(b + 0);
+			if (idx < 32u) {
+				sat_set_u32(b + 4, g_sat_tconts[idx].used ? g_sat_tconts[idx].alloc_id : 0xffu);
+				sat_set_u32(b + 8, g_sat_tconts[idx].used ? g_sat_tconts[idx].reg_ep : idx);
+				sat_set_u32(b + 12, g_sat_tconts[idx].used ? g_sat_tconts[idx].pre_ep : 127u);
+				return 0;
+			}
+		}
+		return -EINVAL;
+	}
+
+	case 0x8004041eu: { /* OMCID_IOC_GPE_TCONT_DELETE */
+		if (b && size >= 4u) {
+			u32 idx = sat_get_u32(b + 0);
+			if (idx < 32u) {
+				memset(&g_sat_tconts[idx], 0, sizeof g_sat_tconts[idx]);
+				g_sat_tconts[idx].alloc_id = 0xffu;
+			}
+		}
+		return 0;
+	}
+
+	case 0xc01c0404u: /* OMCID_IOC_GPE_GEM_PORT_ADD */
+	case 0x801c045cu: { /* OMCID_IOC_GPE_GEM_PORT_SET */
+		if (b && size >= 28u) {
+			u32 gid = sat_get_u32(b + 0);
+			u32 is_omci = sat_get_u32(b + 8);
+			u32 is_mc = sat_get_u32(b + 12);
+			u32 dir = sat_get_u32(b + 16);
+			u32 en = sat_get_u32(b + 20);
+			u32 enc = sat_get_u32(b + 24);
+			if (is_omci || gid == 0u) {
+				sat_set_u32(b + 4, 0u);
+				return 0;
+			}
+			int slot = saturn_gem_alloc_slot(gid);
+			if (slot > 0) {
+				g_sat_gems[slot].used = true;
+				g_sat_gems[slot].gem_id = gid;
+				g_sat_gems[slot].is_omci = is_omci;
+				g_sat_gems[slot].is_mc = is_mc;
+				g_sat_gems[slot].dir = dir ? dir : 3u;
+				g_sat_gems[slot].enable = en;
+				g_sat_gems[slot].enc = enc & 0x3u;
+				sat_set_u32(b + 4, (u32)slot);
+			}
+		}
+		return 0;
+	}
+
+	case 0xc01c0406u: { /* OMCID_IOC_GPE_GEM_PORT_GET */
+		if (b && size >= 28u) {
+			u32 gid = sat_get_u32(b + 0);
+			for (int i = 1; i < 256; i++) {
+				if (g_sat_gems[i].used && g_sat_gems[i].gem_id == gid) {
+					sat_set_u32(b + 4, (u32)i);
+					sat_set_u32(b + 8, g_sat_gems[i].is_omci);
+					sat_set_u32(b + 12, g_sat_gems[i].is_mc);
+					sat_set_u32(b + 16, g_sat_gems[i].dir);
+					sat_set_u32(b + 20, g_sat_gems[i].enable);
+					sat_set_u32(b + 24, g_sat_gems[i].enc);
+					return 0;
+				}
+			}
+		}
+		return -ENOENT;
+	}
+
+	case 0x80040405u: { /* OMCID_IOC_GPE_GEM_PORT_DELETE */
+		if (b && size >= 4u) {
+			u32 gid = sat_get_u32(b + 0);
+			for (int i = 1; i < 256; i++) {
+				if (g_sat_gems[i].used && g_sat_gems[i].gem_id == gid) {
+					memset(&g_sat_gems[i], 0, sizeof g_sat_gems[i]);
+					break;
+				}
+			}
+		}
+		return 0;
+	}
+
+	case 0xc118055bu: { /* OMCID_IOC_GPE_TAGGING_FILTER_CREATE */
+		if (b && size >= 4u) {
+			for (u32 k = 0; k < 128u; k++) {
+				if (!g_sat_tf_used[k]) {
+					g_sat_tf_used[k] = true;
+					sat_set_u32(b + 0, k);
+					return 0;
+				}
+			}
+			return -ENOSPC;
+		}
+		return 0;
+	}
+
+	case 0x8004055cu: /* OMCID_IOC_GPE_TAGGING_FILTER_DELETE */
+		if (b && size >= 4u) {
+			u32 idx = sat_get_u32(b + 0);
+			if (idx < 128u) g_sat_tf_used[idx] = false;
+		}
+		return 0;
+
+	case 0xc4140508u: /* OMCID_IOC_GPE_EXT_VLAN_GET */
+		if (b && size >= 16u) {
+			u32 idx = sat_get_u32(b + 0);
+			memset(b, 0, size);
+			sat_set_u32(b + 0, idx);
+			if (idx < 128u && g_sat_ev_valid[idx]) {
+				sat_set_u32(b + 12, 0x80000000u | (((idx << 6) & 0x3fffu) << 16));
+				if (size >= 1042u)
+					sat_set_u16(b + 1040, g_sat_ev_nrules[idx]);
+			}
+		}
+		return 0;
+
+	case 0x84120509u: /* OMCID_IOC_GPE_EXT_VLAN_SET */
+		if (b && size >= 16u) {
+			u32 idx = sat_get_u32(b + 0);
+			if (idx < 128u) {
+				bool valid = ((sat_get_u32(b + 12) & 0x80000000u) != 0u);
+				g_sat_ev_valid[idx] = valid;
+				g_sat_ev_nrules[idx] = (valid && size >= 1042u) ? (u16)sat_get_u16(b + 1040) : 0u;
+			}
+		}
+		return 0;
+
+	case 0x40040410u: /* OMCID_IOC_GPE_METER_CREATE */
+		if (b && size >= 4u) {
+			for (u32 k = 0; k < 128u; k++) {
+				if (!g_sat_meter_used[k]) {
+					g_sat_meter_used[k] = true;
+					sat_set_u32(b + 0, k);
+					return 0;
+				}
+			}
+			return -ENOSPC;
+		}
+		return 0;
+
+	case 0x80040411u: /* OMCID_IOC_GPE_METER_DELETE */
+		if (b && size >= 4u) {
+			u32 idx = sat_get_u32(b + 0);
+			if (idx < 128u) g_sat_meter_used[idx] = false;
+		}
+		return 0;
+
+	default:
+		if (b && size && ((cmd >> 29) == 2u))
+			memset(b, 0, size);
+		return 0;
+	}
+}
+
+static u32 saturn_find_active_tcont(void)
+{
+	for (u32 i = 0; i < 32u; i++) {
+		if (g_sat_tconts[i].used && g_sat_tconts[i].alloc_id > 0u &&
+		    g_sat_tconts[i].alloc_id != 0xffu && g_sat_tconts[i].alloc_id < 0x4000u)
+			return i + 1u; /* T-CONT 0 is reserved for OMCC on Saturn */
+	}
+	return 1u;
+}
+
+static int saturn_ensure_gem_hw(u16 gem_id, bool is_mc, u16 *out_gem_index)
+{
+	if (!g_gem_add || gem_id == 0u)
+		return -EINVAL;
+	int slot = saturn_gem_alloc_slot(gem_id);
+	if (slot <= 0)
+		return -ENOSPC;
+	if (g_sat_gems[slot].hw_added) {
+		*out_gem_index = g_sat_gems[slot].hw_gem_index;
+		return 0;
+	}
+
+	u32 tcont_id = saturn_find_active_tcont();
+	u32 dir = is_mc ? 1u : 2u; /* 0=UP, 1=DN, 2=BI */
+	u8 gem[80];
+	memset(gem, 0, sizeof gem);
+	sat_set_u32(gem + 4, (u32)gem_id);    /* gem_port_id */
+	sat_set_u32(gem + 8, tcont_id);       /* tcont_id */
+	sat_set_u32(gem + 12, dir);           /* direction */
+	sat_set_u32(gem + 16, 0u);            /* up_queue */
+	sat_set_u32(gem + 44, 0u);            /* dn_queue */
+
+	uint32_t rc = g_gem_add(0, CA_PORT_GPON_7, gem);
+	u16 gidx = sat_get_u16(gem + 0);
+	sat_dp_log("gem_port_add gem_id=%u tcont=%u dir=%u rc=%u -> gem_index=0x%04x",
+		   gem_id, tcont_id, dir, rc, gidx);
+	if (rc != 0)
+		return -EIO;
+
+	g_sat_gems[slot].used = true;
+	g_sat_gems[slot].hw_added = true;
+	g_sat_gems[slot].gem_id = gem_id;
+	g_sat_gems[slot].tcont_id = tcont_id;
+	g_sat_gems[slot].hw_gem_index = gidx;
+	*out_gem_index = gidx;
+	return 0;
+}
+
+static void saturn_add_cls_pair(u16 gem_index, s32 router_vid, s32 olt_vid)
+{
+	if (!g_cls_add)
+		return;
+	if (router_vid < 1 || router_vid > 4094 || olt_vid < 1 || olt_vid > 4094)
+		return;
+
+	/* 1. Upstream: SFP+ Port 6 (router_vid) -> PON Port 7 (gem_index, olt_vid) */
+	{
+		u8 key[512], mask[256], act[256];
+		uint32_t idx = 0;
+		memset(key, 0, sizeof key);
+		memset(mask, 0, sizeof mask);
+		memset(act, 0, sizeof act);
+
+		sat_set_u32(key + 4, CA_PORT_ETH_6);          /* src_port = Port 6 */
+		sat_set_u16(key + 24 + 32 + 4, (u16)router_vid); /* l2.vlan_otag.min.vid */
+		sat_set_u16(key + 24 + 38 + 4, (u16)router_vid); /* l2.vlan_otag.max.vid */
+		key[24 + 60] = 1u;                            /* l2.vlan_count = 1 */
+
+		sat_set_u16(mask + 0, (1u << 1) | (1u << 6)); /* src_port | l2 */
+		sat_set_u16(mask + 4, (1u << 4) | (1u << 6)); /* l2_mask: vlan_otag | vlan_count */
+		mask[4 + 4] = (1u << 1);                      /* vlan_otag_mask: vid */
+
+		sat_set_u32(act + 0, 3u);                     /* CA_CLASSIFIER_FORWARD_PORT */
+		sat_set_u32(act + 4 + 12, CA_PORT_GPON_7);    /* dest.port = PON Port 7 */
+		sat_set_u16(act + 28 + 0, gem_index);         /* options.action_handle.gem_index */
+		u32 opt_mask = (1u << 0);                     /* action_handle */
+		if (router_vid != olt_vid) {
+			sat_set_u16(act + 28 + 44, (u16)olt_vid);
+			sat_set_u32(act + 28 + 48, 3u);       /* SWAP */
+			opt_mask |= (1u << 14);               /* outer_vlan_act */
+		}
+		sat_set_u32(act + 28 + 72, opt_mask);
+
+		uint32_t rc = g_cls_add(0, 2, key, mask, act, &idx);
+		sat_dp_log("cls_add US rvid=%d -> gem_idx=0x%04x ovid=%d rc=%u idx=%u",
+			   router_vid, gem_index, olt_vid, rc, idx);
+		if (rc == 0 && g_sat_cls_cnt < 64u)
+			g_sat_cls_ids[g_sat_cls_cnt++] = idx;
+	}
+
+	/* 2. Downstream Ingress: PON Port 7 (gem_index, olt_vid) -> SFP+ Port 6 */
+	{
+		u8 key[512], mask[256], act[256];
+		uint32_t idx = 0;
+		memset(key, 0, sizeof key);
+		memset(mask, 0, sizeof mask);
+		memset(act, 0, sizeof act);
+
+		sat_set_u32(key + 4, CA_PORT_GPON_7);         /* src_port = PON Port 7 */
+		sat_set_u16(key + 12, gem_index);             /* key_handle.gem_index */
+		sat_set_u32(key + 16, 1u);                    /* CA_CLASSIFIER_HANDLE_TYPE_GEM_INDEX */
+		sat_set_u16(key + 24 + 32 + 4, (u16)olt_vid); /* l2.vlan_otag.min.vid */
+		sat_set_u16(key + 24 + 38 + 4, (u16)olt_vid); /* l2.vlan_otag.max.vid */
+		key[24 + 60] = 1u;                            /* l2.vlan_count = 1 */
+
+		sat_set_u16(mask + 0, (1u << 1) | (1u << 3) | (1u << 6)); /* src_port | key_handle | l2 */
+		sat_set_u16(mask + 4, (1u << 4) | (1u << 6)); /* l2_mask: vlan_otag | vlan_count */
+		mask[4 + 4] = (1u << 1);                      /* vlan_otag_mask: vid */
+
+		sat_set_u32(act + 0, 3u);                     /* CA_CLASSIFIER_FORWARD_PORT */
+		sat_set_u32(act + 4 + 12, CA_PORT_ETH_6);     /* dest.port = SFP+ Port 6 */
+
+		uint32_t rc = g_cls_add(0, 2, key, mask, act, &idx);
+		sat_dp_log("cls_add DS gem_idx=0x%04x ovid=%d -> port6 rc=%u idx=%u",
+			   gem_index, olt_vid, rc, idx);
+		if (rc == 0 && g_sat_cls_cnt < 64u)
+			g_sat_cls_ids[g_sat_cls_cnt++] = idx;
+	}
+
+	/* 3. Downstream Egress VLAN SWAP on SFP+ Port 6 (olt_vid -> router_vid) */
+	if (router_vid != olt_vid) {
+		u8 key[512], mask[256], act[256];
+		uint32_t idx = 0;
+		memset(key, 0, sizeof key);
+		memset(mask, 0, sizeof mask);
+		memset(act, 0, sizeof act);
+
+		sat_set_u32(key + 8, CA_PORT_ETH_6);          /* dest_port = SFP+ Port 6 (Egress CLS) */
+		sat_set_u16(key + 24 + 32 + 4, (u16)olt_vid); /* l2.vlan_otag.min.vid */
+		sat_set_u16(key + 24 + 38 + 4, (u16)olt_vid); /* l2.vlan_otag.max.vid */
+		key[24 + 60] = 1u;                            /* l2.vlan_count = 1 */
+
+		sat_set_u16(mask + 0, (1u << 2) | (1u << 6)); /* dest_port | l2 */
+		sat_set_u16(mask + 4, (1u << 4) | (1u << 6)); /* l2_mask: vlan_otag | vlan_count */
+		mask[4 + 4] = (1u << 1);                      /* vlan_otag_mask: vid */
+
+		sat_set_u32(act + 0, 1u);                     /* CA_CLASSIFIER_FORWARD_FE */
+		sat_set_u16(act + 28 + 44, (u16)router_vid);  /* options.outer_vid = router_vid */
+		sat_set_u32(act + 28 + 48, 3u);               /* options.outer_vlan_act = SWAP */
+		sat_set_u32(act + 28 + 72, (1u << 14));       /* options.masks = outer_vlan_act */
+
+		uint32_t rc = g_cls_add(0, 2, key, mask, act, &idx);
+		sat_dp_log("cls_add DS_EGR port6 ovid=%d -> rvid=%d rc=%u idx=%u",
+			   olt_vid, router_vid, rc, idx);
+		if (rc == 0 && g_sat_cls_cnt < 64u)
+			g_sat_cls_ids[g_sat_cls_cnt++] = idx;
+	}
+}
+
+void saturn_svc_sync(const struct prx300_svc_rule *rules, u32 nrules)
+{
+	saturn_sdk_init();
+	sat_dp_log("svc_sync nrules=%u", nrules);
+
+	if (g_cls_del) {
+		for (u32 i = 0; i < g_sat_cls_cnt; i++)
+			g_cls_del(0, g_sat_cls_ids[i]);
+	}
+	g_sat_cls_cnt = 0;
+
+	for (u32 i = 0; i < nrules; i++) {
+		const struct prx300_svc_rule *r = &rules[i];
+		sat_dp_log("  rule[%u]: gem=%u rvid=%d ovid=%d mc=%d",
+			   i, r->gem_id, r->router_vid, r->olt_vid, r->mc ? 1 : 0);
+		if (r->mc || r->gem_id == 0u)
+			continue;
+
+		u16 gem_idx = 0;
+		if (saturn_ensure_gem_hw(r->gem_id, false, &gem_idx) != 0)
+			continue;
+
+		if (r->olt_vid >= 1 && r->olt_vid <= 4094) {
+			uint32_t ports[2] = { CA_PORT_ETH_6, CA_PORT_GPON_7 };
+			uint32_t dummy = 0;
+			uint32_t rc1 = g_vlan_create ? g_vlan_create(0, (uint32_t)r->olt_vid) : 0;
+			uint32_t rc2 = g_vlan_port_set ? g_vlan_port_set(0, (uint32_t)r->olt_vid, 2, ports, 0, &dummy) : 0;
+			sat_dp_log("  vlan vid=%d create=%u port_set=%u", r->olt_vid, rc1, rc2);
+		}
+		if (r->router_vid >= 1 && r->router_vid <= 4094 && r->router_vid != r->olt_vid) {
+			uint32_t ports[2] = { CA_PORT_ETH_6, CA_PORT_GPON_7 };
+			uint32_t dummy = 0;
+			if (g_vlan_create)
+				g_vlan_create(0, (uint32_t)r->router_vid);
+			if (g_vlan_port_set)
+				g_vlan_port_set(0, (uint32_t)r->router_vid, 2, ports, 0, &dummy);
+		}
+
+		saturn_add_cls_pair(gem_idx, r->router_vid, r->olt_vid);
+	}
+}

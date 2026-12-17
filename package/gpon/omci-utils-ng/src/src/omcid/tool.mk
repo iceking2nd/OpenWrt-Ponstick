@@ -106,7 +106,7 @@ TARGET_STAGING  ?= $(firstword $(patsubst %/usr/include/libubus.h,%,$(wildcard $
                      $(STAGING_DIR)/target-mips_24kc_musl/usr/include/libubus.h)))
 OMCID_GLUE_CHK  = @test -n "$(TARGET_STAGING)" || { echo "omcid: no target staging dir with usr/include/libubus.h (STAGING_DIR=$(STAGING_DIR) TOOLCHAIN=$(TOOLCHAIN)): set TARGET_STAGING" >&2; exit 2; }
 OMCID_GLUE_FL   := -isystem $(TARGET_STAGING)/usr/include
-OMCID_GLUE_LIBS := -L$(TARGET_STAGING)/usr/lib -Wl,-rpath-link,$(TARGET_STAGING)/usr/lib -luci -lubus -lubox
+OMCID_GLUE_LIBS := -L$(TARGET_STAGING)/usr/lib -Wl,-rpath-link,$(TARGET_STAGING)/usr/lib -luci -lubus -lubox -ldl
 # a dynamic program: LDSTATIC without -static (-static-libgcc keeps the 64-bit division helpers in the binary: no
 # libgcc_s.so.1 of ours, the libraries NEED their own)
 LDDYN           := $(filter-out -static,$(LDSTATIC))

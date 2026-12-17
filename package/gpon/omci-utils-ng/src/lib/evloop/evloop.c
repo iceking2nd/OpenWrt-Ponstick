@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* evloop.c — the poll() event loop (fds, drift-free timers, signals through the self-pipe) and the signal self-pipe. */
 #include "evloop/evloop.h"

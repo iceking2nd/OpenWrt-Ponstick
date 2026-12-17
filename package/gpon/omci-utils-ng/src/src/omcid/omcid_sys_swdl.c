@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*@ omcid_sys_swdl.c — the daemon's side of the OLT-requests record and of the software-image group's FILE seams (TASKS #622,
  * D35 / D36; SYS tier, MIPS only). The pure halves: omcid_oltreq.c (the record, the document) and omcid_me_swimage.c (ME 7).

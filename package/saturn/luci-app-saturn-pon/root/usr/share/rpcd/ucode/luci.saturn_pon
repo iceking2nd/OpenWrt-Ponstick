@@ -31,7 +31,31 @@ const methods = {
 			if (!data)
 				return { error: 'invalid JSON from saturn-pon-ctl' };
 			let dj = readfile('/var/run/saturn-pon/daemon.json');
-			data.daemon = dj ? (json(dj) || { running: false }) : { running: false };
+			let daemon = dj ? (json(dj) || { running: false }) : { running: false };
+			let op = popen('ubus call omcid status 2>/dev/null', 'r');
+			if (op) {
+				let oout = op.read('all');
+				op.close();
+				let ost = json(oout);
+				if (ost && ost.omci) {
+					daemon = {
+						running: true,
+						protocol: 'Peter-Pon OMCI',
+						rx_frames: ost.omci.down || 0,
+						tx_frames: ost.omci.answers || 0,
+						loid_auth: (ost.olt && ost.olt.vendor_id) ? ('OLT ' + ost.olt.vendor_id) : 'Running'
+					};
+				}
+			}
+			data.daemon = daemon;
+
+			let gp = popen('uci -q get gpon.onu.tvlan 2>/dev/null', 'r');
+			let tvlan = '';
+			if (gp) { tvlan = trim(gp.read('all') || ''); gp.close(); }
+			let lp = popen('uci -q get gpon.onu.omci_loid 2>/dev/null', 'r');
+			let uloid = '';
+			if (lp) { uloid = trim(lp.read('all') || ''); lp.close(); }
+			data.gpon = { tvlan: tvlan, omci_loid: uloid };
 			return data;
 		}
 	},
@@ -47,7 +71,8 @@ const methods = {
 			loid: '',
 			passwd: '',
 			gpon_onu_mode: 0,
-			epon_onu_mode: 2
+			epon_onu_mode: 2,
+			tvlan: ''
 		},
 		call: function(req) {
 			let a = req.args;
@@ -104,6 +129,10 @@ const methods = {
 			let content = join('\n', lines) + '\n';
 			if (!writefile('/config/scfg.txt', content))
 				return { ok: false, error: 'Failed to write /config/scfg.txt' };
+
+			let tvlan = replace(trim(a.tvlan || ''), /[^0-9:,\s]/g, '');
+			system(sprintf("uci -q set gpon.onu=gpon; uci -q set gpon.onu.vendor_id='%s'; uci -q set gpon.onu.omci_loid='%s'; uci -q set gpon.onu.tvlan='%s'; uci -q commit gpon",
+				vid, replace(loid, /'/g, ''), tvlan));
 
 			system('sync');
 			return { ok: true, reboot_required: true };

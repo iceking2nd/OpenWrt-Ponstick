@@ -12,7 +12,7 @@ var callStatus = rpc.declare({
 var callSetConfig = rpc.declare({
 	object: 'luci.saturn_pon',
 	method: 'set_config',
-	params: ['pon_mac_mode', 'phy_if_port6', 'vendor_id', 'vssn', 'olt_type', 'mac_addr', 'loid', 'passwd', 'gpon_onu_mode', 'epon_onu_mode'],
+	params: ['pon_mac_mode', 'phy_if_port6', 'vendor_id', 'vssn', 'olt_type', 'mac_addr', 'loid', 'passwd', 'gpon_onu_mode', 'epon_onu_mode', 'tvlan'],
 	expect: {}
 });
 
@@ -82,6 +82,7 @@ return view.extend({
 
 	render: function(data) {
 		var sc = (data && data.scfg) || {};
+		var gp = (data && data.gpon) || {};
 		var optic = (data && data.optic) || {};
 		var pon = (data && data.pon) || {};
 
@@ -103,8 +104,11 @@ return view.extend({
 			mkRow(_('PON VSSN (8位十六进制)'), _('ONU 序列号后 8 位十六进制，如 0x23300003。'),
 				mkInput('sp_vssn', sc.vssn || '0x23300003', '0x23300003')),
 
-			mkRow(_('LOID'), _('逻辑标识（可选，ASCII 字符串，最多 24 字节）。'),
-				mkInput('sp_loid', sc.loid || '', '例如 0771000395444667')),
+			mkRow(_('LOID'), _('逻辑标识（可选，ASCII 字符串，最多 24 字节，自动同步到 Peter-Pon omcid）。'),
+				mkInput('sp_loid', gp.omci_loid || sc.loid || '', '例如 0519021794124225')),
+
+			mkRow(_('VLAN 转换 (tvlan)'), _('可选，格式 router_vid:olt_vid（如 4:111），留空则按 OLT 原 VLAN 透传。'),
+				mkInput('sp_tvlan', gp.tvlan || '', '例如 4:111')),
 
 			mkRow(_('PLOAM / 认证密码'), _('可选，ASCII 字符串，最多 12 字节。'),
 				mkInput('sp_pw', sc.passwd || '', '留空则不写入')),
@@ -135,8 +139,9 @@ return view.extend({
 				var pw = document.getElementById('sp_pw').value;
 				var gmode = parseInt(document.getElementById('sp_gmode').value, 10);
 				var emode = parseInt(document.getElementById('sp_emode').value, 10);
+				var tvlan = document.getElementById('sp_tvlan').value;
 
-				callSetConfig(mode, phy6, vid, vssn, olt, mac, loid, pw, gmode, emode).then(function(res) {
+				callSetConfig(mode, phy6, vid, vssn, olt, mac, loid, pw, gmode, emode, tvlan).then(function(res) {
 					if (res && res.ok) {
 						ui.addNotification(null, E('p', _('已保存到持久化 /config/scfg.txt！请点击“立即重启”使新 PON/电口模式生效。')), 'info');
 					} else {

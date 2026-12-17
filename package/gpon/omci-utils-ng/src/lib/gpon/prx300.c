@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* prx300.c — MaxLinear PRX300 / PRX126 hardware backend (pon_mbox Generic Netlink + SFF-8472 DDM). */
 #include "gpon/prx300.h"
+#include "gpon/saturn.h"
 #include "gpon/gpon.h"
 #include "base/base.h"
 #include <string.h>
@@ -51,6 +52,8 @@ static int if_set_down(const char *ifname);
 
 bool prx300_is_active(void)
 {
+	if (saturn_is_active())
+		return true;
 	if (g_prx300_active < 0) {
 		if (access(GPON_ONU_DEV, F_OK) == 0)
 			g_prx300_active = 0;
@@ -1861,6 +1864,8 @@ void prx300_mgmt_prepare(u16 gem_id, s32 olt_vid, s32 router_vid)
 
 void prx300_mgmt_sync(u16 gem_id, s32 olt_vid, s32 router_vid)
 {
+	if (saturn_is_active())
+		return;
 	bool have, want_br, is_br;
 
 	if (gem_id == 0u || olt_vid < 1 || olt_vid > 4094) {
@@ -2645,6 +2650,8 @@ void prx300_nto1_mode_set(bool enable)
 
 void prx300_svc_ensure_up(void)
 {
+	if (saturn_is_active())
+		return;
 	if (!g_svc_applied)
 		return;
 	(void)if_set_flags("eth0_0", IFF_UP | IFF_PROMISC);
@@ -2666,6 +2673,10 @@ void prx300_svc_ensure_up(void)
 
 void prx300_svc_sync(const struct prx300_svc_rule *rules, u32 nrules)
 {
+	if (saturn_is_active()) {
+		saturn_svc_sync(rules, nrules);
+		return;
+	}
 	u32 cnt = nrules > PRX300_SVC_RULE_MAX ? PRX300_SVC_RULE_MAX : nrules;
 
 	if (g_svc_applied && cnt == g_svc_nrules &&
@@ -3498,6 +3509,8 @@ static void prx300_pon_bringup(u8 want_mode, bool already_reset)
 
 void prx300_link_recovery_tick(u64 now_ms)
 {
+	if (saturn_is_active())
+		return;
 	static u64 last_poll_ms = 0;
 	static u64 o1_light_since_ms = 0;
 	static u64 last_recover_ms = 0;
@@ -3607,6 +3620,8 @@ static bool prx300_omci_ik_refresh(void)
 
 int prx300_omci_sock_open(bool *is_packet_sock)
 {
+	if (saturn_is_active())
+		return saturn_omci_sock_open(is_packet_sock);
 	struct sockaddr_ll sll;
 	unsigned int ifidx;
 	int fd;
@@ -3640,6 +3655,8 @@ int prx300_omci_sock_open(bool *is_packet_sock)
 
 int prx300_omci_send(int fd, bool is_packet_sock, const u8 *msg, u32 len)
 {
+	if (saturn_is_active())
+		return saturn_omci_send(fd, is_packet_sock, msg, len);
 	u8 ethhdr[14];
 	u8 omci_hdr[7];
 	u8 mic[4] = { 0 };
@@ -3700,6 +3717,8 @@ int prx300_omci_send(int fd, bool is_packet_sock, const u8 *msg, u32 len)
 
 int prx300_omci_recv(int fd, bool is_packet_sock, u8 *out, u32 cap, u32 *out_len)
 {
+	if (saturn_is_active())
+		return saturn_omci_recv(fd, is_packet_sock, out, cap, out_len);
 	u8 ethhdr[14];
 	u8 omci_hdr[7];
 	struct iovec iov[3];
@@ -3886,6 +3905,8 @@ void prx300_gem_enc_hint(u16 gem_port_id, u8 enc_ring)
 
 int prx300_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 {
+	if (saturn_is_active())
+		return saturn_omcid_ioctl(is_optic, cmd, data, size);
 	u8 *b = (u8 *)data;
 	int rc;
 

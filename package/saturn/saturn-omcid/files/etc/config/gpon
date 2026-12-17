@@ -1,0 +1,6 @@
+config gpon 'onu'
+	option mib_file 'prx300_1V.ini'
+	option omcc_version '160'
+	option vendor_id 'HUAW'
+	option omci_loid ''
+	option tvlan ''

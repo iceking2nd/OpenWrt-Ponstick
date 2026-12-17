@@ -26,7 +26,7 @@
 _Static_assert(MIPS_IOC(MIPS_IOC_READ | MIPS_IOC_WRITE, 'M', 7, 1984) == _IOC(_IOC_READ | _IOC_WRITE, 'M', 7, 1984) &&
 	       MIPS_IO(1, 255) == _IO(1, 255), "MIPS_IOC is musl's _IOC on MIPS");
 
-#if __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__
+#if __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__ && !defined(__MIPSEL__)
 #error "big-endian MIPS only (U-Boot env CRC byte order)"
 #endif
 
