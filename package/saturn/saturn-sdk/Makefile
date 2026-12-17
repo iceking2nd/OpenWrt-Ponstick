@@ -12,7 +12,7 @@ define Package/saturn-sdk
   SECTION:=base
   CATEGORY:=Base system
   TITLE:=Cortina Saturn (CA8271S) stock kernel modules, SDK libs & config
-  DEPENDS:=@TARGET_cortina_saturn +libpthread +librt
+  DEPENDS:=@TARGET_cortina_saturn +libpthread +librt +libnl-core
 endef
 
 define Build/Prepare

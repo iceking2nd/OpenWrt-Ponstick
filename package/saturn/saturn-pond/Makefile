@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=saturn-pond
+PKG_VERSION:=1.0
+PKG_RELEASE:=1
+
+include $(INCLUDE_DIR)/package.mk
+
+define Package/saturn-pond
+  SECTION:=net
+  CATEGORY:=Network
+  TITLE:=Cortina Saturn (CA8271S) OMCI (GPON/XGPON/XGSPON) & 10G-EPON CTC OAM daemon
+  DEPENDS:=@TARGET_cortina_saturn +saturn-sdk +libnl-core
+endef
+
+define Build/Prepare
+	mkdir -p $(PKG_BUILD_DIR)
+	$(CP) ./src/* $(PKG_BUILD_DIR)/
+endef
+
+define Build/Compile
+	$(TARGET_CC) $(TARGET_CFLAGS) -Wall -Wextra -pthread \
+		$(PKG_BUILD_DIR)/saturn_pond.c \
+		-o $(PKG_BUILD_DIR)/saturn-pond -ldl -lm
+endef
+
+define Package/saturn-pond/install
+	$(INSTALL_DIR) $(1)/usr/sbin
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/saturn-pond $(1)/usr/sbin/saturn-pond
+	$(INSTALL_DIR) $(1)/etc/init.d
+	$(INSTALL_BIN) ./files/etc/init.d/saturn-pond $(1)/etc/init.d/saturn-pond
+endef
+
+$(eval $(call BuildPackage,saturn-pond))

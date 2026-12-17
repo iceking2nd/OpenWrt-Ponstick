@@ -23,6 +23,7 @@ DEFAULT_PACKAGES := \
 	netifd \
 	procd \
 	saturn-pon-ctl \
+	saturn-pond \
 	saturn-sdk \
 	ubus \
 	uci \

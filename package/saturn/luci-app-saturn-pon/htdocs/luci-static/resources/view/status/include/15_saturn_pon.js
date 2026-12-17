@@ -37,6 +37,7 @@ return baseclass.extend({
 		var pon = data.pon || {};
 		var optic = data.optic || {};
 		var eth = data.eth || {};
+		var daemon = data.daemon || {};
 
 		var stateText = (pon.family === 'epon')
 			? (pon.epon_link ? 'LINK UP (MPCP ' + pon.mpcp_state + ')' : '未注册 / 无光 (MPCP ' + pon.mpcp_state + ')')
@@ -67,6 +68,11 @@ return baseclass.extend({
 				'style': 'color:' + (eth.port6_link ? '#27ae60' : '#c0392b')
 			}, (eth.port6_link ? 'UP' : 'DOWN') + ' · ' + (eth.port6_if_name || '-') + ' · ' + (eth.port6_duplex || '-'))],
 			[_('eth0 流量统计'), 'RX ' + fmtBytes(eth.rx_bytes) + '  /  TX ' + fmtBytes(eth.tx_bytes)],
+			[_('协议栈 (OMCI / OAM)'), daemon.running
+				? E('span', { 'style': 'color:#27ae60' },
+					(daemon.protocol || 'OMCI') + ' · RX ' + (daemon.rx_frames || 0) + ' / TX ' + (daemon.tx_frames || 0) +
+					' · LOID: ' + (daemon.loid_auth || 'Idle'))
+				: E('span', { 'style': 'color:#7f8c8d' }, _('未运行'))],
 			[_('光模块硬件'), (optic.vendor || '-') + ' ' + (optic.part_num || '') + ' (' + (optic.serial || '-') + ', ' + (optic.wavelength_nm || '-') + ' nm)']
 		];
 

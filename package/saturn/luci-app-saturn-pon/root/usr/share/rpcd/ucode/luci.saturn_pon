@@ -1,6 +1,6 @@
 'use strict';
 
-import { popen, writefile } from 'fs';
+import { popen, readfile, writefile } from 'fs';
 
 function hex_array_str(str, fixed_len) {
 	let bytes = [];
@@ -30,6 +30,8 @@ const methods = {
 			let data = json(out);
 			if (!data)
 				return { error: 'invalid JSON from saturn-pon-ctl' };
+			let dj = readfile('/var/run/saturn-pon/daemon.json');
+			data.daemon = dj ? (json(dj) || { running: false }) : { running: false };
 			return data;
 		}
 	},
