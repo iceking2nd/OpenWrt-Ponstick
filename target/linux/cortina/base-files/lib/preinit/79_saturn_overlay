@@ -1,0 +1,25 @@
+# Mount persistent UBIFS overlay on Userdata's unused Intelligent volume
+# without touching stock ConfigurationA/ConfigurationB volumes.
+
+do_saturn_overlay() {
+	local mtd_num
+
+	mtd_num="$(awk -F: '/"Userdata"/ { sub(/^mtd/, "", $1); print $1; exit }' /proc/mtd)"
+	[ -n "$mtd_num" ] || return 0
+
+	[ -c /dev/ubi0 ] || /usr/sbin/ubiattach -m "$mtd_num" >/dev/null 2>&1 || return 0
+
+	mkdir -p /overlay
+	/bin/mount -t ubifs -o noatime ubi0:Intelligent /overlay || return 0
+
+	mkdir -p /overlay/openwrt_upper /overlay/openwrt_work
+	if fopivot /overlay/openwrt_upper /overlay/openwrt_work /rom 1; then
+		echo "- saturn persistent overlay (ubi0:Intelligent) mounted -"
+		boot_run_hook preinit_mount_root
+		PI_RAN_do_mount_root=1
+	else
+		/bin/umount /overlay 2>/dev/null || true
+	fi
+}
+
+[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main do_saturn_overlay

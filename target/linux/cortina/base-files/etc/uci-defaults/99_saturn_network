@@ -1,9 +1,11 @@
 #!/bin/sh
 
 uci -q batch <<-EOF
+	delete network.@device[0]
+	set network.lan.device='eth0'
 	set network.lan.proto='static'
-	set network.lan.ipaddr='192.168.11.33'
-	set network.lan.netmask='255.255.255.0'
+	delete network.lan.ipaddr
+	add_list network.lan.ipaddr='192.168.11.33/24'
 	set network.lan.gateway='192.168.11.1'
 	set network.lan.dns='192.168.11.1'
 	commit network
