@@ -21,7 +21,6 @@ DEFAULT_PACKAGES := \
 	mtd \
 	netifd \
 	procd \
-	procd-ujail \
 	saturn-sdk \
 	ubus \
 	uci \
