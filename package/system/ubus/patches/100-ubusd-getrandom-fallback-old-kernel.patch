@@ -1,0 +1,52 @@
+From: wackejohn <cao88yu@gmail.com>
+Subject: ubusd: fall back to /dev/urandom when getrandom(GRND_INSECURE) returns EINVAL
+
+Linux kernels older than 5.6 (such as the stock 4.14.172 Saturn kernel) do not
+support GRND_INSECURE and return EINVAL, causing ubus_alloc_id() to fail for
+every client connection. Fall back to /dev/urandom when GRND_INSECURE is
+rejected.
+
+--- a/ubusd_id.c
++++ b/ubusd_id.c
+@@ -16,6 +16,7 @@
+ #include <stdlib.h>
+ #include <unistd.h>
+ #include <fcntl.h>
++#include <errno.h>
+ #ifdef __linux__
+ #include <sys/random.h>
+ /* Added in Linux 5.6; define it in case the libc headers are older. */
+@@ -28,20 +29,21 @@
+ #include "ubusmsg.h"
+ #include "ubusd_id.h"
+ 
+-#ifndef __linux__
+ static int random_fd = -1;
+-#endif
+ 
+ static ssize_t read_random(void *buf, size_t len)
+ {
+ #ifdef __linux__
++	ssize_t ret;
+ 	/*
+ 	 * IDs only need to be hard to guess, not crypto-strong.
+ 	 * GRND_INSECURE returns bytes without blocking on the CRNG, so
+ 	 * ubusd does not stall boot on boards whose pool seeds late.
+ 	 */
+-	return getrandom(buf, len, GRND_INSECURE);
+-#else
++	ret = getrandom(buf, len, GRND_INSECURE);
++	if (ret >= 0 || (errno != EINVAL && errno != ENOSYS))
++		return ret;
++#endif
+ 	if (random_fd < 0) {
+ 		random_fd = open("/dev/urandom", O_RDONLY);
+ 		if (random_fd < 0) {
+@@ -50,7 +52,6 @@ static ssize_t read_random(void *buf, si
+ 		}
+ 	}
+ 	return read(random_fd, buf, len);
+-#endif
+ }
+ 
+ static int ubus_cmp_id(const void *k1, const void *k2, void *ptr)

@@ -28,8 +28,8 @@ STRIP:=:
 RSTRIP:=:
 
 define Package/saturn-sdk/install
-	$(INSTALL_DIR) $(1)/lib/modules/saturn
-	$(INSTALL_DATA) ./files/lib/modules/saturn/*.ko $(1)/lib/modules/saturn/
+	$(INSTALL_DIR) $(1)/lib/modules/4.14.172.saturn-sfpplus-r1.2.0.1
+	$(INSTALL_DATA) ./files/lib/modules/saturn/*.ko $(1)/lib/modules/4.14.172.saturn-sfpplus-r1.2.0.1/
 	$(INSTALL_DIR) $(1)/lib
 	$(INSTALL_DATA) ./files/lib/libca-sdk.so $(1)/lib/
 	$(INSTALL_DATA) ./files/lib/libca-plat-user.so $(1)/lib/

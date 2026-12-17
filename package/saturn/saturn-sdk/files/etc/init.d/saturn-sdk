@@ -19,8 +19,10 @@ mk_char_dev() {
 boot() {
 	echo 10240 > /proc/sys/vm/min_free_kbytes 2>/dev/null || true
 
+	local kver
+	kver="$(uname -r)"
 	for mod in ca-plat-kernel.ko libscfg.ko ca-ne.ko ca-sdk-cb.ko; do
-		[ -f "/lib/modules/saturn/$mod" ] && insmod "/lib/modules/saturn/$mod"
+		[ -f "/lib/modules/$kver/$mod" ] && insmod "/lib/modules/$kver/$mod"
 	done
 
 	mk_char_dev ca-sdk-dev
