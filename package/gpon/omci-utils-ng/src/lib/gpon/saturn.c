@@ -69,6 +69,9 @@ typedef uint32_t (*sat_cls_add_fn)(uint16_t dev, uint32_t prio, void *key,
 				   void *mask, void *action, uint32_t *index);
 typedef uint32_t (*sat_cls_del_fn)(uint16_t dev, uint32_t index);
 typedef uint32_t (*sat_cls_del_all_fn)(uint16_t dev);
+typedef uint32_t (*sat_port_policer_set_fn)(uint16_t dev, uint32_t port, void *policer);
+typedef uint32_t (*sat_l2_flood_rate_set_fn)(uint16_t dev, uint32_t port, uint32_t ptype,
+					     uint8_t pps, uint32_t rate);
 
 struct sat_tcont_ent {
 	bool used;
@@ -128,6 +131,8 @@ static sat_vlan_port_set_fn g_vlan_port_set;
 static sat_cls_add_fn       g_cls_add;
 static sat_cls_del_fn       g_cls_del;
 static sat_cls_del_all_fn   g_cls_del_all;
+static sat_port_policer_set_fn g_port_policer_set;
+static sat_l2_flood_rate_set_fn g_l2_flood_rate_set;
 
 static uint32_t g_sat_cls_ids[64];
 static uint32_t g_sat_cls_cnt;
@@ -219,8 +224,21 @@ static bool saturn_sdk_init(void)
 	g_cls_add        = (sat_cls_add_fn)dlsym(g_sdk_h, "ca_classifier_rule_add");
 	g_cls_del        = (sat_cls_del_fn)dlsym(g_sdk_h, "ca_classifier_rule_delete");
 	g_cls_del_all    = (sat_cls_del_all_fn)dlsym(g_sdk_h, "ca_classifier_rule_delete_all");
+	g_port_policer_set = (sat_port_policer_set_fn)dlsym(g_sdk_h, "ca_port_policer_set");
+	g_l2_flood_rate_set = (sat_l2_flood_rate_set_fn)dlsym(g_sdk_h, "ca_l2_flooding_rate_set");
 	if (g_cls_del_all)
 		g_cls_del_all(0);
+	/* Disable ca-ne.ko boot-default Port 6 policer (mode=1, cir=10000, cbs=0)
+	 * which drops back-to-back microbursts (e.g. IPCP+IP6CP) and caps US at 10Mbps. */
+	if (g_port_policer_set) {
+		uint32_t pol[6];
+		memset(pol, 0, sizeof pol);
+		g_port_policer_set(0, CA_PORT_ETH_6, pol);
+	}
+	if (g_l2_flood_rate_set) {
+		for (uint32_t t = 0; t < 3u; t++)
+			g_l2_flood_rate_set(0, CA_PORT_ETH_6, t, 0, 0xffffffffu);
+	}
 	return true;
 }
 
