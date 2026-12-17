@@ -1,0 +1,6 @@
+#!/bin/sh
+# Wrapper for Cortina Saturn 10G-EPON / EPON OAM (SIEPON-A DPoE & SIEPON-C CTC 3.0)
+[ -w /proc/sys/fs/mqueue/msg_max ] && echo 256 > /proc/sys/fs/mqueue/msg_max 2>/dev/null
+ulimit -s 128 2>/dev/null || true
+export LD_LIBRARY_PATH="/usr/lib/saturn-epon:/lib:/usr/lib"
+exec /usr/lib/saturn-epon/ca-app "$@"

@@ -12,7 +12,7 @@ var callStatus = rpc.declare({
 var callSetConfig = rpc.declare({
 	object: 'luci.saturn_pon',
 	method: 'set_config',
-	params: ['pon_mac_mode', 'phy_if_port6', 'vendor_id', 'vssn', 'olt_type', 'mac_addr', 'loid', 'passwd', 'gpon_onu_mode', 'epon_onu_mode', 'tvlan'],
+	params: ['pon_mac_mode', 'phy_if_port6', 'vendor_id', 'vssn', 'olt_type', 'mac_addr', 'loid', 'passwd', 'gpon_onu_mode', 'epon_onu_mode', 'tvlan', 'epon_enc_mode'],
 	expect: {}
 });
 
@@ -122,8 +122,17 @@ return view.extend({
 			mkRow(_('GPON ONU 模式'), _('0 = 标准 G.983/G.988, 1 = ZTE, 2 = CALIX'),
 				mkSelect('sp_gmode', [[0, '0 - 标准'], [1, '1 - ZTE'], [2, '2 - CALIX']], sc.gpon_onu_mode || 0)),
 
-			mkRow(_('EPON ONU 模式'), _('2 = SIEPON Package C (国内 CTC 10G-EPON 默认)'),
-				mkSelect('sp_emode', [[0, '0 - SIEPON A'], [1, '1 - SIEPON B'], [2, '2 - SIEPON C / CTC'], [3, '3 - SIEPON C KT']], sc.epon_onu_mode != null ? sc.epon_onu_mode : 2))
+			mkRow(_('EPON ONU 模式'), _('0 = SIEPON-A (DPoE / auひかり), 2 = SIEPON-C (国内 CTC 10G-EPON), 3 = SIEPON-C (KT)'),
+				mkSelect('sp_emode', [[0, '0 - SIEPON-A (DPoE)'], [2, '2 - SIEPON-C (国内 CTC)'], [3, '3 - SIEPON-C KT']], sc.epon_onu_mode != null ? sc.epon_onu_mode : 2)),
+
+			mkRow(_('EPON 加密模式'), _('国内 10G-EPON 选 5 (HW CTC 三重搅动)；auひかり/DPoE 选 1 (AES-CTR)。'),
+				mkSelect('sp_enc', [
+					[0, '0 - 不加密 (Disabled)'],
+					[1, '1 - AES-CTR (SIEPON-A / DPoE)'],
+					[2, '2 - AES-CFB (DPoE)'],
+					[4, '4 - SW CTC Churning'],
+					[5, '5 - HW CTC Churning (国内默认)']
+				], sc.epon_enc_mode != null ? sc.epon_enc_mode : 5))
 		]);
 
 		var btnSave = E('button', {
@@ -140,8 +149,9 @@ return view.extend({
 				var gmode = parseInt(document.getElementById('sp_gmode').value, 10);
 				var emode = parseInt(document.getElementById('sp_emode').value, 10);
 				var tvlan = document.getElementById('sp_tvlan').value;
+				var enc = parseInt(document.getElementById('sp_enc').value, 10);
 
-				callSetConfig(mode, phy6, vid, vssn, olt, mac, loid, pw, gmode, emode, tvlan).then(function(res) {
+				callSetConfig(mode, phy6, vid, vssn, olt, mac, loid, pw, gmode, emode, tvlan, enc).then(function(res) {
 					if (res && res.ok) {
 						ui.addNotification(null, E('p', _('已保存到持久化 /config/scfg.txt！请点击“立即重启”使新 PON/电口模式生效。')), 'info');
 					} else {

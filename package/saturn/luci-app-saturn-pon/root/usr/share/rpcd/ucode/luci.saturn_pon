@@ -47,7 +47,26 @@ const methods = {
 					};
 				}
 			}
+			if (!daemon.running) {
+				let pp = popen('pidof ca-app 2>/dev/null', 'r');
+				let pids = pp ? trim(pp.read('all') || '') : '';
+				if (pp) pp.close();
+				if (length(pids) > 0) {
+					daemon = {
+						running: true,
+						protocol: 'EPON OAM (SIEPON-A/C)',
+						rx_frames: 0,
+						tx_frames: 0,
+						loid_auth: 'OAM Active'
+					};
+				}
+			}
 			data.daemon = daemon;
+
+			let scfg_txt = readfile('/config/scfg.txt') || '';
+			let em = match(scfg_txt, /CFG_ID_EPON_ENCRYPTION_MODE\s*=\s*(0[xX][0-9a-fA-F]+|[0-9]+)/);
+			if (data.scfg)
+				data.scfg.epon_enc_mode = em ? int(em[1]) : 5;
 
 			let gp = popen('uci -q get gpon.onu.tvlan 2>/dev/null', 'r');
 			let tvlan = '';
@@ -72,7 +91,8 @@ const methods = {
 			passwd: '',
 			gpon_onu_mode: 0,
 			epon_onu_mode: 2,
-			tvlan: ''
+			tvlan: '',
+			epon_enc_mode: 5
 		},
 		call: function(req) {
 			let a = req.args;
@@ -106,6 +126,8 @@ const methods = {
 			let passwd = trim(a.passwd || '');
 			let gmode = int(a.gpon_onu_mode);
 			let emode = int(a.epon_onu_mode);
+			let enc_mode = (a.epon_enc_mode != null) ? int(a.epon_enc_mode) : 5;
+			if (enc_mode < 0 || enc_mode > 5) enc_mode = 5;
 
 			let lines = [
 				'#===== Customized Startup Configurations ========',
@@ -115,11 +137,13 @@ const methods = {
 				sprintf('MAC             CFG_ID_MAC_ADDRESS                              = %s;', mac),
 				sprintf('MAC             CFG_ID_NE_MAC_ADDR0                             = %s;', mac),
 				sprintf('MAC             CFG_ID_NE_MAC_ADDR1                             = %s;', mac1),
+				sprintf('MAC             CFG_ID_IPHOST_MAC_ADDRESS                       = %s;', mac),
 				sprintf('CHAR            CFG_ID_PON_MAC_MODE                             = 0x%02x;', mode),
 				sprintf('CHAR-ARRAY      CFG_ID_PHY_INTERFACE                            = {0x00,0x00,0x00,0x00,0x02,0x08,0x%02x};', phy6),
 				sprintf('STRING          CFG_ID_PON_OLT_TYPE                             = %s;', olt),
 				sprintf('CHAR            CFG_ID_GPON_ONU_MODE                            = %d;', gmode),
-				sprintf('CHAR            CFG_ID_EPON_ONU_MODE                            = %d;', emode)
+				sprintf('CHAR            CFG_ID_EPON_ONU_MODE                            = %d;', emode),
+				sprintf('INT             CFG_ID_EPON_ENCRYPTION_MODE                     = 0x%x;', enc_mode)
 			];
 			if (length(loid) > 0)
 				push(lines, sprintf('CHAR-ARRAY      CFG_ID_LOID                                     = %s;', hex_array_str(loid, 24)));
