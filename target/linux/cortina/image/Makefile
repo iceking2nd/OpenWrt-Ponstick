@@ -5,6 +5,10 @@ include $(INCLUDE_DIR)/image.mk
 
 KERNEL_LOADADDR := 0x80010000
 
+define Image/Prepare
+	python3 ../scripts/patch-taroko-tls.py $(TARGET_DIR)
+endef
+
 define Device/Default
   PROFILES := Default
   KERNEL_NAME := vmlinux.elf
