@@ -47,7 +47,10 @@ typedef uint32_t (*ca_tx_fn)(uint32_t dev, void *pkt);
 typedef uint32_t (*ca_u32_get_fn)(uint32_t dev, uint32_t port, uint32_t *val);
 typedef uint32_t (*ca_vlan_fn)(uint32_t dev, uint32_t vid);
 typedef uint32_t (*ca_omci_mic_fn)(uint32_t dev, uint8_t dir, const uint8_t *msg,
-				   uint32_t msg_len, uint32_t *mic);
+				   uint32_t msg_len, uint8_t mic_len, uint8_t *mic);
+typedef uint32_t (*ca_u8_set_fn)(uint32_t dev, uint32_t port, uint8_t val);
+typedef uint32_t (*ca_u32_set_fn)(uint32_t dev, uint32_t port, uint32_t val);
+typedef uint32_t (*ca_tx_en_fn)(uint32_t dev, uint8_t en);
 
 struct scfg_params {
 	int pon_mac_mode;
@@ -90,6 +93,7 @@ struct daemon_state {
 	ca_omci_mic_fn omci_mic;
 	ca_u32_get_fn epon_link_get;
 	ca_u32_get_fn gpon_state_get;
+	ca_u32_get_fn omci_pid_get;
 };
 
 static struct daemon_state g;
@@ -203,16 +207,22 @@ static int send_pon_pkt(uint32_t pkt_type, const uint8_t *buf, uint32_t len)
 	blk.data = (uint8_t *)buf;
 	blk.len = len;
 
+	uint32_t omci_pid = 0;
+	if (!g.is_epon && g.omci_pid_get)
+		g.omci_pid_get(0, 7, &omci_pid);
+
 	uint8_t pkt[136];
 	memset(pkt, 0, sizeof(pkt));
 	*(void **)(pkt + 0)     = &blk;
 	*(uint32_t *)(pkt + 4)  = 1;
 	*(uint16_t *)(pkt + 8)  = 0;
-	*(uint32_t *)(pkt + 12) = CA_PORT_CPU_0;
-	*(uint32_t *)(pkt + 20) = CA_PORT_PON_7;
+	*(uint32_t *)(pkt + 12) = CA_PORT_CPU_0; /* 0x00040010 */
+	*(uint32_t *)(pkt + 20) = CA_PORT_PON_7; /* 0x00030007 */
+	*(uint32_t *)(pkt + 24) = omci_pid;      /* dst_sub_port_id = OMCI GEM port ID */
 	*(uint16_t *)(pkt + 28) = (uint16_t)len;
 	*(uint8_t  *)(pkt + 30) = 7;
 	*(uint32_t *)(pkt + 68) = pkt_type;
+	*(uint32_t *)(pkt + 72) = 0x40u;         /* CA_TX_BYPASS_FWD_ENGINE */
 
 	uint32_t rc = g.tx(0, pkt);
 	if (rc == 0) {
@@ -375,19 +385,21 @@ static void handle_omci_rx(const uint8_t *rx, uint32_t rx_len)
 	if (dev_id == 0x0b) {
 		put_be16(tx + 8, body_len);
 		tx_len = 10u + body_len + 4u;
-		uint32_t mic = 0;
-		if (g.omci_mic && g.omci_mic(0, 1, tx, 10u + body_len, &mic) == 0)
-			put_be32(tx + 10u + body_len, mic);
-		else
+		if (g.cfg.pon_mac_mode >= 4 && g.omci_mic &&
+		    g.omci_mic(0, 2, tx, 10u + body_len, 4, tx + 10u + body_len) == 0) {
+			/* hardware AES-CMAC MIC written */
+		} else {
 			put_be32(tx + 10u + body_len, crc32_itu(tx, 10u + body_len));
+		}
 	} else {
-		put_be16(tx + 40, 0x0028); /* baseline length = 40 */
+		put_be16(tx + 42, 0x0028); /* baseline CPCS-SDU length = 40 at offset 42..43 */
 		tx_len = 48u;
-		uint32_t mic = 0;
-		if (g.cfg.pon_mac_mode >= 4 && g.omci_mic && g.omci_mic(0, 1, tx, 44u, &mic) == 0)
-			put_be32(tx + 44u, mic);
-		else
+		if (g.cfg.pon_mac_mode >= 4 && g.omci_mic &&
+		    g.omci_mic(0, 2, tx, 44u, 4, tx + 44u) == 0) {
+			/* hardware AES-CMAC MIC written */
+		} else {
 			put_be32(tx + 44u, crc32_itu(tx, 44u));
+		}
 	}
 
 	send_pon_pkt(CA_PKT_TYPE_OMCI, tx, tx_len);
@@ -607,6 +619,11 @@ int main(void)
 	g.omci_mic       = dlsym(g.sdk_h, "ca_generate_omci_mic");
 	g.epon_link_get  = dlsym(g.sdk_h, "ca_epon_port_link_status_get");
 	g.gpon_state_get = dlsym(g.sdk_h, "ca_gpon_port_onu_state_get");
+	g.omci_pid_get   = dlsym(g.sdk_h, "ca_gpon_port_omci_port_id_get");
+
+	ca_u8_set_fn  port_en_set = dlsym(g.sdk_h, "ca_port_enable_set");
+	ca_u32_set_fn laser_set   = dlsym(g.sdk_h, g.is_epon ? "ca_epon_port_laser_mode_set" : "ca_gpon_port_laser_mode_set");
+	ca_tx_en_fn   laser_tx    = dlsym(g.sdk_h, "ca_pon_laser_tx_set");
 
 	uint8_t opt[32];
 	memset(opt, 0, sizeof(opt));
@@ -618,6 +635,9 @@ int main(void)
 			g.rx_registered = 1;
 			log_event("10G-EPON CTC OAM RX registered (CA_PKT_TYPE_OAM=2)");
 		}
+		if (port_en_set) port_en_set(0, 0x00010007u, 1);
+		if (laser_set)   laser_set(0, 7, 0);
+		if (laser_tx)    laser_tx(0, 1);
 	} else {
 		if (g.sp_set) {
 			g.sp_set(0, CA_PORT_OMCI_SRC, CA_PKT_TYPE_OMCI, 1, CA_PORT_CPU_0, 7, opt);
@@ -627,6 +647,9 @@ int main(void)
 			g.rx_registered = 1;
 			log_event("G.988 OMCI RX registered (CA_PKT_TYPE_OMCI=5)");
 		}
+		if (port_en_set) port_en_set(0, 0x00020007u, 1);
+		if (laser_set)   laser_set(0, 7, 0);
+		if (laser_tx)    laser_tx(0, 1);
 	}
 
 	write_status_json();
