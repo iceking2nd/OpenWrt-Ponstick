@@ -18,9 +18,11 @@ DEFAULT_PACKAGES := \
 	dropbear \
 	i2c-tools \
 	logd \
+	luci-app-saturn-pon \
 	mtd \
 	netifd \
 	procd \
+	saturn-pon-ctl \
 	saturn-sdk \
 	ubus \
 	uci \

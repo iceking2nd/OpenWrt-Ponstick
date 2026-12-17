@@ -1,0 +1,119 @@
+'use strict';
+
+import { popen, writefile } from 'fs';
+
+function hex_array_str(str, fixed_len) {
+	let bytes = [];
+	for (let i = 0; i < fixed_len; i++) {
+		let b = (i < length(str)) ? ord(str, i) : 0;
+		push(bytes, sprintf('0x%02x', b));
+	}
+	return '{' + join(',', bytes) + '}';
+}
+
+function mac_inc(mac) {
+	let m = match(mac, /^([0-9a-fA-F]{2}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}):([0-9a-fA-F]{2})$/);
+	if (!m)
+		return mac;
+	let last = (hex(m[2]) + 1) & 0xff;
+	return sprintf('%s:%02x', m[1], last);
+}
+
+const methods = {
+	status: {
+		call: function() {
+			let p = popen('/usr/bin/saturn-pon-ctl 2>/dev/null', 'r');
+			if (!p)
+				return { error: 'failed to run saturn-pon-ctl' };
+			let out = p.read('all');
+			p.close();
+			let data = json(out);
+			if (!data)
+				return { error: 'invalid JSON from saturn-pon-ctl' };
+			return data;
+		}
+	},
+
+	set_config: {
+		args: {
+			pon_mac_mode: 4,
+			phy_if_port6: 9,
+			vendor_id: 'HUAW',
+			vssn: '0x23300003',
+			olt_type: 'ALCL',
+			mac_addr: '10:39:4e:b5:dc:82',
+			loid: '',
+			passwd: '',
+			gpon_onu_mode: 0,
+			epon_onu_mode: 2
+		},
+		call: function(req) {
+			let a = req.args;
+			let mode = int(a.pon_mac_mode);
+			if (mode < 0 || mode > 7)
+				return { ok: false, error: 'Invalid pon_mac_mode (0..7)' };
+
+			let phy6 = int(a.phy_if_port6);
+			if (phy6 < 0 || phy6 > 0x15)
+				return { ok: false, error: 'Invalid phy_if_port6' };
+
+			let vid = replace(trim(a.vendor_id || 'HUAW'), /[^A-Za-z0-9]/g, '');
+			if (length(vid) < 4)
+				return { ok: false, error: 'Vendor ID must be 4 ASCII chars (e.g. HWTC, ALCL, ZTEG)' };
+			vid = substr(vid, 0, 4);
+
+			let vssn_raw = replace(trim(a.vssn || '23300003'), /^0[xX]/, '');
+			if (!match(vssn_raw, /^[0-9a-fA-F]{1,8}$/))
+				return { ok: false, error: 'VSSN must be up to 8 hex digits' };
+			let vssn = '0x' + vssn_raw;
+
+			let mac = lc(trim(a.mac_addr || '10:39:4e:b5:dc:82'));
+			if (!match(mac, /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/))
+				return { ok: false, error: 'Invalid MAC address format' };
+			let mac1 = mac_inc(mac);
+
+			let olt = replace(trim(a.olt_type || 'ALCL'), /[^A-Za-z0-9_]/g, '');
+			if (!length(olt)) olt = 'ALCL';
+
+			let loid = trim(a.loid || '');
+			let passwd = trim(a.passwd || '');
+			let gmode = int(a.gpon_onu_mode);
+			let emode = int(a.epon_onu_mode);
+
+			let lines = [
+				'#===== Customized Startup Configurations ========',
+				'# Managed by LuCI Saturn PON / 10G-EPON',
+				sprintf('STRING          CFG_ID_PON_VENDOR_ID                            = %s;', vid),
+				sprintf('INT             CFG_ID_PON_VSSN                                 = %s;', vssn),
+				sprintf('MAC             CFG_ID_MAC_ADDRESS                              = %s;', mac),
+				sprintf('MAC             CFG_ID_NE_MAC_ADDR0                             = %s;', mac),
+				sprintf('MAC             CFG_ID_NE_MAC_ADDR1                             = %s;', mac1),
+				sprintf('CHAR            CFG_ID_PON_MAC_MODE                             = 0x%02x;', mode),
+				sprintf('CHAR-ARRAY      CFG_ID_PHY_INTERFACE                            = {0x00,0x00,0x00,0x00,0x02,0x08,0x%02x};', phy6),
+				sprintf('STRING          CFG_ID_PON_OLT_TYPE                             = %s;', olt),
+				sprintf('CHAR            CFG_ID_GPON_ONU_MODE                            = %d;', gmode),
+				sprintf('CHAR            CFG_ID_EPON_ONU_MODE                            = %d;', emode)
+			];
+			if (length(loid) > 0)
+				push(lines, sprintf('CHAR-ARRAY      CFG_ID_LOID                                     = %s;', hex_array_str(loid, 24)));
+			if (length(passwd) > 0)
+				push(lines, sprintf('CHAR-ARRAY      CFG_ID_PASSWD                                   = %s;', hex_array_str(passwd, 12)));
+
+			let content = join('\n', lines) + '\n';
+			if (!writefile('/config/scfg.txt', content))
+				return { ok: false, error: 'Failed to write /config/scfg.txt' };
+
+			system('sync');
+			return { ok: true, reboot_required: true };
+		}
+	},
+
+	reboot: {
+		call: function() {
+			system('(sleep 1; reboot) >/dev/null 2>&1 &');
+			return { ok: true };
+		}
+	}
+};
+
+return { 'luci.saturn_pon': methods };

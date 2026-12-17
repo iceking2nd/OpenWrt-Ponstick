@@ -1,0 +1,15 @@
+{
+	"luci-app-saturn-pon": {
+		"description": "Grant access to Saturn PON / 10G-EPON status and configuration",
+		"read": {
+			"ubus": {
+				"luci.saturn_pon": [ "status" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"luci.saturn_pon": [ "set_config", "reboot" ]
+			}
+		}
+	}
+}
