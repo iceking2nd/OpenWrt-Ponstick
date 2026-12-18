@@ -300,6 +300,91 @@ static void t_sec_me332_handshake(void)
 }
 OMCID_UTEST(t_sec_me332_handshake);
 
+/* ours (prx300): with enhanced security control off (no gpon.onu.omci_psk) the registered ME 332 is a store — the OLT's
+ * writes are kept and no authentication step runs (the same early trigger that fails the handshake above with the setting on) */
+static void t_sec_me332_off_store(void)
+{
+	omcid_sec_psk_set("10001234");   /* (on for the build: the class and its instance 0, as the module makes them) */
+	omcid_sec_rng_set(test_rng_fixed);
+	omcid_ident_set(NULL);
+	struct mib *mib = calloc(1, sizeof *mib);
+	expect(mib != NULL, "ME 332 off: mib alloc");
+	struct omci_ctx ctx;
+	memset(&ctx, 0, sizeof ctx);
+	ctx.mib = mib;
+	mib_init_ex(&ctx, mib);
+	struct me *me = mib_me_find(mib, OMCID_ME_ENHANCED_SEC_CTRL, 0);
+	expect(me != NULL, "ME 332 off: instance 0 (built with the setting on)");
+	omcid_sec_psk_set(NULL);
+	expect(!omcid_sec_enabled(), "ME 332 off: the setting cleared");
+	g_avc_cnt = 0;
+	omcid_notify_hook_set(capture_notify);
+	omcid_notify_enable(true);
+
+	u8 buf[32], v = 0xffu;
+	struct omci_rsp rsp;
+	memset(buf, 0, sizeof buf);
+	set_be16(buf, 0x8000u);
+	buf[17] = 0x01u;
+	expect(me && send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 18, &rsp) == OMCI_MR_OK, "ME 332 off: Set Attr 1 stored");
+	memset(buf, 0, sizeof buf);
+	set_be16(buf, 0x4000u);
+	buf[2] = 1u;
+	for (u32 i = 0; i < 16; i++)
+		buf[3 + i] = (u8)(0x10u + i);
+	expect(me && send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 19, &rsp) == OMCI_MR_OK, "ME 332 off: Set Attr 2 row stored");
+	memset(buf, 0, sizeof buf);
+	set_be16(buf, 0x2000u);
+	buf[2] = 1u;
+	expect(me && send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 3, &rsp) == OMCI_MR_OK, "ME 332 off: Set Attr 3 = 1 answered 0");
+	expect(me && omcid_me_attr_get(&ctx, mib, me, 3u, &v, 1u) == 0 && v == 1u, "ME 332 off: Attr 3 holds the OLT's 1");
+	v = 0xffu;
+	expect(me && omcid_me_attr_get(&ctx, mib, me, 9u, &v, 1u) == 0 && v == 0u,
+	       "ME 332 off: Attr 9 stays 0 (indeterminate): no authentication step ran");
+	expect(g_avc_cnt == 0, "ME 332 off: no AVC sent");
+
+	omcid_notify_hook_set(NULL);
+	omcid_sec_rng_set(NULL);
+	omcid_ident_set(NULL);
+	mib_free(mib);
+	free(mib);
+}
+OMCID_UTEST(t_sec_me332_off_store);
+
+/* ours (prx300): with the setting off, ME 332 is in the MIB's class table for a persona that states it (the GR141DG: its own
+ * class entry, its template line, its upload plan) and for no other (the FGW6 states none; no persona) */
+static int me332_registered(const struct omcid_persona *p)
+{
+	struct mib *mib = calloc(1, sizeof *mib);
+	struct omci_ctx ctx;
+	int reg;
+	if (!mib)
+		return -1;
+	memset(&ctx, 0, sizeof ctx);
+	ctx.mib = mib;
+	omcid_test_persona_set(p);
+	mib_init_ex(&ctx, mib);
+	reg = mib_class_lookup(mib, OMCID_ME_ENHANCED_SEC_CTRL) != NULL;
+	omcid_test_persona_set(NULL);
+	mib_free(mib);
+	free(mib);
+	return reg;
+}
+
+static void t_sec_me332_off_persona(void)
+{
+	const struct omcid_persona *g = omcid_persona_find("gr141dg"), *f = omcid_persona_find("fgw6");
+	omcid_sec_psk_set(NULL);
+	expect(g != NULL && f != NULL, "ME 332 off: the GR141DG and FGW6 personas are in the shipped library");
+	expect(g && me332_registered(g) == 1, "ME 332 off: registered for the GR141DG, which states it");
+	expect(f && me332_registered(f) == 0, "ME 332 off: not registered for the FGW6, which states none");
+	expect(me332_registered(NULL) == 0, "ME 332 off: not registered with no persona");
+	omcid_sec_psk_set("auto");
+	expect(f && me332_registered(f) == 1, "ME 332 on: registered (the handler) whatever the persona");
+	omcid_sec_psk_set(NULL);
+}
+OMCID_UTEST(t_sec_me332_off_persona);
+
 
 static void t_sec_huawei_private_handshake(void)
 {

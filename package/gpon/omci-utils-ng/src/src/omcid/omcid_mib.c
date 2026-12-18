@@ -980,7 +980,11 @@ static void mib_register_classes(struct mib *m)
 		const struct omcid_group *grp = omcid_group_at(g);
 		for (u32 i = 0; i < grp->nclasses; i++) {
 			if (grp->classes[i]->class_id == OMCID_ME_ENHANCED_SEC_CTRL) {
-				if (omcid_sec_enabled())
+				/* the handler while enhanced security control is on; with it off, still where the persona in force
+				 * states ME 332 — its template line, rows and upload plan register nothing of their own (the library
+				 * reads them as a restatement of this class), so the class would be missing from the MIB the stock
+				 * ONT uploads. A store then: the handler runs no authentication step (omcid_me_sec.c sec_set) */
+				if (omcid_sec_enabled() || omcid_persona_names_class(OMCID_ME_ENHANCED_SEC_CTRL))
 					lost += mib_register_class(m, grp->classes[i]) != 0;
 				continue;
 			}
@@ -1024,7 +1028,11 @@ static void mib_create_capabilities(struct omci_ctx *ctx, struct mib *m)
 		for (u32 i = 0; i < grp->ndefault; i++) {
 			u16 id = grp->default_ids[i];
 			int err = 0;
-			if ((omcid_class_is_capability(id) || id == OMCID_ME_ENHANCED_SEC_CTRL) &&
+			/* (ME 332's instance 0: the module's own while enhanced security control is on; off, only where a row of
+			 * the persona in force holds it — the stock ONT has it — never for a model that says it makes none) */
+			if ((omcid_class_is_capability(id) ||
+			     (id == OMCID_ME_ENHANCED_SEC_CTRL &&
+			      (omcid_sec_enabled() || omcid_persona_row_gives(OMCID_ME_ENHANCED_SEC_CTRL, 0)))) &&
 			    mib_class_lookup(m, id) && !mib_me_find(m, id, 0))
 				(void)mib_me_create_ex(ctx, m, id, 0, OMCID_MECREATE_ACTIVE, NULL, &err);
 		}
