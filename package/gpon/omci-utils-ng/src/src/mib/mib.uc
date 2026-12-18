@@ -735,7 +735,9 @@ function read_recording(opts) {
 // ================================================================================================================
 // G.988 links: which attribute points at which ME. [attr, target] — target a class, or a resolver name below. 0xFFFF is the
 // null pointer; 0 is null when no ME of that id exists (model.uc's rule, IMPL_P2_MODEL.md §2.5). SAME_ID: MEs that belong to
-// the ME with their own instance id (G.988 "the ME id is the same as …").
+// the ME with their own instance id (G.988 "the ME id is the same as …"). A UNI-G (9.12.1) belongs to the PPTP of ANY type
+// with its id: Ethernet (11), VEIP (329), video (82: MEO's XSR151DK and GR141DG upload UNI-G 0x0301 for their RF video UNI),
+// POTS (53), LCT (83) — the first that exists.
 // ================================================================================================================
 const PTR = {
 	'47': [ [ 1, 45 ], [ 4, 'tp47' ], [ 11, 280 ], [ 12, 280 ] ],
@@ -753,7 +755,7 @@ const PTR = {
 	'322': [ [ 2, 273 ] ], '341': [ [ 2, 273 ] ], '267': [ [ 2, 273 ] ], '276': [ [ 2, 273 ] ], '312': [ [ 2, 273 ] ],
 };
 const SAME_ID = { '84': [ 47 ], '48': [ 47 ], '49': [ 47 ], '50': [ 47 ], '79': [ 47 ], '52': [ 47 ], '46': [ 45 ], '51': [ 45 ],
-	'341': [ 268 ], '267': [ 268 ], '264': [ 11, 329 ], '24': [ 11 ], '89': [ 11 ], '321': [ 47 ], '322': [ 47 ], '312': [ 263 ] };
+	'341': [ 268 ], '267': [ 268 ], '264': [ 11, 329, 82, 53, 83 ], '24': [ 11 ], '89': [ 11 ], '321': [ 47 ], '322': [ 47 ], '312': [ 263 ] };
 const TP47 = { '1': 11, '3': 130, '4': 134, '5': 266, '6': 281, '11': 329 };     // 9.3.4 attr 3 (model.uc TP47)
 const TP130 = { '1': 11, '2': 134, '7': 329 };                                    // 9.3.10 attr 13 (model.uc TP130)
 const ASSOC171 = { '0': 47, '1': 130, '2': 11, '3': 134, '5': 266, '6': 281, '10': 329 };   // 9.3.13 attr 1 (model.uc ASSOC171)
