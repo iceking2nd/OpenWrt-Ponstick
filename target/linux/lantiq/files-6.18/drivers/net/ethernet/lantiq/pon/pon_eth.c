@@ -25,6 +25,11 @@
 #define DRV_NAME		"pon_eth"
 #define PON_MAX_GEM_IDX		256
 
+/* Opt in at boot until validated across OLT profiles. */
+static bool mcast_no_learn;
+module_param(mcast_no_learn, bool, 0444);
+MODULE_PARM_DESC(mcast_no_learn, "Skip IPv4 multicast UDP source learning on RX-only GEMs");
+
 extern bool cqm_is_ready(void);
 extern int32_t (*dp_alloc_port_ext_fn)(int, struct module *, struct net_device *,
 				       u32, s32, dp_pmac_cfg_t *,
@@ -54,6 +59,9 @@ struct pon_eth_gem {
 	u8 mc;
 	bool fw_configured;
 	bool subif_registered;
+	bool pce_active;
+	int pce_index;
+	struct dp_pce_blk_info pce_block;
 	dp_subif_t subif;
 };
 
@@ -178,11 +186,107 @@ static netdev_tx_t pon_gem_start_xmit(struct sk_buff *skb,
 	return NETDEV_TX_OK;
 }
 
+/* A multicast source can also be the unicast gateway in the same FID.
+ * Keep the port learning flag intact; suppress learning only for IPv4
+ * multicast UDP data on this downstream-only CTP. RTNL serializes changes.
+ */
+static void pon_gem_pce_remove(struct pon_eth_gem *gem)
+{
+	GSW_PCE_ruleDelete_t del = { 0 };
+
+	if (!gem->pce_active)
+		return;
+
+	del.region = GSW_PCE_RULE_CTP;
+	del.logicalportid = gem->pce_block.info.portid;
+	del.subifidgroup = gem->pce_block.info.subif;
+	del.nIndex = gem->pce_index;
+	if (dp_pce_rule_del(&gem->pce_block, &del) != DP_SUCCESS) {
+		netdev_warn(gem->ndev, "failed to remove multicast learning rule on CTP %u\n",
+			    gem->gem_idx);
+		return;
+	}
+	gem->pce_active = false;
+}
+
+static void pon_gem_pce_sync(struct pon_eth_gem *gem)
+{
+	struct dp_pce_blk_info block = { 0 };
+	GSW_PCE_rule_t *rule;
+	int idx;
+
+	/* ME 281 can arrive after creation. Use the provisioned direction,
+	 * not the temporary RX-only state while a T-CONT awaits its grant.
+	 */
+	if (!mcast_no_learn || !gem->subif_registered || !gem->fw_configured ||
+	    !gem->gem_id || !gem->gem_idx || gem->traffic_type ||
+	    gem->dir != 2 || gem->tcont) {
+		pon_gem_pce_remove(gem);
+		return;
+	}
+	if (gem->pce_active)
+		return;
+
+	rule = kzalloc(sizeof(*rule), GFP_KERNEL);
+	if (!rule)
+		return;
+
+	/* PON VAP is the GEM index, not the GEM ID or the VLAN bridge port. */
+	block.region = GSW_PCE_RULE_CTP;
+	block.info.portid = gem->subif.port_id;
+	block.info.subif = gem->gem_idx;
+	block.info.subblk_size = 1;
+	strscpy(block.info.subblk_name, "pon_mc_nolearn", sizeof(block.info.subblk_name));
+	rule->region = block.region;
+	rule->logicalportid = block.info.portid;
+	rule->subifidgroup = block.info.subif;
+	rule->pattern.bEnable = 1;
+	rule->pattern.eDstIP_Select = GSW_PCE_IP_V4;
+	rule->pattern.nDstIP.nIPv4 = 0xe0000000;
+	/* One don't-care bit per nibble, starting at the LSB: 224/4. */
+	rule->pattern.nDstIP_Mask = 0xff7f;
+	rule->pattern.bProtocolEnable = 1;
+	rule->pattern.nProtocol = IPPROTO_UDP;
+	rule->action.eLearningAction = GSW_PCE_ACTION_LEARNING_FORCE_NOT;
+
+	idx = dp_pce_rule_add(&block, rule);
+	if (idx < 0) {
+		kfree(rule);
+		netdev_warn(gem->ndev, "no multicast learning guard on CTP %u: %d\n",
+			    gem->gem_idx, idx);
+		return;
+	}
+	/* The sub-block relative index can be zero. Keep DPM's block ID. */
+	gem->pce_block = block;
+	gem->pce_index = idx;
+	gem->pce_active = true;
+
+	/* A successful allocation alone does not confirm the programmed match. */
+	memset(rule, 0, sizeof(*rule));
+	rule->region = block.region;
+	rule->logicalportid = block.info.portid;
+	rule->subifidgroup = block.info.subif;
+	rule->pattern.nIndex = idx;
+	if (dp_pce_rule_get(&gem->pce_block, rule) != DP_SUCCESS ||
+	    !rule->pattern.bEnable || !rule->pattern.bProtocolEnable ||
+	    rule->pattern.nProtocol != IPPROTO_UDP || rule->pattern.nProtocolMask ||
+	    rule->pattern.eDstIP_Select != GSW_PCE_IP_V4 ||
+	    rule->pattern.nDstIP.nIPv4 != 0xe0000000 ||
+	    (rule->pattern.nDstIP_Mask & 0xff) != 0x7f ||
+	    rule->action.eLearningAction != GSW_PCE_ACTION_LEARNING_FORCE_NOT) {
+		netdev_warn(gem->ndev, "multicast learning rule readback failed on CTP %u\n",
+			    gem->gem_idx);
+		pon_gem_pce_remove(gem);
+	}
+	kfree(rule);
+}
+
 static void pon_gem_uninit(struct net_device *ndev)
 {
 	struct pon_eth_gem *gem = netdev_priv(ndev);
 
 	if (gem->subif_registered) {
+		pon_gem_pce_remove(gem);
 		dp_register_subif_ext(0, pon_eth_owner(), ndev, ndev->name,
 				      &gem->subif, NULL, DP_F_DEREGISTER);
 		gem->subif_registered = false;
@@ -463,6 +567,7 @@ static int pon_gem_newlink(struct net_device *ndev,
 		gem->fw_configured = true;
 
 	gem->subif_registered = true;
+	pon_gem_pce_sync(gem);
 	master->gem_by_idx[gem->gem_idx] = gem;
 	list_add_tail(&gem->list, &master->gem_list);
 	return 0;
@@ -486,6 +591,7 @@ static int pon_gem_changelink(struct net_device *ndev,
 			      struct netlink_ext_ack *extack)
 {
 	struct pon_eth_gem *gem = netdev_priv(ndev);
+	u8 old_dir = gem->dir, old_enc = gem->enc;
 	bool changed = false;
 
 	if (!data)
@@ -508,9 +614,15 @@ static int pon_gem_changelink(struct net_device *ndev,
 
 	if (changed && gem->gem_id != 0 && gem->traffic_type == 0) {
 		int ret = pon_gem_fw_add(gem);
-		if (ret < 0)
+
+		if (ret < 0) {
+			/* Do not suppress a retry or change the guard on failure. */
+			gem->dir = old_dir;
+			gem->enc = old_enc;
 			return ret;
+		}
 		gem->fw_configured = true;
+		pon_gem_pce_sync(gem);
 	}
 	return 0;
 }
