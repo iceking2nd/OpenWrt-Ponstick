@@ -9,6 +9,7 @@
  */
 
 #include <linux/etherdevice.h>
+#include <linux/in.h>
 #include <linux/list.h>
 #include <linux/module.h>
 #include <linux/netdevice.h>
@@ -25,10 +26,10 @@
 #define DRV_NAME		"pon_eth"
 #define PON_MAX_GEM_IDX		256
 
-/* Opt in at boot until validated across OLT profiles. */
+/* Opt in via bootarg (pon_eth.mcast_no_learn=1) or sysfs until validated
+ * across OLT profiles.
+ */
 static bool mcast_no_learn;
-module_param(mcast_no_learn, bool, 0444);
-MODULE_PARM_DESC(mcast_no_learn, "Skip IPv4 multicast UDP source learning on RX-only GEMs");
 
 extern bool cqm_is_ready(void);
 extern int32_t (*dp_alloc_port_ext_fn)(int, struct module *, struct net_device *,
@@ -280,6 +281,46 @@ static void pon_gem_pce_sync(struct pon_eth_gem *gem)
 	}
 	kfree(rule);
 }
+
+static int pon_mcast_no_learn_set(const char *val, const struct kernel_param *kp)
+{
+	struct pon_eth_gem *gem;
+	bool next;
+	int ret;
+
+	if (!val) {
+		next = true;
+	} else {
+		ret = kstrtobool(val, &next);
+		if (ret)
+			return ret;
+	}
+
+	/* Early boot cmdline parsing runs before pon_eth_probe(); GEMs created
+	 * later pick up mcast_no_learn in pon_gem_newlink() / changelink().
+	 */
+	if (!READ_ONCE(g_pon_eth)) {
+		WRITE_ONCE(mcast_no_learn, next);
+		return 0;
+	}
+
+	rtnl_lock();
+	WRITE_ONCE(mcast_no_learn, next);
+	if (g_pon_eth) {
+		list_for_each_entry(gem, &g_pon_eth->gem_list, list)
+			pon_gem_pce_sync(gem);
+	}
+	rtnl_unlock();
+	return 0;
+}
+
+static const struct kernel_param_ops pon_mcast_no_learn_ops = {
+	.set = pon_mcast_no_learn_set,
+	.get = param_get_bool,
+};
+
+module_param_cb(mcast_no_learn, &pon_mcast_no_learn_ops, &mcast_no_learn, 0644);
+MODULE_PARM_DESC(mcast_no_learn, "Skip IPv4 multicast UDP source learning on RX-only GEMs");
 
 static void pon_gem_uninit(struct net_device *ndev)
 {
@@ -897,7 +938,9 @@ static int pon_eth_probe(struct platform_device *pdev)
 	}
 
 	netif_carrier_off(ndev);
-	g_pon_eth = priv;
+	rtnl_lock();
+	WRITE_ONCE(g_pon_eth, priv);
+	rtnl_unlock();
 	pon_mbox_ploam_state_callback_func_register(pon_eth_ploam_cb);
 	pon_mbox_alloc_id_link_callback_register(pon_eth_alloc_link_cb);
 	pon_mbox_alloc_id_unlink_callback_register(pon_eth_alloc_unlink_cb);
@@ -914,7 +957,9 @@ static void pon_eth_remove(struct platform_device *pdev)
 	pon_mbox_alloc_id_link_callback_register(NULL);
 	pon_mbox_ploam_state_callback_func_register(NULL);
 	cancel_work_sync(&priv->fw_reset_work);
-	g_pon_eth = NULL;
+	rtnl_lock();
+	WRITE_ONCE(g_pon_eth, NULL);
+	rtnl_unlock();
 	unregister_netdev(priv->ndev);
 	if (priv->dp_port_id >= 0) {
 		dp_register_dev_ext(0, pon_eth_owner(), priv->dp_port_id, NULL, NULL,
