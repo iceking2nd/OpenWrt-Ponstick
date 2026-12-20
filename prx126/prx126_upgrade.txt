@@ -1,0 +1,201 @@
+================================================================================
+  PRX126 (MaxLinear PRX126 XGS-PON / XG-PON SFP+ Stick) 刷机与升级指南
+  PRX126 (MaxLinear PRX126 XGS-PON / XG-PON SFP+ Stick) Upgrade & Flash Guide
+================================================================================
+
+[ 简体中文 ]  请往下阅读第 1 部分（简体中文）
+[ English  ]  Scroll down for Part 2 (English)
+
+
+================================================================================
+  第一部分：简体中文说明
+================================================================================
+
+适用设备：
+  - 基于 MaxLinear PRX126 的 XGS-PON / XG-PON SFP+ 光猫棒（如 WAS-110、X-ONU-SFPP、
+    BF2W、8311 社区固件棒子等，使用 UBI A/B 双分区 `system_sw`）。
+
+镜像文件说明：
+  - `*-erofs-sysupgrade.bin` : 日常升级 & 通过 `prx126_upgrade.sh` 写入非活动分区
+  - `*-erofs-fullimage.img`  : U-Boot TFTP 整包刷写 / 救砖镜像
+
+--------------------------------------------------------------------------------
+一、已运行本固件（OpenWrt-Ponstick）— 日常升级
+--------------------------------------------------------------------------------
+直接使用 OpenWrt 标准 sysupgrade，系统会自动写入**非活动分区（A ↔ B）**，
+并开启 U-Boot 试启动机制（若新分区启动失败，重启会自动回滚到旧分区）：
+
+  方式 A（LuCI 网页）：
+    系统 -> 备份与更新 -> 刷写新的固件 -> 上传 `*-erofs-sysupgrade.bin`
+
+  方式 B（SSH 命令行）：
+    scp -O openwrt-lantiq-prx300-maxlinear_prx126-sfp-pon-erofs-sysupgrade.bin root@192.168.11.1:/tmp/
+    ssh root@192.168.11.1 "sysupgrade /tmp/openwrt-lantiq-prx300-maxlinear_prx126-sfp-pon-erofs-sysupgrade.bin"
+
+  提示：如需清空旧配置，可在命令中加 `-n`（`sysupgrade -n /tmp/...`）。
+
+--------------------------------------------------------------------------------
+二、从 8311 社区固件 / 原厂固件首次刷入（推荐，无需拆机/串口）
+--------------------------------------------------------------------------------
+使用本目录提供的 `prx126_upgrade.sh`，脚本只写入**当前未运行的备用分区（A ↔ B）**，
+写入后自动做 MD5 回读校验，并保留原固件在旧分区作为回滚兜底。
+
+步骤 1：上传脚本和 `*-erofs-sysupgrade.bin` 镜像到棒子 `/tmp`
+  （OpenSSH 9+ 请加 `-O` 使用传统 SCP 协议）
+
+  scp -O prx126_upgrade.sh root@<棒子IP>:/tmp/
+  scp -O openwrt-lantiq-prx300-maxlinear_prx126-sfp-pon-erofs-sysupgrade.bin root@<棒子IP>:/tmp/
+
+步骤 2：先执行 `--dry-run` 预检（不修改任何闪存或环境变量）
+
+  ssh root@<棒子IP>
+  sh /tmp/prx126_upgrade.sh --dry-run /tmp/openwrt-lantiq-prx300-maxlinear_prx126-sfp-pon-erofs-sysupgrade.bin
+
+  确认输出中：
+    - `Active bank (UNTOUCHED)` 与 `Target bank (TO FLASH)` 正确
+    - `UBI free space` 足够（无报错）
+
+步骤 3：执行写入并切换启动分区
+
+  sh /tmp/prx126_upgrade.sh /tmp/openwrt-lantiq-prx300-maxlinear_prx126-sfp-pon-erofs-sysupgrade.bin
+
+  脚本会自动完成：
+    1. 检查镜像完整性与目标分区卷大小（必要时仅扩容非活动分区）
+    2. 写入 `kernel<B/A>`、`rootfs<B/A>` 与 `bootcore<B/A>`，并逐一校验 MD5
+    3. 清理旧 `bootcmd` 中的 `ubi remove rootfs_data`（如有），若 `bootdelay=0` 则提升为 5 秒
+    4. 设置 U-Boot A/B 试启动环境变量（`img_activate` 指向新分区，`commit_bank` 保持旧分区）
+
+步骤 4：重启进入新固件
+
+  reboot
+
+  - 默认管理 IP 请参考仓库 README（首次进入后建议在 LuCI 中确认 PON 序列号 /
+    PLOAM 密码 / LOID 与目标局端匹配）。
+  - 如果预检提示 UBI 剩余空间不足（`Insufficient free UBI PEBs`），说明当前系统的
+    `rootfs_data` 占用了全部剩余空间，请改用下方「三、U-Boot TFTP 整包刷写」。
+
+--------------------------------------------------------------------------------
+三、U-Boot TFTP 整包刷写 / 救砖（串口方式）
+--------------------------------------------------------------------------------
+适用于：UBI 剩余空间不足、系统损坏救砖、或希望一次性初始化整个 `system_sw` 分区。
+
+1. 在电脑上启动 TFTP 服务器，将 `*-erofs-fullimage.img` 放到 TFTP 根目录，
+   电脑网卡配置同网段静态 IP（例如 `192.168.11.20/24`）。
+2. 连接串口（115200 8N1），上电中断进入 U-Boot 命令行，依次执行：
+
+   setenv serverip 192.168.11.20
+   setenv ipaddr 192.168.11.30
+   setenv fullimage openwrt-lantiq-prx300-maxlinear_prx126-sfp-pon-erofs-fullimage.img
+   run update_fullimage
+
+3. 刷写完成后执行 `reset` 重启。
+
+--------------------------------------------------------------------------------
+四、回滚到旧分区（如新系统无法正常联网）
+--------------------------------------------------------------------------------
+1. 自动回滚：由于使用了 `commit_bank` + `img_activate` 试启动机制，若新分区启动
+   异常未完成确认，重新上电后 U-Boot 会自动切回旧分区。
+2. 串口手动回滚（将 `<A或B>` 替换为旧分区字母）：
+
+   setenv img_activate <A或B>
+   saveenv
+   reset
+
+
+================================================================================
+  Part 2: English Guide
+================================================================================
+
+Supported Hardware:
+  - MaxLinear PRX126 based XGS-PON / XG-PON SFP+ sticks (e.g. WAS-110,
+    X-ONU-SFPP, BF2W, 8311 community firmware sticks using UBI A/B dual-bank
+    layout on MTD `system_sw`).
+
+Image Files:
+  - `*-erofs-sysupgrade.bin` : Normal upgrades & first-time flash via `prx126_upgrade.sh`
+  - `*-erofs-fullimage.img`  : U-Boot TFTP full-image flash / brick recovery
+
+--------------------------------------------------------------------------------
+1. Already Running This Firmware (OpenWrt-Ponstick) — Normal Upgrade
+--------------------------------------------------------------------------------
+Use standard OpenWrt `sysupgrade`. It automatically writes to the INACTIVE UBI
+bank (A <-> B) and arms U-Boot A/B trial-boot (automatic rollback on failure):
+
+  Option A (LuCI Web UI):
+    System -> Backup / Flash Firmware -> Flash new firmware image -> upload
+    `*-erofs-sysupgrade.bin`
+
+  Option B (SSH CLI):
+    scp -O openwrt-lantiq-prx300-maxlinear_prx126-sfp-pon-erofs-sysupgrade.bin root@192.168.11.1:/tmp/
+    ssh root@192.168.11.1 "sysupgrade /tmp/openwrt-lantiq-prx300-maxlinear_prx126-sfp-pon-erofs-sysupgrade.bin"
+
+  Tip: Add `-n` (`sysupgrade -n /tmp/...`) to reset configuration to defaults.
+
+--------------------------------------------------------------------------------
+2. First-Time Migration from 8311 / Stock Firmware (Recommended, No UART Needed)
+--------------------------------------------------------------------------------
+Use `prx126_upgrade.sh`. It writes ONLY to the INACTIVE bank (A <-> B), verifies
+every written volume via read-back MD5, and preserves your existing firmware on
+the active bank as a rollback fallback.
+
+Step 1: Upload the script and `*-erofs-sysupgrade.bin` to `/tmp` on the stick
+  (use `scp -O` with OpenSSH 9+)
+
+  scp -O prx126_upgrade.sh root@<STICK_IP>:/tmp/
+  scp -O openwrt-lantiq-prx300-maxlinear_prx126-sfp-pon-erofs-sysupgrade.bin root@<STICK_IP>:/tmp/
+
+Step 2: Run `--dry-run` first (read-only check; modifies nothing)
+
+  ssh root@<STICK_IP>
+  sh /tmp/prx126_upgrade.sh --dry-run /tmp/openwrt-lantiq-prx300-maxlinear_prx126-sfp-pon-erofs-sysupgrade.bin
+
+  Verify that:
+    - `Active bank (UNTOUCHED)` and `Target bank (TO FLASH)` look correct
+    - `UBI free space` is sufficient (no errors reported)
+
+Step 3: Flash inactive bank and arm trial-boot
+
+  sh /tmp/prx126_upgrade.sh /tmp/openwrt-lantiq-prx300-maxlinear_prx126-sfp-pon-erofs-sysupgrade.bin
+
+  The script automatically:
+    1. Validates image contents and target UBI volume sizes (resizes inactive bank if needed)
+    2. Flashes `kernel<A|B>`, `rootfs<A|B>`, and `bootcore<A|B>` with MD5 read-back verification
+    3. Sanitizes `ubi remove rootfs_data` from `bootcmd` (if present) and raises `bootdelay` from 0 to 5
+    4. Arms U-Boot A/B trial-boot (`img_activate` -> new bank, `commit_bank` -> old bank)
+
+Step 4: Reboot into OpenWrt-Ponstick
+
+  reboot
+
+  - If `--dry-run` reports `Insufficient free UBI PEBs`, your live `rootfs_data`
+    occupies all remaining space. Use Section 3 (U-Boot TFTP full-image flash)
+    instead.
+
+--------------------------------------------------------------------------------
+3. U-Boot TFTP Full-Image Flash / Recovery (UART)
+--------------------------------------------------------------------------------
+Use this if UBI has insufficient free PEBs, for brick recovery, or to perform a
+clean full flash of `system_sw`.
+
+1. Start a TFTP server on your PC with `*-erofs-fullimage.img` in the TFTP root
+   and assign a static IP on the same subnet (e.g. `192.168.11.20/24`).
+2. Connect UART (115200 8N1), interrupt autoboot into U-Boot, and run:
+
+   setenv serverip 192.168.11.20
+   setenv ipaddr 192.168.11.30
+   setenv fullimage openwrt-lantiq-prx300-maxlinear_prx126-sfp-pon-erofs-fullimage.img
+   run update_fullimage
+
+3. Run `reset` after flashing completes.
+
+--------------------------------------------------------------------------------
+4. Rollback to Previous Bank
+--------------------------------------------------------------------------------
+1. Automatic rollback: Because trial-boot (`commit_bank` + `img_activate`) is
+   used, if the new bank fails to boot and confirm, power-cycling will roll back
+   to the previous bank automatically.
+2. Manual rollback via UART (replace `<A_OR_B>` with your previous bank):
+
+   setenv img_activate <A_OR_B>
+   saveenv
+   reset
