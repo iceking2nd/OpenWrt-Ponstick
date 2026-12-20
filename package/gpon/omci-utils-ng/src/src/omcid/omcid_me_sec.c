@@ -464,10 +464,16 @@ static void read_onu_g_credential(struct me *onug, u8 attr, u8 *out, u32 len)
 	memcpy(out, data + (attr == 10u ? 32u : 56u), len);
 }
 
-static void sec_aes_key(struct omci_ctx *ctx, struct mib *mib, u8 out[16])
+/* Huawei's SN-derived AES-ECB keys (HN8145X6N omci_me_enhanced_sec_ctrl.c):
+ *   Up = MD5("HWOLT" | uppercase_hex(SN) | "HWONT" | 55 66)
+ *   Dn = MD5("HWOLT" | uppercase_hex(SN) | "HWONT" | 88 77)
+ * The firmware hard-codes a 29-byte template with the 16-byte SN slot at offset 5
+ * and a trailing NUL, so the MD5 input is the 28-byte C string without the NUL. */
+static void sec_aes_ecb_key(struct omci_ctx *ctx, struct mib *mib, bool down, u8 out[16])
 {
 	static const char hex[] = "0123456789ABCDEF";
-	static const u8 zero[3] = { 0 };
+	static const u8 suffix_up[2] = { 0x55u, 0x66u };
+	static const u8 suffix_dn[2] = { 0x88u, 0x77u };
 	u8 sn[8], ascii[16];
 	struct ui_md5 md5;
 
@@ -479,36 +485,55 @@ static void sec_aes_key(struct omci_ctx *ctx, struct mib *mib, u8 out[16])
 	ui_md5_init(&md5);
 	ui_md5_update(&md5, (const u8 *)"HWOLT", 5u);
 	ui_md5_update(&md5, ascii, sizeof ascii);
-	ui_md5_update(&md5, zero, sizeof zero);
+	ui_md5_update(&md5, (const u8 *)"HWONT", 5u);
+	ui_md5_update(&md5, down ? suffix_dn : suffix_up, 2u);
 	ui_md5_final(&md5, out);
 }
 
 static u8 sec_prepare_onu_challenge(struct omci_ctx *ctx, struct mib *mib)
 {
-	u8 source = 4u;
-	if (!g_have_explicit_psk) {
-		u8 first[16], key[16];
-		memcpy(first, g_sec.olt_chal, sizeof first);
-		sec_aes_key(ctx, mib, key);
-		omcid_aes128_decrypt(key, first, first);
-		static const u8 swap_off[] = { 0u, 4u, 6u, 8u };
-		for (u32 i = 0; i < ARRAY_LEN(swap_off); i++) {
-			u8 off = swap_off[i];
-			u8 tmp = first[off];
-			first[off] = first[off + 1u];
-			first[off + 1u] = tmp;
-		}
-		source = first[4] == 0u && first[5] == 0x83u && first[6] == 0u && first[7] == 0u &&
-			 memcmp(first + 10, "HWTC", 4) == 0 ? 2u : 3u;
+	u8 first[16], key[16];
+	u8 row0, row1, source, type;
+
+	/* OLT Attr 2 row 1: AES-ECB(Dn, plaintext), then 16-bit swaps at
+	 * 0/4/6/8. The ONU header echoes the pre-swap first two bytes. */
+	memcpy(first, g_sec.olt_chal, sizeof first);
+	sec_aes_ecb_key(ctx, mib, true, key);
+	omcid_aes128_decrypt(key, first, first);
+	row0 = first[0];
+	row1 = first[1];
+	static const u8 swap_off[] = { 0u, 4u, 6u, 8u };
+	for (u32 i = 0; i < ARRAY_LEN(swap_off); i++) {
+		u8 off = swap_off[i];
+		u8 tmp = first[off];
+		first[off] = first[off + 1u];
+		first[off + 1u] = tmp;
 	}
+	if (first[4] == 0x83u && first[5] == 0u && first[6] == 0u && first[7] == 0u &&
+	    memcmp(first + 10, "HWTC", 4) == 0) {
+		u8 s = first[14];
+		if (s >= 1u && s <= 4u) {
+			source = s;
+			type = 0u;
+		} else {
+			source = 3u;
+			type = 3u;
+		}
+	} else {
+		source = 3u;
+		type = 2u;
+	}
+	if (g_have_explicit_psk)
+		source = 4u;
 
 	memset(g_sec.onu_chal, 0, SEC_ONU_HEADER_BYTES);
-	set_be16(g_sec.onu_chal, SEC_ONU_CHAL_BYTES);
+	g_sec.onu_chal[0] = row0;
+	g_sec.onu_chal[1] = row1;
 	g_sec.onu_chal[2] = 0x21u;
 	g_sec.onu_chal[3] = 0x0bu;
 	g_sec.onu_chal[4] = 1u;
 	g_sec.onu_chal[9] = 5u;
-	g_sec.onu_chal[10] = source;
+	g_sec.onu_chal[10] = type;
 	memcpy(g_sec.onu_chal + 11, "HWTC", 4);
 	if (g_rng_fn)
 		g_rng_fn(g_sec.onu_chal + SEC_ONU_HEADER_BYTES, SEC_ONU_CHAL_BYTES - SEC_ONU_HEADER_BYTES);
@@ -516,8 +541,7 @@ static u8 sec_prepare_onu_challenge(struct omci_ctx *ctx, struct mib *mib)
 		default_rng(g_sec.onu_chal + SEC_ONU_HEADER_BYTES, SEC_ONU_CHAL_BYTES - SEC_ONU_HEADER_BYTES);
 	g_sec.onu_chal_len = SEC_ONU_CHAL_BYTES;
 
-	u8 key[16];
-	sec_aes_key(ctx, mib, key);
+	sec_aes_ecb_key(ctx, mib, false, key);
 	for (u32 off = 0; off < SEC_ONU_CHAL_BYTES; off += SEC_ROW_BYTES)
 		omcid_aes128_encrypt(key, g_sec.onu_chal + off, g_sec.onu_chal + off);
 	return source;
@@ -683,7 +707,8 @@ static void sec_run_step2(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 		return;
 	}
 
-	if (sec_huawei_mode(ctx, mib)) {
+	bool huawei = sec_huawei_mode(ctx, mib);
+	if (huawei) {
 		g_sec.psk_source = sec_prepare_onu_challenge(ctx, mib);
 	} else {
 		g_sec.psk_source = g_have_explicit_psk ? 4u : 2u;
@@ -724,12 +749,22 @@ static void sec_run_step2(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 
 	(void)omcid_avc_send(ctx, me, 5u);
 	(void)omcid_avc_send(ctx, me, 6u);
-	(void)omcid_avc_send(ctx, me, 9u);
+	/* Huawei's private handshake announces only the challenge and result; G.988 also announces Attr 9. */
+	if (!huawei)
+		(void)omcid_avc_send(ctx, me, 9u);
 }
 
 static void sec_run_step3(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
 	static const u8 pi_const[8] = { 0x31, 0x41, 0x59, 0x26, 0x53, 0x58, 0x97, 0x93 };
+	/* Huawei's private step 3 repeats the 8-byte constant to 16 bytes. */
+	static const u8 pi_const16[16] = {
+		0x31, 0x41, 0x59, 0x26, 0x53, 0x58, 0x97, 0x93,
+		0x31, 0x41, 0x59, 0x26, 0x53, 0x58, 0x97, 0x93,
+	};
+	bool huawei = sec_huawei_mode(ctx, mib);
+	const u8 *pi = huawei ? pi_const16 : pi_const;
+	u32 pi_len = huawei ? 16u : 8u;
 
 	if (g_sec.olt_chal_rows == 0u || g_sec.onu_chal_len == 0u || g_sec.olt_res_rows == 0u) {
 		me->data[O_ONU_AUTH_ST] = SEC_AUTH_FAILED;
@@ -765,7 +800,7 @@ static void sec_run_step3(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 	if (ct_eq16(expected, g_sec.olt_res)) {
 		/*
 		 * MSK      = AES-CMAC-128(PSK, OLT_challenge | ONU_challenge)
-		 * MSK_name = AES-CMAC-128(PSK, ONU_challenge | OLT_challenge | 0x3141592653589793)
+		 * MSK_name = AES-CMAC-128(PSK, ONU_challenge | OLT_challenge | pi constant)
 		 */
 		u8 msk_in[SEC_MAX_CHAL + SEC_ONU_CHAL_BYTES];
 		u32 mpos = 0;
@@ -776,14 +811,14 @@ static void sec_run_step3(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 		omcid_aes_cmac128(psk, msk_in, mpos, g_sec.msk);
 		g_sec.msk_valid = true;
 
-		u8 name_in[SEC_ONU_CHAL_BYTES + SEC_MAX_CHAL + 8u];
+		u8 name_in[SEC_ONU_CHAL_BYTES + SEC_MAX_CHAL + 16u];
 		u32 npos = 0;
 		memcpy(name_in + npos, g_sec.onu_chal, g_sec.onu_chal_len);
 		npos += g_sec.onu_chal_len;
 		memcpy(name_in + npos, g_sec.olt_chal, olt_len);
 		npos += olt_len;
-		memcpy(name_in + npos, pi_const, 8u);
-		npos += 8u;
+		memcpy(name_in + npos, pi, pi_len);
+		npos += pi_len;
 		omcid_aes_cmac128(psk, name_in, npos, me->data + O_MSK_NAME);
 
 		me->data[O_ONU_AUTH_ST] = SEC_AUTH_SUCCESS;
