@@ -535,6 +535,8 @@ bool omcid_module_made(u16 cls);
 bool omcid_module_keeps(u16 cls);
 bool omcid_persona_module_gives(u16 cls);
 bool omcid_persona_inst_states(u16 cls);
+bool omcid_persona_names_class(u16 cls);   /* ours (prx300): its class set, an own class entry or a row in force names cls */
+bool omcid_persona_row_gives(u16 cls, u16 id);   /* ours (prx300): a list row in force of cls holds instance id */
 bool omcid_persona_rows_whole(const struct omcid_persona *d);
 bool omcid_persona_inst_line(u16 cls, bool model_text);
 /* ... and of a template line the class test passed, its instance inst — read AFTER the owner's transform (its slot): a class in

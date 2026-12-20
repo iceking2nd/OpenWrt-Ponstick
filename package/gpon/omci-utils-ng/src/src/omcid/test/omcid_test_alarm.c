@@ -691,6 +691,14 @@ static void t_events_link(void)
 	expect(u->data[6] == 0x00, "link: speed 3 (200M) -> 0");
 	link_ev(0, 1, 5, 1);
 	expect(u->data[6] == 0x03, "link: 2.5G -> 3 (stock reports GbE)");
+	link_ev(0, 1, OMCID_LAN_SPEED_10000, 1);
+	expect(u->data[6] == 0x04 && !alarm_on(u, 0), "link: 10G (OMCID_LAN_SPEED_10000, the PRX300 host link) -> 4");
+	link_ev(0, 1, OMCID_LAN_SPEED_10000, 2);
+	expect(u->data[6] == 0x04, "link: 10G half -> 0x14, not a code point: refused by the validate (0x04 kept)");
+	link_ev(0, 1, 6, 1);
+	expect(u->data[6] == 0x00, "link: speed 6 (the driver's UNKNOWN) -> 0, as before");
+	link_ev(0, 1, 5, 1);
+	expect(u->data[6] == 0x03, "link: back to 2.5G -> 3 (the state the cases below start from)");
 	link_ev(0, 1, 0, 2);
 	/*@ 0x10 is not among Configuration ind's code points (0 1 2 3 17 18 19): stock2's me_data_write runs the class validate
 	 * (@0x40b06a, default_me_validate 0x42a980) and refuses the write (-7 @0x40b092), so nothing is stored and the event's

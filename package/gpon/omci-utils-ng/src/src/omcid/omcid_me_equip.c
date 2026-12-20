@@ -295,9 +295,10 @@ enum omci_result omcid_equip_volatile_read(struct omci_ctx *ctx, const struct me
 				return OMCI_MR_PROC_ERR;
 			data[0] = sr;                          /* 0x410874 */
 		}
-		if (mask & 0x0040u) {                      /* 0x41081c: upload -> 0 without a driver read */
+		if (mask & 0x0040u) {                      /* 0x41081c: upload -> 0 without a driver read (unless upload_levels) */
 			v = 0;
-			if (!upload && omci_api_ani_g_optical_signal_level_get(ctx, me->instance, &v) != 0)
+			if ((!upload || omcid_equip_upload_levels()) &&
+			    omci_api_ani_g_optical_signal_level_get(ctx, me->instance, &v) != 0)
 				return OMCI_MR_PROC_ERR;
 			set_be16(data + 11, v);
 		}
@@ -307,9 +308,10 @@ enum omci_result omcid_equip_volatile_read(struct omci_ctx *ctx, const struct me
 				return OMCI_MR_PROC_ERR;
 			set_be16(data + 15, v);
 		}
-		if (mask & 0x0004u) {                      /* 0x410778: upload -> 0 */
+		if (mask & 0x0004u) {                      /* 0x410778: upload -> 0 (unless upload_levels) */
 			v = 0;
-			if (!upload && omci_api_ani_g_tx_optical_level_get(ctx, me->instance, &v) != 0)
+			if ((!upload || omcid_equip_upload_levels()) &&
+			    omci_api_ani_g_tx_optical_level_get(ctx, me->instance, &v) != 0)
 				return OMCI_MR_PROC_ERR;
 			set_be16(data + 17, v);
 		}

@@ -16,6 +16,7 @@
  * The group's reset hook empties it at MIB build (ctx NULL) and applies stock2's MIB-Reset rules (ctx set).
  */
 #include "omcid_alarm.h"
+#include "omcid_uni.h"       /* OMCID_LAN_SPEED_10000: a link-state event's 10G speed */
 #include "omcid_present.h"   /*@ W1440 S4c: a bound entity's notifications, an internal one's silence */
 #include "omcid_pool.h"      /* the Get-all-alarms snapshot past its static part */ /*@ W874 */
 #include "omcid_loopdet.h"   /* ME 65528: its timers ride on this group's tick, its event 21 on the switch below */
@@ -917,6 +918,7 @@ int omcid_alarm_onu_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 len)
 			case 1: l.cfg = 1; break;
 			case 2: l.cfg = 2; break;
 			case 4: case 5: l.cfg = 3; break;
+			case OMCID_LAN_SPEED_10000: l.cfg = 4; break;   /* ours: 10 Gb/s Ethernet (PRX300, omcid_uni.h) */
 			default: l.cfg = 0; break;
 			}
 			if (get_be32(data + 16) == 2)

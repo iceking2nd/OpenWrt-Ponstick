@@ -657,6 +657,47 @@ static bool in_list(const u16 *a, u32 n, u16 v)
 /* THE MODEL STATES class cls IN FORCE (it gives the class): a row of the class in force — in any mode: a class with a row in
  * any mode is stated in every mode, empty where none of its rows holds — or its not_created, while the statement is whole (the
  * compiled form keeps no evidence of its own for it) */
+/* ours (prx300): the model in force states cls as a class its stock ONT has — its class set names it, a class entry of its own
+ * names it (a known-false one aside), or a row of it is in force (a `not_created` statement aside: that says the stock ONT
+ * makes none). What keeps ME 332 in the MIB while enhanced security control is off (omcid_mib.c mib_register_classes) */
+bool omcid_persona_names_class(u16 cls)
+{
+	const struct omcid_lib_class *lc;
+	const struct omcid_inst *in;
+	int l;
+	if (!g_have)
+		return false;
+	if (omcid_persona_states(cls))
+		return true;
+	lc = omcid_prof_lib_class_now(RUN, cls);
+	if (lc && !lc->unknown)
+		return true;
+	in = run_inst(&l);
+	for (u32 i = 0; in && i < in->nrows; i++)
+		if (in->rows[i].cls == cls)
+			return row_on(&in->rows[i], l);
+	return false;
+}
+
+/* ours (prx300): a list row in force of cls holds instance id — the stock ONT has that instance */
+bool omcid_persona_row_gives(u16 cls, u16 id)
+{
+	const struct omcid_inst *in;
+	int l;
+	if (!g_have)
+		return false;
+	in = run_inst(&l);
+	for (u32 i = 0; in && i < in->nrows; i++) {
+		const struct omcid_inst_row *r = &in->rows[i];
+		if (r->cls != cls || r->parent || !row_on(r, l))
+			continue;
+		for (u16 j = 0; j < r->nids; j++)
+			if (r->ids[j] == id)
+				return true;
+	}
+	return false;
+}
+
 bool omcid_persona_inst_states(u16 cls)
 {
 	int l;

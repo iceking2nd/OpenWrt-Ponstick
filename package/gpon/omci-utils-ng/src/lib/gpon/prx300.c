@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* prx300.c — MaxLinear PRX300 / PRX126 hardware backend (pon_mbox Generic Netlink + SFF-8472 DDM). */
 #include "gpon/prx300.h"
+#include "sha256/sha256.h"
 #include "gpon/gpon.h"
 #include "base/base.h"
 #include <string.h>
@@ -370,13 +371,21 @@ int prx300_fec_counters_get(struct prx300_fec_counters *fc)
 	n = prx300_mbox_send(PRX300_FEC_COUNTERS_CMD_ID, PRX300_MBOX_D_READ, NULL, 0, rep, sizeof rep);
 	if (n < 56)
 		return n < 0 ? n : -EPROTO;
-
-	memset(fc, 0, sizeof *fc);
-	fc->words_corr = ((u64)rep[15] << 32) | (u64)get_be32(rep + 16);
-	fc->words_uncorr = ((u64)rep[23] << 32) | (u64)get_be32(rep + 24);
-	fc->bytes_corr = ((u64)rep[31] << 32) | (u64)get_be32(rep + 32);
-	fc->fec_sec = (u64)get_be32(rep + 52);
+	prx300_fec_decode(rep, fc);
 	return 0;
+}
+
+void prx300_fec_decode(const u8 *rep, struct prx300_fec_counters *fc)
+{
+	memset(fc, 0, sizeof *fc);
+	/* the stock libpon's decoding (prx300.h): until now these three were read one field off — @0x0f as the corrected
+	 * codewords, @0x17 as the uncorrectable ones, @0x1f as the corrected bytes */
+	fc->bytes_corr = ((u64)rep[15] << 32) | (u64)get_be32(rep + 16);
+	fc->words_corr = ((u64)rep[23] << 32) | (u64)get_be32(rep + 24);
+	fc->words_uncorr = ((u64)rep[31] << 32) | (u64)get_be32(rep + 32);
+	fc->frames = ((u64)rep[39] << 32) | (u64)get_be32(rep + 40);
+	fc->words = fc->frames * PRX300_FEC_WORDS_PER_FRAME;
+	fc->fec_sec = (u64)get_be32(rep + 52);
 }
 
 void prx300_at24_ensure_bound(void)
@@ -632,6 +641,65 @@ int prx300_gsw_rmon_ctp(u16 logical_port, u32 subif_group,
 	if (tx_bytes) *tx_bytes = tx_b;
 	if (rx_pkts) *rx_pkts = cnt.nRxGoodPkts;
 	if (tx_pkts) *tx_pkts = tx_p;
+	return 0;
+}
+
+/* every RMON count of one CTP for the PM counters (prx300.h enum prx300_rmon_ctr). Unlike prx300_gsw_rmon_ctp no PCE-bypass
+ * fallback: a counter that switched source would run backwards */
+static int prx300_rmon_read_hw(u16 logical_port, u32 subif_group, struct prx300_rmon *out)
+{
+	struct prx_gsw_rmon_port_cnt c;
+	int fd, rc;
+
+	fd = open(PRX_SWAPI_DEV, O_RDWR | O_CLOEXEC);
+	if (fd < 0)
+		return -errno;
+	memset(&c, 0, sizeof c);
+	c.ePortType = 2u; /* GSW_CTP_PORT */
+	c.nPortId = logical_port;
+	c.nSubIfIdGroup = subif_group;
+	rc = ioctl(fd, PRX_GSW_RMON_PORT_GET, &c);
+	if (rc < 0)
+		rc = -errno;
+	else if (rc > 0)
+		rc = -EIO;
+	close(fd);
+	if (rc != 0)
+		return rc;
+	memset(out, 0, sizeof *out);
+	out->v[PRX300_RMON_RX_PKTS] = c.nRxGoodPkts;
+	out->v[PRX300_RMON_RX_BYTES] = c.nRxGoodBytes;
+	out->v[PRX300_RMON_RX_BC] = c.nRxBroadcastPkts;
+	out->v[PRX300_RMON_RX_MC] = c.nRxMulticastPkts;
+	out->v[PRX300_RMON_RX_FCS] = c.nRxFCSErrorPkts;
+	out->v[PRX300_RMON_RX_UNDER] = c.nRxUnderSizeGoodPkts;
+	out->v[PRX300_RMON_RX_OVER] = c.nRxOversizeGoodPkts;
+	out->v[PRX300_RMON_RX_FRAG] = c.nRxUnderSizeErrorPkts;
+	out->v[PRX300_RMON_RX_ALIGN] = c.nRxAlignErrorPkts;
+	out->v[PRX300_RMON_RX64] = c.nRx64BytePkts;
+	out->v[PRX300_RMON_RX127] = c.nRx127BytePkts;
+	out->v[PRX300_RMON_RX255] = c.nRx255BytePkts;
+	out->v[PRX300_RMON_RX511] = c.nRx511BytePkts;
+	out->v[PRX300_RMON_RX1023] = c.nRx1023BytePkts;
+	out->v[PRX300_RMON_RXMAX] = c.nRxMaxBytePkts;
+	out->v[PRX300_RMON_RX_DROP] = c.nRxDroppedPkts;
+	out->v[PRX300_RMON_TX_PKTS] = c.nTxGoodPkts;
+	out->v[PRX300_RMON_TX_BYTES] = c.nTxGoodBytes;
+	out->v[PRX300_RMON_TX_BC] = c.nTxBroadcastPkts;
+	out->v[PRX300_RMON_TX_MC] = c.nTxMulticastPkts;
+	out->v[PRX300_RMON_TX64] = c.nTx64BytePkts;
+	out->v[PRX300_RMON_TX127] = c.nTx127BytePkts;
+	out->v[PRX300_RMON_TX255] = c.nTx255BytePkts;
+	out->v[PRX300_RMON_TX511] = c.nTx511BytePkts;
+	out->v[PRX300_RMON_TX1023] = c.nTx1023BytePkts;
+	out->v[PRX300_RMON_TXMAX] = c.nTxMaxBytePkts;
+	out->v[PRX300_RMON_TX_SGL_COL] = c.nTxSingleCollCount;
+	out->v[PRX300_RMON_TX_MUL_COL] = c.nTxMultCollCount;
+	out->v[PRX300_RMON_TX_LATE_COL] = c.nTxLateCollCount;
+	out->v[PRX300_RMON_TX_EXC_COL] = c.nTxExcessCollCount;
+	out->v[PRX300_RMON_TX_DROP] = c.nTxDroppedPkts;
+	out->v[PRX300_RMON_TX_OVER] = c.nTxOversizeGoodPkts;
+	out->v[PRX300_RMON_TX_UNDER] = c.nTxUnderSizeGoodPkts;
 	return 0;
 }
 
@@ -3496,6 +3564,61 @@ static void prx300_pon_bringup(u8 want_mode, bool already_reset)
 	}
 }
 
+u32 prx300_lan_speed_mode(bool up, u32 mbps)
+{
+	if (up) {
+		switch (mbps) {
+		case 10u: return 1u;     /* LAN_MODE_SPEED_10 */
+		case 100u: return 2u;    /* LAN_MODE_SPEED_100 */
+		case 1000u: return 4u;   /* LAN_MODE_SPEED_1000 */
+		case 2500u: return 5u;   /* LAN_MODE_SPEED_2500 */
+		default: break;
+		}
+	}
+	return PRX300_LAN_SPEED_10000;
+}
+
+bool prx300_lan_link_step(u64 now_ms, bool up, u32 mbps, u8 out[20])
+{
+	static bool have;
+	static u32 last_state, last_speed;
+	static u64 last_sent;
+	u32 state = up ? 1u : 0u, speed = prx300_lan_speed_mode(up, mbps);
+
+	if (!out)
+		return false;
+	if (have && state == last_state && speed == last_speed && now_ms - last_sent < 5000u)
+		return false;
+	memset(out, 0, 20u);
+	set_be32(out + 0, 0u);                       /* port: the one LAN port (port map 0 -> 0) */
+	set_be32(out + 4, have ? last_state : 0u);   /* old */
+	set_be32(out + 8, state);                    /* new: != 0 = up */
+	set_be32(out + 12, speed);                   /* enum lan_mode_speed (+ PRX300_LAN_SPEED_10000) */
+	set_be32(out + 16, 1u);                      /* duplex: FULL (10GBASE-R, 2500BASE-X, 1000BASE-X) */
+	have = true;
+	last_state = state;
+	last_speed = speed;
+	last_sent = now_ms;
+	return true;
+}
+
+bool prx300_lan_link_event(u64 now_ms, u8 out[20])
+{
+	static u64 last_poll;
+	static bool polled;
+	bool up = false;
+	u32 mbps = 0u;
+
+	if (!prx300_is_active())
+		return false;
+	if (polled && now_ms - last_poll < 1000u)
+		return false;
+	polled = true;
+	last_poll = now_ms;
+	(void)prx300_lan_status(&up, &mbps);
+	return prx300_lan_link_step(now_ms, up, mbps, out);
+}
+
 void prx300_link_recovery_tick(u64 now_ms)
 {
 	static u64 last_poll_ms = 0;
@@ -3884,6 +4007,431 @@ void prx300_gem_enc_hint(u16 gem_port_id, u8 enc_ring)
 
 /* ---- PRX300 omcid Falcon-ioctl translator ---- */
 
+/* ============================================================================================================ PM counters
+ * OMCI performance monitoring on the PRX126. Falcon's mod_onu kept every PM counter itself — per counter the current 15-min
+ * interval and the previous one, swapped at its interval end, the interval restarted by FIO_ONU_SYNC_TIME_SET — and omcid reads
+ * them with the PM ioctls of omcid_pm.h. Until now this layer answered those with the default no-op, so the OLT read 0 from
+ * every FEC, GEM port and Ethernet PM ME (the bytes and frames included). The PRX126 has running totals instead: GSWIP RMON per
+ * CTP (32-bit frame counts, 64-bit byte counts; the UNI is logical port 4 sub-interface group 0, a GEM port logical port 2
+ * sub-interface group <its slot> — the gem netdev's IFLA_PON_GEM_IDX; on the PON side RMON rx is downstream, from the OLT: the
+ * GEM ports' rx bytes add up to the UNI's tx bytes) and the PON firmware's FEC counters (0x2081). So this layer keeps, per
+ * counter, a 64-bit running total (a 32- or 40-bit hardware count extended across its wrap), the total when the current
+ * interval began and the previous interval's count: sampled each second from omcid's PM tick (prx300_pm_tick) and on every
+ * read. Nothing on the PRX126 raises Falcon's ONU_EVENT_15MIN_INTERVAL_END, so omcid's own PM tick ends the interval (the
+ * interval end time the OLT reads): it calls prx300_pm_interval_end, and omcid_pm_interval_end for the counters it keeps
+ * itself (334/425), on the same tick. Synchronize time (FIO_ONU_SYNC_TIME_SET) starts a new interval. */
+#define PM_IOC_GTC_COUNTER_GET    0xc0b0030eu   /* omcid_pm.h: 176 B {reset_mask, curr, gtc_cnt_value (21 u64)} */
+#define PM_IOC_GTC_COUNTER_RESET  0x80080312u   /* 8 B {reset_mask, curr} */
+#define PM_IOC_GEM_COUNTER_GET    0xc02c042fu   /* 44 B {gpix, reset_mask, curr, rx {frames, bytes}, tx {frames, bytes}} */
+#define PM_IOC_GEM_COUNTER_RESET  0x800c0433u   /* 12 B {gpix, reset_mask, curr} */
+#define PM_IOC_GEM_TOTAL_GET      0xc024046du   /* 36 B {gpix, rx {frames, bytes}, tx {frames, bytes}} since the start */
+#define PM_IOC_LAN_COUNTER_GET    0xc180070au   /* 384 B {index, reset_mask u64, curr, lan_cnt_val (46 u64) @16} */
+#define PM_IOC_LAN_COUNTER_RESET  0x8010070bu   /* 16 B {index, reset_mask u64, curr} */
+#define PM_IOC_LAN_TOTAL_GET      0xc1740724u   /* 372 B {index, lan_cnt_val @4} since the start */
+#define PM_IOC_SCE_COUNTER_GET    0xc00c046au   /* 12 B {type, index, counter} */
+#define PM_IOC_ONU_SYNC_TIME_SET  0x80080109u   /* 8 B: the Synchronize time action */
+
+struct pm_ctr {
+	u64 total;   /* since the hardware counter started */
+	u64 base;    /* the total when the current interval began */
+	u64 prev;    /* the previous interval's count */
+	u64 raw;     /* the hardware count at the last sample */
+};
+/* the FEC set — Falcon's gtc_cnt_value fields 5..9 (GTC_FEC_ERROR_CORR @0x28 .. GTC_FEC_SECONDS @0x48) */
+enum { PM_FEC_BYTES, PM_FEC_WCORR, PM_FEC_WUNCORR, PM_FEC_WORDS, PM_FEC_SECS, PM_FEC__N };
+#define PM_GTC_FEC_FIELD0 5u
+/* a GEM port's set — Falcon's gpe_cnt_gem_val */
+enum { PM_GEM_RXF, PM_GEM_RXB, PM_GEM_TXF, PM_GEM_TXB, PM_GEM__N };
+/* Falcon's lan_cnt_val field (u64 index: omcid_pm.h byte offset / 8) <- an RMON count; a field not listed reads 0 (37, a word
+ * Falcon's driver leaves unnamed, carries the undersized frames sent: omcid_pm.h LAN_TX_UNDERSIZED_PRX). The switch
+ * counts a good frame over 1518 octets as oversize and in no size bucket (its 1024..max bucket ends at 1518): rx_oversized (3)
+ * and tx1519 (29) carry them — a VLAN-tagged full-size frame, 1522 octets, is one. Its good frames (0, 21) hold them too */
+static const struct { u8 field, ctr; } g_pm_lan_map[] = {
+	{ 0, PRX300_RMON_RX_PKTS }, { 1, PRX300_RMON_RX_BYTES }, { 2, PRX300_RMON_RX_UNDER }, { 3, PRX300_RMON_RX_OVER },
+	{ 4, PRX300_RMON_RX64 }, { 5, PRX300_RMON_RX127 }, { 6, PRX300_RMON_RX255 }, { 7, PRX300_RMON_RX511 },
+	{ 8, PRX300_RMON_RX1023 }, { 9, PRX300_RMON_RXMAX }, { 11, PRX300_RMON_RX_DROP }, { 14, PRX300_RMON_RX_BC },
+	{ 15, PRX300_RMON_RX_MC }, { 18, PRX300_RMON_TX_MC }, { 19, PRX300_RMON_TX_BC }, { 21, PRX300_RMON_TX_PKTS },
+	{ 22, PRX300_RMON_TX_BYTES }, { 23, PRX300_RMON_TX64 }, { 24, PRX300_RMON_TX127 }, { 25, PRX300_RMON_TX255 },
+	{ 26, PRX300_RMON_TX511 }, { 27, PRX300_RMON_TX1023 }, { 28, PRX300_RMON_TXMAX }, { 29, PRX300_RMON_TX_OVER },
+	{ 30, PRX300_RMON_RX_FCS },
+	{ 31, PRX300_RMON_RX_ALIGN }, { 32, PRX300_RMON_RX_FRAG }, { 37, PRX300_RMON_TX_UNDER }, { 38, PRX300_RMON_TX_EXC_COL },
+	{ 39, PRX300_RMON_TX_LATE_COL }, { 40, PRX300_RMON_TX_SGL_COL }, { 41, PRX300_RMON_TX_MUL_COL },
+	{ 45, PRX300_RMON_TX_DROP },
+};
+#define PM_LAN_FIELDS 46u   /* lan_cnt_val: 368 B */
+
+static struct {
+	bool fec_on, lan_on;
+	struct pm_ctr fec[PM_FEC__N];
+	struct pm_ctr lan[PRX300_RMON__N];
+	struct { bool on; u16 gem_id; struct pm_ctr c[PM_GEM__N]; } gem[256];
+} g_pm;
+static struct prx300_pm_src g_pm_src;
+static bool g_pm_src_set;
+
+static int pm_fec_hw(struct prx300_fec_counters *fc) { return prx300_fec_counters_get(fc); }
+
+void prx300_pm_set_src(const struct prx300_pm_src *src)
+{
+	memset(&g_pm, 0, sizeof g_pm);
+	memset(&g_pm_src, 0, sizeof g_pm_src);
+	if (src)
+		g_pm_src = *src;
+	if (!g_pm_src.fec)
+		g_pm_src.fec = pm_fec_hw;
+	if (!g_pm_src.rmon)
+		g_pm_src.rmon = prx300_rmon_read_hw;
+	if (!g_pm_src.gtc)
+		g_pm_src.gtc = prx300_gtc_status_get;
+	g_pm_src_set = true;
+}
+
+static void pm_src_init(void)
+{
+	if (!g_pm_src_set)
+		prx300_pm_set_src(NULL);
+}
+
+/* one hardware count into its counter: the first sample starts the total there (the count since the hardware started) and an
+ * interval there. A count below its last value is a wrap when the last value was in the top 1/16 of the counter's range (a
+ * 32-bit count at 10G line rate needs 18 s of minimum-size frames to cross that), else a counter that restarted (a port
+ * recreated): it counts from 0 */
+static void pm_ctr_sample(struct pm_ctr *c, u64 raw, u8 bits, u32 scale, bool first)
+{
+	u64 d;
+	if (first) {
+		c->raw = raw;
+		c->total = raw * scale;
+		c->base = c->total;
+		c->prev = 0;
+		return;
+	}
+	if (raw >= c->raw)
+		d = raw - c->raw;
+	else if (bits < 64u && c->raw >= (1ull << bits) - (1ull << (bits - 4u)))
+		d = raw + (1ull << bits) - c->raw;
+	else
+		d = raw;
+	c->raw = raw;
+	c->total += d * scale;
+}
+
+static u64 pm_val(const struct pm_ctr *c, bool curr)
+{
+	return curr ? c->total - c->base : c->prev;
+}
+
+/* a reset (Falcon's reset_mask: bit i = the set's field i + bit0) clears both intervals of each field it names */
+static void pm_reset_mask(struct pm_ctr *c, u32 n, u64 mask, u32 bit0)
+{
+	for (u32 i = 0; i < n; i++)
+		if (bit0 + i < 64u && (mask & (1ull << (bit0 + i)))) {
+			c[i].base = c[i].total;
+			c[i].prev = 0;
+		}
+}
+
+static void pm_swap(struct pm_ctr *c, u32 n)
+{
+	for (u32 i = 0; i < n; i++) {
+		c[i].prev = c[i].total - c[i].base;
+		c[i].base = c[i].total;
+	}
+}
+
+static void pm_restart(struct pm_ctr *c, u32 n)
+{
+	for (u32 i = 0; i < n; i++) {
+		c[i].base = c[i].total;
+		c[i].prev = 0;
+	}
+}
+
+static void pm_each(void (*fn)(struct pm_ctr *, u32))
+{
+	if (g_pm.fec_on)
+		fn(g_pm.fec, PM_FEC__N);
+	if (g_pm.lan_on)
+		fn(g_pm.lan, PRX300_RMON__N);
+	for (u32 s = 1; s < 256u; s++)
+		if (g_pm.gem[s].on)
+			fn(g_pm.gem[s].c, PM_GEM__N);
+}
+
+static void pm_fec_sample(void)
+{
+	struct prx300_fec_counters fc;
+	bool first = !g_pm.fec_on;
+	memset(&fc, 0, sizeof fc);
+	if (g_pm_src.fec(&fc) != 0)
+		return;   /* a failed read: the last sample stands */
+	pm_ctr_sample(&g_pm.fec[PM_FEC_BYTES], fc.bytes_corr, 40u, 1u, first);
+	pm_ctr_sample(&g_pm.fec[PM_FEC_WCORR], fc.words_corr, 40u, 1u, first);
+	pm_ctr_sample(&g_pm.fec[PM_FEC_WUNCORR], fc.words_uncorr, 40u, 1u, first);
+	pm_ctr_sample(&g_pm.fec[PM_FEC_WORDS], fc.frames, 40u, PRX300_FEC_WORDS_PER_FRAME, first);
+	pm_ctr_sample(&g_pm.fec[PM_FEC_SECS], fc.fec_sec, 32u, 1u, first);
+	g_pm.fec_on = true;
+}
+
+static void pm_lan_sample(void)
+{
+	struct prx300_rmon r;
+	bool first = !g_pm.lan_on;
+	if (g_pm_src.rmon(PRX300_LAN_LPORT, 0u, &r) != 0)
+		return;
+	for (u32 i = 0; i < PRX300_RMON__N; i++)
+		pm_ctr_sample(&g_pm.lan[i], r.v[i], (i == PRX300_RMON_RX_BYTES || i == PRX300_RMON_TX_BYTES) ? 64u : 32u,
+			      1u, first);
+	g_pm.lan_on = true;
+}
+
+/* a GEM port's set follows its slot: a slot freed stops it, a slot another GEM port took starts it anew */
+static void pm_gem_sample(u32 slot)
+{
+	struct prx300_rmon r;
+	if (slot == 0u || slot >= 256u)
+		return;
+	if (!g_gems[slot].used || g_gems[slot].is_omci) {
+		g_pm.gem[slot].on = false;
+		return;
+	}
+	if (g_pm_src.rmon(PRX300_GEM_LPORT, slot, &r) != 0)
+		return;
+	bool first = !g_pm.gem[slot].on || g_pm.gem[slot].gem_id != (u16)g_gems[slot].gem_id;
+	struct pm_ctr *c = g_pm.gem[slot].c;
+	pm_ctr_sample(&c[PM_GEM_RXF], r.v[PRX300_RMON_RX_PKTS], 32u, 1u, first);
+	pm_ctr_sample(&c[PM_GEM_RXB], r.v[PRX300_RMON_RX_BYTES], 64u, 1u, first);
+	pm_ctr_sample(&c[PM_GEM_TXF], r.v[PRX300_RMON_TX_PKTS], 32u, 1u, first);
+	pm_ctr_sample(&c[PM_GEM_TXB], r.v[PRX300_RMON_TX_BYTES], 64u, 1u, first);
+	g_pm.gem[slot].on = true;
+	g_pm.gem[slot].gem_id = (u16)g_gems[slot].gem_id;
+}
+
+void prx300_pm_step(void)
+{
+	pm_src_init();
+	pm_fec_sample();
+	pm_lan_sample();
+	for (u32 s = 1; s < 256u; s++)
+		if (g_gems[s].used || g_pm.gem[s].on)
+			pm_gem_sample(s);
+}
+
+void prx300_iphost_mac_from_serial(const u8 *serial, u32 n, u8 mac[6])
+{
+	char s[16];
+	u32 len = 0;
+	u64 suffix = 0, v;
+	bool hex;
+	for (u32 i = 0; i < n && len < 12u; i++)
+		if (serial[i] != 0u)
+			s[len++] = (char)serial[i];
+	while (len > 0u && s[len - 1u] == '\n')
+		len--;
+	/* filterhex drops whitespace and keeps only whole hex pairs: from a six-character tail that is three pairs exactly when
+	 * all six are hex digits (fewer pairs make 8311 a malformed address: the fallback here) */
+	hex = len >= 6u;
+	for (u32 i = len >= 6u ? len - 6u : 0u; hex && i < len; i++)
+		hex = (s[i] >= '0' && s[i] <= '9') || (s[i] >= 'a' && s[i] <= 'f') || (s[i] >= 'A' && s[i] <= 'F');
+	if (hex) {
+		for (u32 i = len - 6u; i < len; i++)
+			suffix = suffix << 4 | (u64)(s[i] <= '9' ? s[i] - '0' : (s[i] | 0x20) - 'a' + 10);
+	} else {
+		struct sha256 c;
+		u8 d[SHA256_LEN];
+		sha256_init(&c);
+		sha256_update(&c, s, len);
+		sha256_final(&c, d);
+		suffix = ((u64)d[0] << 16) | ((u64)d[1] << 8) | d[2];   /* the first six hex digits */
+	}
+	v = ((0x10b36full << 24) | suffix) + 1u;
+	for (int i = 5; i >= 0; i--) {
+		mac[i] = (u8)v;
+		v >>= 8;
+	}
+}
+
+int prx300_iphost_mac(u8 mac[6])
+{
+	static const char *const eeprom[] = { "/sys/bus/i2c/devices/0-0050/eeprom", "/dev/sfp_eeprom0" };
+	u8 sn[12];
+	for (u32 i = 0; i < sizeof eeprom / sizeof eeprom[0]; i++) {
+		int fd = open(eeprom[i], O_RDONLY | O_CLOEXEC);
+		ssize_t n;
+		if (fd < 0)
+			continue;
+		n = pread(fd, sn, sizeof sn, 68);
+		close(fd);
+		if (n == (ssize_t)sizeof sn) {
+			prx300_iphost_mac_from_serial(sn, sizeof sn, mac);
+			return 0;
+		}
+	}
+	return -ENOENT;
+}
+
+void prx300_pm_tick(void)
+{
+	if (!prx300_is_active())
+		return;
+	prx300_pm_step();
+}
+
+/* the interval end: every counter sampled now, the interval up to here becomes the previous one */
+void prx300_pm_interval_end(void)
+{
+	prx300_pm_step();
+	pm_each(pm_swap);
+}
+
+static void pm_put64(u8 *p, u64 v)
+{
+	set_be32(p, (u32)(v >> 32));
+	set_be32(p + 4, (u32)v);
+}
+
+/* the UNI's lan_cnt_val at p (PM_LAN_FIELDS u64): the totals (total) or an interval (curr / previous) */
+static void pm_lan_fill(u8 *p, bool total, bool curr)
+{
+	memset(p, 0, PM_LAN_FIELDS * 8u);
+	if (!g_pm.lan_on)
+		return;
+	for (u32 i = 0; i < sizeof g_pm_lan_map / sizeof g_pm_lan_map[0]; i++) {
+		const struct pm_ctr *c = &g_pm.lan[g_pm_lan_map[i].ctr];
+		pm_put64(p + 8u * g_pm_lan_map[i].field, total ? c->total : pm_val(c, curr));
+	}
+}
+
+static void pm_lan_reset(u64 mask)
+{
+	for (u32 i = 0; i < sizeof g_pm_lan_map / sizeof g_pm_lan_map[0]; i++)
+		if (mask & (1ull << g_pm_lan_map[i].field))
+			pm_reset_mask(&g_pm.lan[g_pm_lan_map[i].ctr], 1u, 1u, 0u);
+}
+
+/* omcid's PM ioctls (the cases of prx300_omcid_ioctl): 1 = answered, 0 = not a PM ioctl */
+static int prx300_pm_ioctl(u32 cmd, u8 *b, u32 size, int *rc)
+{
+	*rc = 0;
+	switch (cmd) {
+	case PM_IOC_GTC_COUNTER_GET:
+		if (b && size >= 176u) {
+			u32 mask = get_be32(b + 0);
+			bool curr = get_be32(b + 4) != 0u;
+			pm_src_init();
+			pm_fec_sample();
+			memset(b + 8, 0, size - 8u);
+			if (g_pm.fec_on)
+				for (u32 i = 0; i < PM_FEC__N; i++)
+					pm_put64(b + 8u + 8u * (PM_GTC_FEC_FIELD0 + i), pm_val(&g_pm.fec[i], curr));
+			pm_reset_mask(g_pm.fec, PM_FEC__N, mask, PM_GTC_FEC_FIELD0);
+		}
+		return 1;
+	case PM_IOC_GTC_COUNTER_RESET:
+		if (b && size >= 4u) {
+			pm_src_init();
+			pm_fec_sample();
+			pm_reset_mask(g_pm.fec, PM_FEC__N, get_be32(b + 0), PM_GTC_FEC_FIELD0);
+		}
+		return 1;
+	case PM_IOC_GEM_COUNTER_GET:
+		if (b && size >= 44u) {
+			u32 slot = get_be32(b + 0), mask = get_be32(b + 4);
+			bool curr = get_be32(b + 8) != 0u;
+			memset(b + 12, 0, size - 12u);
+			if (slot > 0u && slot < 256u) {
+				pm_src_init();
+				pm_gem_sample(slot);
+				if (g_pm.gem[slot].on) {
+					for (u32 i = 0; i < PM_GEM__N; i++)
+						pm_put64(b + 12u + 8u * i, pm_val(&g_pm.gem[slot].c[i], curr));
+					pm_reset_mask(g_pm.gem[slot].c, PM_GEM__N, mask, 0u);
+				}
+			}
+		}
+		return 1;
+	case PM_IOC_GEM_COUNTER_RESET:
+		if (b && size >= 8u) {
+			u32 slot = get_be32(b + 0);
+			if (slot > 0u && slot < 256u) {
+				pm_src_init();
+				pm_gem_sample(slot);
+				if (g_pm.gem[slot].on)
+					pm_reset_mask(g_pm.gem[slot].c, PM_GEM__N, get_be32(b + 4), 0u);
+			}
+		}
+		return 1;
+	case PM_IOC_GEM_TOTAL_GET:
+		if (b && size >= 36u) {
+			u32 slot = get_be32(b + 0);
+			memset(b + 4, 0, size - 4u);
+			if (slot > 0u && slot < 256u) {
+				pm_src_init();
+				pm_gem_sample(slot);
+				if (g_pm.gem[slot].on)
+					for (u32 i = 0; i < PM_GEM__N; i++)
+						pm_put64(b + 4u + 8u * i, g_pm.gem[slot].c[i].total);
+			}
+		}
+		return 1;
+	case PM_IOC_LAN_TOTAL_GET:
+		if (b && size >= 4u + PM_LAN_FIELDS * 8u) {
+			bool uni = get_be32(b + 0) == 0u;   /* the PRX126's one UNI */
+			pm_src_init();
+			if (uni)
+				pm_lan_sample();
+			pm_lan_fill(b + 4, true, false);
+			if (!uni)
+				memset(b + 4, 0, PM_LAN_FIELDS * 8u);
+		}
+		return 1;
+	case PM_IOC_LAN_COUNTER_GET:
+		if (b && size >= 16u + PM_LAN_FIELDS * 8u) {
+			bool uni = get_be32(b + 0) == 0u;
+			u64 mask = ((u64)get_be32(b + 4) << 32) | get_be32(b + 8);
+			bool curr = get_be32(b + 12) != 0u;
+			pm_src_init();
+			if (uni)
+				pm_lan_sample();
+			pm_lan_fill(b + 16, false, curr);
+			if (!uni)
+				memset(b + 16, 0, PM_LAN_FIELDS * 8u);
+			else
+				pm_lan_reset(mask);
+		}
+		return 1;
+	case PM_IOC_LAN_COUNTER_RESET:
+		if (b && size >= 12u && get_be32(b + 0) == 0u) {
+			pm_src_init();
+			pm_lan_sample();
+			pm_lan_reset(((u64)get_be32(b + 4) << 32) | get_be32(b + 8));
+		}
+		return 1;
+	case PM_IOC_SCE_COUNTER_GET:
+		/* type 6 is a bridge port's egress frames (omcid_api_pm.c ext_bridge_port: the frames of the Ethernet extended PM
+		 * 334/425 downstream on a UNI-side port, beside the UNI's tx bytes). The PRX126 has one UNI and its GPE tables read
+		 * as zero, so every bridge port reads as the UNI's: its tx frames. Every other SCE count stays 0 */
+		if (b && size >= 12u) {
+			u32 type = get_be32(b + 0), v = 0;
+			if (type == 6u) {
+				pm_src_init();
+				pm_lan_sample();
+				if (g_pm.lan_on)
+					v = (u32)g_pm.lan[PRX300_RMON_TX_PKTS].total;
+			}
+			set_be32(b + 8, v);
+		}
+		return 1;
+	case PM_IOC_ONU_SYNC_TIME_SET:
+		/* Falcon restarts its interval here: the counters up to now, then a new current interval, no previous one */
+		prx300_pm_step();
+		pm_each(pm_restart);
+		return 1;
+	default:
+		return 0;
+	}
+}
+
 int prx300_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 {
 	u8 *b = (u8 *)data;
@@ -3896,6 +4444,8 @@ int prx300_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 
 	if (is_optic)
 		return 0;
+	if (prx300_pm_ioctl(cmd, b, size, &rc))
+		return rc;
 
 	switch (cmd) {
 	case 0x400c0111u: /* OMCID_IOC_ONU_PORTMAP_GET (12 B): cnt_lport @0, map[11] @1 */
@@ -3972,13 +4522,42 @@ int prx300_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 	case 0x402c0304u: { /* OMCID_IOC_GTC_STATUS_GET (44 B) */
 		u32 cur = 1u;
 		if (b && size >= 4u) {
+			struct prx300_gtc_status gs;
 			memset(b, 0, size);
 			(void)prx300_ploam_state_get(&cur, NULL, NULL);
 			set_be32(b + 0, cur);
+			/* @0x24 the ONU response time in ns, ANI-G attribute 13 (omci_api_ani_g_response_time_get): the PON FW's own
+			 * (0x2023 word 2: 34999 on a PRX126, where the operator's XSR151DK uploads 35000); a failed read leaves 0 */
+			pm_src_init();
+			if (size >= 0x28u && g_pm_src.gtc(&gs) == 0)
+				set_be32(b + 0x24, gs.response_time);
 		}
 		return 0;
 	}
-	case 0xc0340704u: /* OMCID_IOC_LAN_PORT_CFG_GET (52 B) */
+	case 0xc0340704u: { /* OMCID_IOC_LAN_PORT_CFG_GET (52 B): struct lan_port_cfg_751 (src/omcid/omcid_uni.h) */
+		/* The single LAN port (eth0_0, 10GBASE-R to the host) is always configured. Answer the config read in
+		 * lan_port_cfg_751's own layout, as Falcon's driver reports the SFP host lane (src/common/omng_host_lane.h).
+		 * omcid treats mode == OFF (0) as "LAN not available": it then hides ME 11 from the MIB upload, reports
+		 * its operational state disabled and skips its configuration. The caller's index is kept. */
+		if (b && size >= 52u) {
+			u32 index = get_be32(b + 0);
+			bool up = false;
+			u32 sp = 0u;
+			(void)prx300_lan_status(&up, &sp);
+			memset(b, 0, size);
+			set_be32(b + 0, index);
+			set_be32(b + 4, 1u);           /* uni_port_en */
+			set_be32(b + 8, 0xffffffffu);  /* mdio_dev_addr:     -1, no PHY (a SerDes host lane) */
+			set_be32(b + 12, 4u);          /* gmux_mode:         OMNG_HOST_LANE_GMUX */
+			set_be32(b + 16, 15u);         /* mode:              OMNG_HOST_LANE_MODE (TBI_PHY, not OFF) */
+			set_be32(b + 20, 1u);          /* duplex_mode:       OMNG_HOST_LANE_DUPLEX (FULL) */
+			set_be32(b + 24, 4u);          /* flow_control_mode: OMNG_HOST_LANE_FLOW */
+			/* speed_mode: the host link's rate (10G = PRX300_LAN_SPEED_10000: ME 11 sensed type 49) */
+			set_be32(b + 28, prx300_lan_speed_mode(up, sp));
+			set_be32(b + 40, 3u);          /* autoneg_mode:      OMNG_HOST_LANE_ANEG */
+		}
+		return 0;
+	}
 	case 0xc010070au: { /* FIO_LAN_PORT_STATUS_GET (16 B) */
 		bool up = false;
 		u32 sp = 0u;

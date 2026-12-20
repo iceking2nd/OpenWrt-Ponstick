@@ -131,6 +131,7 @@ static struct {
 	bool ext_fmt;
 	omcid_pm_iphost_fn iph;
 	void *iuser;
+	u32 rules;               /* OMCID_PM_* (omcid_pm.h): 0 = stock2's */
 } pm;
 
 /* ------------------------------------------------------------------------------------------------- byte helpers */
@@ -147,6 +148,12 @@ static void wrn(u8 *p, u8 n, u64 v)
 		p[i] = (u8)v;
 		v >>= 8;
 	}
+}
+/* a driver-kept count into its n-byte attribute: its low bytes (stock2), or at most the attribute's maximum (OMCID_PM_CLAMP) */
+static void put_cnt(u8 *p, u8 n, u64 v, bool clamp)
+{
+	u64 m = n >= 8u ? ~0ull : ((1ull << (8u * n)) - 1u);
+	wrn(p, n, clamp && v > m ? m : v);
 }
 
 static const struct me_attr *attr_of(const struct me_class *cls, u8 n)
@@ -215,6 +222,9 @@ void omcid_pm_set_notify(omcid_pm_notify_fn fn, void *user, bool extended)
 	pm.nuser = user;
 	pm.ext_fmt = extended;
 }
+
+void omcid_pm_set_rules(u32 rules) { pm.rules = rules; }
+u32 omcid_pm_rules(void) { return pm.rules; }
 
 void omcid_pm_set_iphost_source(omcid_pm_iphost_fn fn, void *user)
 {
@@ -418,7 +428,7 @@ static int persona_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, b
 		const struct me_attr *a = attr_of(me->cls, n);
 		u8 s = lc->src[n - 1];
 		if (a && s)
-			wrn(data + a->offset, a->size, sum[s] & (a->size >= 8 ? ~0ull : ((1ull << (8u * a->size)) - 1u)));
+			put_cnt(data + a->offset, a->size, sum[s], (pm.rules & OMCID_PM_CLAMP) != 0u);
 	}
 	return 0;
 }
@@ -428,6 +438,9 @@ static int counters_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 	u64 o[14];
 	u16 id = me->instance;
 	int rc = 0;
+	/* the narrowing of a driver-kept count (put_cnt). An INTERNAL class's fetch fills its absolute snapshot, never clamped:
+	 * internal_update takes the differences (its sum saturates under both rules) */
+	bool clamp = (pm.rules & OMCID_PM_CLAMP) && !is_internal(me->class_id);
 	switch (me->class_id) {
 	case PM_CLS_ETH_PMHD:
 	case PM_CLS_ETH_PMHD3:
@@ -440,12 +453,12 @@ static int counters_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 		if (rc != 0)
 			return PM_ERR_DRV;
 		for (u32 k = 0; k < 14u; k++)
-			set_be32(data + 3 + 4 * k, (u32)o[k]);
+			put_cnt(data + 3 + 4 * k, 4, o[k], clamp);
 		return 0;
 	case PM_CLS_ETH_PMHD2:
 		if (omci_api_ethernet_pmhd2_cnt_get(ctx, id, curr, false, &o[0]) != 0)
 			return PM_ERR_DRV;
-		set_be32(data + 3, (u32)o[0]);
+		put_cnt(data + 3, 4, o[0], clamp);
 		return 0;
 	case PM_CLS_BRIDGE_PMHD: {
 		u32 v = 0;
@@ -459,10 +472,10 @@ static int counters_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 		u32 tp_type, tp_ptr;
 		if (omci_api_mac_bridge_port_pmhd_cnt_get(ctx, id, curr, false, &fwd, &delay, &recv, &rdisc) != 0)
 			return PM_ERR_DRV;
-		set_be32(data + 3, (u32)fwd);
-		set_be32(data + 7, (u32)delay);
-		set_be32(data + 15, (u32)recv);
-		set_be32(data + 19, (u32)rdisc);
+		put_cnt(data + 3, 4, fwd, clamp);
+		put_cnt(data + 7, 4, delay, clamp);
+		put_cnt(data + 15, 4, recv, clamp);
+		put_cnt(data + 19, 4, rdisc, clamp);
 		rc = me_attr_u(mib, 47, id, 3, &tp_type);
 		if (rc != 0)
 			return rc;
@@ -475,7 +488,7 @@ static int counters_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 			return rc;
 		if (omci_api_mac_bridge_port_eth_pmhd_mtu_exceeded_discard_cnt_get(ctx, (u16)tp_ptr, curr, false, &mtu) != 0)
 			return PM_ERR_DRV;
-		set_be32(data + 11, (u32)mtu);
+		put_cnt(data + 11, 4, mtu, clamp);
 		return 0;
 	}
 	case PM_CLS_GEM_PMHD: {
@@ -486,9 +499,9 @@ static int counters_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 		if (fetch_gpix(ctx, mib, id, &gpix) != 0 ||
 		    omci_api_gem_port_pmhd_cnt_get(ctx, gpix, false, curr, NULL, &rxf, &rxb, &txb, &lost) != 0)
 			return PM_ERR_DRV;
-		wrn(data + 11, 5, rxf);
-		wrn(data + 16, 5, rxb);
-		wrn(data + 21, 5, txb);
+		put_cnt(data + 11, 5, rxf, clamp);
+		put_cnt(data + 16, 5, rxb, clamp);
+		put_cnt(data + 21, 5, txb, clamp);
 		set_be32(data + 3, lost);
 		return 0;
 	}
@@ -500,30 +513,30 @@ static int counters_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 			return PM_ERR_DRV;
 		wrn(data + 11, 8, rxb);
 		wrn(data + 19, 8, txb);
-		set_be32(data + 3, (u32)txf);
-		set_be32(data + 7, (u32)rxf);
+		put_cnt(data + 3, 4, txf, clamp);
+		put_cnt(data + 7, 4, rxf, clamp);
 		set_be32(data + 27, 0);
 		return 0;
 	}
 	case PM_CLS_GAL_PMHD:
 		if (omci_api_gal_ethernet_pmhd_cnt_get(ctx, id, curr, false, &o[0]) != 0)
 			return PM_ERR_DRV;
-		set_be32(data + 3, (u32)o[0]);
+		put_cnt(data + 3, 4, o[0], clamp);
 		return 0;
 	case PM_CLS_FEC_PMHD: {
-		u32 f[4] = { 0, 0, 0, 0 };
+		u64 f[4] = { 0, 0, 0, 0 };
 		u16 secs = 0;
 		rc = omci_api_fec_pmhd_cnt_get(ctx, id, false, curr, f, &secs);
 		for (u32 k = 0; k < 4u; k++)
-			set_be32(data + 3 + 4 * k, f[k]);
+			put_cnt(data + 3 + 4 * k, 4, f[k], clamp);
 		set_be16(data + 19, secs);
 		return rc != 0 ? PM_ERR_DRV : 0;
 	}
 	case PM_CLS_ENERGY_PMHD:
 		if (omci_api_energy_consumption_pmhd_cnt_get(ctx, id, curr, false, &o[0], &o[1]) != 0)
 			return PM_ERR_DRV;
-		set_be32(data + 3, (u32)o[0]);
-		set_be32(data + 7, (u32)o[1]);
+		put_cnt(data + 3, 4, o[0], clamp);
+		put_cnt(data + 7, 4, o[1], clamp);
 		return 0;
 	case PM_CLS_EXT_PMHD:
 	case PM_CLS_EXT_PMHD64: {
@@ -1079,9 +1092,14 @@ void omcid_pm_tick(struct omci_ctx *ctx, struct mib *mib, u32 elapsed_ms)
 static void sync_one(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
 	struct pm_slot *s = slot_of(me);
-	(void)ctx; (void)mib;
-	if (s)
-		memset(s->tca, 0, sizeof s->tca);
+	if (!s)
+		return;
+	memset(s->tca, 0, sizeof s->tca);
+	/* OMCID_PM_SYNC_CLEARS: an INTERNAL class's current and previous interval cleared, its baseline taken now (internal_sync,
+	 * what its Create runs — MaxLinear's pm_me_reset, which asks no accumulation mode: an extended PM in continuous accumulation
+	 * starts over too). The driver keeps the others: FIO_ONU_SYNC_TIME_SET restarts them */
+	if ((pm.rules & OMCID_PM_SYNC_CLEARS) && is_internal(me->class_id))
+		internal_sync(ctx, mib, me, s);
 }
 
 void omcid_pm_sync_reset(struct omci_ctx *ctx, struct mib *mib)

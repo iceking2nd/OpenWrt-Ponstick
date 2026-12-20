@@ -118,6 +118,9 @@
 #define LAN_MAC_CARRIER    (PM_LAN_VAL_MAC + 0x68u)
 #define LAN_MAC_SQE        (PM_LAN_VAL_MAC + 0x70u)
 #define LAN_TX_DROP        PM_LAN_VAL_TX_DROP
+/* PRX300 (prx300.c "PM counters"): the UNI's undersized frames sent (TxUnderSizeGoodPkts), in a lan_cnt_val word Falcon's
+ * driver leaves unnamed and 0 — read only under OMCID_PM_EXT_UNI */
+#define LAN_TX_UNDERSIZED_PRX (PM_LAN_VAL_MAC + 0x38u)
 /* gtc_cnt_value (168 B) u64 offsets; gtc_counters = {gtc_cnt_interval {reset_mask, curr} (8 B), val} (176 B) */
 #define GTC_FEC_ERROR_CORR    0x28u
 #define GTC_FEC_WORDS_CORR    0x30u
@@ -156,6 +159,32 @@ void omcid_pm_tick(struct omci_ctx *ctx, struct mib *mib, u32 elapsed_ms);
  * walks the MIB (interval_end_walker @0x40f590: history swap for INTERNAL MEs, TCA resend+clear). Needs event-mask bit 14
  * (stock2 enables 0x00346018 on onu_fd_nfc @0x43435c). */
 void omcid_pm_interval_end_event(struct omci_ctx *ctx, struct mib *mib);
+/*@ PRX300: the PM rules of the module's own stack — MaxLinear's omcid, the PRX126's stock firmware and 8311 — where they differ
+ * from stock2's (Lantiq). Read out of the 8311 omcid on the rea-vm (file addresses; the decompiles under re-8311-pm/):
+ *   OMCID_PM_CLAMP — a counter the driver keeps, written into an attribute narrower than it, stops at the attribute's maximum:
+ *     the PM update adds each delta to the interval's count and, when the sum carries past the attribute's width, stores the
+ *     width's maximum instead (@0x2fcc0 for 4 bytes; 1, 2, 5 and 8 bytes alike), so on XGS-PON a 15-min FEC PMHD reads
+ *     0xffffffff total codewords (~4.5e9 arrive). stock2 keeps the low bytes. (The counters the daemon keeps itself — the
+ *     INTERNAL classes — saturate under both rules: internal_update.)
+ *   OMCID_PM_SYNC_CLEARS — Synchronize time clears every PM ME's current and previous interval and takes a new baseline: the
+ *     ONU-G action (@0x683b8) walks the MIB into pm_me_sync -> pm_me_reset (@0x30930: attributes 3..16 of the current and the
+ *     history buffer zeroed, the absolute snapshot read anew). stock2 clears the TCA bitmaps only.
+ * 0 (the default) = stock2's rules; the daemon sets both on a PRX300 (whose driver-kept counters, prx300.c "PM counters",
+ * restart at FIO_ONU_SYNC_TIME_SET as these rules say) */
+#define OMCID_PM_CLAMP       0x1u
+#define OMCID_PM_SYNC_CLEARS 0x2u
+/*@   OMCID_PM_EXT_UNI — the Ethernet extended PM (334/425) on a UNI-side parent reports the UNI's own counts the way 8311 does:
+ *     its libponnet eth_ext_cnt_stats_parse (@0x36938) adds, by name, downstream TxDroppedPkts, TxBroadcastPkts,
+ *     TxMulticastPkts, TxUnderSizeGoodPkts, TxOversizeGoodPkts and upstream RxDroppedPkts, RxBroadcastPkts, RxMulticastPkts,
+ *     RxFCSErrorPkts, RxUnderSizeGoodPkts, RxOversizeGoodPkts into drop events, broadcast, multicast, (CRC errored,) undersize
+ *     and oversize frames (its name tables @0x88b30 / @0x88b98), and Tx/RxGoodPkts — which hold the oversize frames, good
+ *     frames over 1518 octets such as a VLAN-tagged full-size one of 1522, in no size bucket — into frames. stock2 reports
+ *     none of these for a bridge-port parent, a PPTP parent's drops from TMU / SCE counts (0 on the PRX126), no oversize
+ *     frames downstream, and adds rx_oversized to a PPTP parent's upstream rx_frames (Falcon's good frames leave them out;
+ *     the PRX126's hold them: counted twice) */
+#define OMCID_PM_EXT_UNI 0x4u
+void omcid_pm_set_rules(u32 rules);
+u32 omcid_pm_rules(void);
 /*@ pm_interval_end @0x40f810 with an explicit interval end time (the pipe's `ie`; the event above passes the api counter) */
 int  omcid_pm_interval_end(struct omci_ctx *ctx, struct mib *mib, u8 interval_end_time);
 /*@ The PM half of the Synchronize-time action (DATA: stock2 sync_time_action_handle @0x420924): interval end time = 0, the ms
@@ -256,7 +285,7 @@ int omci_api_gem_port_pmhd_cnt_get(struct omci_ctx *ctx, u32 gpix, bool reset, b
 int omci_api_gem_port_pmhd_thr_set(struct omci_ctx *ctx, u32 gpix, u32 a, u32 b, u32 c, u32 d, u32 e);
 #define OMCID_PM_GPIX_NONE 0xffffffffu   /* the PMHD's CTP is gone: the GTC reset only */
 int omci_api_gem_port_pmhd_cnt_reset(struct omci_ctx *ctx, u32 gpix);
-int omci_api_fec_pmhd_cnt_get(struct omci_ctx *ctx, u16 me_id, bool reset, bool curr, u32 out[4], u16 *fec_seconds);
+int omci_api_fec_pmhd_cnt_get(struct omci_ctx *ctx, u16 me_id, bool reset, bool curr, u64 out[4], u16 *fec_seconds);
 int omci_api_fec_pmhd_thr_set(struct omci_ctx *ctx, u16 me_id, const u32 thr[5]);
 int omci_api_gal_ethernet_pmhd_cnt_get(struct omci_ctx *ctx, u16 me_id, bool curr, bool reset, u64 *discarded);
 int omci_api_gal_ethernet_pmhd_thr_set(struct omci_ctx *ctx, u16 me_id, u32 thr0);

@@ -29,6 +29,7 @@
 
 #if defined(__mips__)
 #include "sysglue/omcid_glue.h"
+#include "gpon/prx300.h"   /* prx300_iphost_mac, PRX300_MGMT_IFNAME (a PRX300's IP host device) */
 
 #define AF_INET_ 2
 #define SIOCGIFADDR_    0x8915u
@@ -81,8 +82,14 @@ static int sys_if_hwaddr(void *user, const char *ifname, u8 mac[6])
 {
 	struct ifreq_ r;
 	(void)user;
-	if (ifreq_ioctl(ifname, SIOCGIFHWADDR_, &r) != 0)
+	if (ifreq_ioctl(ifname, SIOCGIFHWADDR_, &r) != 0) {
+		/* PRX300: THE IP host's device is pon_mgmt (omcid_me_uni.c iph_dev), which exists only with a management VLAN; with
+		 * none, ME 134 / 347 read zeros — report the MAC the module's stock firmware (MaxLinear's, as 8311 builds it) reports
+		 * there (prx300.h prx300_iphost_mac). A pon_mgmt that exists answers from its own MAC, as before */
+		if (prx300_is_active() && strcmp(ifname, PRX300_MGMT_IFNAME) == 0 && prx300_iphost_mac(mac) == 0)
+			return 0;
 		return -1;
+	}
 	memcpy(mac, r.u + 2, 6);   /* sockaddr.sa_data */
 	return 0;
 }

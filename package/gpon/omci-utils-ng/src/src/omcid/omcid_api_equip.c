@@ -24,22 +24,32 @@
 static struct omcid_equip_hooks g_hooks;
 static u64  g_start_us;      /* the SysUpTime origin (stock2: the timeval omci_init stores at ctx+8/+12) */
 static bool g_started;
+static bool g_uptime_from_boot;   /* omcid_equip_uptime_from_boot_set */
+static bool g_upload_levels;      /* omcid_equip_upload_levels_set */
 
 void omcid_equip_hooks_set(const struct omcid_equip_hooks *h)
 {
-	if (h)
+	if (h) {
 		g_hooks = *h;
-	else
+	} else {
 		memset(&g_hooks, 0, sizeof g_hooks);
+		g_uptime_from_boot = g_upload_levels = false;
+	}
 	g_started = g_hooks.clock_us != NULL;
 	g_start_us = g_started ? g_hooks.clock_us(g_hooks.user) : 0;
 }
+
+void omcid_equip_uptime_from_boot_set(bool on) { g_uptime_from_boot = on; }
+void omcid_equip_upload_levels_set(bool on) { g_upload_levels = on; }
+bool omcid_equip_upload_levels(void) { return g_upload_levels; }
 
 bool omcid_equip_uptime_us(u64 *us)
 {
 	if (!g_started)
 		return false;
-	*us = g_hooks.clock_us(g_hooks.user) - g_start_us;
+	/* from the clock's own zero (the daemon's clock is CLOCK_MONOTONIC: the boot) when the switch says so, else from the
+	 * hooks' setting (the daemon's start) */
+	*us = g_hooks.clock_us(g_hooks.user) - (g_uptime_from_boot ? 0u : g_start_us);
 	return true;
 }
 

@@ -883,6 +883,10 @@ static enum omci_result sec_set(struct omci_ctx *ctx, struct mib *mib, struct me
 	enum omci_result r = omci_tbl_set(ctx, mib, me, req, rsp);
 	if (r != OMCI_MR_OK)
 		return r;
+	/* Enhanced security control off (no gpon.onu.omci_psk): the class is registered only for a persona that states ME 332
+	 * (omcid_mib.c mib_register_classes) — it stores what the OLT writes and runs no authentication step */
+	if (!omcid_sec_enabled())
+		return r;
 
 	/* Writing step-1/step-3 input restarts that phase's status. */
 	if (mask & (BIT(1) | BIT(2)))

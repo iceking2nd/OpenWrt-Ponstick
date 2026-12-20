@@ -68,14 +68,64 @@ struct prx300_gtc_status {
 };
 int prx300_gtc_status_get(struct prx300_gtc_status *st);
 
-/* Query live FEC / GTC counters via PONFW 0x2081. */
+/* Query live FEC counters via PONFW 0x2081: the reply as MaxLinear's libpon decodes it (fapi_pon_fec_counters_get's callback
+ * @0xea68 in the PRX126 stock libpon.so.0.0.0, the `pon fec_counters_get` order bytes_corr words_corr words_uncorr words
+ * seconds): corrected bytes @0x0f, corrected codewords @0x17, uncorrectable codewords @0x1f (40 bits each), the downstream
+ * PHY frames @0x27 (40 bits; 627 FEC codewords each — libpon multiplies by 0x273), FEC errored seconds @0x34 (32 bits). */
 struct prx300_fec_counters {
 	u64 words_corr;
 	u64 words_uncorr;
 	u64 bytes_corr;
 	u64 fec_sec;
+	u64 frames;      /* downstream PHY frames */
+	u64 words;       /* every FEC codeword received: frames x PRX300_FEC_WORDS_PER_FRAME */
 };
+#define PRX300_FEC_WORDS_PER_FRAME 627u
 int prx300_fec_counters_get(struct prx300_fec_counters *fc);
+void prx300_fec_decode(const u8 *rep, struct prx300_fec_counters *fc);   /* a 0x2081 reply (56 B at least) */
+
+/* OMCI performance monitoring (prx300.c, "PM counters"): the counters omcid's PM ioctls read (omcid_pm.h), kept here from the
+ * PRX126's running totals — GSWIP RMON per CTP (the UNI: logical port 4, sub-interface group 0; a GEM port: logical port 2,
+ * sub-interface group = its slot) and the FEC counters above — with Falcon's current and previous 15-min intervals. */
+enum prx300_rmon_ctr {
+	PRX300_RMON_RX_PKTS, PRX300_RMON_RX_BYTES, PRX300_RMON_RX_BC, PRX300_RMON_RX_MC, PRX300_RMON_RX_FCS,
+	PRX300_RMON_RX_UNDER, PRX300_RMON_RX_OVER, PRX300_RMON_RX_FRAG, PRX300_RMON_RX_ALIGN, PRX300_RMON_RX64,
+	PRX300_RMON_RX127, PRX300_RMON_RX255, PRX300_RMON_RX511, PRX300_RMON_RX1023, PRX300_RMON_RXMAX, PRX300_RMON_RX_DROP,
+	PRX300_RMON_TX_PKTS, PRX300_RMON_TX_BYTES, PRX300_RMON_TX_BC, PRX300_RMON_TX_MC, PRX300_RMON_TX64, PRX300_RMON_TX127,
+	PRX300_RMON_TX255, PRX300_RMON_TX511, PRX300_RMON_TX1023, PRX300_RMON_TXMAX, PRX300_RMON_TX_SGL_COL,
+	PRX300_RMON_TX_MUL_COL, PRX300_RMON_TX_LATE_COL, PRX300_RMON_TX_EXC_COL, PRX300_RMON_TX_DROP,
+	PRX300_RMON_TX_OVER,     /* good frames over 1518 octets sent (a VLAN-tagged full-size frame is 1522): in no size bucket */
+	PRX300_RMON_TX_UNDER,
+	PRX300_RMON__N
+};
+struct prx300_rmon {
+	u64 v[PRX300_RMON__N];   /* as the switch counts them: the byte counts 64-bit, every other count 32-bit */
+};
+#define PRX300_LAN_LPORT       4u        /* the UNI's GSWIP logical port (sub-interface group 0) */
+#define PRX300_GEM_LPORT       2u        /* the PON's: a GEM port is the sub-interface group of its slot */
+/* where the counters come from: NULL members (or NULL) = the hardware. A test sets its own; setting a source starts every
+ * counter anew */
+struct prx300_pm_src {
+	int (*fec)(struct prx300_fec_counters *fc);
+	int (*rmon)(u16 logical_port, u32 subif_group, struct prx300_rmon *out);
+	int (*gtc)(struct prx300_gtc_status *st);   /* the PON FW status (0x2023): ANI-G's ONU response time, GTC_STATUS_GET */
+};
+void prx300_pm_set_src(const struct prx300_pm_src *src);
+void prx300_pm_step(void);           /* one sample of every counter, on any module (the test's entry) */
+void prx300_pm_tick(void);           /* omcid's 1-s PM tick: prx300_pm_step on a PRX300, nothing elsewhere */
+/* the 15-min interval end (omcid's PM tick, the interval end time the OLT reads — nothing on the PRX126 raises Falcon's
+ * ONU_EVENT_15MIN_INTERVAL_END): every counter sampled, its interval up to now becomes the previous one */
+void prx300_pm_interval_end(void);
+
+/* The IP host's MAC on a PRX300 whose IP host device (PRX300_MGMT_IFNAME) does not exist — no management VLAN —
+ * (omcid_sys_uni.c): the one the stock MaxLinear firmware as 8311
+ * builds it reports in ME 134 / 347 — 8311 lib/8311.sh get_8311_base_mac and lib/pon.sh pon_mac_get host: 10:B3:6F and the
+ * last six characters of the SFP serial number (A0h bytes 68..79, its NUL bytes and trailing newlines dropped as the shell's
+ * $(dd ...) drops them) when, whitespace removed, they are three hex pairs, else the first six hex digits of the serial's
+ * SHA-256 (8311's filterhex fallback; a serial ending in one or two hex pairs makes 8311 a malformed address, this one too);
+ * the IP host's is that base + 1 (8311_iphost_mac in the boot loader's environment, unset there, is not read). */
+void prx300_iphost_mac_from_serial(const u8 *serial, u32 n, u8 mac[6]);
+int prx300_iphost_mac(u8 mac[6]);   /* from the module's SFP EEPROM: 0, or < 0 when it cannot be read */
 
 /* Query PON firmware version string via PONFW_FW_VERSION_CMD_ID. */
 int prx300_fw_version_get(char *out, u32 cap);
@@ -135,6 +185,24 @@ void prx300_gem_enc_hint(u16 gem_port_id, u8 enc_ring);
 /* Periodic watchdog called by omcid: if stuck in O1 with valid optical RX signal
  * (e.g. after fiber unplug/replug or booting dark), re-run PON SerDes/FW bringup. */
 void prx300_link_recovery_tick(u64 now_ms);
+
+/* The LAN speed of the 10GBASE-R host link in the Falcon driver's enum lan_mode_speed numbering (the speed_mode of
+ * OMCID_IOC_LAN_PORT_CFG_GET and the speed of a LAN link-state event). The driver's own values end at 2500 (5) and
+ * UNKNOWN (6): 7 is this backend's 10G. = src/omcid/omcid_uni.h OMCID_LAN_SPEED_10000 (asserted there). */
+#define PRX300_LAN_SPEED_10000	7u
+
+/* eth0_0's link (up, Mb/s) as enum lan_mode_speed: 10 -> 1, 100 -> 2, 1000 -> 4, 2500 -> 5; any other rate, a link
+ * that is down or a speed sysfs does not give -> PRX300_LAN_SPEED_10000 (the port's 10GBASE-R configuration). */
+u32 prx300_lan_speed_mode(bool up, u32 mbps);
+
+/* A LAN link-state event as the Falcon driver posts it (OMCID_ONU_EV_LINK_STATE_CHANGE: {port, old, new, speed,
+ * duplex}, 5 x BE32, port 0, new != 0 = up, duplex 1 = FULL) for eth0_0, which posts none on PRX300:
+ *   prx300_lan_link_step   the pure part: given the link read at now_ms, fills out and returns true on the first call,
+ *                          when the state or speed changed, and otherwise every 5 s (omcid re-applies an unchanged state
+ *                          as a no-op; the repeat restores ME 11's Configuration ind after an OLT MIB reset)
+ *   prx300_lan_link_event  on PRX300 only: reads eth0_0 at most once a second and runs the step */
+bool prx300_lan_link_step(u64 now_ms, bool up, u32 mbps, u8 out[20]);
+bool prx300_lan_link_event(u64 now_ms, u8 out[20]);
 
 #define PRX300_SVC_VID_UNTAGGED	(-1)
 #define PRX300_SVC_VID_ANY	(-3)

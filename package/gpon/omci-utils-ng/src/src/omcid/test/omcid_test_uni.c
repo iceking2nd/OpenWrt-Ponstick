@@ -663,6 +663,9 @@ static void t_uni_pptp_get_destroy(void)
 	       "11 Get: sensed 47 (speed 5), oper 0 (mode on), config ind stored 0 (no hook) — the harness upload 00 2f .. 00");
 	g_lf.cfg[0].speed_mode = 1;
 	expect(xfer(&ctx, &mib, 2, OMCI_ACT_GET, 11, 0x0101, c, 2, rsp, &r) == 0 && r.content[3] == 22, "11 sensed: speed 1 -> 22");
+	g_lf.cfg[0].speed_mode = OMCID_LAN_SPEED_10000;
+	expect(xfer(&ctx, &mib, 9, OMCI_ACT_GET, 11, 0x0101, c, 2, rsp, &r) == 0 && r.content[3] == 49 && r.content[4] == 0,
+	       "11 sensed: speed 7 (10G, the PRX300 host link) -> 49, oper 0");
 	g_lf.cfg[0].speed_mode = 0;
 	g_lf.cfg[0].mode = 2;
 	expect(xfer(&ctx, &mib, 3, OMCI_ACT_GET, 11, 0x0101, c, 2, rsp, &r) == 0 && r.content[3] == 24, "11 sensed: auto on EPHY -> 24");
