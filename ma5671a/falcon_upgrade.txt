@@ -1,4 +1,11 @@
 从旧固件第一次升级到本固件（falcon_upgrade.sh）使用说明
+First-Time Upgrade Guide from Stock/Old Firmware (falcon_upgrade.sh)
+======================================================================
+[简体中文](#zh-cn) | [English](#english)
+
+
+======================================================================
+简体中文
 ======================================================================
 
 适用型号
@@ -12,7 +19,7 @@
 为什么升级前要先运行
 --------------------
 1. max_kernel_size：U-Boot 每次启动只从固件分区读取 max_kernel_size 这么多字节给内核。
-   原厂常见的 180000 比本固件的内核（2,031,616 字节）小，直接刷进去会因为内核读不全而无法启动；
+   原厂常见的 180000 比本固件的内核（约 2 MB）小，直接刷进去会因为内核读不全而无法启动；
    设成整个分区（如 740000）虽然能启动，但每次开机都要多读 7.25 MiB，拖慢启动。
    三种棒子都要在第一次写入本固件之前把它调好，之后本固件自己的升级会一直维护它。
 2. 诺基亚 G-010S-A 的分区：原厂布局每个固件分区只有 6144k，放不下本固件（约 6.3 MB），
@@ -137,3 +144,139 @@
     1  写入失败，提示里会说明当前状态
     2  检查没通过，拒绝执行，什么都没写
     3  参数错误（只支持 --dry-run 和 --flash 固件路径）
+
+
+======================================================================
+English
+======================================================================
+
+Supported Models
+----------------
+Huawei MA5671A, Nokia/Alcatel-Lucent G-010S-P, and Nokia G-010S-A (single universal script).
+Run this script as root on the stick's CURRENT old firmware (stock firmware, OpenWrt 19.07,
+older Peter-Pon, etc.). It is NOT bundled inside the firmware image; copy it to the stick first.
+Once the stick is running this firmware, use LuCI Web upgrade or `sysupgrade` directly for
+future updates — this script is only needed for the first-time migration.
+
+
+Why You Must Run This Before Flashing
+-------------------------------------
+1. max_kernel_size: U-Boot only reads `max_kernel_size` bytes from the firmware partition for
+   the kernel. Stock firmware typically sets `180000` (1.5 MiB), which is smaller than this
+   firmware's kernel (~2.0 MiB) and will fail to boot if flashed directly. Setting it to the
+   whole partition (e.g. `740000`) wastes 7.25 MiB of flash read on every boot. All three
+   models must adjust `max_kernel_size` before the first flash.
+2. Nokia G-010S-A partition layout: Stock G-010S-A only allocates 6144k per firmware slot,
+   which is too small for this firmware (~6.3 MB). Step 1 converts it to the SPS layout used
+   by MA5671A / G-010S-P: image0 = 7424k (0xC0000), image1 = 8192k (0x800000).
+3. Do NOT use old firmware's Web sysupgrade: OpenWrt 19.07 sysupgrade flips the active boot
+   slot BEFORE writing flash. If interrupted (for example, old `onu` driver's O1 watchdog
+   reboots sticks without fiber connected), U-Boot boots an empty slot and requires UART
+   recovery. This script's `--flash` writes first, verifies MD5, and flips the boot slot LAST.
+
+
+Workflow Overview
+-----------------
+    Huawei MA5671A / G-010S-P:          Step 1 (no reboot) -> Step 2 --flash -> reboot
+    Nokia G-010S-A (stock layout):      Step 1 -> copy backup off -> reboot -> Step 2 --flash -> reboot
+The script auto-detects the board via U-Boot version (`2015.04` = G-010S-A, others = SPS board).
+
+
+Step 1: Prepare Environment (run without --flash)
+-------------------------------------------------
+1. Copy the script to `/tmp` on the stick (old dropbear has no SFTP, so `-O` is required):
+       scp -O falcon_upgrade.sh root@<STICK_IP>:/tmp/
+
+2. Dry-run first (makes no writes):
+       sh /tmp/falcon_upgrade.sh --dry-run
+
+   Checks U-Boot bootcmd, partition layout in env, `/proc/mtd`, and `/etc/fw_env.config`, then
+   prints detected model, active slot, current env, and planned actions. Exits with code 2 if
+   any check fails.
+
+3. Apply preparation:
+       sh /tmp/falcon_upgrade.sh
+
+   Huawei MA5671A / G-010S-P (and G-010S-A already on SPS layout):
+     Only adjusts `max_kernel_size` (typically to `230000`). Works from either slot 0 or slot 1,
+     no reboot required. Proceed directly to Step 2.
+
+   Nokia G-010S-A (stock layout) — MUST be booted from slot 0:
+     Verify active slot:
+         grep -o 'mtdparts=[^ ]*' /proc/cmdline
+       - Contains `6144k(linux),6144k(image1)`: slot 0, safe to proceed.
+       - Contains `6144k(image0),6144k(linux)`: slot 1, script will refuse. Switch to slot 0
+         first (assuming slot 0 is bootable):
+           fw_setenv committed_image 0 ; fw_setenv next_active 0 ; reboot
+     The script will:
+       a. Back up `ri`, `sfp`, `ribackup` partitions and `fw_printenv` to `/tmp/falcon_backup`
+          (with `MD5SUMS`);
+       b. Pin boot to slot 0 (`committed_image 0`, `next_active 0`, `image0_is_valid 1`,
+          `image1_is_valid 0`) and adjust `max_kernel_size`;
+       c. Erase stock `image1`;
+       d. Write SPS layout (`kernel1_offs`, `image1_addr`, `addmtdparts1`, `addmtdparts0`).
+
+4. G-010S-A ONLY: Copy `/tmp/falcon_backup` to your PC BEFORE rebooting (`/tmp` is in RAM):
+       scp -O 'root@<STICK_IP>:/tmp/falcon_backup/*' .
+
+   - `ri.bin` and `sfp.bin` (A2h page) contain unit-specific calibration data that will be
+     overwritten in Step 2. Keep them safe!
+   - `fw_printenv.txt` contains your GPON serial number and password — do not share publicly.
+
+   Then reboot and verify the new partition sizes:
+       reboot
+       grep -E 'linux|image1' /proc/mtd
+   You should see `linux` = `00740000` and `image1` = `00800000`.
+
+
+Step 2: Flash Firmware (--flash)
+--------------------------------
+5. Copy the script and firmware to `/tmp` (after G-010S-A reboot, `/tmp` is empty):
+       scp -O falcon_upgrade.sh openwrt-lantiq-falcon-lantiq_falcon-sfp-erofs-sysupgrade.bin root@<STICK_IP>:/tmp/
+
+6. Dry-run:
+       sh /tmp/falcon_upgrade.sh --flash /tmp/openwrt-lantiq-falcon-lantiq_falcon-sfp-erofs-sysupgrade.bin --dry-run
+
+   Verifies SPS layout, `bootcmd=run flash_flash`, valid uImage + OpenWrt metadata
+   (`lantiq,falcon-sfp`), and sufficient overlay space. Always targets the INACTIVE slot
+   (slot 0 running -> writes `image1` 8192k; slot 1 running -> writes `image0` 7424k).
+   Compare the printed SHA-256 against `sha256sums` in the Release.
+
+7. Flash:
+       sh /tmp/falcon_upgrade.sh --flash /tmp/openwrt-lantiq-falcon-lantiq_falcon-sfp-erofs-sysupgrade.bin
+
+   - G-010S-A writing `image1`: on the first run after reboot, if `/tmp/falcon_backup` does not
+     exist, the script backs up `ri`/`sfp`/`ribackup` from the tail of `image1` and stops
+     without writing. If you already copied the backup in Step 1, simply run the exact same
+     command a second time to proceed.
+   - The script will:
+       a. Stop old `monitor` daemon and `onu` GTC watchdog to prevent mid-flash reboots;
+       b. Erase the inactive slot, write firmware, and verify MD5 (~1 minute);
+       c. Only after MD5 passes: update `max_kernel_size` (if needed), set `imageN_is_valid 1`,
+          `committed_image N` (and `next_active N` on G-010S-A).
+
+8. Reboot:
+       reboot
+   The stick boots the new firmware from the newly flashed slot while the other slot keeps the
+   old firmware as a fallback. Future upgrades can be done directly from LuCI.
+
+
+Recovery & Troubleshooting
+--------------------------
+- Interrupted during Step 1: Re-run the script; it is safe to resume. On G-010S-A, stock
+  slot 0 boot remains intact until the very last variable (`addmtdparts0`) is written.
+- Interrupted during Step 2 write/verify: Boot env has NOT been changed; the stick reboots
+  into the old firmware normally. Re-copy files and re-run `--flash`.
+- Interrupted during Step 2 env update: The new slot is already written and verified; re-run
+  `--flash` to finish switching.
+- Rollback via UART U-Boot (replace `N` with your previous slot `0` or `1`):
+      Huawei / G-010S-P:  setenv committed_image N; saveenv; reset
+      G-010S-A:           setenv committed_image N; setenv next_active N; saveenv; reset
+
+
+Exit Codes
+----------
+    0  Success, already prepared, or G-010S-A backup created awaiting copy-off
+    1  Write failure (see message for state)
+    2  Pre-flight check failed, refused without writing anything
+    3  Invalid arguments (only `--dry-run` and `--flash <image>` are supported)
