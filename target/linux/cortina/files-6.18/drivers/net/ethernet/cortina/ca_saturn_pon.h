@@ -48,16 +48,42 @@ enum saturn_pon_mode {
 #define GLB_DPHY_RST		0x9004	/* bit 0: PSDS en, bit 4: laser BEN, bit 5: PLL en */
 
 /* PDC & PUC offsets (from SATURN_PON_BASE = 0xb4030000) */
+#define PUC_PVTBL_ACCESS	0x8000
+#define PUC_PVTBL_DATA0		0x8004
+#define PUC_PVTBL_DATA1		0x8008
+#define PUC_PVTBL_DATA2		0x800c
+#define PUC_PVTBL_DATA3		0x8010
+#define PUC_PVTBL_DATA4		0x8014
+#define PUC_VOQMAP		0x804c
+#define PUC_BTC_CFG		0x8050
+#define PUC_CFG			0x808c
+#define PUC_CTRL		0x80b4
+#define PUC_VOQBP_ACCESS	0x80b8
+#define PUC_VOQBP_DATA		0x80bc
+#define PUC_VOQFLUSH		0x80c4
 #define PUC_US_OMCI_HDR_A_CFG	0x8128
+#define PUC_US_OMCI_HP_HDR_A	0x812c
+#define PUC_BMC_OMCI_PKT_CNT	0x8140
+#define PDC_CNTCFG		0x9000
 #define PDC_CTRL		0x9014
 #define PDC_MAP_MEM_ACCESS	0x9020
-#define PDC_MAP_MEM_DATA0	0x9024
-#define PDC_MAP_MEM_DATA1	0x9028
+#define PDC_MAP_MEM_DATA0	0x9024	/* pol/no_drop/bit17 */
+#define PDC_MAP_MEM_DATA1	0x9028	/* cos[2:0] | ldpid[8:3] | lspid[14:9] | fe_bypass[15] */
 
 #define SATURN_MAX_TCONTS	32
 #define SATURN_MAX_GEMS		128
 #define SATURN_MAX_LLIDS	32
+#define SATURN_MAX_SVC_RULES	32
 #define SATURN_PKT_MAX_LEN	2048
+
+struct saturn_pon_svc_rule {
+	bool valid;
+	bool mc;
+	u8 gem_idx;
+	u8 tcont_idx;
+	u16 router_vid;
+	u16 olt_vid;
+};
 
 struct saturn_pon_tcont {
 	bool valid;
@@ -80,6 +106,7 @@ struct saturn_pon_ops {
 	void (*irq)(struct saturn_pon *p);
 	void (*refresh_state)(struct saturn_pon *p);
 	void (*apply_identity)(struct saturn_pon *p);
+	void (*sign_omci_tx)(struct saturn_pon *p, u8 *buf, u32 len);
 	int (*set_tcont)(struct saturn_pon *p, u8 idx, u16 alloc_id, bool valid, bool omci);
 	int (*set_gem)(struct saturn_pon *p, u8 idx, u16 gem_id, u8 tcont_idx,
 		       bool valid, bool mc, bool aes);
@@ -110,6 +137,10 @@ struct saturn_pon {
 	u8 serial[8];		/* 4-byte ASCII vendor + 4-byte VSSN */
 	u8 reg_id[36];		/* XG-PON/XGS-PON Reg ID or GPON 10B password */
 	u8 mac_addr[6];		/* EPON ONU MAC address */
+	u8 pon_tag[8];		/* XG-PON/XGS-PON PON_TAG from Profile PLOAM */
+	bool pon_tag_valid;
+	u8 omci_ik[16];		/* Derived G.987.3 OMCI_IK for AES-128-CMAC MIC */
+	bool omci_ik_valid;
 	u16 onu_id;
 	u32 eqd;
 	u8 onu_state;		/* 0=O1/UNREG, 1=O2-3, 2=O4, 3=O5, 4=O6, 5=O7 */
@@ -119,6 +150,7 @@ struct saturn_pon {
 	/* Software shadow tables */
 	struct saturn_pon_tcont tconts[SATURN_MAX_TCONTS];
 	struct saturn_pon_gem gems[SATURN_MAX_GEMS];
+	struct saturn_pon_svc_rule svc_rules[SATURN_MAX_SVC_RULES];
 
 	/* OMCI / EPON OAM packet char device (/dev/saturn_omci) */
 	struct miscdevice pkt_misc;
@@ -167,6 +199,10 @@ bool ca_saturn_pon_rx_pkt(const u8 *data, u32 len, u8 lspid, u8 cos);
 int ca_saturn_eth_tx_pon(struct net_device *ndev, const u8 *data, u32 len,
 			 u8 cos, u16 pol_id);
 void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable);
+void ca_saturn_eth_clear_svc_rules(struct net_device *ndev);
+int ca_saturn_eth_set_svc_rule(struct net_device *ndev, u8 slot, u8 gem_idx,
+			       u8 tcont_idx, u16 router_vid, u16 olt_vid,
+			       bool mc);
 #else
 static inline int ca_saturn_pon_probe(struct platform_device *pdev,
 				      struct net_device *ndev)

@@ -109,15 +109,22 @@ void saturn_psds_burst_enable(struct saturn_pon *p, bool enable)
 /*
  * Program PDC_MAP_MEM entry (0xb4039020/9024/9028): maps downstream GEM/XGEM/LLID
  * index to L2FE/CPU destination (ldpid, lspid, cos, fe_bypass).
+ * Verified against aal_pdc_map_mem_set & live XG-PON1 hardware:
+ *   DATA0 (0x9024) = 0 (BIT 17 MUST be 0 so PDC keeps the 16-byte Ethernet
+ *                    encap 00:13:25:00:00:01 00:13:25:00:00:00 ff f1 00 00;
+ *                    setting BIT 17 strips the 12B MAC header and puts OMCI
+ *                    bytes 8..9 at offset 12..13, causing HW 802.3 length
+ *                    rewrite to 0x002a whenever attr_mask <= 0x05dc!)
+ *   DATA1 (0x9028) = cos[2:0] | ldpid[8:3] | lspid[14:9] | fe_bypass[15]
  */
 void saturn_pdc_map_set(struct saturn_pon *p, u8 idx, u8 ldpid, u8 lspid,
 			u8 cos, bool fe_bypass)
 {
-	u32 d0 = 0, d1 = 0;
+	u32 d0 = 0;
+	u32 d1;
 	int i;
 
-	/* Match aal_pdc_map_mem_set bit packing */
-	d0 = (cos & 0x7U) | ((ldpid & 0x3fU) << 3) | ((lspid & 0x3fU) << 9) |
+	d1 = (cos & 0x7U) | ((ldpid & 0x3fU) << 3) | ((lspid & 0x3fU) << 9) |
 	     (fe_bypass ? BIT(15) : 0);
 
 	pon_wr(p, PDC_MAP_MEM_DATA0, d0);
@@ -127,30 +134,94 @@ void saturn_pdc_map_set(struct saturn_pon *p, u8 idx, u8 ldpid, u8 lspid,
 		udelay(1);
 }
 
+static void saturn_puc_pvtbl_set(struct saturn_pon *p, u8 port, u8 voq_base)
+{
+	u32 d3, d4;
+	int i;
+
+	/* 8 SP queues mapped to voq_base..voq_base+7, valid=BIT(7), PVTBL enable=BIT(4) in DATA2 */
+	d4 = ((u32)(0x80U | (voq_base + 0))) |
+	     ((u32)(0x80U | (voq_base + 1)) << 8) |
+	     ((u32)(0x80U | (voq_base + 2)) << 16) |
+	     ((u32)(0x80U | (voq_base + 3)) << 24);
+	d3 = ((u32)(0x80U | (voq_base + 4))) |
+	     ((u32)(0x80U | (voq_base + 5)) << 8) |
+	     ((u32)(0x80U | (voq_base + 6)) << 16) |
+	     ((u32)(0x80U | (voq_base + 7)) << 24);
+
+	pon_wr(p, PUC_PVTBL_DATA4, d4);
+	pon_wr(p, PUC_PVTBL_DATA3, d3);
+	pon_wr(p, PUC_PVTBL_DATA2, 0x00000010U); /* enable=1, SP mode */
+	pon_wr(p, PUC_PVTBL_DATA1, 0x00000000U);
+	pon_wr(p, PUC_PVTBL_DATA0, 0x00000000U);
+	pon_wr(p, PUC_PVTBL_ACCESS, BIT(31) | BIT(30) | (port & 0x1fU));
+	for (i = 0; i < 1000 && (pon_rd(p, PUC_PVTBL_ACCESS) & BIT(31)); i++)
+		udelay(1);
+}
+
 static void saturn_pdc_puc_init(struct saturn_pon *p, enum saturn_pon_mode mode)
 {
 	bool is_epon = (mode <= SATURN_PON_MODE_EPON_BI10G);
-	int i;
+	u32 val;
+	int i, j;
 
-	/* PDC_CTRL (0xb4039014): bit 0 = map_en, bit 1 = pdc_map_mem_en */
-	pon_wr(p, PDC_CTRL, is_epon ? 0x00000003U : 0x00000003U);
+	/* PDC_CNTCFG & PDC_CTRL (0xb4039014): bit 0 = EPON(1)/GPON(0), bit 1 = map_en */
+	pon_wr(p, PDC_CNTCFG, (pon_rd(p, PDC_CNTCFG) & ~0x7U) | 0x2U);
+	pon_wr(p, PDC_CTRL, is_epon ? 0x00000003U : 0x00000002U);
 
 	/*
 	 * Default PDC mapping:
-	 *  - GPON/XG-PON/XGS-PON: GEM index 0 (OMCI) -> CPU0 (0x10, cos=7, fe_bypass=1);
+	 *  - GPON/XG-PON/XGS-PON: GEM index 0 (OMCI) -> CPU0 (0x10, cos=0, fe_bypass=1);
 	 *    GEM 1..127 -> Port 6 via L2FE (lspid=7, fe_bypass=0).
 	 *  - EPON: LLID 0..31 -> Port 6 via L2FE (lspid=7, fe_bypass=0).
 	 */
 	for (i = 0; i < 128; i++) {
 		if (!is_epon && i == 0)
-			saturn_pdc_map_set(p, i, 0x10, 7, 7, true);
+			saturn_pdc_map_set(p, i, 0x10, 7, 0, true);
 		else
 			saturn_pdc_map_set(p, i, 6, 7, 0, false);
 	}
 
-	/* PUC US OMCI HEADER_A config (0xb4038128): gem_idx=0, cos=7 */
-	if (!is_epon)
-		pon_wr(p, PUC_US_OMCI_HDR_A_CFG, (7U << 8) | 0U);
+	/* PUC initialization (verified from aal_puc_init & aal_puc_gpon_init) */
+	pon_wr(p, PUC_VOQFLUSH, 0x00000000U);
+	val = pon_rd(p, PUC_CFG);
+	val = (val & ~0x00070003U) | 0x00020002U;
+	pon_wr(p, PUC_CFG, val);
+
+	/* VOQ map mode 0: 8 queues per T-CONT (T-CONT 0 -> VOQ 120..127, 1..15 -> 0..119) */
+	pon_wr(p, PUC_VOQMAP, 0x00000000U);
+	saturn_puc_pvtbl_set(p, 0, 120);
+	for (i = 1; i < 16; i++)
+		saturn_puc_pvtbl_set(p, i, (i - 1) * 8);
+
+	/* Backpressure VOQ remap (0..63 -> i & 7) */
+	for (i = 0; i < 64; i++) {
+		pon_wr(p, PUC_VOQBP_DATA, i & 0x7U);
+		pon_wr(p, PUC_VOQBP_ACCESS, BIT(31) | BIT(30) | i);
+		for (j = 0; j < 1000 && (pon_rd(p, PUC_VOQBP_ACCESS) & BIT(31)); j++)
+			udelay(1);
+	}
+
+	if (!is_epon) {
+		/* PUC US OMCI HEADER_A override: en=1, tcont_grp=15 (VOQ 120..127), cos=7, gemid=6 */
+		pon_wr(p, PUC_US_OMCI_HDR_A_CFG, BIT(31) | (15U << 16) | (7U << 8) | 6U);
+		pon_wr(p, PUC_US_OMCI_HP_HDR_A, (15U << 16) | (7U << 8) | 7U);
+
+		val = pon_rd(p, PUC_BTC_CFG) & ~0xf800113fU;
+		if (mode == SATURN_PON_MODE_GPON)
+			val |= (5U << 27) | 5U;
+		else
+			val |= (15U << 27) | BIT(12) | 8U;
+		pon_wr(p, PUC_BTC_CFG, val);
+
+		if (mode == SATURN_PON_MODE_XGPON1 || mode == SATURN_PON_MODE_XGSPON)
+			pon_wr(p, 0x4e00, 0x5040a100U);
+	}
+
+	/* Release PUC reset/pause (clear BIT 4) and enable PUC (set BIT 0) */
+	val = pon_rd(p, PUC_CTRL) & ~BIT(4);
+	pon_wr(p, PUC_CTRL, val);
+	pon_wr(p, PUC_CTRL, val | BIT(0));
 }
 
 static u32 saturn_psds_cal_read(struct saturn_pon *p, u32 sel)
@@ -418,6 +489,9 @@ static int saturn_pon_set_mode(struct saturn_pon *p, enum saturn_pon_mode mode)
 	p->llid_reg_mask = 0;
 	memset(p->tconts, 0, sizeof(p->tconts));
 	memset(p->gems, 0, sizeof(p->gems));
+	memset(p->svc_rules, 0, sizeof(p->svc_rules));
+	if (p->ndev)
+		ca_saturn_eth_clear_svc_rules(p->ndev);
 
 	if (mode == SATURN_PON_MODE_OFF) {
 		p->psds_synced = false;
@@ -497,10 +571,34 @@ bool ca_saturn_pon_rx_pkt(const u8 *data, u32 len, u8 lspid, u8 cos)
 	if (!p || !data || len == 0 || len > SATURN_PKT_MAX_LEN)
 		return false;
 
-	/* Intercept PON-originated OMCI (lspid==7, cos==7) or EPON OAM (EtherType 0x8809) */
+	/* Intercept PON-originated OMCI (lspid==7) or EPON OAM (EtherType 0x8809) */
 	if (lspid != 7) {
 		if (len < 14 || data[12] != 0x88 || data[13] != 0x09)
 			return false;
+	} else if (len >= 30 && data[12] == 0xff && (data[13] == 0xf1 || data[13] == 0xf0)) {
+		/* Strip 16-byte Saturn PDC OMCI header (00:13:25:... ff f1/f0 xx xx) */
+		data += 16;
+		len -= 16;
+		if (data[3] == 0x0a && len > 48) {
+			len = 48;
+		} else if (data[3] == 0x0b && len >= 14) {
+			u32 ext_len = 10U + (((u32)data[8] << 8) | data[9]) + 4U;
+
+			if (ext_len <= len)
+				len = ext_len;
+		}
+	} else if (len >= 52 && data[0] == 0xff && (data[1] == 0xf1 || data[1] == 0xf0)) {
+		/* Fallback: 4-byte PDC tag (ff f1/f0 xx xx) */
+		data += 4;
+		len -= 4;
+		if (data[3] == 0x0a && len > 48) {
+			len = 48;
+		} else if (data[3] == 0x0b && len >= 14) {
+			u32 ext_len = 10U + (((u32)data[8] << 8) | data[9]) + 4U;
+
+			if (ext_len <= len)
+				len = ext_len;
+		}
 	}
 
 	hdr_len = (u16)len;
@@ -572,21 +670,46 @@ static ssize_t saturn_omci_read(struct file *filp, char __user *ubuf,
 static ssize_t saturn_omci_write(struct file *filp, const char __user *ubuf,
 				 size_t count, loff_t *ppos)
 {
+	/* Saturn PUC 16-byte OMCI TX header (verified from ca_ni_tx_encap_pon_control_packet) */
+	static const u8 omci_tx_hdr[16] = {
+		0x00, 0x13, 0x25, 0x00, 0x00, 0x00,
+		0x00, 0x13, 0x25, 0x00, 0x00, 0x01,
+		0xff, 0xf1, 0x00, 0x00,
+	};
 	struct saturn_pon *p = g_saturn_pon;
+	bool is_gpon_omci;
 	u8 *kbuf;
+	u32 tx_len;
 	int ret;
 
 	if (!p || !p->ndev)
 		return -ENODEV;
-	if (count == 0 || count > SATURN_PKT_MAX_LEN)
+	if (count == 0 || count > SATURN_PKT_MAX_LEN - 16)
 		return -EINVAL;
 
-	kbuf = memdup_user(ubuf, count);
-	if (IS_ERR(kbuf))
-		return PTR_ERR(kbuf);
+	is_gpon_omci = (p->mode >= SATURN_PON_MODE_GPON);
+	tx_len = is_gpon_omci ? (u32)count + 16U : (u32)count;
+	kbuf = kmalloc(tx_len, GFP_KERNEL);
+	if (!kbuf)
+		return -ENOMEM;
 
-	/* Transmit raw OMCI/OAM packet via DMA-LSO to PON Port 7, cos=7, pol_id=0 */
-	ret = ca_saturn_eth_tx_pon(p->ndev, kbuf, count, 7, 0);
+	if (is_gpon_omci) {
+		memcpy(kbuf, omci_tx_hdr, 16);
+		if (copy_from_user(kbuf + 16, ubuf, count)) {
+			kfree(kbuf);
+			return -EFAULT;
+		}
+		if (p->ops && p->ops->sign_omci_tx)
+			p->ops->sign_omci_tx(p, kbuf + 16, (u32)count);
+	} else {
+		if (copy_from_user(kbuf, ubuf, count)) {
+			kfree(kbuf);
+			return -EFAULT;
+		}
+	}
+
+	/* Transmit OMCI/OAM packet via DMA-LSO to PON Port 7, cos=7, pol_id=0 */
+	ret = ca_saturn_eth_tx_pon(p->ndev, kbuf, tx_len, 7, 0);
 	kfree(kbuf);
 	if (ret)
 		return ret;
@@ -810,24 +933,30 @@ static DEVICE_ATTR_RW(reg_id);
 
 static ssize_t onu_state_show(struct device *dev, struct device_attribute *attr, char *buf)
 {
+	static const u8 sdk_state_map[] = { 1, 2, 3, 5, 6, 7 };
 	struct saturn_pon *p = dev_get_drvdata(dev);
 	const char *st_str;
+	u8 st_num;
 
 	mutex_lock(&p->lock);
 	if (p->ops && p->ops->refresh_state)
 		p->ops->refresh_state(p);
 	mutex_unlock(&p->lock);
 
-	if (p->mode <= SATURN_PON_MODE_EPON_BI10G && p->mode >= 0)
+	if (p->mode <= SATURN_PON_MODE_EPON_BI10G && p->mode >= 0) {
 		st_str = p->llid_reg_mask ? "REGISTERED" : "UNREGISTERED";
-	else if (p->onu_state < ARRAY_SIZE(saturn_onu_state_names))
+		st_num = p->llid_reg_mask ? 5 : 1;
+	} else if (p->onu_state < ARRAY_SIZE(saturn_onu_state_names)) {
 		st_str = saturn_onu_state_names[p->onu_state];
-	else
+		st_num = sdk_state_map[p->onu_state];
+	} else {
 		st_str = "UNKNOWN";
+		st_num = 1;
+	}
 
 	return sysfs_emit(buf,
 		"state=%s (%u) onu_id=%u eqd=%u llid_mask=0x%08x irq=%d irq_cnt=%lu omci_rx=%lu omci_tx=%lu\n",
-		st_str, p->onu_state, p->onu_id, p->eqd, p->llid_reg_mask,
+		st_str, st_num, p->onu_id, p->eqd, p->llid_reg_mask,
 		p->pon_irq, p->irq_count, p->omci_rx_pkts, p->omci_tx_pkts);
 }
 static DEVICE_ATTR_RO(onu_state);
@@ -971,6 +1100,74 @@ static ssize_t bridge_enable_store(struct device *dev, struct device_attribute *
 }
 static DEVICE_ATTR_RW(bridge_enable);
 
+static ssize_t svc_rule_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct saturn_pon *p = dev_get_drvdata(dev);
+	int i, len = 0;
+
+	mutex_lock(&p->lock);
+	for (i = 0; i < SATURN_MAX_SVC_RULES; i++) {
+		const struct saturn_pon_svc_rule *r = &p->svc_rules[i];
+
+		if (!r->valid)
+			continue;
+		len += sysfs_emit_at(buf, len,
+				     "rule[%d]: %s gem=%u tcont=%u rvid=%u ovid=%u\n",
+				     i, r->mc ? "mc" : "uc",
+				     r->gem_idx, r->tcont_idx,
+				     r->router_vid, r->olt_vid);
+	}
+	mutex_unlock(&p->lock);
+	return len;
+}
+
+static ssize_t svc_rule_store(struct device *dev, struct device_attribute *attr,
+			      const char *buf, size_t count)
+{
+	struct saturn_pon *p = dev_get_drvdata(dev);
+	unsigned int gem_idx = 0, tcont_idx = 1, rvid = 0, ovid = 0, mc = 0;
+	int i, slot = -1, ret = 0, n;
+
+	if (!strncmp(buf, "clear", 5)) {
+		mutex_lock(&p->lock);
+		memset(p->svc_rules, 0, sizeof(p->svc_rules));
+		if (p->ndev)
+			ca_saturn_eth_clear_svc_rules(p->ndev);
+		mutex_unlock(&p->lock);
+		return count;
+	}
+
+	n = sscanf(buf, "add %u %u %u %u %u", &gem_idx, &tcont_idx, &rvid, &ovid, &mc);
+	if (n < 4)
+		return -EINVAL;
+
+	mutex_lock(&p->lock);
+	for (i = 0; i < SATURN_MAX_SVC_RULES; i++) {
+		if (!p->svc_rules[i].valid) {
+			slot = i;
+			break;
+		}
+	}
+	if (slot < 0) {
+		mutex_unlock(&p->lock);
+		return -ENOSPC;
+	}
+	if (p->ndev)
+		ret = ca_saturn_eth_set_svc_rule(p->ndev, slot, gem_idx,
+						 tcont_idx, rvid, ovid, !!mc);
+	if (!ret) {
+		p->svc_rules[slot].valid = true;
+		p->svc_rules[slot].mc = !!mc;
+		p->svc_rules[slot].gem_idx = gem_idx;
+		p->svc_rules[slot].tcont_idx = tcont_idx;
+		p->svc_rules[slot].router_vid = rvid;
+		p->svc_rules[slot].olt_vid = ovid;
+	}
+	mutex_unlock(&p->lock);
+	return ret ? ret : count;
+}
+static DEVICE_ATTR_RW(svc_rule);
+
 static ssize_t regs_show(struct device *dev, struct device_attribute *attr, char *buf)
 {
 	struct saturn_pon *p = dev_get_drvdata(dev);
@@ -979,7 +1176,7 @@ static ssize_t regs_show(struct device *dev, struct device_attribute *attr, char
 	len = sysfs_emit(buf,
 		"GLB: jtag=0x%08x epon=0x%08x gpon=0x%08x pon=0x%08x opt=0x%08x phy=0x%08x rst=0x%08x dphy=0x%08x inte=0x%08x\n"
 		"PSDS: a090=0x%04x a100=0x%04x a138=0x%04x a208=0x%04x a20c=0x%04x a214=0x%04x a218=0x%04x\n"
-		"PDC/PUC: pdc_ctrl=0x%08x puc_omci=0x%08x\n",
+		"PDC/PUC: pdc_ctrl=0x%08x puc_ctrl=0x%08x puc_omci=0x%08x puc_omci_cnt=%u\n",
 		pon_glb_rd(p, GLB_JTAG_ID),
 		pon_glb_rd(p, GLB_EPON_CNTL),
 		pon_glb_rd(p, GLB_GPON_CNTL),
@@ -997,7 +1194,9 @@ static ssize_t regs_show(struct device *dev, struct device_attribute *attr, char
 		psds_rd(p, PSDS_REG_A214) & 0xffff,
 		psds_rd(p, PSDS_REG_A218) & 0xffff,
 		pon_rd(p, PDC_CTRL),
-		pon_rd(p, PUC_US_OMCI_HDR_A_CFG));
+		pon_rd(p, PUC_CTRL),
+		pon_rd(p, PUC_US_OMCI_HDR_A_CFG),
+		pon_rd(p, PUC_BMC_OMCI_PKT_CNT));
 
 	if (p->ops && p->ops->dump_regs && len < PAGE_SIZE - 64)
 		len += p->ops->dump_regs(p, buf + len, PAGE_SIZE - len);
@@ -1048,6 +1247,7 @@ static struct attribute *saturn_pon_attrs[] = {
 	&dev_attr_gem.attr,
 	&dev_attr_llid.attr,
 	&dev_attr_bridge_enable.attr,
+	&dev_attr_svc_rule.attr,
 	&dev_attr_regs.attr,
 	&dev_attr_reg_rw.attr,
 	NULL,

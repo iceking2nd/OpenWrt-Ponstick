@@ -1171,9 +1171,11 @@ static void saturn_add_cls_pair(u16 gem_index, s32 router_vid, s32 olt_vid)
 void saturn_svc_sync(const struct prx300_svc_rule *rules, u32 nrules)
 {
 	saturn_sdk_init();
-	sat_dp_log("svc_sync nrules=%u", nrules);
+	sat_dp_log("svc_sync nrules=%u native=%d", nrules, g_sat_native ? 1 : 0);
 
-	if (g_cls_del) {
+	if (g_sat_native) {
+		(void)sat_write_sysfs(SATURN_PON_SYS "/svc_rule", "clear");
+	} else if (g_cls_del) {
 		for (u32 i = 0; i < g_sat_cls_cnt; i++)
 			g_cls_del(0, g_sat_cls_ids[i]);
 	}
@@ -1183,12 +1185,29 @@ void saturn_svc_sync(const struct prx300_svc_rule *rules, u32 nrules)
 		const struct prx300_svc_rule *r = &rules[i];
 		sat_dp_log("  rule[%u]: gem=%u rvid=%d ovid=%d mc=%d",
 			   i, r->gem_id, r->router_vid, r->olt_vid, r->mc ? 1 : 0);
-		if (r->mc || r->gem_id == 0u)
+		if (r->gem_id == 0u)
+			continue;
+		if (r->mc && !g_sat_native)
 			continue;
 
 		u16 gem_idx = 0;
-		if (saturn_ensure_gem_hw(r->gem_id, false, &gem_idx) != 0)
+		if (saturn_ensure_gem_hw(r->gem_id, r->mc, &gem_idx) != 0)
 			continue;
+
+		if (g_sat_native) {
+			if (r->router_vid >= 1 && r->router_vid <= 4094 &&
+			    r->olt_vid >= 1 && r->olt_vid <= 4094) {
+				u32 tcont_id = (gem_idx < 128u && g_sat_gems[gem_idx].used) ?
+					       g_sat_gems[gem_idx].tcont_id : 1u;
+				char cmd_buf[80];
+				snprintf(cmd_buf, sizeof cmd_buf, "add %u %u %d %d %u",
+					 (unsigned)gem_idx, (unsigned)tcont_id,
+					 r->router_vid, r->olt_vid, r->mc ? 1u : 0u);
+				int rc = sat_write_sysfs(SATURN_PON_SYS "/svc_rule", cmd_buf);
+				sat_dp_log("  native svc_rule '%s' rc=%d", cmd_buf, rc);
+			}
+			continue;
+		}
 
 		if (r->olt_vid >= 1 && r->olt_vid <= 4094) {
 			uint32_t ports[2] = { CA_PORT_ETH_6, CA_PORT_GPON_7 };

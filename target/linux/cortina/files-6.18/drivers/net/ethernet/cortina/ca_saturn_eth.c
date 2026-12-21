@@ -51,6 +51,14 @@
 #define L2FE_ARB_CTRL		0x1600
 #define L2FE_ARB_MAP_ACCESS	0x1650
 #define L2FE_ARB_MAP_DATA	0x1654
+#define L2FE_CLS_KEY_ACCESS	0x1b10
+#define L2FE_CLS_KEY_DATA(n)	(0x1b14 + ((n) * 4))
+#define L2FE_CLS_EGR_KEY_ACCESS	0x1b48
+#define L2FE_CLS_EGR_KEY_DATA(n) (0x1b4c + ((n) * 4))
+#define L2FE_CLS_FIB_ACCESS	0x1b80
+#define L2FE_CLS_FIB_DATA(n)	(0x1b84 + ((n) * 4))
+#define L2FE_CLS_EGR_FIB_ACCESS	0x1b98
+#define L2FE_CLS_EGR_FIB_DATA(n) (0x1b9c + ((n) * 4))
 
 /* L2TM Egress Scheduler offsets (within SATURN_NE_BASE) */
 #define L2TM_ES_PORT_EN		0x2300	/* bit 31: global en, bits 15:0: port en */
@@ -203,7 +211,7 @@ struct ca_saturn_priv {
 	dma_addr_t epp_fifo_dma;
 	u8 *rx_pool;
 	dma_addr_t rx_pool_dma;
-	u32 rx_rdptr;
+	u32 rx_rdptr[EPP_VOQ_COUNT];
 
 	struct napi_struct napi;
 	struct hrtimer rx_timer;
@@ -506,8 +514,7 @@ static void ca_saturn_init_l3qm_rx(struct ca_saturn_priv *priv)
 		      (u32)(priv->epp_fifo_dma + i * EPP_FIFO_BYTES));
 		wrp = ne_rd(priv, QM_CPUEPP64_WRPTR0 + i * 4) & 0x00ffffffU;
 		ne_wr(priv, QM_CPUEPP64_RDPTR0 + i * 4, wrp);
-		if (i == 0)
-			priv->rx_rdptr = wrp;
+		priv->rx_rdptr[i] = wrp;
 	}
 
 	/* Enable NI/EPP paths */
@@ -652,8 +659,8 @@ static void ca_saturn_init_l2tm(struct ca_saturn_priv *priv)
 	ne_wr(priv, 0x2e6c, 0x0000ffffU);
 	ne_wr(priv, 0x4a0c, 0x000005caU);
 
-	/* Enable L2TM Egress Scheduler (global + ports + VOQs, preserving BIT 18) */
-	ne_wr(priv, L2TM_ES_PORT_EN, 0x8000af7fU);
+	/* Enable L2TM Egress Scheduler (global + ports 0..7 incl. PON Port 7 + VOQs) */
+	ne_wr(priv, L2TM_ES_PORT_EN, 0x8000afffU);
 	for (i = 0; i < 14; i++)
 		ne_wr(priv, L2TM_ES_VOQ_EN_BASE + i * 12, 0x000400ffU);
 }
@@ -919,21 +926,31 @@ static void ca_saturn_init_ni_l2fe(struct ca_saturn_priv *priv)
 	for (i = 0; i < 64; i++)
 		l2fe_tbl_wr(priv, 0x1758, 0x175c, i, 0x000000aaU);
 
-	/* L2FE ILPB[6]: route Port 6 ingress to CPU0 (ldpid=0x10), matching stock 4.14 */
+	/*
+	 * L2FE ILPB[6]: route Port 6 untagged/default ingress to CPU0 (ldpid=0x10),
+	 * with Ingress CLS range cls_start=0, cls_length=32 (DATA1 bits[20:7]) for
+	 * hardware VLAN -> PON T-CONT/GEM forwarding.
+	 */
 	ne_wr(priv, L2FE_ILPB_DATA4, 0x00000000U);
 	ne_wr(priv, L2FE_ILPB_DATA3, 0x00008001U);
 	ne_wr(priv, L2FE_ILPB_DATA2, 0xc60088a8U);
-	ne_wr(priv, L2FE_ILPB_DATA1, 0xe0a00c7bU);
+	ne_wr(priv, L2FE_ILPB_DATA1, 0xe0a0107bU);
 	ne_wr(priv, L2FE_ILPB_DATA0, 0xe0800308U);
 	ne_wr(priv, L2FE_ILPB_ACCESS, 0xc0000000U | SATURN_PORT_XFI1);
 	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_ILPB_ACCESS) & BIT(31)); i++)
 		udelay(1);
 
-	/* L2FE ELPB for Port 6 (XFI1) and Port 16 (CPU0) */
+	/* L2FE ELPB for Port 6 (XFI1), Port 7 (PON), and Port 16 (CPU0) */
 	l2fe_tbl_wr(priv, L2FE_ELPB_ACCESS, L2FE_ELPB_DATA, 6, 0x001c0187U);
+	l2fe_tbl_wr(priv, L2FE_ELPB_ACCESS, L2FE_ELPB_DATA, 7, 0x001c0187U);
 	l2fe_tbl_wr(priv, L2FE_ELPB_ACCESS, L2FE_ELPB_DATA, 16, 0x001c6047U);
 
-	/* L2FE ARB ldpid -> pdpid map (Port 6 -> pdpid 6, CPU0 0x10 -> pdpid 9) */
+	/*
+	 * L2FE ARB ldpid -> pdpid map (verified from aal_port_init):
+	 *   0..7   -> 0..7 (ETH / XFI1 Port 6 / PON Port 7)
+	 *   16..23 -> 9    (CPU0 L3QM EPP)
+	 *   32..63 -> 7    (PON T-CONT / LLID virtual ldpids -> pdpid 7 PUC)
+	 */
 	for (i = 0; i < 8; i++) {
 		l2fe_tbl_wr(priv, L2FE_ARB_MAP_ACCESS, L2FE_ARB_MAP_DATA, i, i);
 		l2fe_tbl_wr(priv, L2FE_ARB_MAP_ACCESS, L2FE_ARB_MAP_DATA, i + 0x80, i);
@@ -942,8 +959,29 @@ static void ca_saturn_init_ni_l2fe(struct ca_saturn_priv *priv)
 		l2fe_tbl_wr(priv, L2FE_ARB_MAP_ACCESS, L2FE_ARB_MAP_DATA, i, 9);
 		l2fe_tbl_wr(priv, L2FE_ARB_MAP_ACCESS, L2FE_ARB_MAP_DATA, i + 0x80, 9);
 	}
+	for (i = 32; i < 64; i++) {
+		l2fe_tbl_wr(priv, L2FE_ARB_MAP_ACCESS, L2FE_ARB_MAP_DATA, i, 7);
+		l2fe_tbl_wr(priv, L2FE_ARB_MAP_ACCESS, L2FE_ARB_MAP_DATA, i + 0x80, 7);
+	}
 	l2fe_tbl_wr(priv, L2FE_ARB_MAP_ACCESS, L2FE_ARB_MAP_DATA, 0x46, 8);
 	l2fe_tbl_wr(priv, L2FE_ARB_MAP_ACCESS, L2FE_ARB_MAP_DATA, 0xc6, 8);
+
+	/* Clear all 128 L2FE Ingress CLS entries so no stale bootloader rules remain */
+	for (i = 0; i < 128; i++) {
+		int w;
+
+		for (w = 0; w < 13; w++)
+			ne_wr(priv, L2FE_CLS_KEY_DATA(w), 0);
+		ne_wr(priv, L2FE_CLS_KEY_ACCESS, BIT(31) | BIT(30) | i);
+		for (w = 0; w < 1000 && (ne_rd(priv, L2FE_CLS_KEY_ACCESS) & BIT(31)); w++)
+			udelay(1);
+
+		for (w = 0; w < 5; w++)
+			ne_wr(priv, L2FE_CLS_FIB_DATA(w), 0);
+		ne_wr(priv, L2FE_CLS_FIB_ACCESS, BIT(31) | BIT(30) | i);
+		for (w = 0; w < 1000 && (ne_rd(priv, L2FE_CLS_FIB_ACCESS) & BIT(31)); w++)
+			udelay(1);
+	}
 
 	ca_saturn_init_l2tm(priv);
 	ca_saturn_init_l3te(priv);
@@ -1054,92 +1092,105 @@ static int ca_saturn_rx_poll(struct napi_struct *napi, int budget)
 		container_of(napi, struct ca_saturn_priv, napi);
 	struct net_device *ndev = priv->ndev;
 	int work_done = 0;
-	u32 wrptr = ne_rd(priv, QM_CPUEPP64_WRPTR0) & 0x00ffffffU;
-	u32 rdptr = priv->rx_rdptr;
+	u32 voq;
 
-	while (work_done < budget && rdptr != wrptr) {
-		u32 desc = READ_ONCE(priv->epp_fifo[rdptr / 4]);
-		dma_addr_t paddr = desc & ~0x7fU;
-		u32 eqid = desc & 0xfU;
-		u32 offset_in_pool;
-		u8 *buf;
-		u32 hdr0, hdr1, pkt_len, hdr_bytes;
-		struct sk_buff *skb;
+	for (voq = 0; voq < EPP_VOQ_COUNT && work_done < budget; voq++) {
+		u32 wrptr = ne_rd(priv, QM_CPUEPP64_WRPTR0 + voq * 4) & 0x00ffffffU;
+		u32 rdptr = priv->rx_rdptr[voq];
+		u32 *fifo = priv->epp_fifo + voq * (EPP_FIFO_BYTES / 4);
 
-		rdptr += 4;
-		if (rdptr >= EPP_FIFO_BYTES)
-			rdptr = 0;
+		while (work_done < budget && rdptr != wrptr) {
+			u32 desc = READ_ONCE(fifo[rdptr / 4]);
+			dma_addr_t paddr = desc & ~0x7fU;
+			u32 eqid = desc & 0xfU;
+			u32 offset_in_pool;
+			u8 *buf;
+			u32 hdr0, hdr1, pkt_len, hdr_bytes;
+			struct sk_buff *skb;
 
-		if (paddr < priv->rx_pool_dma ||
-		    paddr >= priv->rx_pool_dma + RX_BUF_COUNT * RX_BUF_SIZE) {
-			ndev->stats.rx_errors++;
-			work_done++;
-			continue;
-		}
+			rdptr += 4;
+			if (rdptr >= EPP_FIFO_BYTES)
+				rdptr = 0;
 
-		offset_in_pool = (u32)(paddr - priv->rx_pool_dma);
-		buf = priv->rx_pool + offset_in_pool;
-		rmb();
-
-		/* L3QM writes HEADER_A in big-endian word order into DDR */
-		hdr0 = be32_to_cpu(*(const __be32 *)(buf + 0));
-		hdr1 = be32_to_cpu(*(const __be32 *)(buf + 4));
-		pkt_len = (hdr1 >> 15) & 0x3fffU;
-
-		/*
-		 * 8-byte HEADER_CPU follows HEADER_A when header_type==2 (CPU)
-		 * in hdr1 bits[31:30] or bit 31 of hdr0 is set.
-		 */
-		if ((hdr0 & BIT(31)) || ((hdr1 >> 30) == 2)) {
-			hdr_bytes = 16;
-			if (pkt_len >= 8)
-				pkt_len -= 8;
-		} else {
-			hdr_bytes = 8;
-		}
-
-		/* L2FE/XGE already stripped FCS; pkt_len is the exact Ethernet frame size */
-		if (pkt_len >= ETH_HLEN && pkt_len <= RX_BUF_SIZE - hdr_bytes) {
-			u32 copy_len = pkt_len;
-			u8 lspid = (hdr1 >> 9) & 0x3fU;
-			u8 cos = hdr1 & 0x7U;
-
-			if (!ca_saturn_pon_rx_pkt(buf + hdr_bytes, copy_len, lspid, cos)) {
-				skb = netdev_alloc_skb_ip_align(ndev, copy_len);
-				if (skb) {
-					memcpy(skb_put(skb, copy_len),
-					       buf + hdr_bytes, copy_len);
-					skb->protocol = eth_type_trans(skb, ndev);
-					ndev->stats.rx_packets++;
-					ndev->stats.rx_bytes += copy_len;
-					napi_gro_receive(napi, skb);
-				} else {
-					ndev->stats.rx_dropped++;
-				}
+			if (paddr < priv->rx_pool_dma ||
+			    paddr >= priv->rx_pool_dma + RX_BUF_COUNT * RX_BUF_SIZE) {
+				ndev->stats.rx_errors++;
+				work_done++;
+				continue;
 			}
-		} else {
-			ndev->stats.rx_errors++;
+
+			offset_in_pool = (u32)(paddr - priv->rx_pool_dma);
+			buf = priv->rx_pool + offset_in_pool;
+			rmb();
+
+			/* L3QM writes HEADER_A in big-endian word order into DDR */
+			hdr0 = be32_to_cpu(*(const __be32 *)(buf + 0));
+			hdr1 = be32_to_cpu(*(const __be32 *)(buf + 4));
+			pkt_len = (hdr1 >> 15) & 0x3fffU;
+
+			/*
+			 * 8-byte HEADER_CPU follows HEADER_A when header_type==2 (CPU)
+			 * in hdr1 bits[31:30] or bit 31 of hdr0 is set.
+			 */
+			if ((hdr0 & BIT(31)) || ((hdr1 >> 30) == 2)) {
+				hdr_bytes = 16;
+				if (pkt_len >= 8)
+					pkt_len -= 8;
+			} else {
+				hdr_bytes = 8;
+			}
+
+			/* L2FE/XGE already stripped FCS; pkt_len is the exact Ethernet frame size */
+			if (pkt_len >= ETH_HLEN && pkt_len <= RX_BUF_SIZE - hdr_bytes) {
+				u32 copy_len = pkt_len;
+				u8 lspid = (hdr1 >> 9) & 0x3fU;
+				u8 cos = hdr1 & 0x7U;
+
+				if (!ca_saturn_pon_rx_pkt(buf + hdr_bytes, copy_len, lspid, cos)) {
+					skb = netdev_alloc_skb_ip_align(ndev, copy_len);
+					if (skb) {
+						memcpy(skb_put(skb, copy_len),
+						       buf + hdr_bytes, copy_len);
+						skb->protocol = eth_type_trans(skb, ndev);
+						ndev->stats.rx_packets++;
+						ndev->stats.rx_bytes += copy_len;
+						napi_gro_receive(napi, skb);
+					} else {
+						ndev->stats.rx_dropped++;
+					}
+				}
+			} else {
+				ndev->stats.rx_errors++;
+			}
+
+			/* Return buffer to L3QM EQ0 */
+			ca_saturn_l3qm_push_buf(priv, paddr, eqid);
+			work_done++;
 		}
 
-		/* Return buffer to L3QM EQ0 */
-		ca_saturn_l3qm_push_buf(priv, paddr, eqid);
-		work_done++;
-	}
-
-	if (rdptr != priv->rx_rdptr) {
-		priv->rx_rdptr = rdptr;
-		ne_wr(priv, QM_CPUEPP64_RDPTR0, rdptr);
+		if (rdptr != priv->rx_rdptr[voq]) {
+			priv->rx_rdptr[voq] = rdptr;
+			ne_wr(priv, QM_CPUEPP64_RDPTR0 + voq * 4, rdptr);
+		}
 	}
 
 	if (work_done < budget) {
 		napi_complete_done(napi, work_done);
 		if (netif_running(ndev)) {
 			if (priv->rx_irq > 0) {
+				bool pending = false;
+
 				ca_saturn_rx_irq_enable(priv, true);
 				/* Catch packets that arrived during unmask window */
-				wrptr = ne_rd(priv, QM_CPUEPP64_WRPTR0) & 0x00ffffffU;
-				if (wrptr != priv->rx_rdptr &&
-				    napi_schedule_prep(napi)) {
+				for (voq = 0; voq < EPP_VOQ_COUNT; voq++) {
+					u32 wrp = ne_rd(priv, QM_CPUEPP64_WRPTR0 + voq * 4) & 0x00ffffffU;
+
+					if (wrp != priv->rx_rdptr[voq]) {
+						pending = true;
+						break;
+					}
+				}
+				if (pending && napi_schedule_prep(napi)) {
 					ca_saturn_rx_irq_enable(priv, false);
 					__napi_schedule(napi);
 				}
@@ -1158,15 +1209,18 @@ static enum hrtimer_restart ca_saturn_rx_timer(struct hrtimer *t)
 {
 	struct ca_saturn_priv *priv =
 		container_of(t, struct ca_saturn_priv, rx_timer);
-	u32 wrptr;
+	u32 voq;
 
 	if (!netif_running(priv->ndev))
 		return HRTIMER_NORESTART;
 
-	wrptr = ne_rd(priv, QM_CPUEPP64_WRPTR0) & 0x00ffffffU;
-	if (wrptr != priv->rx_rdptr) {
-		napi_schedule(&priv->napi);
-		return HRTIMER_NORESTART;
+	for (voq = 0; voq < EPP_VOQ_COUNT; voq++) {
+		u32 wrptr = ne_rd(priv, QM_CPUEPP64_WRPTR0 + voq * 4) & 0x00ffffffU;
+
+		if (wrptr != priv->rx_rdptr[voq]) {
+			napi_schedule(&priv->napi);
+			return HRTIMER_NORESTART;
+		}
 	}
 
 	hrtimer_forward_now(t, ns_to_ktime(RX_POLL_NS));
@@ -1297,7 +1351,7 @@ int ca_saturn_eth_tx_pon(struct net_device *ndev, const u8 *data, u32 len,
 	/* Route via DMA-LSO bypass directly to PON Port 7 (ldpid=7, cos, pol_id) */
 	hdr[0] = 0x002505eaU;
 	hdr[1] = BIT(16) | (pad_len & 0xffffU);
-	hdr[2] = ((u32)(pol_id & 0x1ffU) << 9);
+	hdr[2] = pol_id ? (BIT(16) | ((u32)(pol_id & 0x1ffU) << 18)) : 0U;
 	hdr[3] = BIT(29) | ((pad_len & 0x3fffU) << 15) |
 		 ((SATURN_LDPID_CPU0 & 0x3fU) << 9) |
 		 ((7U & 0x3fU) << 3) | (cos & 0x7U);
@@ -1331,22 +1385,22 @@ void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable)
 	l2fe_tbl_wr(priv, L2FE_ELPB_ACCESS, L2FE_ELPB_DATA, 7, 0x001c0187U);
 
 	/*
-	 * Configure L2FE ILPB[7] (PON ingress) and PLE default-forward for Port 7:
+	 * Configure L2FE ILPB[7] (PON ingress) with cls_start=32, cls_length=32
+	 * (isolated from Port 6 entries 0..31) and PLE default-forward for Port 7:
 	 * When bridge is enabled, unknown unicast/BC/MC from Port 7 forwards to
-	 * Port 6 (XFI1) and vice versa while CPU-addressed traffic still traps via
-	 * MY_MAC / OMCI fe_bypass=1.
+	 * Port 6 (XFI1), while OMCI traps directly to CPU0 via PDC fe_bypass=1.
 	 */
 	ne_wr(priv, L2FE_ILPB_DATA4, 0x00000000U);
 	ne_wr(priv, L2FE_ILPB_DATA3, 0x00008001U);
 	ne_wr(priv, L2FE_ILPB_DATA2, 0xc60088a8U);
-	ne_wr(priv, L2FE_ILPB_DATA1, 0xe0a00c7bU);
+	ne_wr(priv, L2FE_ILPB_DATA1, 0xe0a4107bU);
 	ne_wr(priv, L2FE_ILPB_DATA0, 0xe0800308U);
 	ne_wr(priv, L2FE_ILPB_ACCESS, 0xc0000000U | 7U);
 	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_ILPB_ACCESS) & BIT(31)); i++)
 		udelay(1);
 
 	if (enable) {
-		/* Port 7 default forward -> Port 6 (0x06), Port 6 stays L2-switched + CPU MY_MAC */
+		/* Port 7 default forward -> Port 6 (0x06), Port 6 untagged stays CPU0 */
 		for (i = 0; i < 4; i++)
 			l2fe_tbl_wr(priv, 0x154c, 0x1550, (7U << 2) | i, 0x00000006U);
 	} else {
@@ -1358,14 +1412,138 @@ void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable)
 	netdev_info(ndev, "L2FE Port 7 (PON) <-> Port 6 (XFI1) bridge %s\n",
 		    enable ? "ENABLED" : "DISABLED");
 }
+
+/*
+ * Program one L2FE Ingress CLS entry (1st short L2R key + FIB slot 0).
+ * Bit positions verified against aal_l2_cls_l2r_1st_key_set,
+ * aal_l2_cls_entry_status_set, and aal_l2_cls_fib_set in ca-ne.ko.
+ */
+static void ca_saturn_cls_prog_vlan(struct ca_saturn_priv *priv, u8 idx,
+				    u16 match_vid, u8 dpid, bool set_gem,
+				    u8 gem_idx, u8 cos, bool swap_vid,
+				    u16 new_vid)
+{
+	u32 k[13] = { 0 };
+	u32 f[5] = { 0 };
+	int i;
+
+	/* L2R 1st key: pri=2, vlan_count=1, top_vid == match_vid */
+	k[5]  = (2U << 29);
+	k[6]  = (3U << 10) | (1U << 8) | (3U << 6) | (3U << 3) | (1U << 2);
+	k[7]  = (((u32)match_vid & 0x3fU) << 26) | (1U << 17);
+	k[8]  = (((u32)match_vid & 0xfffU) << 7) | (((u32)match_vid >> 6) & 0x3fU);
+	/* Status: dual-short mode (DATA11[31]=1), 1st_key=L2R (DATA11[29:28]=1), valid (DATA12[1]=1) */
+	k[11] = BIT(31) | (1U << 28);
+	k[12] = BIT(1);
+
+	/* FIB slot 0: permit=1, vl_type=3, dpid_vld=1, dpid[5:0] */
+	f[1] = ((u32)(dpid >> 2) & 0xfU);
+	f[2] = BIT(29) | (((u32)dpid & 0x3U) << 30) | BIT(12) | (3U << 10);
+
+	if (set_gem) {
+		/* Upstream PON: cos_vld=1 + cos, pol_en=1 + pol_id=gem_idx */
+		f[1] |= BIT(4) | (((u32)cos & 0x7U) << 7);
+		f[2] |= BIT(16) | (((u32)gem_idx & 0xfffU) << 17);
+	}
+
+	if (swap_vid) {
+		/* top_vlan_cmd=3 (SWAP), top_vid_vld=1, top_vid=new_vid */
+		f[0] = (3U << 4) | BIT(3) | (((u32)new_vid & 0xfffU) << 7);
+	}
+
+	/* Write FIB before enabling the key */
+	for (i = 0; i < 5; i++)
+		ne_wr(priv, L2FE_CLS_FIB_DATA(i), f[i]);
+	ne_wr(priv, L2FE_CLS_FIB_ACCESS, BIT(31) | BIT(30) | (idx & 0x7fU));
+	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_FIB_ACCESS) & BIT(31)); i++)
+		udelay(1);
+
+	for (i = 0; i < 13; i++)
+		ne_wr(priv, L2FE_CLS_KEY_DATA(i), k[i]);
+	ne_wr(priv, L2FE_CLS_KEY_ACCESS, BIT(31) | BIT(30) | (idx & 0x7fU));
+	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_KEY_ACCESS) & BIT(31)); i++)
+		udelay(1);
+}
+
+static void ca_saturn_cls_clear_entry(struct ca_saturn_priv *priv, u8 idx)
+{
+	int i;
+
+	for (i = 0; i < 13; i++)
+		ne_wr(priv, L2FE_CLS_KEY_DATA(i), 0);
+	ne_wr(priv, L2FE_CLS_KEY_ACCESS, BIT(31) | BIT(30) | (idx & 0x7fU));
+	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_KEY_ACCESS) & BIT(31)); i++)
+		udelay(1);
+
+	for (i = 0; i < 5; i++)
+		ne_wr(priv, L2FE_CLS_FIB_DATA(i), 0);
+	ne_wr(priv, L2FE_CLS_FIB_ACCESS, BIT(31) | BIT(30) | (idx & 0x7fU));
+	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_FIB_ACCESS) & BIT(31)); i++)
+		udelay(1);
+}
+
+void ca_saturn_eth_clear_svc_rules(struct net_device *ndev)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	int i;
+
+	if (!priv->hw_inited)
+		return;
+
+	for (i = 0; i < 64; i++)
+		ca_saturn_cls_clear_entry(priv, i);
+}
+
+int ca_saturn_eth_set_svc_rule(struct net_device *ndev, u8 slot, u8 gem_idx,
+			       u8 tcont_idx, u16 router_vid, u16 olt_vid,
+			       bool mc)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	u8 us_dpid;
+	bool swap;
+
+	if (!priv->hw_inited)
+		return -ENODEV;
+	if (slot >= SATURN_MAX_SVC_RULES)
+		return -EINVAL;
+	if (router_vid < 1 || router_vid > 4094 || olt_vid < 1 || olt_vid > 4094)
+		return -EINVAL;
+
+	swap = (router_vid != olt_vid);
+
+	/*
+	 * Upstream (Port 6 -> PON Port 7 PUC):
+	 *   T-CONT 1..15 maps to PUC PVTBL[1..15] -> VOQ (tcont-1)*8 -> ldpid 0x20 + (tcont-1).
+	 *   T-CONT 0 (OMCI) maps to VOQ 120..127 -> ldpid 0x2f.
+	 *   pol_id carries the XGEM hardware port index (gem_idx).
+	 */
+	if (!mc) {
+		us_dpid = (tcont_idx > 0 && tcont_idx <= 15) ?
+			  (0x20U + (tcont_idx - 1U)) : 0x2fU;
+		ca_saturn_cls_prog_vlan(priv, slot, router_vid, us_dpid,
+					true, gem_idx, 0, swap, olt_vid);
+	}
+
+	/* Downstream (PON Port 7 -> Port 6 XFI1, entries 32..63) */
+	ca_saturn_cls_prog_vlan(priv, 32U + slot, olt_vid, SATURN_PORT_XFI1,
+				false, 0, 0, swap, router_vid);
+
+	netdev_info(ndev,
+		    "L2FE svc_rule[%u]: %s rvid=%u <-> ovid=%u (gem_idx=%u tcont=%u)\n",
+		    slot, mc ? "MC-DS" : "BIDIR", router_vid, olt_vid,
+		    gem_idx, tcont_idx);
+	return 0;
+}
 #endif
 
 static int ca_saturn_open(struct net_device *ndev)
 {
 	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	u32 voq;
 
 	ca_saturn_hw_init(priv);
-	priv->rx_rdptr = ne_rd(priv, QM_CPUEPP64_RDPTR0) & 0x00ffffffU;
+	for (voq = 0; voq < EPP_VOQ_COUNT; voq++)
+		priv->rx_rdptr[voq] = ne_rd(priv, QM_CPUEPP64_RDPTR0 + voq * 4) & 0x00ffffffU;
 
 	priv->link_up = ca_saturn_xfi_link_up(priv);
 	if (priv->link_up)
