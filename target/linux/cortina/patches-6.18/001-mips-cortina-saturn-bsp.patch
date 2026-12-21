@@ -1,0 +1,283 @@
+--- a/arch/mips/Kbuild.platforms
++++ b/arch/mips/Kbuild.platforms
+@@ -12,6 +12,7 @@ platform-$(CONFIG_CAVIUM_OCTEON_SOC)	+=
+ platform-$(CONFIG_EYEQ)			+= mobileye/
+ platform-$(CONFIG_MIPS_COBALT)		+= cobalt/
+ platform-$(CONFIG_MACH_DECSTATION)	+= dec/
++platform-$(CONFIG_MACH_CORTINA_SATURN)	+= cortina/
+ platform-$(CONFIG_ECONET)		+= econet/
+ platform-$(CONFIG_MIPS_GENERIC)		+= generic/
+ platform-$(CONFIG_MACH_JAZZ)		+= jazz/
+--- a/arch/mips/Kconfig
++++ b/arch/mips/Kconfig
+@@ -452,6 +452,26 @@ config MIPS_MALTA
+ 	select CPU_SUPPORTS_CPUFREQ
+ 	select MIPS_EXTERNAL_TIMER
+ 
++config MACH_CORTINA_SATURN
++	bool "Cortina Access Saturn (CA8271S / Taroko)"
++	select BOOT_RAW
++	select CEVT_R4K
++	select CSRC_R4K
++	select COMMON_CLK
++	select CPU_HAS_SYNC
++	select DMA_NONCOHERENT
++	select GENERIC_IRQ_CHIP
++	select IRQ_MIPS_CPU
++	select SYS_HAS_CPU_R3000
++	select SYS_HAS_EARLY_PRINTK
++	select SYS_SUPPORTS_32BIT_KERNEL
++	select SYS_SUPPORTS_LITTLE_ENDIAN
++	select USE_OF
++	select BUILTIN_DTB
++	help
++	  Support for Cortina Access Saturn (CA8271S) XGS-PON / 10G-EPON
++	  SFP+ ONT sticks using the Taroko MIPS32 core.
++
+ config LANTIQ
+ 	bool "Lantiq based platforms"
+ 	select DMA_NONCOHERENT
+--- a/arch/mips/kernel/cpu-probe.c
++++ b/arch/mips/kernel/cpu-probe.c
+@@ -1291,6 +1291,16 @@ static inline void cpu_probe_legacy(stru
+ 		set_cpu_asid_mask(c, MIPS_ENTRYHI_ASID);
+ 		c->writecombine = _CACHE_UNCACHED_ACCELERATED;
+ 		break;
++	case 0xdc00: /* Cortina Access / Realtek Taroko (CA8271S) */
++		c->cputype = CPU_R3000;
++		__cpu_name[cpu] = "Taroko";
++		c->isa_level = MIPS_CPU_ISA_II;
++		c->tlbsize = 64;
++		c->tlbsizevtlb = 64;
++		c->options = MIPS_CPU_TLB | MIPS_CPU_4K_CACHE |
++			     MIPS_CPU_COUNTER | MIPS_CPU_LLSC |
++			     MIPS_CPU_NOFPUEX;
++		break;
+ 	case PRID_IMP_LOONGSON_32:
+ 		decode_configs(c);
+ 
+--- a/arch/mips/kernel/cpu-r3k-probe.c
++++ b/arch/mips/kernel/cpu-r3k-probe.c
+@@ -116,7 +116,16 @@ void cpu_probe(void)
+ 		if (__cpu_has_fpu())
+ 			c->options |= MIPS_CPU_FPU;
+ 		c->tlbsize = 64;
+ 		break;
++	case PRID_COMP_LEGACY | 0xdc00: /* Cortina Access / Realtek Taroko */
++		c->cputype = CPU_R3000;
++		__cpu_name[cpu] = "Taroko";
++		c->isa_level = MIPS_CPU_ISA_II;
++		c->options = MIPS_CPU_TLB | MIPS_CPU_4K_CACHE |
++			     MIPS_CPU_COUNTER | MIPS_CPU_LLSC |
++			     MIPS_CPU_NOFPUEX;
++		c->tlbsize = 64;
++		break;
+ 	}
+ 
+ 	BUG_ON(!__cpu_name[cpu]);
+--- a/arch/mips/kernel/r2300_switch.S
++++ b/arch/mips/kernel/r2300_switch.S
+@@ -49,6 +49,12 @@ LEAF(resume)
+ 	addiu	t1, $28, _THREAD_SIZE - 32
+ 	sw	t1, kernelsp
+ 
++#ifdef CONFIG_MACH_CORTINA_SATURN
++	lw	t1, TI_TP_VALUE($28)
++	nop
++	.word	0x40e94000		/* mtlxc0 t1, $8 (Taroko UserLocal) */
++#endif
++
+ 	mfc0	t1, CP0_STATUS		/* Do we really need this? */
+ 	li	a3, 0xff01
+ 	and	t1, a3
+--- a/arch/mips/kernel/syscall.c
++++ b/arch/mips/kernel/syscall.c
+@@ -89,6 +89,12 @@ SYSCALL_DEFINE1(set_thread_area, unsigne
+ 	struct thread_info *ti = task_thread_info(current);
+ 
+ 	ti->tp_value = addr;
++#ifdef CONFIG_MACH_CORTINA_SATURN
++	{
++		register unsigned long __val __asm__("$4") = addr;
++		__asm__ __volatile__(".word 0x40e44000" : : "r"(__val) : "memory");
++	}
++#endif
+ 	if (cpu_has_userlocal)
+ 		write_c0_userlocal(addr);
+ 
+--- a/arch/mips/mm/Makefile
++++ b/arch/mips/mm/Makefile
+@@ -34,6 +34,7 @@ obj-$(CONFIG_DMA_NONCOHERENT)	+= dma-noncoherent.o
+ 
+ obj-$(CONFIG_CPU_R3K_TLB)	+= tlb-r3k.o
+ obj-$(CONFIG_CPU_R4K_CACHE_TLB) += c-r4k.o cex-gen.o tlb-r4k.o
+ obj-$(CONFIG_CPU_R3000)		+= c-r3k.o
++obj-$(CONFIG_MACH_CORTINA_SATURN) += c-r4k.o
+ obj-$(CONFIG_CPU_SB1)		+= c-r4k.o cerr-sb1.o cex-sb1.o tlb-r4k.o
+ obj-$(CONFIG_CPU_CAVIUM_OCTEON) += c-octeon.o cex-oct.o tlb-r4k.o
+--- a/arch/mips/mm/cache.c
++++ b/arch/mips/mm/cache.c
+@@ -208,7 +208,8 @@ void cpu_cache_init(void)
+ 	if (IS_ENABLED(CONFIG_CPU_R3000) && cpu_has_3k_cache)
+ 		r3k_cache_init();
+ 	if ((IS_ENABLED(CONFIG_CPU_R4K_CACHE_TLB) ||
+-	     IS_ENABLED(CONFIG_CPU_SB1)) && cpu_has_4k_cache)
++	     IS_ENABLED(CONFIG_CPU_SB1) ||
++	     IS_ENABLED(CONFIG_MACH_CORTINA_SATURN)) && cpu_has_4k_cache)
+ 		r4k_cache_init();
+ 
+ 	if (IS_ENABLED(CONFIG_CPU_CAVIUM_OCTEON) && cpu_has_octeon_cache)
+--- a/arch/mips/mm/c-r4k.c
++++ b/arch/mips/mm/c-r4k.c
+@@ -1012,8 +1012,22 @@ static void probe_pcache(void)
+ 	switch (current_cpu_type()) {
++	case CPU_R3000:
+ 	case CPU_R4600:			/* QED style two way caches? */
+ 	case CPU_R4700:
+ 	case CPU_R5000:
+ 	case CPU_NEVADA:
++		if ((c->processor_id & PRID_IMP_MASK) == 0xdc00) {
++			c->icache.linesz = 32;
++			c->icache.sets = 512;
++			c->icache.ways = 4;
++			c->icache.waybit = 0;
++			icache_size = 64 * 1024;
++			c->dcache.linesz = 32;
++			c->dcache.sets = 256;
++			c->dcache.ways = 4;
++			c->dcache.waybit = 0;
++			dcache_size = 32 * 1024;
++			break;
++		}
+ 		icache_size = 1 << (12 + ((config & CONF_IC) >> 9));
+ 		c->icache.linesz = 16 << ((config & CONF_IB) >> 5);
+ 
+@@ -1260,4 +1274,5 @@ static void probe_pcache(void)
+ 	switch (current_cpu_type()) {
++	case CPU_R3000:
+ 	case CPU_20KC:
+ 	case CPU_25KF:
+ 	case CPU_I6400:
+@@ -1623,7 +1638,8 @@ static void nxp_pr4450_fixup_config(void
+ 	".set noreorder\n\t"						\
+ 	"nop; nop; nop; nop; nop; nop;\n\t"				\
+ 	".set reorder\n\t")
+ 
++#ifndef CONFIG_CPU_R3K_TLB
+ static void nxp_pr4450_fixup_config(void)
+ {
+ 	unsigned long config0;
+@@ -1636,6 +1651,7 @@ static void nxp_pr4450_fixup_config(void
+ 	write_c0_config(config0);
+ 	NXP_BARRIER();
+ }
++#endif
+ 
+ static int cca = -1;
+ 
+@@ -1650,6 +1666,9 @@ early_param("cca", cca_setup);
+ 
+ static void coherency_setup(void)
+ {
++#ifdef CONFIG_CPU_R3K_TLB
++	return;
++#else
+ 	if (cca < 0 || cca > 7)
+ 		cca = read_c0_config() & CONF_CM_CMASK;
+ 	_page_cachable_default = cca << _CACHE_SHIFT;
+@@ -1690,23 +1709,26 @@ static void coherency_setup(void)
+ 	case PRID_IMP_PR4450:
+ 		nxp_pr4450_fixup_config();
+ 		break;
+ 	}
++#endif
+ }
+ 
+ static void r4k_cache_error_setup(void)
+ {
++#ifndef CONFIG_CPU_R3K_TLB
+ 	extern char __weak except_vec2_generic;
+ 	extern char __weak except_vec2_sb1;
+ 
+ 	switch (current_cpu_type()) {
+ 	case CPU_SB1:
+ 	case CPU_SB1A:
+ 		set_uncached_handler(0x100, &except_vec2_sb1, 0x80);
+ 		break;
+ 
+ 	default:
+ 		set_uncached_handler(0x100, &except_vec2_generic, 0x80);
+ 		break;
+ 	}
++#endif
+ }
+ 
+--- a/drivers/irqchip/Makefile
++++ b/drivers/irqchip/Makefile
+@@ -119,6 +119,7 @@ obj-$(CONFIG_LOONGSON_PCH_LPC)		+= irq-l
+ obj-$(CONFIG_MST_IRQ)			+= irq-mst-intc.o
+ obj-$(CONFIG_SL28CPLD_INTC)		+= irq-sl28cpld.o
+ obj-$(CONFIG_MACH_REALTEK_RTL)		+= irq-realtek-rtl.o
++obj-$(CONFIG_MACH_CORTINA_SATURN)	+= irq-cortina-saturn.o
+ obj-$(CONFIG_WPCM450_AIC)		+= irq-wpcm450-aic.o
+ obj-$(CONFIG_IRQ_IDT3243X)		+= irq-idt3243x.o
+ obj-$(CONFIG_APPLE_AIC)			+= irq-apple-aic.o
+--- a/drivers/tty/serial/Kconfig
++++ b/drivers/tty/serial/Kconfig
+@@ -1623,6 +1623,21 @@ config SERIAL_ESP32_ACM
+ 	  snippet may be used:
+ 	    earlycon=esp32s3acm,mmio32,0x60038000
+ 
++config SERIAL_CORTINA
++	tristate "Cortina Access Saturn serial port support"
++	depends on MACH_CORTINA_SATURN
++	select SERIAL_CORE
++	help
++	  Support for the Cortina Access Saturn (CA8271S) on-chip UART.
++
++config SERIAL_CORTINA_CONSOLE
++	bool "Console on Cortina Access Saturn serial port"
++	depends on SERIAL_CORTINA=y
++	select SERIAL_CORE_CONSOLE
++	help
++	  Enable kernel console support on Cortina Access Saturn UART
++	  (ttyS0/ttyS1).
++
+ endmenu
+ 
+ config SERIAL_MCTRL_GPIO
+--- a/drivers/tty/serial/Makefile
++++ b/drivers/tty/serial/Makefile
+@@ -94,6 +94,7 @@ obj-$(CONFIG_SERIAL_UARTLITE)		+= uartli
+ obj-$(CONFIG_SERIAL_VT8500)		+= vt8500_serial.o
+ obj-$(CONFIG_SERIAL_XILINX_PS_UART)	+= xilinx_uartps.o
+ obj-$(CONFIG_SERIAL_ZS)			+= zs.o
++obj-$(CONFIG_SERIAL_CORTINA)		+= cortina_uart.o
+ 
+ # GPIOLIB helpers for modem control lines
+ obj-$(CONFIG_SERIAL_MCTRL_GPIO)	+= serial_mctrl_gpio.o
+--- a/drivers/spi/Kconfig
++++ b/drivers/spi/Kconfig
+@@ -1322,4 +1322,12 @@ config SPI_OFFLOAD_TRIGGER_PWM
+ 
+ endif # SPI_OFFLOAD
+ 
++config SPI_CA_QSPI
++	tristate "Cortina Access Saturn QSPI controller"
++	depends on MACH_CORTINA_SATURN
++	select SPI_MEM
++	help
++	  SPI-MEM controller driver for the Cortina Access Saturn (CA8271S)
++	  QSPI / SPI-NAND flash controller.
++
+ endif # SPI
+--- a/drivers/spi/Makefile
++++ b/drivers/spi/Makefile
+@@ -162,6 +162,7 @@ obj-$(CONFIG_SPI_XTENSA_XTFPGA)		+= spi-
+ obj-$(CONFIG_SPI_ZYNQ_QSPI)		+= spi-zynq-qspi.o
+ obj-$(CONFIG_SPI_ZYNQMP_GQSPI)		+= spi-zynqmp-gqspi.o
+ obj-$(CONFIG_SPI_AMD)			+= spi-amd.o spi-amd-pci.o
++obj-$(CONFIG_SPI_CA_QSPI)		+= spi-ca-qspi.o
+ 
+ # SPI slave protocol handlers
+ obj-$(CONFIG_SPI_SLAVE_TIME)		+= spi-slave-time.o

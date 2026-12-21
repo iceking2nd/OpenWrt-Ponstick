@@ -1,0 +1,21 @@
+--- a/arch/mips/include/asm/bug.h
++++ b/arch/mips/include/asm/bug.h
+@@ -17,7 +17,7 @@ static inline void __noreturn BUG(void)
+ 
+ #define HAVE_ARCH_BUG
+ 
+-#if (_MIPS_ISA > _MIPS_ISA_MIPS1)
++#if (_MIPS_ISA > _MIPS_ISA_MIPS1) && !defined(CONFIG_MACH_CORTINA_SATURN)
+ 
+ static inline void  __BUG_ON(unsigned long condition)
+ {
+--- a/arch/mips/Makefile
++++ b/arch/mips/Makefile
+@@ -156,7 +156,7 @@ cflags-y += $(call cc-option, -mno-check
+ cflags-$(CONFIG_CPU_R3000)	+= $(call cc-option,-march=r3000,-march=mips1)
+ cflags-$(CONFIG_CPU_R4300)	+= $(call cc-option,-march=r4300,-march=mips3) -Wa,--trap
+-cflags-$(CONFIG_CPU_R4X00)	+= $(call cc-option,-march=r4600,-march=mips3) -Wa,--trap
++cflags-$(CONFIG_CPU_R4X00)	+= $(call cc-option,-march=r4600,-march=mips3) $(if $(CONFIG_MACH_CORTINA_SATURN),,-Wa,--trap)
+ cflags-$(CONFIG_CPU_TX49XX)	+= $(call cc-option,-march=r4600,-march=mips3) -Wa,--trap
+ cflags-$(CONFIG_CPU_MIPS32_R1)	+= -march=mips32 -Wa,--trap
+ cflags-$(CONFIG_CPU_MIPS32_R2)	+= -march=mips32r2 -mtune=24kc -Wa,--trap
