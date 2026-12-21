@@ -4,7 +4,8 @@ START=13
 STOP=10
 USE_PROCD=1
 
-# Named routing table for the TR-069 management interface (pon_mgmt)
+# Named routing table used when tr069.main.route_table selects "tr069"
+# (declared in rt_tables on upgraded installations if missing)
 MGMT_ROUTE_TABLE="tr069"
 MGMT_ROUTE_TABLE_ID="101"
 
@@ -65,6 +66,34 @@ ensure_mgmt_route_table() {
 		END { exit !found }' /etc/iproute2/rt_tables 2>/dev/null && return 0
 	[ -w /etc/iproute2/rt_tables ] || return 1
 	printf '%s\t%s\n' "$MGMT_ROUTE_TABLE_ID" "$MGMT_ROUTE_TABLE" >> /etc/iproute2/rt_tables
+}
+
+# Configured TR-069 routing table (tr069.main.route_table): empty, main or 254
+# means the main table; a named table must be declared in rt_tables.
+mgmt_route_table() {
+	local t
+	t=$(uci -q get tr069.main.route_table)
+	case "$t" in
+		''|main|254) return 0 ;;
+		*[!A-Za-z0-9_-]*) return 0 ;;
+		*[A-Za-z_-]*)
+			[ "$t" = "$MGMT_ROUTE_TABLE" ] && ensure_mgmt_route_table
+			if ! awk -v n="$t" '
+				/^[[:space:]]*#/ { next }
+				NF >= 2 && $2 == n { found = 1; exit }
+				END { exit !found }' /etc/iproute2/rt_tables 2>/dev/null; then
+				logger -t omcid "TR-069 routing table '$t' is not declared in rt_tables; using main"
+				return 0
+			fi
+			;;
+		*)
+			if [ "$t" -lt 1 ] || [ "$t" -gt 252 ]; then
+				logger -t omcid "TR-069 routing table ID '$t' out of range; using main"
+				return 0
+			fi
+			;;
+	esac
+	echo "$t"
 }
 
 ensure_br_lan_lct_port() {
@@ -251,7 +280,7 @@ reconcile_lct_vlan() {
 }
 
 reconcile_mgmt_iface() {
-	local vid valid=0 net_changed=0 fw_changed=0 z nets
+	local vid valid=0 net_changed=0 fw_changed=0 z nets route_tbl
 
 	vid=$(uci -q get gpon.onu.mgmt_vlan)
 	# TR-069 off: the management VLAN belongs to the router (omcid delivers it
@@ -272,7 +301,7 @@ reconcile_mgmt_iface() {
 	z=$(find_wan_zone)
 
 	if [ "$valid" = "1" ]; then
-		ensure_mgmt_route_table
+		route_tbl=$(mgmt_route_table)
 		if [ -z "$(uci -q get network.mgmt)" ]; then
 			uci set network.mgmt='interface'
 			uci set network.mgmt.device='pon_mgmt'
@@ -280,14 +309,21 @@ reconcile_mgmt_iface() {
 			uci set network.mgmt.defaultroute='1'
 			uci set network.mgmt.metric='100'
 			uci set network.mgmt.peerdns='0'
-			uci set network.mgmt.ip4table="$MGMT_ROUTE_TABLE"
-			uci set network.mgmt.ip6table="$MGMT_ROUTE_TABLE"
+			if [ -n "$route_tbl" ]; then
+				uci set network.mgmt.ip4table="$route_tbl"
+				uci set network.mgmt.ip6table="$route_tbl"
+			fi
 			net_changed=1
 		else
 			# Keep the management interface and its routing table owned by omcid
 			uci_set_if_diff "network.mgmt.device" "pon_mgmt" && net_changed=1
-			uci_set_if_diff "network.mgmt.ip4table" "$MGMT_ROUTE_TABLE" && net_changed=1
-			uci_set_if_diff "network.mgmt.ip6table" "$MGMT_ROUTE_TABLE" && net_changed=1
+			if [ -n "$route_tbl" ]; then
+				uci_set_if_diff "network.mgmt.ip4table" "$route_tbl" && net_changed=1
+				uci_set_if_diff "network.mgmt.ip6table" "$route_tbl" && net_changed=1
+			else
+				uci_del_if_set "network.mgmt.ip4table" && net_changed=1
+				uci_del_if_set "network.mgmt.ip6table" && net_changed=1
+			fi
 		fi
 
 		if [ -n "$z" ]; then
