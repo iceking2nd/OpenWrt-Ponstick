@@ -1,0 +1,26 @@
+{
+ "name": "huawei_hn8145x6n",
+ "label": "Huawei HN8145X6N (V5R023C00S120)",
+ "oem": "Huawei OptiXstar HN8145X6N XG-PON E8-C HGU, build V5R023C00S120",
+ "src": "PROVISIONAL: clean Huawei HN8145X6N profile derived from the HN8145X6N V5R023C00S120 firmware image and live Huawei OLT responses. Only model-static identity values are included; no per-unit serial number, MAC address, LOID, password or key is copied.",
+ "evidence": "provisional",
+ "evidence_from": [
+  "firmware",
+  "recording"
+ ],
+ "evidence_src": "DATA: HN8145X6N V5R023C00S120 bin/omci and a live Huawei OLT exchange; model rows based on the Huawei V5 OMCI layout plus observed HN8145X6N values",
+ "match": [
+  {
+   "vendor_id": "HWTC",
+   "equipment_id_prefix": "HN8145X6N",
+   "src": "DATA: ME 256 attr 1 = HWTC (48575443), ME 257 attr 1 = HN8145X6N"
+  }
+ ],
+ "model": "huawei_V5R023C00S120",
+ "operators": [
+  "China Telecom"
+ ],
+ "operators_src": "DATA: China Telecom HN8145X6N E8-C HGU",
+ "lines": [],
+ "lines_src": "no field recording yet"
+}
