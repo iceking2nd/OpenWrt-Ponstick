@@ -1702,10 +1702,17 @@ function skModel(v, x) {
 	const laserOn = n('optic.tx_on') !== null ? n('optic.tx_on') === 1 : (st !== null ? (st !== 0 && st !== 1 && st !== 7) : null);
 	const linkUp = n('uni.link') !== null ? n('uni.link') >= 2 : null;
 	const isPrx = (x && x.platform === 'prx300');
+	const isSaturn = (x && x.platform === 'saturn');
 	const pm = String((x && x.ponMode) || '').toLowerCase();
 	const isNgpon2 = (pm === 'ngpon2');
-	const isXpon = (pm === 'xgspon' || pm === 'xgpon' || isNgpon2);
-	const gtcSub = (pm === 'xgspon') ? _('XGS-PON MAC') : (pm === 'xgpon') ? _('XG-PON MAC') : (isNgpon2) ? _('NG-PON2 MAC') : _('PON MAC');
+	const isEpon = (pm.indexOf('epon') >= 0);
+	const isXpon = (pm === 'xgspon' || pm === 'xgpon' || pm === '10g-epon' || pm === '10g1g-epon' || isNgpon2);
+	const gtcSub = (pm === 'xgspon') ? _('XGS-PON MAC')
+		: (pm === 'xgpon') ? _('XG-PON1 MAC')
+		: (pm === '10g-epon') ? _('10G/10G-EPON MAC')
+		: (pm === '10g1g-epon') ? _('10G/1G-EPON MAC')
+		: (pm === '1g-epon') ? _('1G-EPON MAC')
+		: (isNgpon2) ? _('NG-PON2 MAC') : _('PON MAC');
 	const fibreNote = isNgpon2
 		? _('Light arrives at 1596 nm and leaves at 1524 nm, on the same fibre.')
 		: (isXpon
@@ -1719,17 +1726,17 @@ function skModel(v, x) {
 			health: skWorst([ laserOn ? H('optic.tx_nw') : null, H('optic.laser_c100') ]),
 			tip: rows([ 'optic.tx_nw', 'optic.bias_ua', 'optic.mod_ua', 'optic.laser_c100' ]),
 			note: _('The laser and the photodiode share one small can at the end of the fibre.') },
-		gtc: { title: isPrx ? 'PON IP' : 'GTC', sub: gtcSub, lines: [ ppm.stateShort(st) + ' · ' + ppm.stateWord(st) ], health: H('pon.state'),
+		gtc: { title: isSaturn ? 'Saturn PON' : (isPrx ? 'PON IP' : 'GTC'), sub: gtcSub, lines: [ ppm.stateShort(st) + ' · ' + ppm.stateWord(st) ], health: H('pon.state'),
 			tip: [ [ ppm.get('pon.state').label, ppm.stateLabel(st) ], [ ppm.get('pon.prev_state').label, F('pon.prev_state') ],
 				[ ppm.get('gtc.fec_corr_ps').label, F('gtc.fec_corr_ps') ], [ ppm.get('gtc.bip_ps').label, F('gtc.bip_ps') ] ] },
-		gpe: { title: isPrx ? 'GSWIP' : 'GPE', sub: isPrx ? _('switch engine') : _('packet engine'), lines: [ '↓ ' + F('uni.tx_kbps'), '↑ ' + F('uni.rx_kbps') ], health: H('gtc.drop_ps'),
+		gpe: { title: isSaturn ? 'L2FE/L3FE' : (isPrx ? 'GSWIP' : 'GPE'), sub: isSaturn ? _('CA8271S switch') : (isPrx ? _('switch engine') : _('packet engine')), lines: [ '↓ ' + F('uni.tx_kbps'), '↑ ' + F('uni.rx_kbps') ], health: H('gtc.drop_ps'),
 			tip: rows([ 'uni.tx_pps', 'uni.rx_pps', 'gtc.drop_ps' ]) },
-		sgmii: { title: isPrx ? '10GBASE-R' : 'SGMII', sub: _('host lane'), lines: [ F('uni.link') ], health: H('uni.link'), tip: rows([ 'uni.link', 'uni.duplex' ]) },
+		sgmii: { title: isSaturn ? 'XFI / SGMII' : (isPrx ? '10GBASE-R' : 'SGMII'), sub: _('host lane'), lines: [ F('uni.link') ], health: H('uni.link'), tip: rows([ 'uni.link', 'uni.duplex' ]) },
 		edge: { title: _('Edge connector'), lines: [ F('optic.vcc_mv') ], health: H('optic.vcc_mv'),
-			tip: [ [ ppm.get('optic.vcc_mv').label, F('optic.vcc_mv') ], [ _('Module EEPROM'), isPrx ? _('Hardware PMD I2C EEPROM (0x50 / 0x51)') : skEeprom(x && x.eeprom) ] ] },
+			tip: [ [ ppm.get('optic.vcc_mv').label, F('optic.vcc_mv') ], [ _('Module EEPROM'), (isPrx || isSaturn) ? _('Hardware PMD I2C EEPROM (0x50 / 0x51)') : skEeprom(x && x.eeprom) ] ] },
 		router: { title: _('The router'), lines: [ linkUp === null ? '—' : (linkUp ? _('connected') : _('no link')) ], health: null,
 			tip: rows([ 'uni.link', 'uni.tx_kbps', 'uni.rx_kbps' ]) },
-		cpu: { title: 'CPU', sub: isPrx ? 'MIPS interAptiv' : 'MIPS 34Kc', lines: [ F('cpu.util_pm') ],
+		cpu: { title: 'CPU', sub: isSaturn ? 'Taroko V0.2' : (isPrx ? 'MIPS interAptiv' : 'MIPS 34Kc'), lines: [ F('cpu.util_pm') ],
 			health: skWorst(isPrx ? [ H('cpu.util_pm'), H('soc.die_c100'), H('soc.die1_c100') ] : [ H('cpu.util_pm'), H('soc.die_c100') ]),
 			tip: isPrx
 				? rows([ 'cpu.load1_x100', 'cpu.ctxt_hz', 'cpu.irq_hz' ]).concat([
@@ -1737,10 +1744,10 @@ function skModel(v, x) {
 					[ _('CPU1 temperature'), F('soc.die1_c100') ]
 				])
 				: rows([ 'cpu.load1_x100', 'cpu.ctxt_hz', 'cpu.irq_hz', 'soc.die_c100' ]) },
-		ram: { title: 'RAM', sub: isPrx ? '1 GB' : '64 MB', lines: [ _('%s available').format(F('mem.avail_kb')) ], narrow: [ F('mem.avail_kb'), _('available') ],
+		ram: { title: 'RAM', sub: isSaturn ? '128 MB' : (isPrx ? '1 GB' : '64 MB'), lines: [ _('%s available').format(F('mem.avail_kb')) ], narrow: [ F('mem.avail_kb'), _('available') ],
 			health: H('mem.avail_kb'), tip: rows([ 'mem.avail_kb', 'mem.free_kb', 'mem.cached_kb', 'mem.shmem_kb' ]) },
-		flash: { title: _('Flash'), sub: isPrx ? '128 MB' : '16 MB', lines: [ isPrx ? 'SPI-NAND' : 'SPI NOR' ], health: null,
-			tip: [ [ _('Chip'), (x && x.flash) || '—' ], [ _('Holds'), isPrx ? _('U-Boot, calibration, UBI dual-bank images') : _('U-Boot, its settings, one or two image slots') ] ] },
+		flash: { title: _('Flash'), sub: (isPrx || isSaturn) ? '128 MB' : '16 MB', lines: [ (isPrx || isSaturn) ? 'SPI-NAND' : 'SPI NOR' ], health: null,
+			tip: [ [ _('Chip'), (x && x.flash) || '—' ], [ _('Holds'), isSaturn ? _('U-Boot, KernelA/B, RootfsA/B, Userdata') : (isPrx ? _('U-Boot, calibration, UBI dual-bank images') : _('U-Boot, its settings, one or two image slots')) ] ] },
 		_laserOn: laserOn,
 		_light: !(n('pon.los') === 1 || n('optic.rx_nw') === 0),
 		_alarm: !!v.alarm || H('optic.laser_c100') === 'err' || H('soc.die_c100') === 'err' || H('soc.die1_c100') === 'err'
@@ -1760,14 +1767,20 @@ function stick(o) {
 	let plat = String(o.platform || '');
 	let pmode = String(o.ponMode || '').toLowerCase();
 	const isPrx = function() { return plat === 'prx300'; };
+	const isSaturn = function() { return plat === 'saturn'; };
 	const isNgpon2 = function() { return pmode === 'ngpon2'; };
-	const isXpon = function() { return pmode === 'xgspon' || pmode === 'xgpon' || isNgpon2(); };
+	const isXpon = function() { return pmode === 'xgspon' || pmode === 'xgpon' || pmode === '10g-epon' || pmode === '10g1g-epon' || isNgpon2(); };
 	const dsNm = function() { return isNgpon2() ? '1596 nm' : (isXpon() ? '1577 nm' : '1490 nm'); };
 	const usNm = function() { return isNgpon2() ? '1524 nm' : (isXpon() ? '1270 nm' : '1310 nm'); };
 	const engrave = function() {
 		const p = (mdl !== '' ? mdl.toUpperCase() + ' · ' : '');
-		if (isPrx()) {
-			const tag = (pmode === 'xgspon') ? 'XGS-PON SFP+' : (pmode === 'xgpon') ? 'XG-PON SFP+' : (isNgpon2()) ? 'NG-PON2 SFP+' : 'GPON SFP+';
+		if (isPrx() || isSaturn()) {
+			const tag = (pmode === 'xgspon') ? 'XGS-PON SFP+'
+				: (pmode === 'xgpon') ? 'XG-PON1 SFP+'
+				: (pmode === '10g-epon') ? '10G-EPON SFP+'
+				: (pmode === '10g1g-epon') ? '10G/1G-EPON SFP+'
+				: (pmode === '1g-epon') ? '1G-EPON SFP+'
+				: (isNgpon2()) ? 'NG-PON2 SFP+' : 'GPON SFP+';
 			return p + tag;
 		}
 		return p + 'GPON SFP';

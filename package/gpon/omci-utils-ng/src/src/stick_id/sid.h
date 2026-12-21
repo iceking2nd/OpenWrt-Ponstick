@@ -118,6 +118,7 @@ struct sid_in {
 struct sid_mtdpart { u32 size_k; bool rest; };
 struct sid_out {
 	bool is_prx300;
+	bool is_saturn;
 	/* board */
 	const char *board_verdict;         /* certain | converted_layout | likely | unknown | conflicting */
 	int board_row;                     /* the row the verdict names, -1 none */

@@ -521,10 +521,20 @@ function slot_names() {
 	if (other)
 		devs[+substr(other, 5)] = odev;
 	if (!current) {
-		const m = match(readfile('/proc/cmdline') ?? '', /\brootfsname=rootfs([AB])\b/);
+		const cmdl = readfile('/proc/cmdline') ?? '';
+		const m = match(cmdl, /\brootfsname=rootfs([AB])\b/);
 		if (m) {
 			current = 'bank' + m[1];
 			other = (m[1] == 'A') ? 'bankB' : 'bankA';
+		} else if (match(cmdl, /\bca_spinand_flash:/)) {
+			const mb = match(cmdl, /\broot=\/dev\/mtdblock([0-9]+)\b/);
+			if (mb && +mb[1] == 7) {
+				current = 'bankB';
+				other = 'bankA';
+			} else {
+				current = 'bankA';
+				other = 'bankB';
+			}
 		}
 	}
 	return { flash: flash, current: current, other: other, single: single, devs: devs };
@@ -724,12 +734,12 @@ function saturn_pon_status() {
 	if (stat('/sys/class/saturn-pon/pon0/mode') == null && stat('/dev/ca-sdk-dev') == null)
 		return { is_saturn: false };
 	const now = mono();
-	if (saturn_cache && now - saturn_ts < 2)
+	if (saturn_cache && now - saturn_ts < 3)
 		return saturn_cache;
 	const r = exec_argv('/usr/bin/saturn-pon-ctl', [], { secs: 4 });
 	let d = (r.rc == 0 && r.out) ? jparse(r.out) : null;
 	if (type(d) != 'object' || type(d.pon) != 'object')
-		return { is_saturn: true, pon_mode: 'xgpon', ploam_state: 1, signal: 'false', rx_power: '0.00uW -infdBm', laser_temp_k: null, tx_disable: null, raw: null };
+		return { is_saturn: true, pon_mode: 'xgpon', ploam_state: 1, signal: 'false', rx_power: '0.00uW -infdBm', laser_temp_k: null, tx_disable: null, gpon_sn: null, raw: null };
 	const pon = d.pon;
 	const opt = d.optic ?? {};
 	const mode_s = saturn_mode_str(pon.mode);
@@ -756,6 +766,7 @@ function saturn_pon_status() {
 	}
 	const le = readfile('/sys/class/saturn-pon/pon0/laser_enable');
 	const tdv = (le != null) ? (trim(le) == '0' ? 1 : 0) : null;
+	const sn_s = trim(readfile('/sys/class/saturn-pon/pon0/serial') ?? '');
 	saturn_cache = {
 		is_saturn: true,
 		pon_mode: mode_s,
@@ -770,6 +781,7 @@ function saturn_pon_status() {
 		laser_c100: (opt.i2c_ok && opt.temp_c != null) ? int(+opt.temp_c * 100.0 + 0.5) : null,
 		laser_temp_k: (opt.i2c_ok && opt.temp_c != null) ? int(+opt.temp_c + 273.65) : null,
 		tx_disable: tdv,
+		gpon_sn: (sn_s != '') ? sn_s : null,
 		raw: d
 	};
 	saturn_ts = now;
@@ -810,13 +822,14 @@ function status() {
 	const si = static_info();
 	const sat = saturn_pon_status();
 	if (sat.is_saturn) {
+		const sl = slot_names();
 		status_cache = {
 			ploam_state: sat.ploam_state,
 			signal: sat.signal,
 			rx_power: sat.rx_power,
 			laser_temp_k: sat.laser_temp_k,
 			reboot_nono5: tmpnum('/tmp/reboottrynum'),
-			active_bank: 'A',
+			active_bank: sl.current ?? 'bankA',
 			iop_version: si.iop_version,
 			platform: 'saturn',
 			pon_mode: sat.pon_mode,
@@ -1327,7 +1340,8 @@ function info() {
 		if (lsrc[i] == 'env' || lsrc[i] == 'refused') return envv ?? null;
 		return set ? u : (envv ?? null);
 	};
-	const prx = prx300_pon_status();
+	const sat = saturn_pon_status();
+	const prx = sat.is_saturn ? { is_prx300: false, pon_mode: null, tx_disable: null, mcast_no_learn: null } : prx300_pon_status();
 	let hw_cred = null;
 	if (prx.is_prx300) {
 		const hr = exec_argv('/usr/sbin/config_onu', [ 'hw_cred' ], { secs: 3 });
@@ -1339,18 +1353,23 @@ function info() {
 			} catch (e) {}
 		}
 	}
+	const uci_sn = cu.get('gpon', 'onu', 'nSerial');
+	const uci_pw = cu.get('gpon', 'onu', 'ploam_password');
 	const r = {
-		gpon_sn: hw_cred ? (hw_cred.sn ?? null) : (env.nSerial ?? env.Serial_num ?? null),
+		gpon_sn: sat.is_saturn ? (sat.gpon_sn ?? (type(uci_sn) == 'string' && trim(uci_sn) != '' ? trim(uci_sn) : null))
+			: (hw_cred ? (hw_cred.sn ?? null) : (env.nSerial ?? env.Serial_num ?? null)),
 		loid: cred(0, 'omci_loid', env.omci_loid),
 		loid_pwd: cred(1, 'omci_lpwd', env.omci_lpwd),
-		ploam_pwd: hw_cred ? (hw_cred.pw ?? null) : (pw ? pw.value : null),
-		ploam_pwd_fmt: hw_cred ? (hw_cred.pw_fmt ?? null) : (pw ? pw.fmt : null), // 'text' | 'hex' (read from PON FW on PRX300)
+		ploam_pwd: sat.is_saturn ? (type(uci_pw) == 'string' && trim(uci_pw) != '' ? trim(uci_pw) : null)
+			: (hw_cred ? (hw_cred.pw ?? null) : (pw ? pw.value : null)),
+		ploam_pwd_fmt: sat.is_saturn ? (type(uci_pw) == 'string' && trim(uci_pw) != '' ? 'text' : null)
+			: (hw_cred ? (hw_cred.pw_fmt ?? null) : (pw ? pw.fmt : null)),
 		firmware: si.firmware,
 		iop_version: si.iop_version,
-		active_bank: sl.flash ? sl.current : 'ram',
-		platform: prx.is_prx300 ? 'prx300' : 'falcon',
-		pon_mode: prx.pon_mode,
-		tx_disable: prx.tx_disable,
+		active_bank: sl.current ?? (sl.flash ? sl.current : 'ram'),
+		platform: sat.is_saturn ? 'saturn' : (prx.is_prx300 ? 'prx300' : 'falcon'),
+		pon_mode: sat.is_saturn ? sat.pon_mode : prx.pon_mode,
+		tx_disable: sat.is_saturn ? sat.tx_disable : prx.tx_disable,
 		mcast_no_learn: prx.mcast_no_learn,
 		olt_code: olt || null,
 		olt_vendor: olt ? olt_maker(olt).id : null,
@@ -1452,7 +1471,7 @@ function logger_status() {
 		running: running,
 		boot_enabled: pw_boot_enabled(),
 		uci_enabled: cfg.enabled != '0',
-		platform: prx300_pon_status().is_prx300 ? 'prx300' : 'falcon',
+		platform: saturn_pon_status().is_saturn ? 'saturn' : (prx300_pon_status().is_prx300 ? 'prx300' : 'falcon'),
 		config: cfg,
 		now_up: now,
 		status: st,
@@ -2635,33 +2654,7 @@ function live_ngd(since, cursor, slow_wanted, slow_since) {
 // since ABSENT (null) = no cursor (TASKS #564): the newest sample, never the FAST ring. The call is omci_ngd's heartbeat
 function live_get(since, want_slow, slow_since) {
 	const cursor = since != null;
-	const res = live_ngd(live_seqarg(since), cursor, want_slow, slow_since);
-	const sat = saturn_pon_status();
-	if (sat.is_saturn && type(res) == 'object' && type(res.docs) == 'array' && length(res.docs) > 0 && type(res.docs[0]) == 'string') {
-		const d = jparse(res.docs[0]);
-		if (type(d) == 'object' && type(d.live) == 'object' && type(d.live.m) == 'object') {
-			const m = d.live.m;
-			const len = (type(d.live.t) == 'array' && length(d.live.t) > 0) ? length(d.live.t) : 1;
-			const fill = function(key, val) {
-				if (val == null) return;
-				if (type(m[key]) != 'array' || length(m[key]) == 0 || m[key][length(m[key]) - 1] == null) {
-					const arr = [];
-					for (let i = 0; i < len; i++) push(arr, val);
-					m[key] = arr;
-				}
-			};
-			fill('pon.state', sat.ploam_state);
-			fill('pon.los', (sat.signal == 'true') ? 0 : 1);
-			fill('optic.rx_nw', sat.rx_nw);
-			fill('optic.tx_nw', sat.tx_nw);
-			fill('optic.tx_on', sat.tx_on);
-			fill('optic.bias_ua', sat.bias_ua);
-			fill('optic.laser_c100', sat.laser_c100);
-			fill('optic.vcc_mv', sat.vcc_mv);
-			res.docs[0] = sprintf('%J', d);
-		}
-	}
-	return res;
+	return live_ngd(live_seqarg(since), cursor, want_slow, slow_since);
 }
 
 // omci_ngd's `inventory` (versioned: the section this plugin holds is answered again while its inv_seq is the daemon's — a

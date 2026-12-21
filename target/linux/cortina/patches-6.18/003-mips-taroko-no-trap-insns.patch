@@ -11,7 +11,8 @@
  {
 --- a/arch/mips/Makefile
 +++ b/arch/mips/Makefile
-@@ -156,7 +156,7 @@ cflags-y += $(call cc-option, -mno-check
+@@ -156,7 +156,7 @@ cflags-y += $(call cc-option,-Wa$(comma)
+ #
  cflags-$(CONFIG_CPU_R3000)	+= $(call cc-option,-march=r3000,-march=mips1)
  cflags-$(CONFIG_CPU_R4300)	+= $(call cc-option,-march=r4300,-march=mips3) -Wa,--trap
 -cflags-$(CONFIG_CPU_R4X00)	+= $(call cc-option,-march=r4600,-march=mips3) -Wa,--trap

@@ -6,6 +6,7 @@
 #include "mono/mono.h"
 #include "gpon/gpon.h"
 #include "gpon/prx300.h"
+#include "gpon/saturn.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -152,11 +153,17 @@ long ngd_drv_cli(int dev, int fd, const char *cmd, char *reply, u32 cap)
 				txp = txp32;
 			} else {
 				unsigned long long rxb_u = 0, txb_u = 0;
+				const char *ifn = saturn_is_active() ? "eth0" : "eth0_0";
+				char p[96];
 				FILE *f;
-				if ((f = fopen("/sys/class/net/eth0_0/statistics/rx_bytes", "r"))) { (void)fscanf(f, "%llu", &rxb_u); fclose(f); rxb = rxb_u; }
-				if ((f = fopen("/sys/class/net/eth0_0/statistics/tx_bytes", "r"))) { (void)fscanf(f, "%llu", &txb_u); fclose(f); txb = txb_u; }
-				if ((f = fopen("/sys/class/net/eth0_0/statistics/rx_packets", "r"))) { (void)fscanf(f, "%llu", &rxp); fclose(f); }
-				if ((f = fopen("/sys/class/net/eth0_0/statistics/tx_packets", "r"))) { (void)fscanf(f, "%llu", &txp); fclose(f); }
+				snprintf(p, sizeof p, "/sys/class/net/%s/statistics/rx_bytes", ifn);
+				if ((f = fopen(p, "r"))) { (void)fscanf(f, "%llu", &rxb_u); fclose(f); rxb = rxb_u; }
+				snprintf(p, sizeof p, "/sys/class/net/%s/statistics/tx_bytes", ifn);
+				if ((f = fopen(p, "r"))) { (void)fscanf(f, "%llu", &txb_u); fclose(f); txb = txb_u; }
+				snprintf(p, sizeof p, "/sys/class/net/%s/statistics/rx_packets", ifn);
+				if ((f = fopen(p, "r"))) { (void)fscanf(f, "%llu", &rxp); fclose(f); }
+				snprintf(p, sizeof p, "/sys/class/net/%s/statistics/tx_packets", ifn);
+				if ((f = fopen(p, "r"))) { (void)fscanf(f, "%llu", &txp); fclose(f); }
 			}
 			return (long)snprintf(reply, cap,
 					      "errorcode=0 rx_bytes=%llu tx_bytes=%llu rx_frames=%llu tx_frames=%llu\n",
@@ -174,7 +181,9 @@ long ngd_drv_cli(int dev, int fd, const char *cmd, char *reply, u32 cap)
 			return (long)snprintf(reply, cap, "errorcode=-1\n");
 		}
 		if (cmd && strncmp(cmd, "opticvg", 7) == 0)
-			return (long)snprintf(reply, cap, "errorcode=0 version=\"PRX300 PMD I2C (0-0050/0-0051)\"\n");
+			return (long)snprintf(reply, cap, "errorcode=0 version=\"%s\"\n",
+					      saturn_is_active() ? "Saturn SFF-8472 PMD I2C (i2c-0 0x50/0x51)"
+								 : "PRX300 PMD I2C (0-0050/0-0051)");
 		if (cmd && strncmp(cmd, "ploamsg", 7) == 0) {
 			u32 c = 1u, p = 0u, e = 0u;
 			(void)prx300_ploam_state_get(&c, &p, &e);

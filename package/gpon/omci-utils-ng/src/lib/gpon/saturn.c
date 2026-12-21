@@ -25,6 +25,7 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #define CA_PORT_CPU_0    0x00040010u
@@ -454,12 +455,27 @@ static inline void sat_set_u16(u8 *p, u16 v)
 
 static int saturn_i2c_read_a2(uint8_t a2[16])
 {
-	int fd = open("/dev/i2c-0", O_RDWR);
+	static uint8_t cached_a2[16];
+	static struct timespec cached_ts;
+	static bool have_cache;
+	struct timespec now;
+
+	if (have_cache && clock_gettime(CLOCK_MONOTONIC, &now) == 0) {
+		long long dt_ms = (long long)(now.tv_sec - cached_ts.tv_sec) * 1000LL +
+				  (long long)(now.tv_nsec - cached_ts.tv_nsec) / 1000000LL;
+		if (dt_ms >= 0 && dt_ms < 250) {
+			memcpy(a2, cached_a2, 16);
+			return 0;
+		}
+	}
+
+	int fd = open("/dev/i2c-0", O_RDWR | O_CLOEXEC);
 	if (fd < 0)
 		return -errno;
 	if (ioctl(fd, I2C_SLAVE, 0x51) < 0) {
+		int e = -errno;
 		close(fd);
-		return -errno;
+		return e;
 	}
 	for (uint8_t i = 0; i < 16; i++) {
 		uint8_t reg = (uint8_t)(0x60u + i);
@@ -469,11 +485,15 @@ static int saturn_i2c_read_a2(uint8_t a2[16])
 		}
 	}
 	close(fd);
+	memcpy(cached_a2, a2, 16);
+	(void)clock_gettime(CLOCK_MONOTONIC, &cached_ts);
+	have_cache = true;
 	return 0;
 }
 
 static u32 saturn_ploam_state(void)
 {
+	(void)saturn_is_active();
 	if (g_sat_native) {
 		char buf[256];
 		if (sat_read_sysfs(SATURN_PON_SYS "/onu_state", buf, sizeof buf) == 0) {
@@ -508,6 +528,107 @@ static u32 saturn_ploam_state(void)
 			return 7u;
 	}
 	return 1u; /* O1 Initial */
+}
+
+int saturn_ploam_state_get(u32 *curr, u32 *prev, u32 *elapsed_ms)
+{
+	static bool have;
+	static u32 cur_st, prev_st;
+	static u64 since_ms;
+	struct timespec ts;
+	u64 now_ms = 0;
+
+	u32 st = saturn_ploam_state();
+	if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0)
+		now_ms = (u64)ts.tv_sec * 1000ull + (u64)(ts.tv_nsec / 1000000L);
+	if (!have) {
+		have = true;
+		cur_st = st;
+		prev_st = 0u;
+		since_ms = now_ms;
+	} else if (st != cur_st) {
+		prev_st = cur_st;
+		cur_st = st;
+		since_ms = now_ms;
+	}
+	if (curr)
+		*curr = cur_st;
+	if (prev)
+		*prev = prev_st;
+	if (elapsed_ms)
+		*elapsed_ms = (u32)(now_ms >= since_ms ? (now_ms - since_ms) : 0ull);
+	return 0;
+}
+
+int saturn_gtc_status_get(u32 *onu_id, u32 *eqd, bool *ds_fec, bool *us_fec)
+{
+	char buf[256];
+	unsigned int oid = 0xffffu, eq = 0xffffffu;
+
+	if (onu_id) *onu_id = 0u;
+	if (eqd) *eqd = 0u;
+	if (ds_fec) *ds_fec = false;
+	if (us_fec) *us_fec = false;
+
+	if (sat_read_sysfs(SATURN_PON_SYS "/onu_state", buf, sizeof buf) != 0)
+		return -EIO;
+	const char *p = strstr(buf, "onu_id=");
+	if (p && sscanf(p + 7, "%u", &oid) == 1 && oid != 0xffffu && oid != 65535u) {
+		if (onu_id) *onu_id = oid;
+	}
+	p = strstr(buf, "eqd=");
+	if (p && sscanf(p + 4, "%u", &eq) == 1 && eq != 0xffffffu && eq != 16777215u) {
+		if (eqd) *eqd = eq;
+	}
+	return 0;
+}
+
+int saturn_ddm_read(u8 a2[16], bool *psds_rx_los, bool *laser_en)
+{
+	char buf[256];
+
+	if (psds_rx_los) *psds_rx_los = true;
+	if (laser_en) *laser_en = true;
+	if (sat_read_sysfs(SATURN_PON_SYS "/psds_status", buf, sizeof buf) == 0) {
+		const char *p = strstr(buf, "rx_los=");
+		if (p && psds_rx_los)
+			*psds_rx_los = (p[7] != '0');
+	}
+	if (sat_read_sysfs(SATURN_PON_SYS "/laser_enable", buf, sizeof buf) == 0) {
+		if (laser_en)
+			*laser_en = (atoi(buf) != 0);
+	}
+	return saturn_i2c_read_a2(a2);
+}
+
+int saturn_tx_disable_write(bool dis)
+{
+	return sat_write_sysfs(SATURN_PON_SYS "/laser_enable", dis ? "0" : "1");
+}
+
+int saturn_lan_status(bool *up, u32 *speed_mbps)
+{
+	char buf[64];
+	bool link = false;
+	u32 sp = 0u;
+
+	if (sat_read_sysfs("/sys/class/net/eth0/carrier", buf, sizeof buf) == 0)
+		link = (atoi(buf) != 0);
+	else if (sat_read_sysfs("/sys/class/net/eth0/operstate", buf, sizeof buf) == 0)
+		link = (strncmp(buf, "up", 2) == 0 || strncmp(buf, "unknown", 7) == 0);
+
+	if (link) {
+		if (sat_read_sysfs("/sys/class/net/eth0/speed", buf, sizeof buf) == 0) {
+			long v = strtol(buf, NULL, 10);
+			if (v > 0)
+				sp = (u32)v;
+		}
+		if (sp == 0u)
+			sp = 10000u;
+	}
+	if (up) *up = link;
+	if (speed_mbps) *speed_mbps = sp;
+	return 0;
 }
 
 static int saturn_gem_alloc_slot(u32 gid)

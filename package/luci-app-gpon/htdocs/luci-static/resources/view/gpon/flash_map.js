@@ -388,7 +388,7 @@ return view.extend({
 		const self = this;
 		return L.resolveDefault(callBackupPlan(), null).then(function(pl) {
 			const all = (name === 'all');
-			const base = (pl && pl.filename) ? pl.filename.replace(/\.tar$/, '') : (self.isPrx ? 'prx126-sfp-flash' : 'falcon-sfp-flash');
+			const base = (pl && pl.filename) ? pl.filename.replace(/\.tar$/, '') : (self.isSaturn ? 'saturn-sfp-flash' : (self.isPrx ? 'prx126-sfp-flash' : 'falcon-sfp-flash'));
 			const args = all ? [ 'flash_map', 'backup' ] : [ 'flash_map', 'backup', '--part', name ];
 			const wait = gpon.dialog({ title: _('Preparing the download'), body: E('p', { 'class': 'spinning' }, [ _('Reading the flash…') ]) });
 			return fs.exec_direct(OMNG, args, 'blob').then(function(blob) {
@@ -551,7 +551,8 @@ return view.extend({
 		this.expert = !!data[1];
 		this.map = (r && r.flash_map && r.flash_map.map) || null;
 		const m = this.map || {};
-		this.isPrx = (m.platform === 'prx300');
+		this.isSaturn = (m.platform === 'saturn');
+		this.isPrx = (m.platform === 'prx300' || m.platform === 'saturn');
 		const running = (m.running === 0 || m.running === 1) ? m.running : null;
 		this.insp = pps.inspector({ slotText: function(s) { return self.slotLabel(s); } });
 		this.ft = ppf.tools({ running: running, isPrx: this.isPrx, slotText: function(s) { return self.slotLabel(s); },

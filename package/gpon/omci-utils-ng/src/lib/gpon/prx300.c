@@ -167,6 +167,8 @@ static int genl_resolve_family(int fd)
 
 int prx300_mbox_send(u16 cmd, u8 rw, const void *in, u32 in_len, void *out, u32 out_cap)
 {
+	if (saturn_is_active())
+		return -EOPNOTSUPP;
 	u8 buf[1024];
 	struct nlmsghdr *nlh;
 	struct genlmsghdr *gh;
@@ -243,6 +245,8 @@ int prx300_mbox_send(u16 cmd, u8 rw, const void *in, u32 in_len, void *out, u32 
 
 int prx300_mbox_reset(u8 mode)
 {
+	if (saturn_is_active())
+		return -EOPNOTSUPP;
 	u8 buf[128];
 	struct nlmsghdr *nlh;
 	struct genlmsghdr *gh;
@@ -298,6 +302,8 @@ static u32 prx300_norm_ploam(u32 raw)
 
 int prx300_ploam_state_get(u32 *curr, u32 *prev, u32 *elapsed_ms)
 {
+	if (saturn_is_active())
+		return saturn_ploam_state_get(curr, prev, elapsed_ms);
 	u32 rep[6];
 	int n;
 
@@ -325,6 +331,10 @@ int prx300_fw_version_get(char *out, u32 cap)
 
 	if (!out || cap < 8u)
 		return -EINVAL;
+	if (saturn_is_active()) {
+		snprintf(out, cap, "Saturn-CA8271S (native-6.18)");
+		return 0;
+	}
 	memset(rep, 0, sizeof rep);
 	n = prx300_mbox_send(PRX300_FW_VERSION_CMD_ID, PRX300_MBOX_D_READ, NULL, 0, rep, sizeof rep);
 	if (n < 8)
@@ -344,6 +354,10 @@ int prx300_gtc_status_get(struct prx300_gtc_status *st)
 
 	if (!st)
 		return -EINVAL;
+	if (saturn_is_active()) {
+		memset(st, 0, sizeof *st);
+		return saturn_gtc_status_get(&st->onu_id, &st->eqd, &st->ds_fec, &st->us_fec);
+	}
 	memset(rep, 0, sizeof rep);
 	n = prx300_mbox_send(PRX300_GTC_STATUS_CMD_ID, PRX300_MBOX_D_READ, NULL, 0, rep, sizeof rep);
 	if (n < 36)
@@ -430,6 +444,27 @@ int prx300_ddm_read(struct prx300_ddm *ddm)
 		return -EINVAL;
 	memset(ddm, 0, sizeof *ddm);
 
+	if (saturn_is_active()) {
+		bool psds_los = true, laser_en = true;
+		int rc = saturn_ddm_read(a2, &psds_los, &laser_en);
+		if (rc < 0)
+			return rc;
+		ddm->raw_temp = get_be16(a2 + 0);
+		ddm->raw_vcc = get_be16(a2 + 2);
+		ddm->raw_bias = get_be16(a2 + 4);
+		ddm->raw_tx = get_be16(a2 + 6);
+		ddm->raw_rx = get_be16(a2 + 8);
+		ddm->status_ctrl = a2[14];
+		ddm->temp_c100 = ((s32)(s16)ddm->raw_temp * 100) / 256;
+		ddm->vcc_mv = ((u32)ddm->raw_vcc + 5u) / 10u;
+		ddm->bias_ua = (u32)ddm->raw_bias * 2u;
+		ddm->tx_nw = (u32)ddm->raw_tx * 100u;
+		ddm->rx_nw = (u32)ddm->raw_rx * 100u;
+		ddm->tx_enabled = laser_en && !(ddm->status_ctrl & 0x80u);
+		ddm->rx_los = psds_los || ((ddm->status_ctrl & 0x02u) != 0u) || ddm->raw_rx == 0u;
+		return 0;
+	}
+
 	prx300_at24_ensure_bound();
 
 	/* Prefer live physical PMD EEPROM (0-0051 on Potrontec/WAS-110, 0-004f on EVA_PON)
@@ -477,6 +512,8 @@ int prx300_ddm_read(struct prx300_ddm *ddm)
 
 int prx300_lan_status(bool *up, u32 *speed_mbps)
 {
+	if (saturn_is_active())
+		return saturn_lan_status(up, speed_mbps);
 	static const char *const ifaces[] = { "eth0_0", "eth0_0_1_lct" };
 	char path[96], buf[64];
 	int fd;
@@ -747,6 +784,8 @@ int prx300_gsw_mac_table(struct prx300_mac_entry *out, u32 cap)
 
 static int prx300_tx_disable_write(bool dis)
 {
+	if (saturn_is_active())
+		return saturn_tx_disable_write(dis);
 	int fd = open("/sys/kernel/debug/pon_mbox/tx_disable", O_WRONLY | O_CLOEXEC);
 	if (fd < 0)
 		return -errno;
@@ -871,6 +910,14 @@ int prx300_typed_ioctl(bool is_optic, u32 req, void *buf, u32 len)
 	case GPON_FIO_ONU_VERSION_GET: { /* 480 B: 5 x 80-byte strings */
 		if (len < 400u) return -EINVAL;
 		memset(buf, 0, len);
+		if (saturn_is_active()) {
+			snprintf((char *)(b + 0), 80u, "Saturn-CA8271S (native-6.18)");
+			snprintf((char *)(b + 80), 80u, "ca_saturn_pon (Linux 6.18)");
+			snprintf((char *)(b + 160), 80u, "CA8271S Taroko V0.2");
+			snprintf((char *)(b + 240), 80u, "Nokia XS-010S-Q SFP+");
+			snprintf((char *)(b + 320), 80u, "ca_saturn_eth");
+			return 0;
+		}
 		if (prx300_fw_version_get((char *)(b + 0), 80u) < 0)
 			snprintf((char *)(b + 0), 80u, "PRX300 PON FW");
 		snprintf((char *)(b + 80), 80u, "pon_mbox (Linux 6.18)");
@@ -880,9 +927,9 @@ int prx300_typed_ioctl(bool is_optic, u32 req, void *buf, u32 len)
 		return 0;
 	}
 	case 0x80040706u: /* FIO_LAN_PORT_DISABLE */
-		return if_set_down("eth0_0_1_lct");
+		return if_set_down(saturn_is_active() ? "eth0" : "eth0_0_1_lct");
 	case 0x80040705u: /* FIO_LAN_PORT_ENABLE */
-		return if_set_up("eth0_0_1_lct");
+		return if_set_up(saturn_is_active() ? "eth0" : "eth0_0_1_lct");
 	default:
 		return -ENOTTY;
 	}

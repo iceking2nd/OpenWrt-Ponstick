@@ -83,8 +83,12 @@ const UBOOT_PRX_WRITABLE = {
 const UBOOT_CHANGES_MAX = 16;          // co_uboot.h CU_MAXCH
 const UBOOT_VALUE_MAX = 4096;
 
+function is_saturn_nand() {
+	return !!stat('/sys/class/saturn-pon/pon0/mode') || !!match(readfile('/proc/mtd') ?? '', /"ssb"/);
+}
+
 function is_prx300_nand() {
-	return !!stat('/sys/class/ubi/ubi0') || !!match(readfile('/proc/mtd') ?? '', /"(system_sw|ubootconfigA)"/);
+	return !is_saturn_nand() && (!!stat('/sys/class/ubi/ubi0') || !!match(readfile('/proc/mtd') ?? '', /"(system_sw|ubootconfigA)"/));
 }
 
 function uboot_name_ok(n) {
@@ -421,8 +425,86 @@ function uboot_health() {
 
 // the ONU page's partition switch: which slot boots, which one is committed, and whether the OTHER one is bootable — config_onu's
 // verdict (uboot_health; other_reason = its reason code, other_kind = ours / stock / empty / bad / absent: the page words them)
+function saturn_mtd_info() {
+	const info = prx_ubi_info();
+	const by_mtd = {};
+	for (let m in info.mtds)
+		by_mtd[m.name] = m;
+	const slots = [];
+	for (let s = 0; s < 2; s++) {
+		const bch = (s == 0) ? 'A' : 'B';
+		const km = by_mtd['Kernel' + bch], rm = by_mtd['Rootfs' + bch], dm = by_mtd['Dtb' + bch];
+		const present = !!(km && rm);
+		let ksize = null, kname = null, ktime = null, rsize = null, ok = false, reason = null;
+		if (!km || !rm) {
+			reason = 'missing_partition';
+		} else {
+			const kh = read_at('/dev/' + km.dev, 0, 64);
+			if (!kh || length(kh) < 64 || be32(kh, 0) != 0x27051956) {
+				reason = 'bad_kernel_magic';
+			} else {
+				ktime = be32(kh, 8);
+				ksize = be32(kh, 12);
+				let raw_name = substr(kh, 32, 32);
+				const z = index(raw_name, chr(0));
+				if (z >= 0)
+					raw_name = substr(raw_name, 0, z);
+				kname = trim(raw_name);
+				const rh = read_at('/dev/' + rm.dev, 0, 1028);
+				const is_sqfs = rh && length(rh) >= 4 && (substr(rh, 0, 4) == 'hsqs' || substr(rh, 0, 4) == 'sqsh');
+				if (!is_sqfs) {
+					reason = 'bad_rootfs_magic';
+				} else {
+					rsize = rm.size;
+					ok = true;
+				}
+			}
+		}
+		const sz = (dm ? dm.size : 0) + (km ? km.size : 0) + (rm ? rm.size : 0);
+		push(slots, {
+			slot: s,
+			bank: bch,
+			present: present,
+			ok: ok,
+			kind: ok ? 'ours' : (present ? 'bad' : 'absent'),
+			reason: reason,
+			name: kname,
+			kernel: ksize,
+			kernel_time: ktime,
+			rootfs: rsize,
+			size: sz,
+			span: (ksize ?? 0) + (rsize ?? 0),
+			kvol: km ? km.dev : null,
+			rvol: rm ? rm.dev : null,
+			bvol: dm ? dm.dev : null,
+			offset: dm ? dm.offset : (km ? km.offset : 0)
+		});
+	}
+	return { mtds: info.mtds, by_mtd: by_mtd, flash_size: info.flash_size, ubi: info.ubi, vols: info.vols, slots: slots };
+}
+
 function slot_state() {
 	const s = slot_names();
+	if (is_saturn_nand()) {
+		const info = saturn_mtd_info();
+		const cur = s.current ?? 'bankA';
+		const oth = (cur == 'bankA') ? 'bankB' : 'bankA';
+		const oidx = (oth == 'bankB') ? 1 : 0;
+		const ps = info.slots[oidx];
+		return {
+			flash: true,
+			current: cur,
+			other: oth,
+			single: false,
+			committed: cur,
+			image0_is_valid: info.slots[0].ok ? 'true' : 'false',
+			image1_is_valid: info.slots[1].ok ? 'true' : 'false',
+			other_ok: !!(ps && ps.ok),
+			other_name: ps ? ps.name : null,
+			other_kind: (ps && ps.ok) ? 'ours' : (ps && ps.present ? 'bad' : 'absent'),
+			other_reason: (ps && !ps.ok) ? (ps.reason || 'not bootable') : null
+		};
+	}
 	if (s.current == 'bankA' || s.current == 'bankB') {
 		const env = envmap(run(UBOOT_PRINTENV + ' commit_bank active_bank img_validA img_validB img_versionA img_versionB'));
 		const cb = env.commit_bank ?? env.active_bank ?? null;
@@ -474,7 +556,32 @@ function slot_state() {
 }
 
 function uboot_state() {
+	const is_sat = is_saturn_nand();
 	const is_prx = is_prx300_nand();
+	if (is_sat) {
+		const info = saturn_mtd_info();
+		const sl = slot_names();
+		const cmdline = trim(readfile(UBOOT_CMDLINE) ?? '');
+		const rslot = (sl.current == 'bankB') ? 1 : 0;
+		const slots = [];
+		for (let s in info.slots)
+			push(slots, uboot_slot_view(s));
+		return {
+			ok: false,
+			platform: 'saturn',
+			env: {},
+			unknown: [],
+			secrets: {},
+			health: { readable: false, redundant: true, slots: info.slots, error: 'Saturn U-Boot env editing is read-only from Linux' },
+			slots: slots,
+			running_slot: rslot,
+			ram_boot: false,
+			cmdline: cmdline,
+			kernel_append: '',
+			append_seen: true,
+			undo: { present: false }
+		};
+	}
 	const e = uboot_split_env(exec_argv(UBOOT_PRINTENV, []).out);
 	const health = uboot_health();
 	const sl = slot_names();
@@ -916,13 +1023,14 @@ function flash_part() {
 				total += +s;
 		}
 		const size_mib = total > 0 ? int((total + 524288) / 1048576) : null;
+		const is_sat = is_saturn_nand();
 		return {
-			name: 'spi-nand',
+			name: is_sat ? 'mx35lf1ge4ab' : 'spi-nand',
 			jedec_id: null,
-			manufacturer: null,
-			label: size_mib ? sprintf('SPI-NAND (%d MiB)', size_mib) : 'SPI-NAND',
+			manufacturer: is_sat ? 'Macronix' : null,
+			label: is_sat ? 'Macronix SPI-NAND (128 MiB)' : (size_mib ? sprintf('SPI-NAND (%d MiB)', size_mib) : 'SPI-NAND'),
 			type: 'nand',
-			size_mib: size_mib
+			size_mib: is_sat ? 128 : size_mib
 		};
 	}
 	return { name: name, jedec_id: jedec, manufacturer: mfr, label: label };
@@ -940,6 +1048,15 @@ function clock_info() {
 			if (r[k] == null)
 				miss = true;
 		if (miss) {
+			if (is_saturn_nand()) {
+				return {
+					platform: 'saturn',
+					cpu: { mhz: 500, div: 0, cpus: 1 },
+					gpe: null,
+					nor: null,
+					flash: flash_part()
+				};
+			}
 			if (stat('/sys/kernel/debug/pon_mbox/status') || stat('/dev/switch_api/0')) {
 				const cmd = readfile('/proc/cmdline') ?? '';
 				const cm = match(cmd, /cpuclk=([0-9]+)/);
@@ -1024,7 +1141,7 @@ function flash_health_prx300() {
 		flash_health: {
 			available: true,
 			supported: false,
-			platform: 'prx300',
+			platform: is_saturn_nand() ? 'saturn' : 'prx300',
 			part: fp ? fp.label : 'SPI-NAND',
 			errors: [],
 			nand: {
@@ -1049,7 +1166,7 @@ function flash_health(scan) {
 	const mode = (scan == null) ? 'none' : scan;
 	if (type(mode) != 'string' || index(FH_SCANS, mode) < 0)
 		return { error: 'bad_args' };
-	if (is_prx300_nand())
+	if (is_prx300_nand() || is_saturn_nand())
 		return flash_health_prx300();
 	const r = omng_doc(FH_BIN, [ 'flash_health', '--json', '--scan', mode ], 'flash_health', FH_TIMEOUT);
 	const d = r.d;
@@ -1493,7 +1610,73 @@ function flash_map_prx300() {
 	};
 }
 
+function flash_map_saturn() {
+	const info = saturn_mtd_info();
+	const sl = slot_names();
+	const running = (sl.current == 'bankB') ? 1 : 0;
+	const by_mtd = info.by_mtd;
+	const partitions = [];
+	if (by_mtd.ssb)
+		push(partitions, { name: 'uboot', mtd: by_mtd.ssb.dev, offset: by_mtd.ssb.offset, size: by_mtd.ssb.size });
+	if (by_mtd['uboot-env']) {
+		const env_sz = by_mtd['uboot-env'].size + (by_mtd['uboot-env2'] ? by_mtd['uboot-env2'].size : 0);
+		push(partitions, { name: 'uboot_env', mtd: by_mtd['uboot-env'].dev, offset: by_mtd['uboot-env'].offset, size: env_sz });
+	}
+	const add_slot = function(idx, name, s) {
+		push(partitions, {
+			name: name,
+			bank: s.bank,
+			mtd: s.kvol,
+			rootfs_dev: s.rvol,
+			bootcore_dev: s.bvol,
+			offset: s.offset,
+			size: s.size,
+			image_span: s.span,
+			kernel: s.kernel,
+			rootfs: s.rootfs,
+			image_name: s.name,
+			version: null,
+			valid: s.ok ? 1 : 0,
+			marked_valid: s.ok,
+			running: running === idx,
+			committed: running === idx,
+			retired: false,
+			ok: s.ok,
+			reason: s.reason
+		});
+	};
+	add_slot(0, 'image0', info.slots[0]);
+	add_slot(1, 'image1', info.slots[1]);
+	if (by_mtd.Userdata)
+		push(partitions, { name: 'rootfs_data', mtd: by_mtd.Userdata.dev, offset: by_mtd.Userdata.offset, size: by_mtd.Userdata.size, read_only: false });
+	return {
+		schema: 'omci-ng/1',
+		tool: 'flash_map',
+		flash_map: {
+			map: {
+				platform: 'saturn',
+				flash_size: 0x8000000,
+				running: running,
+				ram_boot: false,
+				layout: { kind: 'saturn_mtd_dual', mtd: 'mtd0..mtd11' },
+				partitions: partitions,
+				mtds: info.mtds,
+				ubi: info.ubi,
+				volumes: info.vols,
+				refused: {
+					copy: 'Saturn updates Bank A/B MTD partitions directly rather than raw Falcon slot copy',
+					single: 'Saturn uses fixed 12-partition SPI-NAND layout',
+					factory: 'Saturn uses fixed 12-partition SPI-NAND layout',
+					boundary: 'Saturn uses fixed 12-partition SPI-NAND layout'
+				}
+			}
+		}
+	};
+}
+
 function flash_map() {
+	if (is_saturn_nand())
+		return flash_map_saturn();
 	if (is_prx300_nand())
 		return flash_map_prx300();
 	return fm_answer(fm_doc([ 'show', '--json' ]));
@@ -1787,6 +1970,8 @@ function mac_table_prx300() {
 function mac_table_read() {
 	const file = ONU_PROC + '/gpe_shortfwdmac';
 	if (!stat(file)) {
+		if (is_saturn_nand())
+			return { read: [], entries: [], total: 0, active: 0, dynamic: 0, other: 0, skipped: 0, ports: [], behind: null, learning_fail: null };
 		if (stat('/dev/switch_api/0'))
 			return mac_table_prx300();
 		return { error: 'absent', file: file };

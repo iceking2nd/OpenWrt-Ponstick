@@ -348,6 +348,44 @@ return view.extend({
 	/* ---------------------------------------------------------------- SoC & CPU */
 	secCpu: function() {
 		const P = this.P, self = this;
+		if (this.isSaturn) {
+			this.tc2 = null;
+			this.tc3 = null;
+			this.irqBox = null;
+			const mt = E('div', { 'class': 'pph-mt' }, [
+				E('div', { 'class': 'pph-vpe on' }, [ E('b', {}, [ _('Core 0 · Taroko V0.2 (CPU0)') ]),
+					E('div', { 'class': 'pph-tcs' }, [ E('span', { 'class': 'pph-tc' }, [ 'CPU0' ]) ]) ])
+			]);
+			this.cpuKv = E('div');
+			this.paintCpuKv = function() {
+				const i = P.inventory() || {};
+				ppt.content(this.cpuKv, ppg.kv([
+					[ _('Processor'), i.cpu_model || 'Taroko V0.2 (RLX/MIPS-I)', _('Single-core, single-thread (1C1T) Cortina Taroko MIPS processor at 500 MHz.') ],
+					[ _('Clock'), (self.clk && self.clk.cpu) ? _('%d MHz').format(self.clk.cpu.mhz) : '500 MHz' ],
+					[ 'BogoMIPS', typeof i.bogomips_x100 === 'number' ? (i.bogomips_x100 / 100).toFixed(2) : null ],
+					[ _('Chip'), 'Cortina Access Saturn (CA8271S)' ],
+					[ _('Kernel'), i.kernel || null ],
+					[ _('Threads for Linux'), _('1 hardware thread (1 core × 1 thread)') ],
+					[ _('SFP EEPROM'), _('Hardware I2C chip (SFF-8472, i2c-0 0x50 / 0x51)'), _('Served directly by the physical I2C EEPROM on the SFP+ module.') ]
+				]));
+			};
+			this.paintCpuKv();
+			return ppg.section({ id: 'cpu', icon: 'code', title: _('SoC & CPU'), rt: [ 'cpu.util_pm', 'cpu.load1_x100', 'cpu.irq_hz', 'cpu.ctxt_hz' ],
+				lead: _('Single-core Cortina Taroko V0.2 (500 MHz) runs Linux 6.18. Packet forwarding between PON and SFP+ is handled in hardware by the CA8271S L2FE/L3FE switch.'),
+				body: [
+					this.tiles([ 'cpu.util_pm', 'cpu.load1_x100', 'cpu.ctxt_hz', 'cpu.irq_hz', 'cpu.irq_pm', 'soc.die_c100', 'live.sample_us' ]),
+					E('div', { 'class': 'ppg-grid' }, [
+						ppg.box(_('CPU Utilisation'), [ E('div', { 'class': 'ppw-gauges' }, [
+							ppw.gauge({ live: P, id: 'cpu.util_pm', size: 140, title: 'CPU0' }).node ]) ]),
+						ppg.box(_('Who runs where'), [ mt, E('p', { 'class': 'ppg-note' }, [ _('Linux runs ca_saturn_pon, ca_saturn_eth, omcid, omci_ngd, saturn-pond, and web UI on CPU0 while the CA8271S switch forwards data-plane frames in hardware.') ]) ]),
+						ppg.box(_('SFP EEPROM'), [
+							E('p', { 'class': 'ppg-note' }, [ _('Hardware I2C chip (i2c-0 0x50 / 0x51)') ]),
+							E('p', { 'class': 'ppg-note' }, [ _('No CPU thread is reserved for EEPROM emulation on Saturn.') ])
+						])
+					]),
+					this.cpuKv
+				] });
+		}
 		if (this.isPrx) {
 			this.tc2 = null;
 			this.tc3 = null;
@@ -444,6 +482,19 @@ return view.extend({
 	/* ---------------------------------------------------------------- the packet engine (PE_INSIGHT_498.md §6) */
 	secPe: function() {
 		const P = this.P;
+		if (this.isSaturn) {
+			this.peCells = null;
+			this.poolBox = null;
+			this.peTiles = null;
+			this.peKv = E('div');
+			return ppg.section({ id: 'pe', icon: 'sliders', title: _('Datapath & switch'),
+				rt: [ 'uni.rx_kbps', 'uni.tx_kbps', 'uni.rx_pps', 'uni.tx_pps' ],
+				lead: _('Traffic is forwarded in hardware between the Saturn multi-mode PON MAC (Port 7) and the SFP+ 10G/2.5G/1G electrical interface (Port 6) by the CA8271S L2FE / L2TM / L3QM switch fabric.'),
+				body: [
+					this.tiles([ 'uni.rx_kbps', 'uni.tx_kbps', 'uni.rx_pps', 'uni.tx_pps', 'uni.rx_drop_ps', 'uni.tx_drop_ps' ]),
+					this.peKv
+				] });
+		}
 		if (this.isPrx) {
 			this.peCells = null;
 			this.poolBox = null;
@@ -529,6 +580,18 @@ return view.extend({
 
 	paintPe: function() {
 		const P = this.P, inv = P.inventory() || {}, self = this;
+		if (this.isSaturn) {
+			const sat = (this.st && this.st.saturn) || {};
+			const eth = sat.eth || {};
+			ppt.content(this.peKv, ppg.kv([
+				[ _('Hardware switch'), 'Cortina CA8271S L2FE / L2TM / L3QM (Port 7 PON ↔ Port 6 SFP+)' ],
+				[ _('Host interface'), eth.port6_if_name || 'SXGMII / XFI (10G)' ],
+				[ _('PON MAC'), this.ponMode ? String(this.ponMode).toUpperCase() + ' · ca_saturn_pon (Linux 6.18)' : 'ca_saturn_pon (Linux 6.18)' ],
+				[ _('Management datapath'), 'DMA-LSO TX + L3QM EPP0 RX (eth0)' ],
+				[ _('Active GEM ports'), Array.isArray(inv.gem_in_use) ? String(inv.gem_in_use.length) : null ]
+			]));
+			return;
+		}
 		if (this.isPrx) {
 			ppt.content(this.peKv, ppg.kv([
 				[ _('Hardware switch'), 'GSWIP-3.1 (DPM port 2 PON WAN ↔ port 4 host UNI)' ],
@@ -607,10 +670,10 @@ return view.extend({
 		this.tcBox = E('div', {}, [ E('p', { 'class': 'ppg-empty', 'data-wait': '1' }, [ _('Reading the OLT configuration…') ]) ]);
 		this.alBox = E('div');
 		this.lineKv = E('div');
-		const gponRt = this.isPrx
+		const gponRt = (this.isPrx || this.isSaturn)
 			? [ 'pon.state', 'gtc.fec_corr_ps', 'gtc.bip_ps', 'gtc.hec_uncorr_ps' ]
 			: [ 'pon.state', 'pon.us_grant_kbps', 'gtc.fec_corr_ps', 'gtc.bip_ps', 'gtc.hec_uncorr_ps' ];
-		const gponTiles = this.isPrx
+		const gponTiles = (this.isPrx || this.isSaturn)
 			? [ 'pon.state', 'gtc.eqd', 'gtc.fec_corr_ps', 'gtc.fec_uncorr_ps', 'gtc.bip_ps', 'gtc.hec_corr_ps',
 				'gtc.hec_uncorr_ps', 'gtc.drop_ps', 'psm.state' ]
 			: [ 'pon.state', 'pon.us_grant_kbps', 'pon.us_alloc_ps', 'gtc.eqd', 'gtc.fec_corr_ps', 'gtc.fec_uncorr_ps', 'gtc.bip_ps', 'gtc.hec_corr_ps',
@@ -884,6 +947,14 @@ return view.extend({
 			[ isXpon ? _('Receiver window (N1/N2)') : _('Receiver window (class B+)'), '−28 … −8 dBm' ],
 			[ txLabel, txRange ]
 		];
+		if (this.isSaturn) {
+			ppt.content(this.optKv, ppg.kv(baseRows.concat([
+				[ _('Optics backend'), 'Saturn SFF-8472 PMD I2C (i2c-0 0x50 / 0x51)' ],
+				[ _('TX_DISABLE'), (this.st && typeof this.st.tx_disable === 'number')
+					? (this.st.tx_disable ? _('Active (laser off)') : _('Inactive (laser allowed)')) : null ]
+			])));
+			return;
+		}
 		if (this.isPrx) {
 			ppt.content(this.optKv, ppg.kv(baseRows.concat([
 				[ _('Optics backend'), 'PRX300 PMD I2C (0-0050 / 0-0051)' ],
@@ -911,9 +982,11 @@ return view.extend({
 	secSfp: function() {
 		this.sfpBox = E('div', {}, [ E('p', { 'class': 'ppg-empty' }, [ _('Reading the EEPROM record…') ]) ]);
 		return ppg.section({ id: 'sfp', icon: 'router', title: _('SFP host'), rt: [ 'uni.link', 'optic.vcc_mv' ],
-			lead: this.isPrx
-				? _('The module\'s electrical side: the 10GBASE-R / USXGMII SerDes lane to the router, and the hardware SFF-8472 SFP+ EEPROM (0x50 / 0x51).')
-				: _('The module\'s electrical side: the SGMII lane to the router, and the SFP EEPROM the router reads to learn what it holds.'),
+			lead: this.isSaturn
+				? _('The module\'s electrical side: the Port 6 SFP+ XFI / HSGMII / SGMII lane to the router, and the hardware SFF-8472 EEPROM (i2c-0 0x50 / 0x51).')
+				: (this.isPrx
+					? _('The module\'s electrical side: the 10GBASE-R / USXGMII SerDes lane to the router, and the hardware SFF-8472 SFP+ EEPROM (0x50 / 0x51).')
+					: _('The module\'s electrical side: the SGMII lane to the router, and the SFP EEPROM the router reads to learn what it holds.')),
 			body: [
 				this.tiles([ 'uni.link', 'uni.duplex', 'optic.vcc_mv' ]),
 				this.sfpBox
@@ -938,7 +1011,16 @@ return view.extend({
 	},
 
 	paintSfp: function() {
-		const d = this.sfp && this.sfp.sfp_i2c;
+		const sopt = (this.isSaturn && this.st && this.st.saturn && this.st.saturn.optic) ? this.st.saturn.optic : null;
+		const d = (this.sfp && this.sfp.sfp_i2c) || (sopt ? {
+			ddm: {
+				temp_c: sopt.temp_c, vcc_v: sopt.vcc_v, bias_ma: sopt.tx_bias_ma,
+				tx_mw: (typeof sopt.tx_power_dbm === 'number') ? Math.pow(10, sopt.tx_power_dbm / 10) : 0,
+				rx_mw: (typeof sopt.rx_power_dbm === 'number') ? Math.pow(10, sopt.rx_power_dbm / 10) : 0
+			},
+			a2_110: { rx_los: sopt.rx_los, tx_fault: sopt.tx_fault, tx_disable_state: (this.st.tx_disable === 1) },
+			identity: { vendor: sopt.vendor, part_number: sopt.part_num, revision: sopt.revision, vendor_sn: sopt.serial, date_code: sopt.date }
+		} : null);
 		if (!d) {
 			ppt.content(this.sfpBox, E('p', { 'class': 'ppg-empty' }, [ this.sfp === false ? _('No EEPROM record: the sfp_i2c daemon is not running.') : _('Reading the EEPROM record…') ]));
 			return;
@@ -980,9 +1062,9 @@ return view.extend({
 				[ _('Serial number'), id.vendor_sn || null ], [ _('Date code'), id.date_code || null ]
 			]) ])
 		];
-		if (this.isPrx) {
+		if (this.isPrx || this.isSaturn) {
 			boxes.push(ppg.box(_('EEPROM hardware'), [ ppg.kv([
-				[ _('I2C addresses'), '0-0050 (A0h) · 0-0051 (A2h)' ],
+				[ _('I2C addresses'), this.isSaturn ? 'i2c-0 0x50 (A0h) · 0x51 (A2h)' : '0-0050 (A0h) · 0-0051 (A2h)' ],
 				[ _('Write protection'), (d.write_protect && d.write_protect.enabled) ? _('Enabled') : _('Disabled') ],
 				[ _('Nominal bit rate'), (d.br_nominal && typeof d.br_nominal.value === 'number') ? (d.br_nominal.value / 10).toFixed(1) + ' Gbit/s' : null ]
 			]) ]));
@@ -1211,17 +1293,21 @@ return view.extend({
 
 	/* ---------------------------------------------------------------- Flash */
 	secFlash: function() {
-		const isPrx = this.isPrx;
+		const isPrx = this.isPrx, isSaturn = this.isSaturn;
 		this.mapBox = E('div', { 'class': 'pph-map' });
 		this.slotBox = E('div', {}, [ E('p', { 'class': 'ppg-empty' }, [ _('Reading the flash…') ]) ]);
-		const lead = E('span', {}, [ isPrx
-			? _('128 MiB of SPI-NAND flash: U-Boot, redundant U-Boot environment, GPHY firmware, factory calibration, bootcore, and UBI dual-bank firmware (system_sw).')
-			: _('16 MiB of SPI NOR flash: the boot loader, its settings, and two firmware images — one runs, the other waits. Inspect reads what an image holds from the flash itself.') ]);
+		const lead = E('span', {}, [ isSaturn
+			? _('128 MiB of SPI-NAND flash: ssb (U-Boot), uboot-env, dual-bank Dtb/Kernel/Rootfs (Bank A / Bank B), and Userdata.')
+			: (isPrx
+				? _('128 MiB of SPI-NAND flash: U-Boot, redundant U-Boot environment, GPHY firmware, factory calibration, bootcore, and UBI dual-bank firmware (system_sw).')
+				: _('16 MiB of SPI NOR flash: the boot loader, its settings, and two firmware images — one runs, the other waits. Inspect reads what an image holds from the flash itself.')) ]);
 		gpon.flashPart().then(function(f) {
 			if (f && f.label)
-				ppt.content(lead, (isPrx
-					? _('%s: U-Boot, redundant U-Boot environment, GPHY firmware, factory calibration, bootcore, and UBI dual-bank firmware (system_sw).')
-					: _('16 MiB of SPI NOR flash (%s): the boot loader, its settings, and two firmware images — one runs, the other waits. Inspect reads what an image holds from the flash itself.')).format(f.label));
+				ppt.content(lead, (isSaturn
+					? _('%s: ssb (U-Boot), uboot-env, dual-bank Dtb/Kernel/Rootfs (Bank A / Bank B), and Userdata.')
+					: (isPrx
+						? _('%s: U-Boot, redundant U-Boot environment, GPHY firmware, factory calibration, bootcore, and UBI dual-bank firmware (system_sw).')
+						: _('16 MiB of SPI NOR flash (%s): the boot loader, its settings, and two firmware images — one runs, the other waits. Inspect reads what an image holds from the flash itself.'))).format(f.label));
 		});
 		return ppg.section({ id: 'flash', icon: 'stick', title: _('Flash'),
 			lead: lead,
@@ -1264,10 +1350,20 @@ return view.extend({
 			return;
 		}
 		const env = st.env || {}, h = st.health || {}, hs = h.slots || [];
-		if (this.isPrx) {
+		if (this.isPrx || this.isSaturn) {
 			const f0 = st.slots.filter(function(x) { return x.slot === 0; })[0] || {};
 			const f1 = st.slots.filter(function(x) { return x.slot === 1; })[0] || {};
-			const parts = [
+			const parts = this.isSaturn ? [
+				{ id: 'uboot', label: 'ssb', sub: '4 MiB', offs: 0, size: 0x400000 },
+				{ id: 'env', label: 'env', sub: '1 MiB', offs: 0x400000, size: 0x100000 },
+				{ id: 'bankA', label: 'Bank A', sub: mib(f0.size || 0x2f00000), offs: 0x500000, size: f0.size || 0x2f00000,
+					sub2: f0.present ? (f0.ok ? _('bootable') : _('not bootable')) : _('not found'),
+					status: f0.ok ? 'ok' : 'off' },
+				{ id: 'bankB', label: 'Bank B', sub: mib(f1.size || 0x2f00000), offs: 0x3400000, size: f1.size || 0x2f00000,
+					sub2: f1.present ? (f1.ok ? _('bootable') : _('not bootable')) : _('not found'),
+					status: f1.ok ? 'ok' : 'off' },
+				{ id: 'userdata', label: 'Userdata', sub: '20 MiB', offs: 0x6300000, size: 0x1400000 }
+			] : [
 				{ id: 'uboot', label: 'U-Boot', sub: '1 MiB', offs: 0, size: 0x100000 },
 				{ id: 'env', label: 'env A+B', sub: '512 KiB', offs: 0x100000, size: 0x80000 },
 				{ id: 'cal', label: 'cal', sub: '1 MiB', offs: 0x1c0000, size: 0x100000 },
@@ -1365,9 +1461,11 @@ return view.extend({
 		const self = this, d = this.ubootDoc;
 		const kids = [ E('h4', {}, [ 'U-Boot', tag(_('read-only')) ]) ];
 		if (!d) {
-			kids.push(E('p', { 'class': 'ppg-note' }, [ this.isPrx
-				? _('The boot loader in the first 1 MiB of the SPI-NAND flash (mtd0): the program that starts the module and chooses the bank.')
-				: _('The boot loader in the first 256 KiB of the flash: the program that starts the module and chooses the image.') ]),
+			kids.push(E('p', { 'class': 'ppg-note' }, [ this.isSaturn
+				? _('The boot loader in the first 4 MiB of the SPI-NAND flash (mtd0 "ssb"): starts the module and loads KernelA/B.')
+				: (this.isPrx
+					? _('The boot loader in the first 1 MiB of the SPI-NAND flash (mtd0): the program that starts the module and chooses the bank.')
+					: _('The boot loader in the first 256 KiB of the flash: the program that starts the module and chooses the image.')) ]),
 				E('button', { 'class': 'btn cbi-button cbi-button-action', 'click': ui.createHandlerFn(this, function() {
 					return L.resolveDefault(callUbootInspect(), { error: 'rpc' }).then(function(r) { self.ubootDoc = r || { error: 'rpc' }; self.paintFlash(); });
 				}) }, [ _('Inspect') ]));
@@ -1388,7 +1486,7 @@ return view.extend({
 			[ _('Built'), b.built || null ],
 			[ _('Board'), [ u.board, u.build ].filter(function(x) { return x; }).join(' · ') || null ],
 			[ _('Size'), typeof u.used_bytes === 'number' && typeof u.dev_bytes === 'number' ? _('%s used of %s').format(mib(u.used_bytes), mib(u.dev_bytes)) : null ],
-			[ _('Known build'), known || (this.isPrx ? _('PRX126 SPI-NAND') : _('unrecognised')), _('Recognised by the fingerprint of its bytes.') ],
+			[ _('Known build'), known || (this.isSaturn ? _('Saturn SPI-NAND') : (this.isPrx ? _('PRX126 SPI-NAND') : _('unrecognised'))), _('Recognised by the fingerprint of its bytes.') ],
 			[ 'MD5', used ? E('code', { 'class': 'pph-code-i' }, [ short(used.md5) ]) : null, _('Of the bytes U-Boot uses (the rest of the partition is empty).') ],
 			[ 'SHA-256', used ? E('code', { 'class': 'pph-code-i' }, [ short(used.sha256) ]) : null ],
 			[ _('Compiler'), u.compiler || null ],
@@ -1408,7 +1506,9 @@ return view.extend({
 		return ppg.section({ id: 'memory', icon: 'building', title: _('Memory'), rt: [ 'mem.avail_kb', 'mem.free_kb', 'mem.cached_kb', 'mem.shmem_kb' ],
 			/* DEVIATIONS F-VPE1-RAM: Linux gets the stock 1 MB window back but one 16 KiB hole (mem=1008K@0x3f04000), where the
 			   SFP EEPROM engine (sfp_i2c_tc.bin, the one engine since W915) is loaded */
-			lead: this.isPrx ? _('1 GB of RAM, all available to Linux SMP.') : _('64 MB of RAM: all of it for Linux except 16 KB, where the SFP EEPROM firmware runs.'),
+			lead: this.isSaturn
+				? _('128 MB of DDR RAM (88 MB Linux normal memory + 32 MB reserved packet buffer).')
+				: (this.isPrx ? _('1 GB of RAM, all available to Linux SMP.') : _('64 MB of RAM: all of it for Linux except 16 KB, where the SFP EEPROM firmware runs.')),
 			body: [
 				E('div', { 'class': 'ppg-grid' }, [
 					ppg.box(_('Where it goes'), [ this.memBox ]),
@@ -1530,10 +1630,12 @@ return view.extend({
 			[ 'Peter-Pon', rel.PETERPON_REVISION ? rel.PETERPON_REVISION + (rel.PETERPON_BUILD_DATE ? ' · ' + rel.PETERPON_BUILD_DATE : '') : null ],
 			[ 'OpenWrt', [ osr.DISTRIB_ID, osr.DISTRIB_RELEASE, osr.DISTRIB_REVISION ].filter(function(x) { return x; }).join(' ') || osr.DISTRIB_DESCRIPTION || null ],   /* #742: the DESCRIPTION names Peter-Pon */
 			[ _('Kernel'), inv.kernel || sw.kernel || null ],
-			this.isPrx
-				? [ _('PON drivers'), _('PRX300 kernel drivers (PON mailbox, DPM, GSWIP-3.1 switchdev, SerDes, PMD I2C)') ]
-				: [ _('GPON drivers'), _('our port of the 7.5.1 drivers') + ((dev || fix) ? ' · ' + _('%s deviations and %s fixes, each written down with its reason.').format(dev || '?', fix || '?') : '') ],
-			[ _('Vendor base'), st.iop_version || null, this.isPrx
+			this.isSaturn
+				? [ _('PON drivers'), _('Saturn native Linux 6.18 drivers (ca_saturn_pon, ca_saturn_eth, ca_qspi, ca_i2c)') ]
+				: (this.isPrx
+					? [ _('PON drivers'), _('PRX300 kernel drivers (PON mailbox, DPM, GSWIP-3.1 switchdev, SerDes, PMD I2C)') ]
+					: [ _('GPON drivers'), _('our port of the 7.5.1 drivers') + ((dev || fix) ? ' · ' + _('%s deviations and %s fixes, each written down with its reason.').format(dev || '?', fix || '?') : '') ]),
+			[ _('Vendor base'), st.iop_version || null, (this.isPrx || this.isSaturn)
 				? _('The OMCI MIB templates and configuration defaults. omcid and the PON tools are provided by omci-utils-ng.')
 				: _('The MIB templates, configuration defaults and packet-engine firmware this image takes from Wacke Cao\'s firmware (基于新版固件修改, beta 2026.08.14). omcid and the GPON tools are this firmware\'s own.') ],
 			[ 'omci-utils-ng', pk['omci-utils-ng'] || null ],
@@ -1556,7 +1658,7 @@ return view.extend({
 			body: [
 				E('div', { 'class': 'ppg-grid' }, [
 					ppg.box(_('Module Identity'), [ ppg.kv([
-						[ _('PON Mode'), info.pon_mode ? String(info.pon_mode).toUpperCase() : null, _('Active optical PON standard running on the PRX300 PON IP.') ],
+						[ _('PON Mode'), info.pon_mode ? String(info.pon_mode).toUpperCase() : null, this.isSaturn ? _('Active optical PON standard running on the Cortina Saturn PON MAC.') : _('Active optical PON standard running on the PRX300 PON IP.') ],
 						[ _('GPON SN'), info.gpon_sn, _('The serial number stored in this module\'s U-Boot environment (what the OLT receives).') ],
 						[ _('LOID'), info.loid, _('The LOID the module sends: the one saved on the ONU Configuration page, else the one stored in the module.') ],
 						[ _('LOID Password'), gpon.secret(info.loid_pwd), null ],
@@ -1567,7 +1669,7 @@ return view.extend({
 					]) ]),
 					ppg.box(_('Debug Information'), [ ppg.kv([
 						[ _('OLT Vendor'), gpon.oltText(info), _('Vendor of the OLT, detected from the OMCI traffic (HWTC = Huawei, ALCL = Nokia/Alcatel-Lucent, ZTEG = ZTE). Empty until OMCI has started.') ],
-						[ _('VLANs in Use'), info.vlan_info, this.isPrx ? _('Active VLANs and bridges currently programmed in Linux / GSWIP switchdev.') : _('VLAN IDs currently programmed in the packet engine (GPE).') ],
+						[ _('VLANs in Use'), info.vlan_info, this.isSaturn ? _('Active VLAN rules programmed in Saturn L2FE / OMCI.') : (this.isPrx ? _('Active VLANs and bridges currently programmed in Linux / GSWIP switchdev.') : _('VLAN IDs currently programmed in the packet engine (GPE).')) ],
 						[ _('Last Reboot Cause'), rebootWords(info), _('Why the module last restarted, as U-Boot recorded it at this boot: power-on, the reset pin, the watchdog, the operator, or a restart by software (with the reason the monitor wrote down).') ],
 						[ _('Automatic Reboots'), gpon.rebootText(st), _('How many times in a row "Reboot When Not Registered" (Automatic Maintenance tab, off by default) had rebooted the module when this boot started. The monitor sets the stored count back to 0 once the ONU reaches O5. No other reboot or restart is counted here.') ]
 					]) ])
@@ -1670,8 +1772,9 @@ return view.extend({
 		const info = data[0] || {}, st = data[1] || {}, sw = data[2] || {}, rel = data[3];
 		const self = this;
 		this.isPrx = (st.platform === 'prx300') || (info.platform === 'prx300');
+		this.isSaturn = (st.platform === 'saturn') || (info.platform === 'saturn');
 		this.ponMode = String(st.pon_mode || info.pon_mode || '').toLowerCase();
-		this.isXpon = (this.ponMode === 'xgspon' || this.ponMode === 'xgpon' || this.ponMode === 'ngpon2');
+		this.isXpon = (this.ponMode === 'xgspon' || this.ponMode === 'xgpon' || this.ponMode === '10g-epon' || this.ponMode === '10g1g-epon' || this.ponMode === 'ngpon2');
 		if (typeof ppm.setPonMode === 'function')
 			ppm.setPonMode(this.ponMode);
 		this.st = st;
@@ -1693,7 +1796,7 @@ return view.extend({
 		this.procs = null;
 		this.procSeen = false;
 		this.procAt = 0;
-		this.insp = pps.inspector(this.isPrx ? { slotText: function(s) { return s === 0 ? 'Bank A' : 'Bank B'; } } : undefined);
+		this.insp = pps.inspector((this.isPrx || this.isSaturn) ? { slotText: function(s) { return s === 0 ? 'Bank A' : 'Bank B'; } } : undefined);
 		/* #531, TASKS #640, W1063: the stick as stick_id identifies it — its model, else its board family — not the stick this image
 		   was built for (a firmware built for one stick runs on its sisters); the device tree's model only when stick_id cannot be read */
 		Promise.all([ gpon.board(), gpon.stickId() ]).then(function(r) {
@@ -1713,7 +1816,7 @@ return view.extend({
 			self.paintNor();
 		});
 		this.stick = gsvg.stick({
-			platform: this.isPrx ? 'prx300' : 'falcon',
+			platform: this.isSaturn ? 'saturn' : (this.isPrx ? 'prx300' : 'falcon'),
 			ponMode: this.ponMode,
 			onblock: function(n) {
 				const s = BLOCK_SEC[n];
@@ -1726,7 +1829,7 @@ return view.extend({
 		});
 		this.pill = ppg.livePill(this.P);
 		this.bar = ppg.chipBar(SECTIONS.map(function(s) {
-			return { id: s[0], icon: s[1], label: (self.isPrx && s[0] === 'pe') ? _('Datapath & switch') : (s[0] === 'gpon') ? self.ponLabel() : s[2] };
+			return { id: s[0], icon: s[1], label: ((self.isPrx || self.isSaturn) && s[0] === 'pe') ? _('Datapath & switch') : (s[0] === 'gpon') ? self.ponLabel() : s[2] };
 		}), { label: _('Sections of this page') });
 		const secs = [ this.secCpu(), this.secPe(), this.secGpon(), this.secOptics(), this.secSfp(), this.secTraffic(), this.secQos(), this.secFlash(),
 			this.secMemory(), this.secSoftware(sw, rel, st), this.secIdentity(info, st) ];

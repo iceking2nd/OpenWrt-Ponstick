@@ -34,6 +34,7 @@
 #include "io/io.h"
 #include "gpon/gpon.h"
 #include "gpon/prx300.h"
+#include "gpon/saturn.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -77,6 +78,14 @@ static int onu_version(void)
 {
 	if (prx300_is_active()) {
 		char fw[80];
+		if (saturn_is_active()) {
+			dprintf(1, "driver version: ca_saturn_pon (Linux 6.18)\n");
+			dprintf(1, "fw version:     Saturn-CA8271S (native-6.18)\n");
+			dprintf(1, "cop version:    CA8271S L2FE/L3FE\n");
+			dprintf(1, "sce version:    ca_saturn_eth\n");
+			dprintf(1, "chip id:        CA8271S Taroko V0.2\n");
+			return 0;
+		}
 		if (prx300_fw_version_get(fw, sizeof fw) < 0)
 			snprintf(fw, sizeof fw, "PRX300 PON FW (unavailable)");
 		dprintf(1, "driver version: pon_mbox (Linux 6.18)\n");
@@ -268,11 +277,17 @@ static int prx300_onu_cli(int argc, char **argv)
 			txp = txp32;
 		} else {
 			unsigned long long rxb_u = 0, txb_u = 0;
+			const char *ifn = saturn_is_active() ? "eth0" : "eth0_0";
+			char p[96];
 			FILE *f;
-			if ((f = fopen("/sys/class/net/eth0_0/statistics/rx_bytes", "r"))) { (void)fscanf(f, "%llu", &rxb_u); fclose(f); rxb = rxb_u; }
-			if ((f = fopen("/sys/class/net/eth0_0/statistics/tx_bytes", "r"))) { (void)fscanf(f, "%llu", &txb_u); fclose(f); txb = txb_u; }
-			if ((f = fopen("/sys/class/net/eth0_0/statistics/rx_packets", "r"))) { (void)fscanf(f, "%llu", &rxp); fclose(f); }
-			if ((f = fopen("/sys/class/net/eth0_0/statistics/tx_packets", "r"))) { (void)fscanf(f, "%llu", &txp); fclose(f); }
+			snprintf(p, sizeof p, "/sys/class/net/%s/statistics/rx_bytes", ifn);
+			if ((f = fopen(p, "r"))) { (void)fscanf(f, "%llu", &rxb_u); fclose(f); rxb = rxb_u; }
+			snprintf(p, sizeof p, "/sys/class/net/%s/statistics/tx_bytes", ifn);
+			if ((f = fopen(p, "r"))) { (void)fscanf(f, "%llu", &txb_u); fclose(f); txb = txb_u; }
+			snprintf(p, sizeof p, "/sys/class/net/%s/statistics/rx_packets", ifn);
+			if ((f = fopen(p, "r"))) { (void)fscanf(f, "%llu", &rxp); fclose(f); }
+			snprintf(p, sizeof p, "/sys/class/net/%s/statistics/tx_packets", ifn);
+			if ((f = fopen(p, "r"))) { (void)fscanf(f, "%llu", &txp); fclose(f); }
 		}
 		if (!g_silence)
 			dprintf(1, "errorcode=0 rx_bytes=%llu tx_bytes=%llu rx_frames=%llu tx_frames=%llu\n",

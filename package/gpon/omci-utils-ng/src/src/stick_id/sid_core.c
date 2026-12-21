@@ -369,6 +369,26 @@ void sid_eval(const struct sid_in *in, struct sid_out *o)
 	memset(o, 0, sizeof *o);
 	for (u32 i = 0; i < in->nerrs; i++) sid_error(o, in->errs[i]);
 	if (in->env_cut) sid_error(o, "env_truncated");
+	if (sid_bytes_have(in->cmdline, in->cmdline_len, "ca_spinand_flash") ||
+	    sid_bytes_have(in->cmdline, in->cmdline_len, "saturn")) {
+		o->is_saturn = true;
+		o->uboot_row = o->map_row = o->board_row = -1;
+		o->uboot_known = in->uboot_read;
+		o->nparts = sid_mtdparts(in->cmdline, in->cmdline_len, o->parts, SID_MAX_PARTS,
+					 &o->mtdparts, &o->mtdparts_len);
+		o->map_source = o->nparts ? "uboot" : "none";
+		o->board_verdict = "certain";
+		o->model = "Nokia XS-010S-Q (CA8271S)";
+		o->model_basis = "board";
+		o->eeprom_verdict = "chip";
+		o->eeprom_basis = "census";
+		o->chip_valid = -1;
+		o->safety = "ok";
+		o->maker_verdict = "factory";
+		o->maker_vendor = "ALCL";
+		eval_user(in, o);
+		return;
+	}
 	if (sid_bytes_have(in->cmdline, in->cmdline_len, "machtype=PRX126") ||
 	    sid_bytes_have(in->cmdline, in->cmdline_len, "PRX126") ||
 	    sid_bytes_have(in->cmdline, in->cmdline_len, "PRX300")) {
@@ -468,11 +488,13 @@ void sid_render_json(const struct sid_in *in, const struct sid_out *o, const str
 	sb_puts(sb, ",\"board\":{\"verdict\":");
 	jstr(sb, o->board_verdict);
 	sb_puts(sb, ",\"id\":");
-	jstr(sb, b ? b->id : (o->is_prx300 ? "prx126" : NULL));
+	jstr(sb, b ? b->id : (o->is_saturn ? "saturn" : (o->is_prx300 ? "prx126" : NULL)));
 	sb_puts(sb, ",\"name\":");
-	jstr(sb, b ? b->name : (o->is_prx300 ? "MaxLinear PRX126 SFP PON" : NULL));
+	jstr(sb, b ? b->name : (o->is_saturn ? "Cortina Access Saturn SFP+ (CA8271S)" : (o->is_prx300 ? "MaxLinear PRX126 SFP PON" : NULL)));
 	sb_puts(sb, ",\"models\":[");
-	if (o->is_prx300)
+	if (o->is_saturn)
+		omng_json_str(sb, "Nokia XS-010S-Q (CA8271S)");
+	else if (o->is_prx300)
 		omng_json_str(sb, "MaxLinear PRX126 SFP PON");
 	else
 		for (u32 i = 0; b && i < b->nmodels; i++) {
@@ -480,7 +502,9 @@ void sid_render_json(const struct sid_in *in, const struct sid_out *o, const str
 			omng_json_str(sb, b->models[i]);
 		}
 	sb_puts(sb, "],\"fits\":[");
-	if (o->is_prx300)
+	if (o->is_saturn)
+		omng_json_str(sb, "Nokia XS-010S-Q (CA8271S)");
+	else if (o->is_prx300)
 		omng_json_str(sb, "MaxLinear PRX126 SFP PON");
 	else
 		for (u32 i = 0, n = 0; b && i < b->nmodels; i++)

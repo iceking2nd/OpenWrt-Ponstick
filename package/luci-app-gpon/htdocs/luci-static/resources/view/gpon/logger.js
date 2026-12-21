@@ -249,7 +249,7 @@ return view.extend({
 			else
 				pn.push((+st.pack_copied_kb > 0) ? _('%s reused unchanged from the previous archive').format(fmtKB(+st.pack_copied_kb)) : _('written in full'));
 			pn.push(' · ', (+st.pack_verify_fail > 0) ? badge('warn', _('archive checks failed: %d').format(+st.pack_verify_fail)) : badge('ok', _('every archive verified')));
-			if (r.platform !== 'prx300' && st.pack_island_released != null && +st.pack_seq > 0)
+			if (r.platform !== 'prx300' && r.platform !== 'saturn' && st.pack_island_released != null && +st.pack_seq > 0)
 				pn.push(' · ', _('%d of %d packs ran off the GPON CPU').format(+st.pack_island_released, +st.pack_seq));
 			rows.push([ _('Archive packing'), E('span', {}, pn),
 				_('During incremental packing, the logger reuses unchanged compressed data from the previous archive and checks the entire new archive before replacing the old one.') ]);
@@ -257,7 +257,7 @@ return view.extend({
 
 		rows.push([ _('Free memory'),
 			_('/tmp: %s free · RAM available: %s').format(fmtKB(r.tmp_free_kb), fmtKB(r.mem_available_kb)),
-			(r.platform === 'prx300')
+			(r.platform === 'prx300' || r.platform === 'saturn')
 				? _('/tmp is RAM on this module: the log is capped so it stays small and fast to download.')
 				: _('/tmp is RAM on this 64 MB module: every byte the log uses is a byte the driver cannot allocate.') ]);
 

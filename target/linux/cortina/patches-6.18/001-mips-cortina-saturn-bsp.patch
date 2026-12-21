@@ -1,6 +1,6 @@
 --- a/arch/mips/Kbuild.platforms
 +++ b/arch/mips/Kbuild.platforms
-@@ -12,6 +12,7 @@ platform-$(CONFIG_CAVIUM_OCTEON_SOC)	+=
+@@ -11,6 +11,7 @@ platform-$(CONFIG_CAVIUM_OCTEON_SOC)	+=
  platform-$(CONFIG_EYEQ)			+= mobileye/
  platform-$(CONFIG_MIPS_COBALT)		+= cobalt/
  platform-$(CONFIG_MACH_DECSTATION)	+= dec/
@@ -10,7 +10,7 @@
  platform-$(CONFIG_MACH_JAZZ)		+= jazz/
 --- a/arch/mips/Kconfig
 +++ b/arch/mips/Kconfig
-@@ -452,6 +452,26 @@ config MIPS_MALTA
+@@ -452,6 +452,26 @@ config MACH_INGENIC_SOC
  	select CPU_SUPPORTS_CPUFREQ
  	select MIPS_EXTERNAL_TIMER
  
@@ -58,8 +58,7 @@
  
 --- a/arch/mips/kernel/cpu-r3k-probe.c
 +++ b/arch/mips/kernel/cpu-r3k-probe.c
-@@ -116,7 +116,16 @@ void cpu_probe(void)
- 		if (__cpu_has_fpu())
+@@ -117,6 +117,15 @@ void cpu_probe(void)
  			c->options |= MIPS_CPU_FPU;
  		c->tlbsize = 64;
  		break;
@@ -77,7 +76,7 @@
  	BUG_ON(!__cpu_name[cpu]);
 --- a/arch/mips/kernel/r2300_switch.S
 +++ b/arch/mips/kernel/r2300_switch.S
-@@ -49,6 +49,12 @@ LEAF(resume)
+@@ -51,6 +51,12 @@ LEAF(resume)
  	addiu	t1, $28, _THREAD_SIZE - 32
  	sw	t1, kernelsp
  
@@ -107,14 +106,14 @@
  
 --- a/arch/mips/mm/Makefile
 +++ b/arch/mips/mm/Makefile
-@@ -34,6 +34,7 @@ obj-$(CONFIG_DMA_NONCOHERENT)	+= dma-noncoherent.o
- 
+@@ -35,6 +35,7 @@ obj-$(CONFIG_DMA_NONCOHERENT)	+= dma-non
  obj-$(CONFIG_CPU_R3K_TLB)	+= tlb-r3k.o
  obj-$(CONFIG_CPU_R4K_CACHE_TLB) += c-r4k.o cex-gen.o tlb-r4k.o
  obj-$(CONFIG_CPU_R3000)		+= c-r3k.o
 +obj-$(CONFIG_MACH_CORTINA_SATURN) += c-r4k.o
  obj-$(CONFIG_CPU_SB1)		+= c-r4k.o cerr-sb1.o cex-sb1.o tlb-r4k.o
  obj-$(CONFIG_CPU_CAVIUM_OCTEON) += c-octeon.o cex-oct.o tlb-r4k.o
+ 
 --- a/arch/mips/mm/cache.c
 +++ b/arch/mips/mm/cache.c
 @@ -208,7 +208,8 @@ void cpu_cache_init(void)
@@ -129,7 +128,122 @@
  	if (IS_ENABLED(CONFIG_CPU_CAVIUM_OCTEON) && cpu_has_octeon_cache)
 --- a/arch/mips/mm/c-r4k.c
 +++ b/arch/mips/mm/c-r4k.c
-@@ -1012,8 +1012,22 @@ static void probe_pcache(void)
+@@ -190,10 +190,59 @@ static void r4k_blast_dcache_user_page_s
+ void (* r4k_blast_dcache)(void);
+ EXPORT_SYMBOL(r4k_blast_dcache);
+ 
++#ifdef CONFIG_MACH_CORTINA_SATURN
++/*
++ * Taroko V0.2 (RLX/MIPS-I) uses RLX CCTL (CP0 $20) for full-cache blasts:
++ * rising edge of bit 9 (0x200) writes back & invalidates the entire D-cache;
++ * rising edge of bit 1 (0x002) invalidates the entire I-cache.
++ */
++static void saturn_blast_dcache(void)
++{
++	unsigned long flags;
++
++	local_irq_save(flags);
++	__asm__ __volatile__(
++		".set\tpush\n\t"
++		".set\tnoreorder\n\t"
++		"mtc0\t$0, $20\n\t"
++		"nop\n\t"
++		"li\t$8, 0x200\n\t"
++		"mtc0\t$8, $20\n\t"
++		"nop\n\t"
++		"nop\n\t"
++		".set\tpop\n\t"
++		: : : "$8", "memory");
++	local_irq_restore(flags);
++}
++
++static void saturn_blast_icache(void)
++{
++	unsigned long flags;
++
++	local_irq_save(flags);
++	__asm__ __volatile__(
++		".set\tpush\n\t"
++		".set\tnoreorder\n\t"
++		"mtc0\t$0, $20\n\t"
++		"nop\n\t"
++		"li\t$8, 0x002\n\t"
++		"mtc0\t$8, $20\n\t"
++		"nop\n\t"
++		"nop\n\t"
++		".set\tpop\n\t"
++		: : : "$8", "memory");
++	local_irq_restore(flags);
++}
++#endif
++
+ static void r4k_blast_dcache_setup(void)
+ {
+ 	unsigned long dc_lsize = cpu_dcache_line_size();
+ 
++#ifdef CONFIG_MACH_CORTINA_SATURN
++	r4k_blast_dcache = saturn_blast_dcache;
++	return;
++#endif
+ 	if (dc_lsize == 0)
+ 		r4k_blast_dcache = (void *)cache_noop;
+ 	else if (dc_lsize == 16)
+@@ -297,6 +346,10 @@ static void r4k_blast_icache_setup(void)
+ {
+ 	unsigned long ic_lsize = cpu_icache_line_size();
+ 
++#ifdef CONFIG_MACH_CORTINA_SATURN
++	r4k_blast_icache = saturn_blast_icache;
++	return;
++#endif
+ 	if (ic_lsize == 0)
+ 		r4k_blast_icache = (void *)cache_noop;
+ 	else if (ic_lsize == 16)
+@@ -783,6 +836,10 @@ static void r4k_dma_cache_wback_inv(unsi
+ 	 * we have to use the HIT-type alternative as IPI cannot be used
+ 	 * here due to interrupts possibly being disabled.
+ 	 */
++#ifdef CONFIG_MACH_CORTINA_SATURN
++	__sync();
++	(void)*(volatile unsigned long *)CKSEG1;
++#endif
+ 	if (!r4k_op_needs_ipi(R4K_INDEX) && size >= dcache_size) {
+ 		r4k_blast_dcache();
+ 	} else {
+@@ -793,6 +850,9 @@ static void r4k_dma_cache_wback_inv(unsi
+ 
+ 	bc_wback_inv(addr, size);
+ 	__sync();
++#ifdef CONFIG_MACH_CORTINA_SATURN
++	(void)*(volatile unsigned long *)CKSEG1;
++#endif
+ }
+ 
+ static void prefetch_cache_inv(unsigned long addr, unsigned long size)
+@@ -853,6 +913,10 @@ static void r4k_dma_cache_inv(unsigned l
+ 		return;
+ 	}
+ 
++#ifdef CONFIG_MACH_CORTINA_SATURN
++	__sync();
++	(void)*(volatile unsigned long *)CKSEG1;
++#endif
+ 	if (!r4k_op_needs_ipi(R4K_INDEX) && size >= dcache_size) {
+ 		r4k_blast_dcache();
+ 	} else {
+@@ -863,6 +927,9 @@ static void r4k_dma_cache_inv(unsigned l
+ 
+ 	bc_inv(addr, size);
+ 	__sync();
++#ifdef CONFIG_MACH_CORTINA_SATURN
++	(void)*(volatile unsigned long *)CKSEG1;
++#endif
+ }
+ #endif /* CONFIG_DMA_NONCOHERENT */
+ 
+@@ -1010,10 +1077,24 @@ static void probe_pcache(void)
+ 	unsigned int lsize;
+ 
  	switch (current_cpu_type()) {
 +	case CPU_R3000:
  	case CPU_R4600:			/* QED style two way caches? */
@@ -151,15 +265,16 @@
 +		}
  		icache_size = 1 << (12 + ((config & CONF_IC) >> 9));
  		c->icache.linesz = 16 << ((config & CONF_IB) >> 5);
- 
-@@ -1260,4 +1274,5 @@ static void probe_pcache(void)
+ 		c->icache.ways = 2;
+@@ -1258,6 +1339,7 @@ static void probe_pcache(void)
+ 	 * with that for us so we don't need to take care ourselves.
+ 	 */
  	switch (current_cpu_type()) {
 +	case CPU_R3000:
  	case CPU_20KC:
  	case CPU_25KF:
  	case CPU_I6400:
-@@ -1623,7 +1638,8 @@ static void nxp_pr4450_fixup_config(void
- 	".set noreorder\n\t"						\
+@@ -1622,6 +1704,7 @@ void au1x00_fixup_config_od(void)
  	"nop; nop; nop; nop; nop; nop;\n\t"				\
  	".set reorder\n\t")
  
@@ -167,7 +282,7 @@
  static void nxp_pr4450_fixup_config(void)
  {
  	unsigned long config0;
-@@ -1636,6 +1651,7 @@ static void nxp_pr4450_fixup_config(void
+@@ -1636,6 +1719,7 @@ static void nxp_pr4450_fixup_config(void
  	write_c0_config(config0);
  	NXP_BARRIER();
  }
@@ -175,7 +290,7 @@
  
  static int cca = -1;
  
-@@ -1650,6 +1666,9 @@ early_param("cca", cca_setup);
+@@ -1650,6 +1734,9 @@ early_param("cca", cca_setup);
  
  static void coherency_setup(void)
  {
@@ -185,8 +300,7 @@
  	if (cca < 0 || cca > 7)
  		cca = read_c0_config() & CONF_CM_CMASK;
  	_page_cachable_default = cca << _CACHE_SHIFT;
-@@ -1690,23 +1709,26 @@ static void coherency_setup(void)
- 	case PRID_IMP_PR4450:
+@@ -1686,10 +1773,12 @@ static void coherency_setup(void)
  		nxp_pr4450_fixup_config();
  		break;
  	}
@@ -199,22 +313,17 @@
  	extern char __weak except_vec2_generic;
  	extern char __weak except_vec2_sb1;
  
- 	switch (current_cpu_type()) {
- 	case CPU_SB1:
- 	case CPU_SB1A:
- 		set_uncached_handler(0x100, &except_vec2_sb1, 0x80);
- 		break;
- 
- 	default:
+@@ -1703,6 +1792,7 @@ static void r4k_cache_error_setup(void)
  		set_uncached_handler(0x100, &except_vec2_generic, 0x80);
  		break;
  	}
 +#endif
  }
  
+ void r4k_cache_init(void)
 --- a/drivers/irqchip/Makefile
 +++ b/drivers/irqchip/Makefile
-@@ -119,6 +119,7 @@ obj-$(CONFIG_LOONGSON_PCH_LPC)		+= irq-l
+@@ -130,6 +130,7 @@ obj-$(CONFIG_LOONGSON_PCH_LPC)		+= irq-l
  obj-$(CONFIG_MST_IRQ)			+= irq-mst-intc.o
  obj-$(CONFIG_SL28CPLD_INTC)		+= irq-sl28cpld.o
  obj-$(CONFIG_MACH_REALTEK_RTL)		+= irq-realtek-rtl.o
@@ -224,7 +333,7 @@
  obj-$(CONFIG_APPLE_AIC)			+= irq-apple-aic.o
 --- a/drivers/tty/serial/Kconfig
 +++ b/drivers/tty/serial/Kconfig
-@@ -1623,6 +1623,21 @@ config SERIAL_ESP32_ACM
+@@ -1620,6 +1620,21 @@ config SERIAL_ESP32_ACM
  	  snippet may be used:
  	    earlycon=esp32s3acm,mmio32,0x60038000
  
@@ -258,7 +367,7 @@
  obj-$(CONFIG_SERIAL_MCTRL_GPIO)	+= serial_mctrl_gpio.o
 --- a/drivers/spi/Kconfig
 +++ b/drivers/spi/Kconfig
-@@ -1322,4 +1322,12 @@ config SPI_OFFLOAD_TRIGGER_PWM
+@@ -1408,4 +1408,12 @@ config SPI_OFFLOAD_TRIGGER_PWM
  
  endif # SPI_OFFLOAD
  
@@ -273,7 +382,7 @@
  endif # SPI
 --- a/drivers/spi/Makefile
 +++ b/drivers/spi/Makefile
-@@ -162,6 +162,7 @@ obj-$(CONFIG_SPI_XTENSA_XTFPGA)		+= spi-
+@@ -167,6 +167,7 @@ obj-$(CONFIG_SPI_XTENSA_XTFPGA)		+= spi-
  obj-$(CONFIG_SPI_ZYNQ_QSPI)		+= spi-zynq-qspi.o
  obj-$(CONFIG_SPI_ZYNQMP_GQSPI)		+= spi-zynqmp-gqspi.o
  obj-$(CONFIG_SPI_AMD)			+= spi-amd.o spi-amd-pci.o
@@ -283,7 +392,7 @@
  obj-$(CONFIG_SPI_SLAVE_TIME)		+= spi-slave-time.o
 --- a/drivers/net/ethernet/cortina/Kconfig
 +++ b/drivers/net/ethernet/cortina/Kconfig
-@@ -19,4 +19,19 @@ config GEMINI_ETHERNET
+@@ -20,4 +20,19 @@ config GEMINI_ETHERNET
  	help
  	  This driver supports StorLink SL351x (Gemini) dual Gigabit Ethernet.
  
@@ -350,7 +459,7 @@
 +
  config GPIO_ZYNQMP_MODEPIN
  	tristate "ZynqMP ps-mode pin GPIO configuration driver"
- 	depends on ARCH_ZYNQMP || COMPILE_TEST
+ 	depends on ZYNQMP_FIRMWARE || COMPILE_TEST
 --- a/drivers/gpio/Makefile
 +++ b/drivers/gpio/Makefile
 @@ -218,3 +218,4 @@ obj-$(CONFIG_GPIO_XTENSA)		+= gpio-xtens
@@ -360,8 +469,7 @@
 +obj-$(CONFIG_GPIO_CA77XX)		+= gpio-ca77xx.o
 --- a/drivers/thermal/Kconfig
 +++ b/drivers/thermal/Kconfig
-@@ -516,5 +516,12 @@ config LOONGSON2_THERMAL
- 	  temperature range to trigger the interrupt. When the input temperature
+@@ -517,4 +517,11 @@ config LOONGSON2_THERMAL
  	  is higher than the high temperature threshold or lower than the low
  	  temperature threshold, the interrupt will occur.
  

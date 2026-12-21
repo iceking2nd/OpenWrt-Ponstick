@@ -195,7 +195,7 @@ return view.extend({
 		if (typeof ppm.setPonMode === 'function')
 			ppm.setPonMode((st && st.pon_mode) || '');
 		const self = this;
-		this.isPrx300 = !!(st && st.platform === 'prx300');
+		this.isPrx300 = !!(st && (st.platform === 'prx300' || st.platform === 'saturn'));
 		this.P = live.page();
 		this.win = '5m';
 		this.paused = false;

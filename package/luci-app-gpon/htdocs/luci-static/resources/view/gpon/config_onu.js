@@ -1455,7 +1455,7 @@ return view.extend({
 		o.rmempty = true;
 		T(o, K('gpon.onu.olt_fw_guard'));
 
-		if (!isPrx300) {
+		if (!isPrx300 && !isSaturn) {
 			/* the shared fibre's downstream, all homes together (totals only): mod_onu's sweep, applied live by config_onu's knob; a
 			 * sweep its safety check switched off stays off until this is switched off and on again (or the module restarts) */
 			o = s.taboption('advanced', form.Flag, 'pon_load_sweep', _('Measure the whole fibre'), _('Count the downstream of every home on this fibre, as one total'));
@@ -1509,7 +1509,7 @@ return view.extend({
 			T(o, _('Off (default): stock 400 MHz CPU clock (cpu_boost=0).\nOn: boosts PLL0A from 800 MHz to 1600 MHz for 800 MHz CPU clock while keeping QSPI flash at 200 MHz (cpu_boost=1). Increases heat slightly under heavy load.\nStored in U-Boot environment (cpu_boost) and takes effect after a reboot.'));
 		}
 
-		if (!isPrx300) {
+		if (!isPrx300 && !isSaturn) {
 			/* OURS (TASKS #567, user 2026-10-07): read by config_onu's driver-knob phase (co_knobs.c), at boot and on Save & Apply
 			   (#621 Step 4's one transaction), which writes mod_onu's lan_exc_policer parameter
 			   (#FAITHFUL-DEVIATION(lan exception policer), DEVIATIONS B45). Only '1' switches the limit on; absent or '0' = off. */
@@ -1585,15 +1585,15 @@ return view.extend({
 		const boardData = data[11] || {};
 		const stickModel = gpon.stickModel(stickIdRes, boardData) || '';
 		const eepromVerdict = gpon.stickEeprom(stickIdRes);
-		const isPhysical = isPrx300 ? false : (
+		const isPhysical = (isPrx300 || isSaturn) ? false : (
 			(eepromVerdict === 'chip') ||
 			(sfpDoc.eeprom_addr && sfpDoc.eeprom_addr[0] === 255) ||
 			(stickModel.indexOf('Alcatel') >= 0 || stickModel.indexOf('G-010S-P') >= 0 || stickModel.indexOf('G-010S-A') >= 0) ||
 			(boardData.hostname === 'Alcatel-Lucent' || boardData.hostname === 'NOKIA')
 		);
 		const a0Addr = Array.isArray(sfpDoc.eeprom_addr) ? sfpDoc.eeprom_addr[0] : null;
-		const a0ByChip = !isPrx300 && ((typeof a0Addr === 'number') ? a0Addr === 0xFF : gpon.stickEeprom(data[10]) === 'chip');
-		const a0Listen = !isPrx300 && (typeof a0Addr === 'number') && a0Addr !== 0xFF && (a0Addr & 0x80) !== 0;
+		const a0ByChip = !(isPrx300 || isSaturn) && ((typeof a0Addr === 'number') ? a0Addr === 0xFF : gpon.stickEeprom(data[10]) === 'chip');
+		const a0Listen = !(isPrx300 || isSaturn) && (typeof a0Addr === 'number') && a0Addr !== 0xFF && (a0Addr & 0x80) !== 0;
 		const sidDoc = (a0ByChip && data[10] && data[10].stick_id) || null;
 		const chipValid = (sidDoc && sidDoc.eeprom && typeof sidDoc.eeprom.chip_valid === 'boolean') ? sidDoc.eeprom.chip_valid : null;
 		/* both checksums of the chip's content right (true / false), null when not read */
@@ -1664,7 +1664,7 @@ return view.extend({
 		const a0Apply = (eff('sfp_eeprom.default.a0_vendor_name') === 'live')
 			? _('Saved into the module immediately; the router reads the new value the next time it reads the module (unplug and re-insert it, or restart the router\'s SFP port).')
 			: _('This module\'s sfp_i2c does not apply these fields.');
-		const a0Keep = isPrx300
+		const a0Keep = (isPrx300 || isSaturn)
 			? _('Empty keeps the factory value from the module\'s internal EEPROM chip; clearing an override restores the factory value.')
 			: _('Empty keeps what the module presents now. Clearing a field does not bring back the original: type the original value to go back.');
 		const a0Desc = function(key) {
@@ -1800,9 +1800,9 @@ return view.extend({
 		o.uciconfig = 'sfp_eeprom';
 		o.ucisection = 'default';
 		o.rmempty = true;
-		o.placeholder = isPrx300 ? _('Automatic: factory (10.0 Gbit/s)') : _('Automatic: follow the link');
+		o.placeholder = (isPrx300 || isSaturn) ? _('Automatic: factory (10.0 Gbit/s)') : _('Automatic: follow the link');
 		o.value('factory', _('Factory: what the module was made with'));
-		if (isPrx300)
+		if (isPrx300 || isSaturn)
 			o.value('100', brWords(100));
 		o.value('25', brWords(25));
 		o.value('12', brWords(12));
@@ -1835,7 +1835,7 @@ return view.extend({
 		o.rmempty = true;
 		T(o, K('sfp_eeprom.default.write_protect') + '\n' + a0Apply);
 
-		if (!isPrx300) {
+		if (!isPrx300 && !isSaturn) {
 			/* W1244 (SFP-A0-SRC; DEVIATIONS §G): sfp_eeprom.default.a0_source — who answers the router at A0h: auto (absent, the
 			 * default: the module's EEPROM check at start), chip (the emulated A0h off: a G-010S-P / G-010S-A whose chip the check
 			 * misses; sfp_i2c ignores it on a module stick_id knows has no chip) or emulated (ignored on a board known to carry one).
@@ -1862,9 +1862,9 @@ return view.extend({
 		 * disabled — at an upgrade and after a restore, W927). */
 		const liveText = function(key) { return (eff(key) === 'live') ? '\n' + _('Applied at once, without interrupting service.') : ''; };
 		o = s.taboption('advanced', form.Flag, 'omci_log_to_console', _('OMCI Log to Console'), _('Send omcid\'s log to the serial console.'));
-		if (!isPrx300)
+		if (!isPrx300 && !isSaturn)
 			o.depends('asc', '1');
-		T(o, (isPrx300
+		T(o, ((isPrx300 || isSaturn)
 			? _('Sends omcid\'s log to the serial console instead of /tmp/log/omcid_debug.')
 			: _('Sends omcid\'s log to the serial console instead of /tmp/log/omcid_debug. Requires the serial console.')) + liveText('gpon.onu.omci_log_to_console'));
 

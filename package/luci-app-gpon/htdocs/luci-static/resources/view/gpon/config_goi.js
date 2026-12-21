@@ -133,7 +133,7 @@ return view.extend({
 			L.resolveDefault(gpon.callStatus(), {})
 		]).then(function(r) {
 			const st = r[1] || {};
-			if (st.platform === 'prx300') {
+			if (st.platform === 'prx300' || st.platform === 'saturn') {
 				return Promise.all([
 					Promise.resolve(r[0]),
 					Promise.resolve({}),
@@ -275,7 +275,19 @@ return view.extend({
 	renderPrx: function(st, lim, sfpDoc) {
 		goiStyle();
 		ppg.injectStyle();
-		const d = (sfpDoc && sfpDoc.sfp_i2c) || {}, id = d.identity || {}, dd = d.ddm || {}, th = d.thresholds || {};
+		const isSat = (st && st.platform === 'saturn');
+		const sopt = (isSat && st.saturn && st.saturn.optic) ? st.saturn.optic : {};
+		const d = (sfpDoc && sfpDoc.sfp_i2c) || {};
+		const id = d.identity || (isSat ? {
+			vendor: sopt.vendor, part_number: sopt.part_num, revision: sopt.revision,
+			vendor_sn: sopt.serial, date_code: sopt.date
+		} : {});
+		const dd = d.ddm || (isSat ? {
+			temp_c: sopt.temp_c, vcc_v: sopt.vcc_v, bias_ma: sopt.tx_bias_ma,
+			tx_mw: (typeof sopt.tx_power_dbm === 'number') ? Math.pow(10, sopt.tx_power_dbm / 10) : 0,
+			rx_mw: (typeof sopt.rx_power_dbm === 'number') ? Math.pow(10, sopt.rx_power_dbm / 10) : 0
+		} : {});
+		const th = d.thresholds || {};
 		const nwDbm = function(o) { return (o && typeof o.nw === 'number' && o.nw > 0) ? f1(10 * Math.log10(o.nw / 1e6)) + ' dBm' : null; };
 		const mwDbm = function(mw) {
 			if (mw === 0) return _('No light');
@@ -314,12 +326,17 @@ return view.extend({
 		];
 		const page = E('div', { 'class': 'gpon-goi' }, [
 			E('h2', {}, [ _('Optical Calibration') ]),
-			E('p', { 'class': 'cbi-map-descr' }, [ _('On MaxLinear PRX126, optical calibration is stored in the SPI-NAND factory calibration partition (mtd4) and the transceiver\'s hardware PMD I2C EEPROM (SFF-8472, 0x50 / 0x51), rather than a Falcon U-Boot goi_config variable.') ]),
-			gpon.notice('info', E('p', {}, [ _('Factory optical calibration on PRX126 is managed by the transceiver firmware and SPI-NAND mtd4 ("calibration"). Do not erase mtd4 or overwrite factory calibration tables in A2h.') ]), { title: _('Hardware calibration (read-only)') }),
+			E('p', { 'class': 'cbi-map-descr' }, [ isSat
+				? _('On Cortina Access Saturn (CA8271S / Nokia XS-010S-Q), optical calibration is managed by the transceiver\'s hardware PMD I2C EEPROM (SFF-8472, 0x50 / 0x51), rather than a Falcon U-Boot goi_config variable.')
+				: _('On MaxLinear PRX126, optical calibration is stored in the SPI-NAND factory calibration partition (mtd4) and the transceiver\'s hardware PMD I2C EEPROM (SFF-8472, 0x50 / 0x51), rather than a Falcon U-Boot goi_config variable.') ]),
+			gpon.notice('info', E('p', {}, [ isSat
+				? _('Factory optical calibration on Saturn is managed directly by the SFP+ BOSA transceiver firmware and its hardware SFF-8472 EEPROM (i2c-0 0x50 / 0x51).')
+				: _('Factory optical calibration on PRX126 is managed by the transceiver firmware and SPI-NAND mtd4 ("calibration"). Do not erase mtd4 or overwrite factory calibration tables in A2h.') ]), { title: _('Hardware calibration (read-only)') }),
 			ppg.box(_('Calibration & transceiver hardware'), [ ppg.kv([
-				[ _('Platform'), 'MaxLinear PRX126' + (st.pon_mode ? ' (' + String(st.pon_mode).toUpperCase() + ')' : '') ],
-				[ _('Factory calibration partition'), 'mtd4 ("calibration", 1 MiB SPI-NAND)' ],
-				[ _('PMD I2C EEPROM'), '0-0050 (A0h) / 0-0051 (A2h)' ],
+				[ _('Platform'), (isSat ? 'Cortina Access Saturn (CA8271S)' : 'MaxLinear PRX126') + (st.pon_mode ? ' (' + String(st.pon_mode).toUpperCase() + ')' : '') ],
+				isSat ? [ _('Factory config partition'), 'mtd8 ("Userdata" /config/scfg.txt)' ]
+					: [ _('Factory calibration partition'), 'mtd4 ("calibration", 1 MiB SPI-NAND)' ],
+				[ _('PMD I2C EEPROM'), isSat ? 'i2c-0 0x50 (A0h) / 0x51 (A2h)' : '0-0050 (A0h) / 0-0051 (A2h)' ],
 				[ _('Transceiver'), [ id.vendor, id.part_number, id.revision ].filter(Boolean).join(' · ') || null ],
 				[ _('Serial & date code'), [ id.vendor_sn, id.date_code ].filter(Boolean).join(' · ') || null ]
 			]) ]),
@@ -336,7 +353,7 @@ return view.extend({
 
 	render: function(data) {
 		const st = data[2] || {};
-		if (st.platform === 'prx300') {
+		if (st.platform === 'prx300' || st.platform === 'saturn') {
 			this.handleSave = null;
 			this.handleSaveApply = null;
 			this.handleReset = null;

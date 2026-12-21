@@ -347,7 +347,7 @@ const card = {
 			E('span', { 'class': 'ppo-us' }, [ '↑ ' ]), ppm.format('uni.rx_kbps', v['uni.rx_kbps']) ]);
 		put(R.traffic, null, tr_, (this.P && this.P.latest('uni.tx_kbps') && this.P.latest('uni.tx_kbps').v !== null) ? _('live, from the port counters') :
 			_('not measured yet'));
-		if (S && S.platform === 'prx300') {
+		if (S && (S.platform === 'prx300' || S.platform === 'saturn')) {
 			this.fibRow.hidden = true;
 		} else {
 			this.fibRow.hidden = false;

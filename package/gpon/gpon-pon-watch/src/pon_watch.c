@@ -182,6 +182,7 @@
 #include <getopt.h>
 #include <ifaddrs.h>
 #include <linux/genetlink.h>
+#include <linux/i2c-dev.h>
 #include <linux/netlink.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -904,12 +905,17 @@ struct prx_gsw_rmon_port_cnt {
 
 static int prx_genl_family = -1;
 static uint32_t prx_genl_seq = 1u;
+static int saturn_mode;
 
-/* Detect PRX300 only when default /dev/onu0 is absent and PRX300 hardware paths exist. */
+/* Detect PRX300 or Saturn only when default /dev/onu0 is absent and hardware paths exist. */
 static int prx_detect(void)
 {
 	if (!O.onu_dev || strcmp(O.onu_dev, "/dev/onu0") || access(O.onu_dev, F_OK) == 0)
 		return 0;
+	if (access("/sys/class/saturn-pon/pon0/mode", F_OK) == 0) {
+		saturn_mode = 1;
+		return 1;
+	}
 	return access("/sys/kernel/debug/pon_mbox/status", F_OK) == 0 ||
 	       access("/sys/class/net/pon0", F_OK) == 0 ||
 	       access("/dev/sfp_eeprom0", F_OK) == 0 ||
@@ -971,6 +977,7 @@ static int prx_genl_resolve(int fd)
 /* Read-only Generic Netlink mailbox query (PRX_MBOX_D_READ only), with optional request payload. */
 static int prx_mbox_read_in(uint16_t cmd, const void *in, size_t in_len, void *out, size_t out_cap)
 {
+	if (saturn_mode) return -EOPNOTSUPP;
 	if (in_len > 512u) return -EMSGSIZE;
 	int fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_GENERIC);
 	if (fd < 0) return -errno;
@@ -1052,6 +1059,21 @@ static int prx_ploam_get(uint32_t *curr, uint32_t *prev, unsigned long *elapsed_
 
 	uint32_t st = 0;
 	int have = 0;
+	if (saturn_mode) {
+		char sb2[256];
+		read_str("/sys/class/saturn-pon/pon0/onu_state", sb2, sizeof sb2);
+		st = 1u;
+		const char *lp = strchr(sb2, '(');
+		unsigned int raw = 0;
+		if (lp && sscanf(lp + 1, "%u", &raw) == 1) {
+			if (raw == 4u || raw == 5u) st = 5u;
+			else if (raw == 3u) st = 4u;
+			else if (raw == 2u) st = 3u;
+			else if (raw == 6u) st = 6u;
+			else if (raw == 7u) st = 7u;
+		}
+		have = 1;
+	} else {
 	uint32_t rep[6] = { 0 };
 	if (prx_mbox_read(PRX_PLOAM_STATE_CMD, rep, sizeof rep) >= 8) {
 		st = prx_norm_ploam(rep[1] & 0xffu);
@@ -1074,6 +1096,7 @@ static int prx_ploam_get(uint32_t *curr, uint32_t *prev, unsigned long *elapsed_
 				}
 			}
 		}
+	}
 	}
 	if (!have) return -1;
 
@@ -1107,18 +1130,40 @@ static int prx_ddm_read(struct prx_ddm *d)
 	ssize_t n = -1;
 	int last_err = ENOENT;
 	memset(d, 0, sizeof *d);
-	for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
-		int fd = open(paths[i], O_RDONLY | O_CLOEXEC);
-		if (fd < 0) {
+	if (saturn_mode) {
+		int fd = open("/dev/i2c-0", O_RDWR | O_CLOEXEC);
+		if (fd >= 0) {
+			if (ioctl(fd, I2C_SLAVE, 0x51) == 0) {
+				n = 16;
+				for (uint8_t i = 0; i < 16; i++) {
+					uint8_t reg = (uint8_t)(0x60u + i);
+					if (write(fd, &reg, 1) != 1 || read(fd, &a2[i], 1) != 1) {
+						last_err = EIO;
+						n = -1;
+						break;
+					}
+				}
+			} else {
+				last_err = errno;
+			}
+			close(fd);
+		} else {
 			last_err = errno;
-			continue;
 		}
-		n = pread(fd, a2, sizeof a2, 96);
-		if (n < 0)
-			last_err = errno;
-		close(fd);
-		if (n >= 15)
-			break;
+	} else {
+		for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+			int fd = open(paths[i], O_RDONLY | O_CLOEXEC);
+			if (fd < 0) {
+				last_err = errno;
+				continue;
+			}
+			n = pread(fd, a2, sizeof a2, 96);
+			if (n < 0)
+				last_err = errno;
+			close(fd);
+			if (n >= 15)
+				break;
+		}
 	}
 	if (n < 15) return n < 0 ? -last_err : -EIO;
 	d->raw_temp = (uint16_t)(((uint16_t)a2[0] << 8) | a2[1]);
@@ -1210,7 +1255,7 @@ static const char *prx_cli(enum kind k, const char *cmd)
 			ok = 1;
 		}
 	} else if (!strcmp(cmd, "lanpsg")) {
-		static const char *const ifaces[] = { "eth0_0", "eth0_0_1_lct" };
+		static const char *const ifaces[] = { "eth0_0", "eth0_0_1_lct", "eth0" };
 		unsigned up = 0, ls = 0;
 		long sp = 0;
 		for (size_t i = 0; i < sizeof ifaces / sizeof ifaces[0]; i++) {
@@ -1247,6 +1292,11 @@ static const char *prx_cli(enum kind k, const char *cmd)
 		unsigned long long rxp = 0, txp = 0;
 		if (prx_gsw_rmon_ctp(4u, 0u, &rxb, &txb, &rxp32, &txp32) == 0) {
 			rxp = rxp32; txp = txp32;
+		} else if (saturn_mode) {
+			rxb = prx_read_u64("/sys/class/net/eth0/statistics/rx_bytes");
+			txb = prx_read_u64("/sys/class/net/eth0/statistics/tx_bytes");
+			rxp = prx_read_u64("/sys/class/net/eth0/statistics/rx_packets");
+			txp = prx_read_u64("/sys/class/net/eth0/statistics/tx_packets");
 		} else {
 			rxb = prx_read_u64("/sys/class/net/eth0_0/statistics/rx_bytes");
 			txb = prx_read_u64("/sys/class/net/eth0_0/statistics/tx_bytes");
@@ -1257,12 +1307,16 @@ static const char *prx_cli(enum kind k, const char *cmd)
 		         (unsigned long long)rxb, (unsigned long long)txb, rxp, txp);
 		ok = 1;
 	} else if (!strcmp(cmd, "onuvg")) {
-		uint32_t rep[4] = { 0 };
-		if (prx_mbox_read(PRX_FW_VERSION_CMD, rep, sizeof rep) >= 8)
-			snprintf(cli_buf, cap, "errorcode=0 fw_version=PRX300_PON_FW_v%u.%u.%u.%u platform=prx300",
-			         (rep[1] >> 24) & 0xffu, (rep[1] >> 16) & 0xffu, (rep[1] >> 8) & 0xffu, rep[1] & 0xffu);
-		else
-			snprintf(cli_buf, cap, "errorcode=0 fw_version=unknown platform=prx300");
+		if (saturn_mode) {
+			snprintf(cli_buf, cap, "errorcode=0 fw_version=Saturn-CA8271S-6.18 platform=saturn");
+		} else {
+			uint32_t rep[4] = { 0 };
+			if (prx_mbox_read(PRX_FW_VERSION_CMD, rep, sizeof rep) >= 8)
+				snprintf(cli_buf, cap, "errorcode=0 fw_version=PRX300_PON_FW_v%u.%u.%u.%u platform=prx300",
+				         (rep[1] >> 24) & 0xffu, (rep[1] >> 16) & 0xffu, (rep[1] >> 8) & 0xffu, rep[1] & 0xffu);
+			else
+				snprintf(cli_buf, cap, "errorcode=0 fw_version=unknown platform=prx300");
+		}
 		ok = 1;
 	} else if (!strcmp(cmd, "bosarsg")) {
 		struct prx_ddm d;
@@ -1313,7 +1367,8 @@ static const char *prx_cli(enum kind k, const char *cmd)
 			}
 		}
 	} else if (!strcmp(cmd, "opticvg")) {
-		snprintf(cli_buf, cap, "errorcode=0 version=PRX300_PMD_I2C_0-0050_0-0051");
+		snprintf(cli_buf, cap, "errorcode=0 version=%s",
+		         saturn_mode ? "Saturn_SFF8472_I2C_0-0050_0-0051" : "PRX300_PMD_I2C_0-0050_0-0051");
 		ok = 1;
 	}
 	st_add('i', cmd, ok ? "ok" : "err");

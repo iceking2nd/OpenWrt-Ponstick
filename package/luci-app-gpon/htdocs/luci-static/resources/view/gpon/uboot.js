@@ -276,7 +276,8 @@ return view.extend({
 	/* ---------------------------------------------------------------- the model */
 	setState: function(st) {
 		this.st = st || {};
-		this.isPrx = (this.st.platform === 'prx300');
+		this.isSaturn = (this.st.platform === 'saturn');
+		this.isPrx = (this.st.platform === 'prx300' || this.st.platform === 'saturn');
 		const env = Object.assign({}, this.st.env || {});
 		/* D38: the credential variables come with their values (only ethaddr reaches the boot line); a same-length placeholder
 		   only if an older backend sent the length alone */
