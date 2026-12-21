@@ -30,6 +30,13 @@ function readJson(path) {
 	}).catch(function() { return null; });
 }
 
+function parseRtTables(lines) {
+	return (lines || []).map(function(l) {
+		var m = l.trim().match(/^(\d+)\s+(\S+)$/);
+		return m ? [ +m[1], m[2] ] : null;
+	}).filter(function(e) { return e && e[0] > 0; });
+}
+
 function renderVoipBox(st, h248) {
 	var badge = (st && st.up)
 		? E('span', { 'style': 'color:#16a34a;font-weight:600' }, _('Online'))
@@ -64,13 +71,15 @@ return view.extend({
 		return Promise.all([
 			uci.load('pon_voip').catch(function() {}),
 			readJson('/var/run/omci-ng/voip.json'),
-			readJson('/var/run/omci-ng/h248.json')
+			readJson('/var/run/omci-ng/h248.json'),
+			fs.lines('/etc/iproute2/rt_tables').catch(function() { return []; })
 		]);
 	},
 
 	render: function(data) {
 		var voipData = data[1];
 		var h248Data = data[2];
+		var rtTables = parseRtTables(data[3]);
 		var voipBox = E('div', { 'id': 'voip-status-box' }, [ renderVoipBox(voipData, h248Data) ]);
 
 		var m = new form.Map('pon_voip', _('VoIP / IMS Voice Gateway'),
@@ -120,20 +129,12 @@ return view.extend({
 		o.datatype = 'range(0,7)';
 		o.default = '5';
 
-		o = s.option(form.Value, 'route_table', _('VoIP / TR-069 Routing Table'),
-			_('Named policy routing table (declared in /etc/iproute2/rt_tables, default voip) holding the VoIP interface address, IMS routes and default route. TR-069 shares the VoIP interface and this table, so neither touches the main table.'));
-		o.default = 'voip';
-		o.placeholder = 'voip';
+		o = s.option(form.Value, 'route_table', _('VoIP Routing Table'),
+			_('Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) holding the VoIP interface address, IMS routes and default route. Leave empty to use the main table.'));
+		o.datatype = 'or(uinteger, string)';
 		o.optional = true;
-		o.validate = function(section_id, value) {
-			if (!value)
-				return true;
-			if (/^\d+$/.test(value))
-				return (+value >= 1 && +value <= 252) ? true : _('Routing table ID must be between 1 and 252');
-			if (/^[A-Za-z0-9_-]+$/.test(value))
-				return true;
-			return _('Invalid routing table name');
-		};
+		for (var i = 0; i < rtTables.length; i++)
+			o.value(rtTables[i][1], '%s (%d)'.format(rtTables[i][1], rtTables[i][0]));
 
 		o = s.option(form.ListValue, 'voip_proto', _('VoIP WAN Protocol'));
 		o.value('dhcp', _('DHCP (with optional Option 60)'));

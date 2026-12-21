@@ -17,6 +17,13 @@ function readStatus() {
 	]);
 }
 
+function parseRtTables(lines) {
+	return (lines || []).map(function(l) {
+		var m = l.trim().match(/^(\d+)\s+(\S+)$/);
+		return m ? [ +m[1], m[2] ] : null;
+	}).filter(function(e) { return e && e[0] > 0; });
+}
+
 function fmtTs(ts) {
 	if (!ts || ts <= 0)
 		return '-';
@@ -207,13 +214,15 @@ return view.extend({
 		return Promise.all([
 			uci.load('tr069').catch(function() {}),
 			readStatus(),
-			uci.load('pon_alert').catch(function() {})
+			uci.load('pon_alert').catch(function() {}),
+			fs.lines('/etc/iproute2/rt_tables').catch(function() { return []; })
 		]);
 	},
 
 	render: function(data) {
 		var st = data[1][0];
 		var opt43 = data[1][1];
+		var rtTables = parseRtTables(data[3]);
 		var statusWrap = E('div', { 'class': 'cbi-section', 'id': 'tr069-status-wrap' }, [
 			renderStatusBox(st, opt43)
 		]);
@@ -321,6 +330,13 @@ return view.extend({
 		o = s.option(form.Value, 'ifname', _('Management Interface'),
 			_('Network interface bound to the TR-069 VLAN (default: pon_mgmt).'));
 		o.default = 'pon_mgmt';
+
+		o = s.option(form.Value, 'route_table', _('TR-069 Routing Table'),
+			_('Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) for the TR-069 management interface. Leave empty to use the main table.'));
+		o.datatype = 'or(uinteger, string)';
+		o.optional = true;
+		for (var i = 0; i < rtTables.length; i++)
+			o.value(rtTables[i][1], '%s (%d)'.format(rtTables[i][1], rtTables[i][0]));
 
 		function safeRemove(cfg) {
 			return function(section_id) {

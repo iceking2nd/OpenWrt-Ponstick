@@ -22735,24 +22735,17 @@ msgstr ""
 "●●● مقيس على الـ ONT الأصلي · ●●○ مقروء من برنامجه الثابت أو من تسجيل · ●○○ "
 "معروف جزئيًا · ✓ يعمل على خطوط المستخدمين"
 
-msgid "VoIP / TR-069 Routing Table"
-msgstr "جدول توجيه VoIP / TR-069"
+msgid "VoIP Routing Table"
+msgstr "جدول توجيه VoIP"
 
-msgid ""
-"Named policy routing table (declared in /etc/iproute2/rt_tables, default "
-"voip) holding the VoIP interface address, IMS routes and default route. "
-"TR-069 shares the VoIP interface and this table, so neither touches the "
-"main table."
-msgstr ""
-"جدول توجيه سياسي مُسمّى (مُعرَّف في /etc/iproute2/rt_tables، الافتراضي voip) "
-"يحمل عنوان واجهة VoIP ومسارات IMS والمسار الافتراضي. يشترك TR-069 مع VoIP "
-"في الواجهة وهذا الجدول، لذا لا يمسّ أيٌّ منهما الجدول main."
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) holding the VoIP interface address, IMS routes and default route. Leave empty to use the main table."
+msgstr "جدول توجيه سياسي اختياري (اسم من /etc/iproute2/rt_tables أو معرّف رقمي) يحمل عنوان واجهة VoIP ومسارات IMS والمسار الافتراضي. اتركه فارغًا لاستخدام الجدول main."
 
-msgid "Routing table ID must be between 1 and 252"
-msgstr "يجب أن يكون معرّف جدول التوجيه بين 1 و252"
+msgid "TR-069 Routing Table"
+msgstr "جدول توجيه TR-069"
 
-msgid "Invalid routing table name"
-msgstr "اسم جدول التوجيه غير صالح"
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) for the TR-069 management interface. Leave empty to use the main table."
+msgstr "جدول توجيه سياسي اختياري (اسم من /etc/iproute2/rt_tables أو معرّف رقمي) لواجهة إدارة TR-069. اتركه فارغًا لاستخدام الجدول main."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:328
 msgid "Extended PM parent classes"

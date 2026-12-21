@@ -22843,25 +22843,17 @@ msgstr ""
 "kayıttan okundu · ●○○ kısmen biliniyor · ✓ kullanıcıların hatlarında "
 "çalışıyor"
 
-msgid "VoIP / TR-069 Routing Table"
-msgstr "VoIP / TR-069 Yönlendirme Tablosu"
+msgid "VoIP Routing Table"
+msgstr "VoIP Yönlendirme Tablosu"
 
-msgid ""
-"Named policy routing table (declared in /etc/iproute2/rt_tables, default "
-"voip) holding the VoIP interface address, IMS routes and default route. "
-"TR-069 shares the VoIP interface and this table, so neither touches the "
-"main table."
-msgstr ""
-"VoIP arayüz adresini, IMS rotalarını ve varsayılan rotayı tutan "
-"adlandırılmış politika yönlendirme tablosu (/etc/iproute2/rt_tables içinde "
-"tanımlıdır, varsayılan voip). TR-069, VoIP arayüzünü ve bu tabloyu "
-"paylaşır; böylece ikisi de ana (main) tabloya dokunmaz."
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) holding the VoIP interface address, IMS routes and default route. Leave empty to use the main table."
+msgstr "VoIP arayüz adresini, IMS rotalarını ve varsayılan rotayı tutan isteğe bağlı politika yönlendirme tablosu (/etc/iproute2/rt_tables içindeki bir ad veya sayısal ID). Ana (main) tabloyu kullanmak için boş bırakın."
 
-msgid "Routing table ID must be between 1 and 252"
-msgstr "Yönlendirme tablosu kimliği 1 ile 252 arasında olmalıdır"
+msgid "TR-069 Routing Table"
+msgstr "TR-069 Yönlendirme Tablosu"
 
-msgid "Invalid routing table name"
-msgstr "Geçersiz yönlendirme tablosu adı"
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) for the TR-069 management interface. Leave empty to use the main table."
+msgstr "TR-069 yönetim arayüzü için isteğe bağlı politika yönlendirme tablosu (/etc/iproute2/rt_tables içindeki bir ad veya sayısal ID). Ana (main) tabloyu kullanmak için boş bırakın."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:328
 msgid "Extended PM parent classes"

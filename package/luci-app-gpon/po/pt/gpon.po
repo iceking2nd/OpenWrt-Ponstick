@@ -23212,25 +23212,17 @@ msgstr ""
 "●●● medido na ONT original · ●●○ lido do seu firmware ou de uma gravação · "
 "●○○ conhecido em parte · ✓ funciona em linhas de utilizadores"
 
-msgid "VoIP / TR-069 Routing Table"
-msgstr "Tabela de encaminhamento VoIP / TR-069"
+msgid "VoIP Routing Table"
+msgstr "Tabela de encaminhamento VoIP"
 
-msgid ""
-"Named policy routing table (declared in /etc/iproute2/rt_tables, default "
-"voip) holding the VoIP interface address, IMS routes and default route. "
-"TR-069 shares the VoIP interface and this table, so neither touches the "
-"main table."
-msgstr ""
-"Tabela de encaminhamento de políticas nomeada (declarada em /etc/iproute2/"
-"rt_tables, predefinida voip) que contém o endereço da interface VoIP, as "
-"rotas IMS e a rota predefinida. O TR-069 partilha a interface VoIP e esta "
-"tabela, pelo que nenhum dos dois toca na tabela main."
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) holding the VoIP interface address, IMS routes and default route. Leave empty to use the main table."
+msgstr "Tabela de encaminhamento de políticas opcional (um nome de /etc/iproute2/rt_tables ou um ID numérico) que contém o endereço da interface VoIP, as rotas IMS e a rota predefinida. Deixe vazia para usar a tabela main."
 
-msgid "Routing table ID must be between 1 and 252"
-msgstr "O ID da tabela de encaminhamento tem de estar entre 1 e 252"
+msgid "TR-069 Routing Table"
+msgstr "Tabela de encaminhamento TR-069"
 
-msgid "Invalid routing table name"
-msgstr "Nome de tabela de encaminhamento inválido"
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) for the TR-069 management interface. Leave empty to use the main table."
+msgstr "Tabela de encaminhamento de políticas opcional (um nome de /etc/iproute2/rt_tables ou um ID numérico) para a interface de gestão TR-069. Deixe vazia para usar a tabela main."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:328
 msgid "Extended PM parent classes"
