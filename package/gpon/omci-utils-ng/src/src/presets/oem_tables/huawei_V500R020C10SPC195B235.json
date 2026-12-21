@@ -2112,6 +2112,7 @@
      "type": "u16", "size": 2, "read": true, "write": false, "sbc": false, "option": 1, "optional": false, "fmt": 0}, {"n": 11,
      "type": "u16", "size": 2, "read": true, "write": false, "sbc": false, "option": 1, "optional": false, "fmt": 0}, {"n": 12,
      "type": "u16", "size": 2, "read": true, "write": false, "sbc": false, "option": 1, "optional": false, "fmt": 0}, {"n": 13,
+     "type": "u8", "size": 1, "read": true, "write": false, "sbc": false, "option": 1, "optional": false, "fmt": 0}, {"n": 14,
      "type": "u8", "size": 1, "read": true, "write": false, "sbc": false, "option": 1, "optional": false, "fmt": 0}], "max_instances": 1,
      "record": "the model's own firmware"},
     {"index": 112, "class": 375,
