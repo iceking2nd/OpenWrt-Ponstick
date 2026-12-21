@@ -1,0 +1,1368 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * Cortina Access Saturn (CA8271S) Ethernet Driver
+ *
+ * Open-source Linux 6.18 driver for Cortina Access Saturn SFP+ ONT stick.
+ * Data path:
+ *   - PHY/SerDes: XFI0 (shared CMN/PLL) + XFI1 (Port 6, 10GBASE-R / 2.5G / 1G)
+ *   - MAC:        XGE1 (Port 6, 0xb4004c80)
+ *   - TX:         DMA LSO VP0 TXQ0 (0xb400a000) -> Port 6 (fe_bypass=1, ldpid=6)
+ *   - RX:         Port 6 -> L2FE ILPB[6] -> L3QM EQ0 -> CPU0 EPP FIFO (0xb4007000)
+ */
+
+#include <linux/delay.h>
+#include <linux/dma-mapping.h>
+#include <linux/etherdevice.h>
+#include <linux/hrtimer.h>
+#include <linux/io.h>
+#include <linux/module.h>
+#include <linux/netdevice.h>
+#include <linux/of.h>
+#include <linux/of_net.h>
+#include <linux/platform_device.h>
+#include <linux/spinlock.h>
+#include <linux/workqueue.h>
+
+#include "ca_saturn_xfi_tbl.h"
+
+#define DRV_NAME		"ca-saturn-eth"
+
+/* Saturn MIPS KSEG1 direct MMIO base for NE (phys 0x14000000) & Global Reset */
+#define SATURN_NE_BASE		0xb4000000UL
+#define SATURN_GLB_BLK_RST	0xbc100028UL
+#define GLB_RST_NE_MASK		(BIT(0) | BIT(1) | BIT(2) | BIT(3) | \
+				 BIT(5) | BIT(16) | BIT(26))
+
+/* Offsets within SATURN_NE_BASE */
+#define L2FE_PPB_PORT_EN0	0x1114
+#define L2FE_PPB_PORT_EN1	0x1118
+#define L2FE_ILPB_ACCESS	0x11e0
+#define L2FE_ILPB_DATA4		0x11e4
+#define L2FE_ILPB_DATA3		0x11e8
+#define L2FE_ILPB_DATA2		0x11ec
+#define L2FE_ILPB_DATA1		0x11f0
+#define L2FE_ILPB_DATA0		0x11f4
+#define L2FE_ELPB_ACCESS	0x1420
+#define L2FE_ELPB_DATA		0x1424
+#define L2FE_PLE_CTRL		0x1500
+#define L2FE_ARB_CTRL		0x1600
+#define L2FE_ARB_MAP_ACCESS	0x1650
+#define L2FE_ARB_MAP_DATA	0x1654
+
+/* L2TM Egress Scheduler offsets (within SATURN_NE_BASE) */
+#define L2TM_ES_PORT_EN		0x2300	/* bit 31: global en, bits 15:0: port en */
+#define L2TM_ES_VOQ_EN_BASE	0x2304	/* stride 12 bytes per port */
+
+#define NI_HV_GLB_INIT_DONE		0x4004
+#define NI_HV_GLB_INTF_RST_CONFIG	0x4008
+#define NI_HV_GLB_STATIC_CFG		0x400c
+#define NI_HV_GLB_MAC_ADDR_CFG0		0x4010
+#define NI_HV_GLB_MAC_ADDR_CFG1		0x4014
+#define NI_HV_GLB_RXMUX_CFG		0x40a4
+#define NI_HV_GLB_INTERNAL_PORT_ID_CFG	0x41c8
+#define NI_HV_GLB_NIRX_L3FE_DEMUX0	0x41d8
+#define NI_HV_GLB_NIRX_L3FE_DEMUX1	0x41dc
+#define NI_HV_GLB_NIRX_L3FE_DEMUX2	0x41e0
+#define NI_HV_GLB_NIRX_L3FE_DEMUX3	0x41e4
+#define NI_HV_GLB_NIRX_L3FE_DEMUX4	0x41e8
+#define NI_HV_GLB_NIRX_L3FE_DEMUX5	0x41ec
+#define NI_HV_GLB_NIRX_L3FE_DEMUX6	0x41f0
+#define NI_HV_GLB_NIRX_L3FE_DEMUX7	0x41f4
+#define NI_HV_GLB_RX_PKT_LEN_CFG	0x4248
+
+/* NI_HV_GLB_INTF_RST_CONFIG bits */
+#define NI_RST_PCS_P5			BIT(15)
+#define NI_RST_PCS_P6			BIT(16)
+#define NI_RST_MAC_P5			BIT(17)
+#define NI_RST_MAC_P6			BIT(18)
+
+/* XGE MAC 0 / 1 offsets */
+#define XGE0_OFF			0x4b80
+#define XGE1_OFF			0x4c80
+#define XGE_CMN_CFG			0x00
+#define XGE_RX_CFG			0x04
+#define XGE_TX_CFG			0x08
+#define XGE_FRAME_LEN			0x0c
+#define XGE_MISC_CFG			0x10
+#define XGE_CMN_RX_RST			BIT(14)
+#define XGE_CMN_TX_RST			BIT(15)
+
+/* XFI 0 / 1 PCS offsets */
+#define XFI0_OFF			0x5000
+#define XFI1_OFF			0x5800
+#define XFI_LINKSPDCTL_REG		0x000
+#define XFI_PCS_RST_REG			0x00c
+#define XFI_MODE_REG			0x05c	/* bit 0: 1=SGMII/HSGMII, 0=10G */
+#define XFI_10G_STS_REG			0x280	/* bit 12: 10G link up */
+#define XFI_SGMII_STS_REG		0x404	/* bit 2: SGMII/HSGMII link up */
+#define XFI_SGMII_CFG_REG		0x45c
+
+/* XFI 0 / 1 SerDes offsets */
+#define XFI0_SERDES_OFF			0xc000
+#define XFI1_SERDES_OFF			0xd000
+
+/* L3QM offsets (within SATURN_NE_BASE) */
+#define QM_CFG0				0x7104	/* bit 31: rx_en */
+#define QM_CFG1				0x7108	/* bits 7:0: tx_cpu_en */
+#define QM_CFG2				0x710c	/* NI/EPP enable */
+#define QM_EQ_PROFILE0			0x7124
+#define QM_DEST_PORT0_EQ_CFG		0x7144
+#define QM_CFG0_EQ0			0x71a4
+#define QM_CFG1_EQ0			0x71a8
+#define QM_CFG2_EQ0			0x71ac
+#define QM_CFG3_EQ0			0x71b0
+#define QM_CPU_PUSH_RDY0		0x7324
+#define QM_CPU_PUSH_PADDR0		0x7328
+#define QM_EQ_CFG_LOAD			0x7364
+#define QM_VOQ_EN0			0x7380
+#define QM_CPU_EPP0_CFG			0x74cc
+#define QM_CPU_EPP_FIFO_CFG_P0		0x74f0
+#define QM_MAGIC_KEY			0x7648
+#define QM_INIT_DONE			0x77a8	/* bit 30: qm_init_done */
+#define QM_CPUEPP64_WRPTR0		0x8000
+#define QM_CPUEPP64_RDPTR0		0x8100
+#define QM_CPUEPP64_PADDR0		0x8200
+
+/* DMA LSO offsets (within SATURN_NE_BASE) */
+#define DMA_LSO_GLB_CTRL		0xa000
+#define DMA_LSO_AXI_USER		0xa014
+#define DMA_LSO_BUS_CFG0		0xa018
+#define DMA_LSO_BUS_CFG1		0xa01c
+#define DMA_LSO_BUS_CFG2		0xa020
+#define DMA_LSO_BUS_CFG3		0xa024
+#define DMA_LSO_VP0_CTRL		0xa100
+#define DMA_LSO_VP0_TXQ_ACCESS		0xa104
+#define DMA_LSO_VP0_TXQ_DATA1		0xa108
+#define DMA_LSO_VP0_TXQ_DATA0		0xa10c
+#define DMA_LSO_VP0_TXQ0_WPTR		0xa118
+#define DMA_LSO_VP0_TXQ0_RPTR		0xa11c
+#define DMA_LSO_GLB_TXDMA_EN		0xa900	/* bit 31: master TXDMA enable */
+#define DMA_LSO_GLB_SSP_CTRL		0xad80	/* bits 14:0: AXI/TX enables */
+
+/* Ring geometry */
+#define TX_RING_ORDER			6	/* 2^6 = 64 descriptors */
+#define TX_RING_SIZE			(1U << TX_RING_ORDER)
+#define TX_RING_MASK			(TX_RING_SIZE - 1)
+#define TX_SLOTS			(TX_RING_SIZE / 2)	/* 2 descs per pkt */
+#define TX_HDR_SIZE			16
+#define TX_BUF_SIZE			1600
+
+#define RX_BUF_COUNT			128
+#define RX_BUF_SIZE			2048
+#define EPP_FIFO_BYTES			512	/* 128 x 4-byte descriptors */
+#define EPP_VOQ_COUNT			8	/* CPU0 VOQs 0..7 */
+
+#define SATURN_PORT_XFI1		6
+#define SATURN_LDPID_CPU0		0x10
+#define RX_POLL_NS			(250 * NSEC_PER_USEC)
+
+struct ca_tx_desc {
+	u32 buf_addr;
+	u32 ctrl;
+} __packed;
+
+enum ca_xfi_mode {
+	XFI_MODE_10G = 0,
+	XFI_MODE_2G5 = 1,
+	XFI_MODE_1G  = 2,
+	XFI_MODE_MAX
+};
+
+static const char *ca_xfi_mode_name(enum ca_xfi_mode mode)
+{
+	switch (mode) {
+	case XFI_MODE_10G:
+		return "10GBASE-R";
+	case XFI_MODE_2G5:
+		return "2.5G HSGMII";
+	default:
+		return "1G SGMII";
+	}
+}
+
+struct ca_saturn_priv {
+	struct net_device *ndev;
+	struct device *dev;
+	void __iomem *ne;
+
+	/* Coherent DMA rings & buffers (KSEG1 uncached on MIPS Taroko) */
+	struct ca_tx_desc *tx_ring;
+	dma_addr_t tx_ring_dma;
+	u8 *tx_hdrs;
+	dma_addr_t tx_hdrs_dma;
+	u8 *tx_bufs;
+	dma_addr_t tx_bufs_dma;
+	u32 tx_wptr;
+	u32 tx_slot;
+
+	u32 *epp_fifo;
+	dma_addr_t epp_fifo_dma;
+	u8 *rx_pool;
+	dma_addr_t rx_pool_dma;
+	u32 rx_rdptr;
+
+	struct napi_struct napi;
+	struct hrtimer rx_timer;
+	struct delayed_work link_work;
+	spinlock_t tx_lock;
+	bool link_up;
+	enum ca_xfi_mode xfi_mode;
+	bool hw_inited;
+	unsigned int down_ticks;
+};
+
+static inline u32 ne_rd(struct ca_saturn_priv *priv, u32 off)
+{
+	return readl(priv->ne + off);
+}
+
+static inline void ne_wr(struct ca_saturn_priv *priv, u32 off, u32 val)
+{
+	writel(val, priv->ne + off);
+}
+
+static bool ca_saturn_xfi_link_up(struct ca_saturn_priv *priv)
+{
+	u32 mode = ne_rd(priv, XFI1_OFF + XFI_MODE_REG);
+	u32 sts;
+
+	if (mode & BIT(0)) {
+		ne_rd(priv, XFI1_OFF + XFI_SGMII_STS_REG);
+		sts = ne_rd(priv, XFI1_OFF + XFI_SGMII_STS_REG);
+		return !!(sts & BIT(2));
+	}
+
+	ne_rd(priv, XFI1_OFF + XFI_10G_STS_REG);
+	sts = ne_rd(priv, XFI1_OFF + XFI_10G_STS_REG);
+	return !!(sts & BIT(12));
+}
+
+static void ca_saturn_xfi_init_lane(struct ca_saturn_priv *priv, int idx,
+				    enum ca_xfi_mode mode)
+{
+	u32 xge = idx ? XGE1_OFF : XGE0_OFF;
+	u32 xfi = idx ? XFI1_OFF : XFI0_OFF;
+	u32 serdes = idx ? XFI1_SERDES_OFF : XFI0_SERDES_OFF;
+	u32 intf_rst_bit = idx ? BIT(16) : BIT(17);
+	const struct ca_xfi_reg_val *tbl;
+	size_t n, i;
+	u32 val;
+
+	switch (mode) {
+	case XFI_MODE_10G:
+		tbl = ca_xfi_init_tbl_10g;
+		n = ARRAY_SIZE(ca_xfi_init_tbl_10g);
+		break;
+	case XFI_MODE_2G5:
+		tbl = ca_xfi_init_tbl_2d5g;
+		n = ARRAY_SIZE(ca_xfi_init_tbl_2d5g);
+		break;
+	default:
+		tbl = ca_xfi_init_tbl_1g;
+		n = ARRAY_SIZE(ca_xfi_init_tbl_1g);
+		break;
+	}
+
+	/* Deassert interface reset before touching XFI PCS (aal_xfi_speed_set) */
+	val = ne_rd(priv, NI_HV_GLB_INTF_RST_CONFIG);
+	ne_wr(priv, NI_HV_GLB_INTF_RST_CONFIG,
+	      val & ~(intf_rst_bit | NI_RST_PCS_P5 | NI_RST_MAC_P6));
+	udelay(1000);
+
+	ne_wr(priv, xfi + XFI_PCS_RST_REG,
+	      ne_rd(priv, xfi + XFI_PCS_RST_REG) | 0x1000U);
+
+	ne_wr(priv, xge + XGE_CMN_CFG, 0xc014U);
+	mdelay(1);
+
+	val = ne_rd(priv, NI_HV_GLB_INTF_RST_CONFIG);
+	ne_wr(priv, NI_HV_GLB_INTF_RST_CONFIG, val | intf_rst_bit);
+	udelay(1000);
+
+	ne_wr(priv, xfi + XFI_PCS_RST_REG,
+	      ne_rd(priv, xfi + XFI_PCS_RST_REG) & ~0x1000U);
+
+	ne_wr(priv, serdes + 0x104, ne_rd(priv, serdes + 0x104) & ~BIT(19));
+	mdelay(1);
+
+	for (i = 0; i < n; i++) {
+		u16 off = tbl[i].off;
+		u32 v = idx ? tbl[i].v1 : tbl[i].v0;
+
+		if (off >= 0x10c && off <= 0x11c)
+			continue;
+
+		if (off == 0x104) {
+			ne_wr(priv, serdes + 0x104, v & 0x0037ffffU);
+			mdelay(31);
+		} else if (off == 0x134) {
+			/* Active lane XFI1 clears RG46 bit 8 (0x03030c00 on 4.14) */
+			if (idx == 1 && mode == XFI_MODE_10G)
+				v &= ~BIT(8);
+			ne_wr(priv, serdes + 0x134, v);
+			mdelay(mode == XFI_MODE_1G ? 11 : 21);
+		} else {
+			ne_wr(priv, serdes + off, v);
+			mdelay(1);
+		}
+	}
+
+	ne_wr(priv, serdes + 0x104, ne_rd(priv, serdes + 0x104) | BIT(19));
+	mdelay(1);
+
+	val = ne_rd(priv, NI_HV_GLB_INTF_RST_CONFIG);
+	ne_wr(priv, NI_HV_GLB_INTF_RST_CONFIG,
+	      val & ~(NI_RST_PCS_P5 | NI_RST_PCS_P6 | NI_RST_MAC_P5 | NI_RST_MAC_P6));
+	udelay(1000);
+
+	ne_wr(priv, xfi + XFI_PCS_RST_REG,
+	      ne_rd(priv, xfi + XFI_PCS_RST_REG) | 0x1000U);
+
+	/* __xfi_pcs_linkspdctl_cfg */
+	if (mode == XFI_MODE_10G) {
+		ne_wr(priv, xfi + XFI_MODE_REG, 0x80000000U);
+		val = (ne_rd(priv, xfi + XFI_LINKSPDCTL_REG) & ~0x8007U) | 3U;
+	} else if (mode == XFI_MODE_2G5) {
+		ne_wr(priv, xfi + XFI_MODE_REG, 0x11U);
+		ne_wr(priv, xfi + XFI_SGMII_CFG_REG, 0x14U);
+		val = (ne_rd(priv, xfi + XFI_LINKSPDCTL_REG) & ~0x8007U) | 5U;
+	} else {
+		ne_wr(priv, xfi + XFI_MODE_REG, 0x01U);
+		ne_wr(priv, xfi + XFI_SGMII_CFG_REG, 0x00U);
+		val = (ne_rd(priv, xfi + XFI_LINKSPDCTL_REG) & ~0x8007U) | 2U;
+	}
+	ne_wr(priv, xfi + XFI_LINKSPDCTL_REG, val);
+	mdelay(1);
+	ne_wr(priv, xfi + XFI_LINKSPDCTL_REG, val | 0x8000U);
+	mdelay(1);
+
+	if (idx == 0) {
+		/*
+		 * XFI0 hosts the shared CMN/PLL only; power down its data lane
+		 * (serdes + 0x104 BIT(15) = pdown), matching aal_xfi_speed_set.
+		 */
+		ne_wr(priv, serdes + 0x104, ne_rd(priv, serdes + 0x104) | BIT(15));
+		mdelay(1);
+		return;
+	}
+
+	/* Active lane XFI1: clear serdes 0x028 BIT(15) and ensure pdown=0 */
+	ne_wr(priv, serdes + 0x028, ne_rd(priv, serdes + 0x028) & ~BIT(15));
+	mdelay(1);
+	ne_wr(priv, serdes + 0x104, ne_rd(priv, serdes + 0x104) & ~BIT(15));
+	mdelay(1);
+
+	/* Release XGE1 MAC RX/TX reset */
+	ne_wr(priv, xge + XGE_CMN_CFG, 0x00000014U);
+	mdelay(1);
+
+	/* Release XFI1 PCS resets (aal_xfi_speed_set enabled-lane path) */
+	ne_wr(priv, xfi + XFI_PCS_RST_REG, 0x1800U);
+	mdelay(5);
+	ne_wr(priv, xfi + XFI_PCS_RST_REG, 0x3800U);
+	mdelay(5);
+
+	/* Pulse XFI_MODE_REG BIT(31) soft reset and DEASSERT it! */
+	if (mode == XFI_MODE_10G) {
+		ne_wr(priv, xge + 0xa8, 0x000000ffU);
+		ne_wr(priv, xfi + XFI_MODE_REG, 0x80000000U);
+		mdelay(30);
+		ne_wr(priv, xfi + XFI_MODE_REG, 0x00000000U);
+	} else if (mode == XFI_MODE_2G5) {
+		ne_wr(priv, xge + 0xa8, 0x800000ffU);
+		ne_wr(priv, xfi + XFI_MODE_REG, 0x80000011U);
+		mdelay(30);
+		ne_wr(priv, xfi + XFI_MODE_REG, 0x00000011U);
+		ne_wr(priv, xfi + XFI_SGMII_CFG_REG, 0x00000014U);
+	} else {
+		ne_wr(priv, xge + 0xa8, 0x800000ffU);
+		ne_wr(priv, xfi + XFI_MODE_REG, 0x80000001U);
+		mdelay(30);
+		ne_wr(priv, xfi + XFI_MODE_REG, 0x00000001U);
+		ne_wr(priv, xfi + XFI_SGMII_CFG_REG, 0x00000000U);
+	}
+	mdelay(10);
+
+	/* Configure XGE1 MAC (matching stock Saturn 4.14 live settings) */
+	ne_wr(priv, xge + XGE_RX_CFG, 0x00001aa3U);
+	ne_wr(priv, xge + XGE_TX_CFG, 0x00000001U);
+	ne_wr(priv, xge + XGE_FRAME_LEN, 0x0000060eU);
+	ne_wr(priv, xge + XGE_MISC_CFG, 0x0000000cU);
+	ne_wr(priv, xge + 0x20, 0x00008100U);
+	ne_wr(priv, xge + 0x24, 0x00008100U);
+	ne_wr(priv, xge + 0x28, 0x00008100U);
+	ne_wr(priv, xge + 0x2c, 0x00000040U);
+	ne_wr(priv, xge + 0x30, 0x00002ee0U);
+	ne_wr(priv, xge + 0x34, 0x00000180U);
+	ne_wr(priv, xge + 0x38, 0x0000c200U);
+	ne_wr(priv, xge + 0x3c, 0x00000001U);
+	ne_wr(priv, xge + 0x40, 0x0000ffffU);
+	ne_wr(priv, xge + 0x88, 0x00000600U);
+	ne_wr(priv, xge + XGE_CMN_CFG, 0x00000014U);
+}
+
+static void ca_saturn_xfi_init(struct ca_saturn_priv *priv,
+			       enum ca_xfi_mode mode)
+{
+	/* XFI0 hosts the shared SerDes CMN/PLL block; initialize XFI0 then XFI1 */
+	ca_saturn_xfi_init_lane(priv, 0, mode);
+	ca_saturn_xfi_init_lane(priv, 1, mode);
+
+	priv->xfi_mode = mode;
+}
+
+static bool ca_saturn_l3qm_push_buf(struct ca_saturn_priv *priv,
+				    dma_addr_t paddr, u32 eqid)
+{
+	int t;
+
+	for (t = 0; t < 1000; t++) {
+		if (ne_rd(priv, QM_CPU_PUSH_RDY0) & BIT(31)) {
+			ne_wr(priv, QM_CPU_PUSH_PADDR0,
+			      ((u32)paddr & ~0x7fU) | (eqid & 0xfU));
+			return true;
+		}
+		udelay(1);
+	}
+	return false;
+}
+
+static void ca_saturn_init_l3qm_rx(struct ca_saturn_priv *priv)
+{
+	u32 i;
+
+	/* Wait for L3QM internal init_done (bit 30 of 0x77a8) */
+	for (i = 0; i < 10000; i++) {
+		if (ne_rd(priv, QM_INIT_DONE) & BIT(30))
+			break;
+		udelay(10);
+	}
+	if (!(ne_rd(priv, QM_INIT_DONE) & BIT(30)))
+		dev_warn(priv->dev, "L3QM init_done not set (0x%08x)\n",
+			 ne_rd(priv, QM_INIT_DONE));
+
+	/* Disable L3QM RX and CPU0 TX during setup */
+	ne_wr(priv, QM_CFG0, ne_rd(priv, QM_CFG0) & ~BIT(31));
+	ne_wr(priv, QM_CFG1, ne_rd(priv, QM_CFG1) & ~0xffU);
+
+	/* L3QM global & port EQ profile config (matching stock 4.14) */
+	ne_wr(priv, 0x7000, 0x000002ffU);
+	ne_wr(priv, 0x7114, 0x00000003U);
+	for (i = 0; i < 8; i++)
+		ne_wr(priv, 0x7164 + i * 4, 0x00000002U);
+	/* Keep CPU port headroom = 0 so HEADER_A starts at buffer offset 0 */
+	for (i = 0; i < 4; i++)
+		ne_wr(priv, 0x7184 + i * 4, 0x00000000U);
+
+	/* Profile 0 uses EQ0 only; CPU Port 0 uses Profile 0 */
+	ne_wr(priv, QM_EQ_PROFILE0, 0x00000000U);
+	ne_wr(priv, QM_DEST_PORT0_EQ_CFG, 0x00000000U);
+
+	/* EQ0: RX_BUF_COUNT CPU buffers of 2048B (buffer_size=5, cpu_eq=1, bid_start=0x100) */
+	ne_wr(priv, QM_CFG0_EQ0, 0x00000000U);
+	ne_wr(priv, QM_CFG1_EQ0, (RX_BUF_COUNT << 16) | 0x0100U);
+	ne_wr(priv, QM_CFG2_EQ0, (16U << 8) | 0x0dU);
+	ne_wr(priv, QM_CFG3_EQ0, 0x20000020U);
+	ne_wr(priv, QM_CFG0_EQ0, 0x00000001U);
+
+	/* Load EQ config into L3QM hardware (matching aal_l3qm_load_eq_config) */
+	ne_wr(priv, QM_MAGIC_KEY, 0x05102013U);
+	ne_wr(priv, QM_EQ_CFG_LOAD, 0x0000ffffU);
+	ne_wr(priv, QM_EQ_CFG_LOAD, 0x00000000U);
+	ne_wr(priv, QM_MAGIC_KEY, 0x00000000U);
+
+	/* L3QM buffer/threshold & VOQ enables (matching aal_l3qm_init_voq) */
+	ne_wr(priv, 0x72e4, 0x00000007U);
+	ne_wr(priv, 0x72e8, 0x00000008U);
+	ne_wr(priv, 0x7370, 0x001a1410U);
+	ne_wr(priv, 0x7374, 0x001a1410U);
+	ne_wr(priv, 0x737c, 0x0000ffffU);
+	for (i = 0; i < 48; i++)
+		ne_wr(priv, QM_VOQ_EN0 + i * 4, 0x000000ffU);
+
+	/* L3QM DWRR weights & scheduler (matching aal_l3qm_config_DWRR) */
+	for (i = 0; i < 32; i++)
+		ne_wr(priv, 0x7440 + i * 4, 0x01010101U);
+	ne_wr(priv, 0x74c0, 0x11111111U);
+	ne_wr(priv, 0x74c4, 0x11111111U);
+	ne_wr(priv, 0x74c8, 0x00000114U);
+
+	/* CPU0 EPP FIFOs (VOQ 0..7): map_mode=0, 512 bytes (128 x 4B descs) */
+	ne_wr(priv, QM_CPU_EPP0_CFG, 0x00000000U);
+	ne_wr(priv, 0x74ec, 0x00000000U);
+	ne_wr(priv, QM_CPU_EPP_FIFO_CFG_P0, 0xe00020f2U);
+	for (i = 1; i < 8; i++)
+		ne_wr(priv, QM_CPU_EPP_FIFO_CFG_P0 + i * 4, 0xe0000801U);
+	for (i = 0; i < EPP_VOQ_COUNT; i++) {
+		u32 wrp;
+
+		ne_wr(priv, 0x7518 + i * 4, 0x00000000U);
+		ne_wr(priv, QM_CPUEPP64_PADDR0 + i * 4,
+		      (u32)(priv->epp_fifo_dma + i * EPP_FIFO_BYTES));
+		wrp = ne_rd(priv, QM_CPUEPP64_WRPTR0 + i * 4) & 0x00ffffffU;
+		ne_wr(priv, QM_CPUEPP64_RDPTR0 + i * 4, wrp);
+		if (i == 0)
+			priv->rx_rdptr = wrp;
+	}
+
+	/* Enable NI/EPP paths */
+	ne_wr(priv, QM_CFG2, 0x000000ffU);
+
+	/* Refill EQ0 with RX_BUF_COUNT coherent 2048B buffers */
+	for (i = 0; i < RX_BUF_COUNT; i++) {
+		dma_addr_t paddr = priv->rx_pool_dma + i * RX_BUF_SIZE;
+
+		if (!ca_saturn_l3qm_push_buf(priv, paddr, 0)) {
+			dev_warn(priv->dev, "L3QM EQ0 push timeout at %u\n", i);
+			break;
+		}
+	}
+
+	/* Enable L3QM TX to CPU0 and L3QM RX */
+	ne_wr(priv, QM_CFG1, 0x8666ff01U);
+	ne_wr(priv, QM_CFG0, 0x80000000U);
+}
+
+static void ca_saturn_init_dma_lso_tx(struct ca_saturn_priv *priv)
+{
+	void __iomem *blk_rst = (void __iomem *)SATURN_GLB_BLK_RST;
+	u32 rst;
+	int i;
+
+	/* Pulse dma_reset (bit 16 of GLOBAL_BLOCK_RESET), matching ca_ni_global_reset */
+	rst = readl(blk_rst);
+	writel(rst | BIT(16), blk_rst);
+	udelay(1000);
+	writel(rst & ~BIT(16), blk_rst);
+	udelay(1000);
+
+	/* Configure DMA LSO global & VP0 (matching aal_ni_init_ni) */
+	ne_wr(priv, DMA_LSO_VP0_CTRL, 0x00000000U);
+	ne_wr(priv, DMA_LSO_GLB_SSP_CTRL,
+	      (ne_rd(priv, DMA_LSO_GLB_SSP_CTRL) & ~0x0700U) | 0x7affU);
+	ne_wr(priv, DMA_LSO_AXI_USER, 0x00555555U);
+	ne_wr(priv, DMA_LSO_BUS_CFG0, 0x02008080U);
+	ne_wr(priv, DMA_LSO_BUS_CFG1, 0x02008080U);
+	ne_wr(priv, DMA_LSO_BUS_CFG2, 0x02008080U);
+	ne_wr(priv, DMA_LSO_BUS_CFG3, 0x02008080U);
+	ne_wr(priv, DMA_LSO_GLB_TXDMA_EN,
+	      ne_rd(priv, DMA_LSO_GLB_TXDMA_EN) | BIT(31));
+	ne_wr(priv, DMA_LSO_GLB_CTRL, 0x0000002dU);
+
+	memset(priv->tx_ring, 0, TX_RING_SIZE * sizeof(struct ca_tx_desc));
+	wmb();
+
+	/* Indirect write TXQ0 base/depth (matching aal_ni_set_dma_lso_base_depth_addr) */
+	ne_wr(priv, DMA_LSO_VP0_TXQ_DATA0,
+	      ((u32)priv->tx_ring_dma & ~0xfU) | TX_RING_ORDER);
+	ne_wr(priv, DMA_LSO_VP0_TXQ_DATA1, 0x00000000U);
+	ne_wr(priv, DMA_LSO_VP0_TXQ_ACCESS, 0xc0000000U); /* write TXQ 0 */
+	for (i = 0; i < 1000 && (ne_rd(priv, DMA_LSO_VP0_TXQ_ACCESS) & BIT(31)); i++)
+		udelay(1);
+
+	priv->tx_wptr = ne_rd(priv, DMA_LSO_VP0_TXQ0_RPTR) & 0x1fffU;
+	ne_wr(priv, DMA_LSO_VP0_TXQ0_WPTR, priv->tx_wptr);
+	priv->tx_slot = 0;
+
+	ne_wr(priv, DMA_LSO_VP0_CTRL, 0x000000ffU);
+}
+
+static void l2fe_tbl_wr(struct ca_saturn_priv *priv, u32 acc, u32 dat,
+			u32 idx, u32 val)
+{
+	int i;
+
+	ne_wr(priv, dat, val);
+	ne_wr(priv, acc, 0xc0000000U | idx);
+	for (i = 0; i < 1000 && (ne_rd(priv, acc) & BIT(31)); i++)
+		udelay(1);
+}
+
+static void ca_saturn_init_l2tm(struct ca_saturn_priv *priv)
+{
+	int i;
+
+	/* L2QM internal SRAM buffer pool (matching stock 4.14 aal_l2_qm_init) */
+	ne_wr(priv, 0x2208, 0x81d80000U);
+	ne_wr(priv, 0x2210, 0x40008021U);
+	ne_wr(priv, 0x2214, 0x00000010U);
+	ne_wr(priv, 0x2218, 0x0010001dU);
+	ne_wr(priv, 0x221c, 0x00400020U);
+	ne_wr(priv, 0x2220, 0x00c00080U);
+	ne_wr(priv, 0x2224, 0x01400100U);
+
+	/* L2TE global & WRED (matching stock 4.14 aal_l2_te_init) */
+	ne_wr(priv, 0x2404, 0x0700000fU);
+	ne_wr(priv, 0x2410, 0x8700f000U);
+	ne_wr(priv, 0x2414, 0x000007ffU);
+	ne_wr(priv, 0x2418, 0x80000000U);
+	ne_wr(priv, 0x2908, 0xff000000U);
+	ne_wr(priv, 0x2910, 0x800030ffU);
+
+	/* L2TM Cell Buffer thresholds & free buffer counts (matching aal_l2_tm_cb_init) */
+	ne_wr(priv, 0x2d0c, 0x8003ff03U);
+	ne_wr(priv, 0x2d60, 0x0041ffffU);
+	ne_wr(priv, 0x2d7c, 0x03000010U);
+	ne_wr(priv, 0x2d80, 0x7fff7fffU);
+	ne_wr(priv, 0x2d84, 0x05000010U);
+	ne_wr(priv, 0x2d88, 0x7fff7fffU);
+	ne_wr(priv, 0x2d8c, 0x7fff3fffU);
+	ne_wr(priv, 0x2d90, 0x7fff7fffU);
+	ne_wr(priv, 0x2d94, 0x7fff3fffU);
+	ne_wr(priv, 0x2d98, 0x7fff7fffU);
+
+	/* Port threshold profiles 0..7 */
+	for (i = 0; i < 8; i++) {
+		u32 d1 = (i == 0) ? 0xc1000080U :
+			 (i == 1) ? 0xc0c00060U :
+			 (i == 2) ? 0xc2280400U : 0xffffffffU;
+		ne_wr(priv, 0x2da4, 0x0fffffffU);
+		ne_wr(priv, 0x2da8, d1);
+		ne_wr(priv, 0x2da0, 0xc0000000U | i);
+		while (ne_rd(priv, 0x2da0) & BIT(31))
+			udelay(1);
+	}
+
+	/* Port free buffer counts 0..15 */
+	for (i = 0; i < 16; i++)
+		l2fe_tbl_wr(priv, 0x2db4, 0x2db8, i, 0x9c008000U);
+
+	/* VOQ & global CB thresholds */
+	ne_wr(priv, 0x2dcc, 0x20000020U);
+	for (i = 0; i < 8; i++)
+		ne_wr(priv, 0x2dd0 + i * 4, 0x00200010U);
+	for (i = 0; i < 4; i++)
+		ne_wr(priv, 0x2df4 + i * 4, 0x0c000100U);
+	ne_wr(priv, 0x2e08, 0x02800110U);
+	for (i = 1; i < 8; i++)
+		ne_wr(priv, 0x2e08 + i * 4, 0x01800110U);
+	ne_wr(priv, 0x2e28, 0x02800110U);
+	for (i = 1; i < 8; i++)
+		ne_wr(priv, 0x2e28 + i * 4, 0x01800060U);
+	ne_wr(priv, 0x2e58, 0x00007fffU);
+	ne_wr(priv, 0x2e5c, 0x0e200010U);
+	ne_wr(priv, 0x2e60, 0x0e200010U);
+	ne_wr(priv, 0x2e64, 0x3fff3fffU);
+	ne_wr(priv, 0x2e68, 0x7fff7fffU);
+	ne_wr(priv, 0x2e6c, 0x0000ffffU);
+	ne_wr(priv, 0x4a0c, 0x000005caU);
+
+	/* Enable L2TM Egress Scheduler (global + ports + VOQs, preserving BIT 18) */
+	ne_wr(priv, L2TM_ES_PORT_EN, 0x8000af7fU);
+	for (i = 0; i < 14; i++)
+		ne_wr(priv, L2TM_ES_VOQ_EN_BASE + i * 12, 0x000400ffU);
+}
+
+static void ca_saturn_init_l3te(struct ca_saturn_priv *priv)
+{
+	static const u32 voq_prof[8][3] = {
+		{ 0x00000000U, 0x03ffffffU, 0xf0038008U },
+		{ 0x00000000U, 0x0cffffffU, 0xf0038008U },
+		{ 0x00000000U, 0x19ffffffU, 0xf00e001fU },
+		{ 0x00000000U, 0x19ffffffU, 0xf4000040U },
+		{ 0x00000000U, 0x1effffffU, 0xffffffffU },
+		{ 0x00000000U, 0x47ffffffU, 0xffffffffU },
+		{ 0x0000003fU, 0xffffffffU, 0xffffffffU },
+		{ 0x0000003fU, 0xffffffffU, 0xffffffffU },
+	};
+	int i;
+
+	/*
+	 * Keep L3TE policer/shaper/WRED/tail-drop disabled (0x6004=0, 0x650c=0)
+	 * so unconfigured L3TE token buckets do not stall CPU RX after the
+	 * initial burst.
+	 */
+	ne_wr(priv, 0x6004, 0x00000000U);
+	ne_wr(priv, 0x6010, 0x8200f000U);
+	ne_wr(priv, 0x6014, 0x00000fffU);
+	ne_wr(priv, 0x6160, 0x2ff3e723U);
+	ne_wr(priv, 0x6164, 0x000001f3U);
+	ne_wr(priv, 0x6480, 0x00000001U);
+	ne_wr(priv, 0x64c0, 0x00000001U);
+
+	/* L3TE Cell Buffer controls & thresholds */
+	ne_wr(priv, 0x650c, 0x00000000U);
+	ne_wr(priv, 0x6514, 0x00010000U);
+	ne_wr(priv, 0x653c, 0x000c000cU);
+	ne_wr(priv, 0x655c, 0x0078000cU);
+	ne_wr(priv, 0x657c, 0xffff0aaaU);
+
+	/* Port threshold profiles 0..7 */
+	for (i = 0; i < 8; i++) {
+		ne_wr(priv, 0x6570, 0x3fff3fffU);
+		ne_wr(priv, 0x6574, 0x3fff3fffU);
+		ne_wr(priv, 0x656c, 0xc0000000U | i);
+		while (ne_rd(priv, 0x656c) & BIT(31))
+			udelay(1);
+	}
+
+	/* Port free buffer counts 0..15 */
+	for (i = 0; i < 16; i++) {
+		u32 cnt = (i < 6) ? 0x43e843e8U :
+			  (i < 8) ? 0x40804080U : 0x50005000U;
+		l2fe_tbl_wr(priv, 0x6580, 0x6584, i, cnt);
+	}
+
+	/* VOQ threshold profiles 0..7 */
+	for (i = 0; i < 8; i++) {
+		ne_wr(priv, 0x658c, voq_prof[i][0]);
+		ne_wr(priv, 0x6590, voq_prof[i][1]);
+		ne_wr(priv, 0x6594, voq_prof[i][2]);
+		ne_wr(priv, 0x6588, 0xc0000000U | i);
+		while (ne_rd(priv, 0x6588) & BIT(31))
+			udelay(1);
+	}
+
+	/* VOQ profile selection (VOQs 0..127 -> profile 2) */
+	for (i = 0; i < 128; i++)
+		l2fe_tbl_wr(priv, 0x6598, 0x659c, i, 0x00000002U);
+
+	/* Source priority / source port / DQSCH thresholds */
+	for (i = 0; i < 8; i++)
+		ne_wr(priv, 0x65b8 + i * 4, 0x003c001eU);
+	ne_wr(priv, 0x65dc, 0x07300400U);
+	ne_wr(priv, 0x65e0, 0x07330400U);
+	for (i = 0; i < 8; i++)
+		ne_wr(priv, 0x65e4 + i * 4, 0x00e60080U);
+	ne_wr(priv, 0x6614, 0x01330000U);
+	ne_wr(priv, 0x6618, 0x3fff0000U);
+	ne_wr(priv, 0x661c, 0x3fff0000U);
+	ne_wr(priv, 0x6620, 0x3fff0000U);
+	for (i = 0; i < 8; i++)
+		l2fe_tbl_wr(priv, 0x6628, 0x662c, i, 0x00000073U);
+}
+
+static void ca_saturn_init_ni_l2fe(struct ca_saturn_priv *priv)
+{
+	void __iomem *blk_rst = (void __iomem *)SATURN_GLB_BLK_RST;
+	u32 rst;
+	int i;
+
+	/* Release NI, L2FE, L2TM, L3FE, TQM, DMA-LSO, and FBM resets */
+	rst = readl(blk_rst);
+	writel(rst & ~GLB_RST_NE_MASK, blk_rst);
+	udelay(100);
+
+	/* Wait for NI_HV init_done */
+	for (i = 0; i < 10000; i++) {
+		if (ne_rd(priv, NI_HV_GLB_INIT_DONE) & BIT(1))
+			break;
+		udelay(10);
+	}
+
+	/* Normal NI/DMA-LSO mode (port_to_cpu = 0xf) */
+	ne_wr(priv, NI_HV_GLB_STATIC_CFG, 0x1a00012fU);
+	ne_wr(priv, 0x4044, 0x84000110U);
+	ne_wr(priv, 0x4048, 0x00008000U);
+	ne_wr(priv, 0x404c, 0xffffffffU);
+	ne_wr(priv, 0x4050, 0xffffffffU);
+	ne_wr(priv, 0x4054, 0xffffffffU);
+	ne_wr(priv, 0x4058, 0xffffffffU);
+	ne_wr(priv, 0x405c, 0x00000005U);
+	ne_wr(priv, 0x4074, 0x84000118U);
+	ne_wr(priv, 0x4078, 0x00008000U);
+	ne_wr(priv, 0x407c, 0xffffffffU);
+	ne_wr(priv, 0x4080, 0xffffffffU);
+	ne_wr(priv, 0x4084, 0xffffffffU);
+	ne_wr(priv, 0x4088, 0xffffffffU);
+	ne_wr(priv, 0x408c, 0x00000005U);
+	ne_wr(priv, NI_HV_GLB_RXMUX_CFG, 0x700a09baU);
+	ne_wr(priv, NI_HV_GLB_INTERNAL_PORT_ID_CFG, 0x0400007eU);
+
+	/* NI RX DEMUX: ldpid 0..6 & 16..23 -> L3QM (0), ldpid 7..15 -> L2FE (2) */
+	ne_wr(priv, NI_HV_GLB_NIRX_L3FE_DEMUX0, 0xaaaaaaaaU);
+	ne_wr(priv, NI_HV_GLB_NIRX_L3FE_DEMUX1, 0xaaaaaaaaU);
+	ne_wr(priv, NI_HV_GLB_NIRX_L3FE_DEMUX2, 0x22aa0000U);
+	ne_wr(priv, NI_HV_GLB_NIRX_L3FE_DEMUX3, 0xaaaa8000U);
+	ne_wr(priv, NI_HV_GLB_NIRX_L3FE_DEMUX4, 0x00000000U);
+	ne_wr(priv, NI_HV_GLB_NIRX_L3FE_DEMUX5, 0x00000000U);
+	ne_wr(priv, NI_HV_GLB_NIRX_L3FE_DEMUX6, 0x22aa0000U);
+	ne_wr(priv, NI_HV_GLB_NIRX_L3FE_DEMUX7, 0xaaaa0000U);
+	ne_wr(priv, 0x41f8, 0x00084ffcU);
+	ne_wr(priv, NI_HV_GLB_RX_PKT_LEN_CFG, 0x0a780a78U);
+
+	/* L2FE global, PPB, PLC, VE, PE, PLE, ARB controls (matching stock 4.14) */
+	ne_wr(priv, 0x1004, 0x00000054U);
+	ne_wr(priv, 0x100c, 0x00000200U);
+	ne_wr(priv, 0x1010, 0x00000001U);
+	ne_wr(priv, 0x1100, 0x009d0000U);
+	ne_wr(priv, 0x1104, 0x00000003U);
+	ne_wr(priv, 0x1108, 0x00008100U);
+	ne_wr(priv, 0x110c, 0x00008100U);
+	ne_wr(priv, 0x1110, 0x00008100U);
+	ne_wr(priv, L2FE_PPB_PORT_EN0, 0xffffffffU);
+	ne_wr(priv, L2FE_PPB_PORT_EN1, 0x0000ffffU);
+	ne_wr(priv, 0x111c, 0x25000001U);
+	ne_wr(priv, 0x1120, 0x00000113U);
+	ne_wr(priv, 0x1124, 0xffffffffU);
+	ne_wr(priv, 0x1128, 0x0000ffffU);
+	ne_wr(priv, 0x1138, 0xffffffffU);
+	ne_wr(priv, 0x113c, 0x0000ffffU);
+	ne_wr(priv, 0x1154, 0x00ffffffU);
+	ne_wr(priv, 0x1160, 0x00ffffffU);
+	ne_wr(priv, 0x116c, 0xffffffffU);
+	ne_wr(priv, 0x1170, 0x0000ffffU);
+	ne_wr(priv, 0x1174, 0xc2000000U);
+	ne_wr(priv, 0x1178, 0x00000180U);
+	ne_wr(priv, 0x117c, 0xfffffff0U);
+	ne_wr(priv, 0x1180, 0x0000ffffU);
+	ne_wr(priv, 0x1184, 0x25000000U);
+	ne_wr(priv, 0x1188, 0x00000013U);
+	ne_wr(priv, 0x118c, 0x0000fff0U);
+	ne_wr(priv, 0x1190, 0x25000001U);
+	ne_wr(priv, 0x1194, 0x00000013U);
+	ne_wr(priv, 0x1198, 0x0000fff1U);
+	ne_wr(priv, 0x11b4, 0x00000001U);
+	ne_wr(priv, 0x11bc, 0x2adb2adbU);
+	ne_wr(priv, 0x11d0, 0x0000000cU);
+	ne_wr(priv, 0x11d4, 0x00000010U);
+	for (i = 0; i < 64; i++)
+		l2fe_tbl_wr(priv, 0x11d8, 0x11dc, i, i);
+	for (i = 24; i < 32; i++)
+		l2fe_tbl_wr(priv, 0x11f8, 0x11fc, i, 0x2c0U + i);
+
+	ne_wr(priv, 0x1200, 0x840013c4U);
+	ne_wr(priv, 0x1204, 0x840113c4U);
+	ne_wr(priv, 0x1208, 0x04000000U);
+	l2fe_tbl_wr(priv, 0x130c, 0x1310, 7, 0x68700011U);
+	l2fe_tbl_wr(priv, 0x130c, 0x1310, 39, 0x68700011U);
+	l2fe_tbl_wr(priv, 0x130c, 0x1310, 54, 0x28780001U);
+	for (i = 1; i < 8; i++) {
+		l2fe_tbl_wr(priv, 0x1314, 0x1318, i, i * 0x12U);
+		l2fe_tbl_wr(priv, 0x1314, 0x1318, i + 8, i * 0x12U);
+	}
+	for (i = 1; i < 16; i++)
+		l2fe_tbl_wr(priv, 0x131c, 0x1320, i, (i << 5) | (i >= 8 ? 2U : 0U));
+
+	ne_wr(priv, 0x1404, 0x00000003U);
+	ne_wr(priv, 0x1408, 0x220003d0U);
+	ne_wr(priv, 0x140c, 0x08100810U);
+	ne_wr(priv, 0x1410, 0x00000045U);
+	ne_wr(priv, 0x1414, 0x00000001U);
+	ne_wr(priv, 0x1418, 0x00000001U);
+
+	ne_wr(priv, L2FE_PLE_CTRL, 0x00000013U);
+	ne_wr(priv, 0x1504, 0x001b0001U);
+	ne_wr(priv, 0x1508, 0x000081c8U);
+	ne_wr(priv, 0x150c, 0x00000001U);
+	ne_wr(priv, 0x1510, 0x000081c8U);
+	ne_wr(priv, 0x1514, 0x00000012U);
+	ne_wr(priv, 0x1520, 0x00000012U);
+	ne_wr(priv, 0x152c, 0x00000610U);
+	for (i = 0; i < 32; i++)
+		l2fe_tbl_wr(priv, 0x153c, 0x1540, i, (i >> 3) * 9U);
+	for (i = 0; i < 8; i++)
+		l2fe_tbl_wr(priv, 0x1544, 0x1548, i, i);
+	for (i = 0; i < 8; i++)
+		l2fe_tbl_wr(priv, 0x1554, 0x1558, i, i);
+	l2fe_tbl_wr(priv, 0x1554, 0x1558, 16, 8);
+	l2fe_tbl_wr(priv, 0x1554, 0x1558, 17, 9);
+	for (i = 19; i < 25; i++)
+		l2fe_tbl_wr(priv, 0x1554, 0x1558, i, i - 9);
+	l2fe_tbl_wr(priv, 0x1554, 0x1558, 25, 15);
+
+	/* L2FE PLE port membership bitmap (all ports permitted, matching 4.14) */
+	for (i = 0; i < 64; i++) {
+		ne_wr(priv, 0x1560, 0xffffffffU);
+		ne_wr(priv, 0x1564, 0xffffffffU);
+		ne_wr(priv, 0x155c, 0xc0000000U | i);
+		while (ne_rd(priv, 0x155c) & BIT(31))
+			udelay(1);
+	}
+
+	/*
+	 * Route all Port 6 ingress frames directly to CPU0 (ldpid=0x10, cos=0):
+	 * PLE default-forward entries trigger drop_src[15], and ARB drop_src[15]
+	 * redirects them as unicast CPU packets (HEADER_A ldpid=0x10, pdpid=9).
+	 */
+	l2fe_tbl_wr(priv, 0x154c, 0x1550, (SATURN_PORT_XFI1 << 2) | 0, 0x00000021U);
+	l2fe_tbl_wr(priv, 0x154c, 0x1550, (SATURN_PORT_XFI1 << 2) | 1, 0x00000021U);
+	l2fe_tbl_wr(priv, 0x154c, 0x1550, (SATURN_PORT_XFI1 << 2) | 2, 0x00000021U);
+	l2fe_tbl_wr(priv, 0x154c, 0x1550, (SATURN_PORT_XFI1 << 2) | 3, 0x00000021U);
+
+	ne_wr(priv, L2FE_ARB_CTRL, 0xc9c71c82U);
+	l2fe_tbl_wr(priv, 0x1614, 0x1618, 15, 0x00000501U);
+	for (i = 0; i < 32; i++) {
+		u32 v = 0x0fU;
+
+		if (i == 5)
+			v = 1;
+		else if (i == 7)
+			v = 0;
+		else if (i == 9)
+			v = 3;
+		else if (i == 11)
+			v = 2;
+		else if (i == 13)
+			v = 5;
+		else if (i == 15)
+			v = 4;
+		l2fe_tbl_wr(priv, 0x161c, 0x1620, i, v);
+	}
+	l2fe_tbl_wr(priv, 0x162c, 0x1630, 0, 0x0000c032U);
+	l2fe_tbl_wr(priv, 0x162c, 0x1630, 1, 0x0000c062U);
+	l2fe_tbl_wr(priv, 0x162c, 0x1630, 2, 0x0000c102U);
+	l2fe_tbl_wr(priv, 0x162c, 0x1630, 3, 0x0000c002U);
+	ne_wr(priv, 0x1648, 0x00000007U);
+	ne_wr(priv, 0x1700, 0x000001f0U);
+	ne_wr(priv, 0x1704, 0x00008100U);
+	ne_wr(priv, 0x1708, 0x00008100U);
+	ne_wr(priv, 0x170c, 0x00008100U);
+	ne_wr(priv, 0x1710, 0x00008100U);
+	ne_wr(priv, 0x1724, 0x00004343U);
+	ne_wr(priv, 0x174c, 0x00000010U);
+	for (i = 0; i < 64; i++)
+		l2fe_tbl_wr(priv, 0x1758, 0x175c, i, 0x000000aaU);
+
+	/* L2FE ILPB[6]: route Port 6 ingress to CPU0 (ldpid=0x10), matching stock 4.14 */
+	ne_wr(priv, L2FE_ILPB_DATA4, 0x00000000U);
+	ne_wr(priv, L2FE_ILPB_DATA3, 0x00008001U);
+	ne_wr(priv, L2FE_ILPB_DATA2, 0xc60088a8U);
+	ne_wr(priv, L2FE_ILPB_DATA1, 0xe0a00c7bU);
+	ne_wr(priv, L2FE_ILPB_DATA0, 0xe0800308U);
+	ne_wr(priv, L2FE_ILPB_ACCESS, 0xc0000000U | SATURN_PORT_XFI1);
+	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_ILPB_ACCESS) & BIT(31)); i++)
+		udelay(1);
+
+	/* L2FE ELPB for Port 6 (XFI1) and Port 16 (CPU0) */
+	l2fe_tbl_wr(priv, L2FE_ELPB_ACCESS, L2FE_ELPB_DATA, 6, 0x001c0187U);
+	l2fe_tbl_wr(priv, L2FE_ELPB_ACCESS, L2FE_ELPB_DATA, 16, 0x001c6047U);
+
+	/* L2FE ARB ldpid -> pdpid map (Port 6 -> pdpid 6, CPU0 0x10 -> pdpid 9) */
+	for (i = 0; i < 8; i++) {
+		l2fe_tbl_wr(priv, L2FE_ARB_MAP_ACCESS, L2FE_ARB_MAP_DATA, i, i);
+		l2fe_tbl_wr(priv, L2FE_ARB_MAP_ACCESS, L2FE_ARB_MAP_DATA, i + 0x80, i);
+	}
+	for (i = 16; i < 24; i++) {
+		l2fe_tbl_wr(priv, L2FE_ARB_MAP_ACCESS, L2FE_ARB_MAP_DATA, i, 9);
+		l2fe_tbl_wr(priv, L2FE_ARB_MAP_ACCESS, L2FE_ARB_MAP_DATA, i + 0x80, 9);
+	}
+	l2fe_tbl_wr(priv, L2FE_ARB_MAP_ACCESS, L2FE_ARB_MAP_DATA, 0x46, 8);
+	l2fe_tbl_wr(priv, L2FE_ARB_MAP_ACCESS, L2FE_ARB_MAP_DATA, 0xc6, 8);
+
+	ca_saturn_init_l2tm(priv);
+	ca_saturn_init_l3te(priv);
+}
+
+static void ca_saturn_set_mac_addr(struct ca_saturn_priv *priv, const u8 *mac)
+{
+	u32 cfg0 = ((u32)mac[0] << 24) | ((u32)mac[1] << 16) |
+		   ((u32)mac[2] << 8) | mac[3];
+	u32 hi16 = ((u32)mac[0] << 8) | mac[1];
+	u32 lo32 = ((u32)mac[2] << 24) | ((u32)mac[3] << 16) |
+		   ((u32)mac[4] << 8) | mac[5];
+
+	ne_wr(priv, NI_HV_GLB_MAC_ADDR_CFG0, cfg0);
+	ne_wr(priv, NI_HV_GLB_MAC_ADDR_CFG1, mac[4]);
+
+	/* Program NI_HV & L2FE_PPB MY_MAC registers for CPU RX trapping */
+	ne_wr(priv, 0x406c, hi16);
+	ne_wr(priv, 0x4070, lo32);
+	ne_wr(priv, 0x114c, lo32);
+	ne_wr(priv, 0x1150, hi16);
+}
+
+static void ca_saturn_hw_init(struct ca_saturn_priv *priv)
+{
+	if (!priv->hw_inited) {
+		ca_saturn_init_ni_l2fe(priv);
+		ca_saturn_init_l3qm_rx(priv);
+		ca_saturn_init_dma_lso_tx(priv);
+		ca_saturn_xfi_init(priv, XFI_MODE_10G);
+		priv->hw_inited = true;
+	} else {
+		/* Re-enable DMA-LSO TX, L3QM RX, and XGE1 MAC without corrupting EQ0 */
+		ne_wr(priv, DMA_LSO_VP0_CTRL, 0x000000ffU);
+		ne_wr(priv, QM_CFG0, 0x80000000U);
+		ne_wr(priv, XGE1_OFF + XGE_RX_CFG, 0x00001aa3U);
+		ne_wr(priv, XGE1_OFF + XGE_TX_CFG, 0x00000001U);
+		ne_wr(priv, XGE1_OFF + XGE_CMN_CFG, 0x00000014U);
+	}
+
+	ca_saturn_set_mac_addr(priv, priv->ndev->dev_addr);
+}
+
+static void ca_saturn_link_poll(struct work_struct *work)
+{
+	struct ca_saturn_priv *priv =
+		container_of(work, struct ca_saturn_priv, link_work.work);
+	bool up = ca_saturn_xfi_link_up(priv);
+
+	if (up) {
+		priv->down_ticks = 0;
+	} else {
+		priv->down_ticks++;
+		if (priv->down_ticks >= 3) {
+			enum ca_xfi_mode next = (priv->xfi_mode + 1) % XFI_MODE_MAX;
+
+			priv->down_ticks = 0;
+			ca_saturn_xfi_init(priv, next);
+			up = ca_saturn_xfi_link_up(priv);
+			netdev_info(priv->ndev,
+				    "XFI1 auto-switch to %s (mode=0x%x link=%s)\n",
+				    ca_xfi_mode_name(priv->xfi_mode),
+				    ne_rd(priv, XFI1_OFF + XFI_MODE_REG),
+				    up ? "UP" : "DOWN");
+		}
+	}
+
+	if (up != priv->link_up) {
+		priv->link_up = up;
+		if (up) {
+			netif_carrier_on(priv->ndev);
+			netdev_info(priv->ndev, "Link is Up (XFI1 Port 6 %s)\n",
+				    ca_xfi_mode_name(priv->xfi_mode));
+		} else {
+			netif_carrier_off(priv->ndev);
+			netdev_info(priv->ndev, "Link is Down\n");
+		}
+	}
+
+	if (netif_running(priv->ndev))
+		schedule_delayed_work(&priv->link_work, HZ);
+}
+
+static int ca_saturn_rx_poll(struct napi_struct *napi, int budget)
+{
+	struct ca_saturn_priv *priv =
+		container_of(napi, struct ca_saturn_priv, napi);
+	struct net_device *ndev = priv->ndev;
+	int work_done = 0;
+	u32 wrptr = ne_rd(priv, QM_CPUEPP64_WRPTR0) & 0x00ffffffU;
+	u32 rdptr = priv->rx_rdptr;
+
+	while (work_done < budget && rdptr != wrptr) {
+		u32 desc = READ_ONCE(priv->epp_fifo[rdptr / 4]);
+		dma_addr_t paddr = desc & ~0x7fU;
+		u32 eqid = desc & 0xfU;
+		u32 offset_in_pool;
+		u8 *buf;
+		u32 hdr0, hdr1, pkt_len, hdr_bytes;
+		struct sk_buff *skb;
+
+		rdptr += 4;
+		if (rdptr >= EPP_FIFO_BYTES)
+			rdptr = 0;
+
+		if (paddr < priv->rx_pool_dma ||
+		    paddr >= priv->rx_pool_dma + RX_BUF_COUNT * RX_BUF_SIZE) {
+			ndev->stats.rx_errors++;
+			work_done++;
+			continue;
+		}
+
+		offset_in_pool = (u32)(paddr - priv->rx_pool_dma);
+		buf = priv->rx_pool + offset_in_pool;
+		rmb();
+
+		/* L3QM writes HEADER_A in big-endian word order into DDR */
+		hdr0 = be32_to_cpu(*(const __be32 *)(buf + 0));
+		hdr1 = be32_to_cpu(*(const __be32 *)(buf + 4));
+		pkt_len = (hdr1 >> 15) & 0x3fffU;
+
+		/*
+		 * 8-byte HEADER_CPU follows HEADER_A when header_type==2 (CPU)
+		 * in hdr1 bits[31:30] or bit 31 of hdr0 is set.
+		 */
+		if ((hdr0 & BIT(31)) || ((hdr1 >> 30) == 2)) {
+			hdr_bytes = 16;
+			if (pkt_len >= 8)
+				pkt_len -= 8;
+		} else {
+			hdr_bytes = 8;
+		}
+
+		/* L2FE/XGE already stripped FCS; pkt_len is the exact Ethernet frame size */
+		if (pkt_len >= ETH_HLEN && pkt_len <= RX_BUF_SIZE - hdr_bytes) {
+			u32 copy_len = pkt_len;
+
+			skb = netdev_alloc_skb_ip_align(ndev, copy_len);
+			if (skb) {
+				memcpy(skb_put(skb, copy_len),
+				       buf + hdr_bytes, copy_len);
+				skb->protocol = eth_type_trans(skb, ndev);
+				ndev->stats.rx_packets++;
+				ndev->stats.rx_bytes += copy_len;
+				napi_gro_receive(napi, skb);
+			} else {
+				ndev->stats.rx_dropped++;
+			}
+		} else {
+			ndev->stats.rx_errors++;
+		}
+
+		/* Return buffer to L3QM EQ0 */
+		ca_saturn_l3qm_push_buf(priv, paddr, eqid);
+		work_done++;
+	}
+
+	if (rdptr != priv->rx_rdptr) {
+		priv->rx_rdptr = rdptr;
+		ne_wr(priv, QM_CPUEPP64_RDPTR0, rdptr);
+	}
+
+	if (work_done < budget) {
+		napi_complete_done(napi, work_done);
+		if (netif_running(ndev))
+			hrtimer_start(&priv->rx_timer, ns_to_ktime(RX_POLL_NS),
+				      HRTIMER_MODE_REL);
+	}
+
+	return work_done;
+}
+
+static enum hrtimer_restart ca_saturn_rx_timer(struct hrtimer *t)
+{
+	struct ca_saturn_priv *priv =
+		container_of(t, struct ca_saturn_priv, rx_timer);
+	u32 wrptr;
+
+	if (!netif_running(priv->ndev))
+		return HRTIMER_NORESTART;
+
+	wrptr = ne_rd(priv, QM_CPUEPP64_WRPTR0) & 0x00ffffffU;
+	if (wrptr != priv->rx_rdptr) {
+		napi_schedule(&priv->napi);
+		return HRTIMER_NORESTART;
+	}
+
+	hrtimer_forward_now(t, ns_to_ktime(RX_POLL_NS));
+	return HRTIMER_RESTART;
+}
+
+static netdev_tx_t ca_saturn_start_xmit(struct sk_buff *skb,
+					struct net_device *ndev)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	unsigned long flags;
+	u32 rptr, wptr, free_descs, len, slot;
+	u32 *hdr;
+	u8 *buf;
+	dma_addr_t hdr_dma, buf_dma;
+	struct ca_tx_desc *d0, *d1;
+
+	if (skb->len > TX_BUF_SIZE) {
+		dev_kfree_skb_any(skb);
+		ndev->stats.tx_dropped++;
+		return NETDEV_TX_OK;
+	}
+
+	spin_lock_irqsave(&priv->tx_lock, flags);
+
+	rptr = ne_rd(priv, DMA_LSO_VP0_TXQ0_RPTR) & 0x1fffU;
+	wptr = priv->tx_wptr;
+	free_descs = (rptr + TX_RING_SIZE - 1 - wptr) & TX_RING_MASK;
+	if (free_descs < 2) {
+		spin_unlock_irqrestore(&priv->tx_lock, flags);
+		ndev->stats.tx_dropped++;
+		dev_kfree_skb_any(skb);
+		return NETDEV_TX_OK;
+	}
+
+	slot = priv->tx_slot;
+	priv->tx_slot = (slot + 1) % TX_SLOTS;
+
+	hdr = (u32 *)(priv->tx_hdrs + slot * TX_HDR_SIZE);
+	hdr_dma = priv->tx_hdrs_dma + slot * TX_HDR_SIZE;
+	buf = priv->tx_bufs + slot * TX_BUF_SIZE;
+	buf_dma = priv->tx_bufs_dma + slot * TX_BUF_SIZE;
+
+	len = skb->len;
+	skb_copy_and_csum_dev(skb, buf);
+	if (len < ETH_ZLEN) {
+		memset(buf + len, 0, ETH_ZLEN - len);
+		len = ETH_ZLEN;
+	}
+
+	/*
+	 * 16-byte TX header (matching stock Saturn 4.14 DMA_LSO):
+	 *   word0: LSO_PARA_WORD0 = 0x002505ea (MTU 1514)
+	 *   word1: LSO_PARA_WORD1 = BIT(16) | len (pkt_len_valid + len)
+	 *   word2: HEADER_A[31:0] = 0
+	 *   word3: HEADER_A[63:32]: fe_bypass=1 (BIT 29),
+	 *          pkt_size=len (28:15), lspid=CPU0 (14:9), ldpid=Port6 (8:3)
+	 */
+	hdr[0] = 0x002505eaU;
+	hdr[1] = BIT(16) | (len & 0xffffU);
+	hdr[2] = 0;
+	hdr[3] = BIT(29) | ((len & 0x3fffU) << 15) |
+		 ((SATURN_LDPID_CPU0 & 0x3fU) << 9) |
+		 ((SATURN_PORT_XFI1 & 0x3fU) << 3);
+
+	d0 = &priv->tx_ring[wptr & TX_RING_MASK];
+	d0->buf_addr = (u32)hdr_dma;
+	d0->ctrl = 0x41000000U | (TX_HDR_SIZE << 8);
+	wptr = (wptr + 1) & TX_RING_MASK;
+
+	d1 = &priv->tx_ring[wptr & TX_RING_MASK];
+	d1->buf_addr = (u32)buf_dma;
+	d1->ctrl = 0x20000000U | ((len & 0xffffU) << 8);
+	wptr = (wptr + 1) & TX_RING_MASK;
+
+	wmb();
+	priv->tx_wptr = wptr;
+	ne_wr(priv, DMA_LSO_VP0_TXQ0_WPTR, wptr);
+
+	ndev->stats.tx_packets++;
+	ndev->stats.tx_bytes += skb->len;
+	spin_unlock_irqrestore(&priv->tx_lock, flags);
+
+	dev_kfree_skb_any(skb);
+	return NETDEV_TX_OK;
+}
+
+static int ca_saturn_open(struct net_device *ndev)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+
+	ca_saturn_hw_init(priv);
+	priv->rx_rdptr = ne_rd(priv, QM_CPUEPP64_RDPTR0) & 0x00ffffffU;
+
+	priv->link_up = ca_saturn_xfi_link_up(priv);
+	if (priv->link_up)
+		netif_carrier_on(ndev);
+	else
+		netif_carrier_off(ndev);
+
+	napi_enable(&priv->napi);
+	hrtimer_start(&priv->rx_timer, ns_to_ktime(RX_POLL_NS), HRTIMER_MODE_REL);
+	schedule_delayed_work(&priv->link_work, HZ);
+	netif_start_queue(ndev);
+
+	netdev_info(ndev,
+		    "opened (DMA-LSO/L3QM, XFI1 mode=0x%x link=%s, tx_rptr=%u rx_wptr=%u)\n",
+		    ne_rd(priv, XFI1_OFF + XFI_MODE_REG),
+		    priv->link_up ? "UP" : "DOWN",
+		    ne_rd(priv, DMA_LSO_VP0_TXQ0_RPTR) & 0x1fffU,
+		    ne_rd(priv, QM_CPUEPP64_WRPTR0) & 0x00ffffffU);
+	return 0;
+}
+
+static int ca_saturn_stop(struct net_device *ndev)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+
+	netif_stop_queue(ndev);
+	cancel_delayed_work_sync(&priv->link_work);
+	hrtimer_cancel(&priv->rx_timer);
+	napi_disable(&priv->napi);
+
+	ne_wr(priv, DMA_LSO_VP0_CTRL, 0);
+	ne_wr(priv, QM_CFG0, ne_rd(priv, QM_CFG0) & ~BIT(31));
+	return 0;
+}
+
+static int ca_saturn_set_mac(struct net_device *ndev, void *p)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	int ret = eth_mac_addr(ndev, p);
+
+	if (ret)
+		return ret;
+	ca_saturn_set_mac_addr(priv, ndev->dev_addr);
+	return 0;
+}
+
+static const struct net_device_ops ca_saturn_netdev_ops = {
+	.ndo_open		= ca_saturn_open,
+	.ndo_stop		= ca_saturn_stop,
+	.ndo_start_xmit		= ca_saturn_start_xmit,
+	.ndo_set_mac_address	= ca_saturn_set_mac,
+	.ndo_validate_addr	= eth_validate_addr,
+};
+
+static int ca_saturn_probe(struct platform_device *pdev)
+{
+	struct net_device *ndev;
+	struct ca_saturn_priv *priv;
+	u8 default_mac[ETH_ALEN] = { 0x10, 0x39, 0x4e, 0xb5, 0xdc, 0x82 };
+	int ret;
+
+	ret = dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(32));
+	if (ret)
+		return ret;
+
+	ndev = devm_alloc_etherdev(&pdev->dev, sizeof(*priv));
+	if (!ndev)
+		return -ENOMEM;
+
+	SET_NETDEV_DEV(ndev, &pdev->dev);
+	platform_set_drvdata(pdev, ndev);
+
+	priv = netdev_priv(ndev);
+	priv->ndev = ndev;
+	priv->dev = &pdev->dev;
+	priv->ne = (void __iomem *)SATURN_NE_BASE;
+	spin_lock_init(&priv->tx_lock);
+
+	/* Allocate coherent DMA rings & buffers */
+	priv->tx_ring = dmam_alloc_coherent(&pdev->dev,
+					    TX_RING_SIZE * sizeof(struct ca_tx_desc),
+					    &priv->tx_ring_dma, GFP_KERNEL);
+	priv->tx_hdrs = dmam_alloc_coherent(&pdev->dev,
+					    TX_SLOTS * TX_HDR_SIZE,
+					    &priv->tx_hdrs_dma, GFP_KERNEL);
+	priv->tx_bufs = dmam_alloc_coherent(&pdev->dev,
+					    TX_SLOTS * TX_BUF_SIZE,
+					    &priv->tx_bufs_dma, GFP_KERNEL);
+	priv->epp_fifo = dmam_alloc_coherent(&pdev->dev,
+					     EPP_FIFO_BYTES * EPP_VOQ_COUNT,
+					     &priv->epp_fifo_dma, GFP_KERNEL);
+	priv->rx_pool = dmam_alloc_coherent(&pdev->dev,
+					    RX_BUF_COUNT * RX_BUF_SIZE,
+					    &priv->rx_pool_dma, GFP_KERNEL);
+	if (!priv->tx_ring || !priv->tx_hdrs || !priv->tx_bufs ||
+	    !priv->epp_fifo || !priv->rx_pool)
+		return -ENOMEM;
+
+	eth_hw_addr_set(ndev, default_mac);
+	ndev->netdev_ops = &ca_saturn_netdev_ops;
+	ndev->min_mtu = ETH_ZLEN;
+	ndev->max_mtu = ETH_DATA_LEN;
+
+	netif_napi_add(ndev, &priv->napi, ca_saturn_rx_poll);
+	hrtimer_setup(&priv->rx_timer, ca_saturn_rx_timer, CLOCK_MONOTONIC,
+		      HRTIMER_MODE_REL);
+	INIT_DELAYED_WORK(&priv->link_work, ca_saturn_link_poll);
+
+	ret = register_netdev(ndev);
+	if (ret) {
+		netif_napi_del(&priv->napi);
+		return ret;
+	}
+
+	dev_info(&pdev->dev,
+		 "Cortina Saturn eth registered (%s, MAC %pM, DMA-LSO tx=%pad, L3QM epp=%pad)\n",
+		 ndev->name, ndev->dev_addr, &priv->tx_ring_dma, &priv->epp_fifo_dma);
+	return 0;
+}
+
+static void ca_saturn_remove(struct platform_device *pdev)
+{
+	struct net_device *ndev = platform_get_drvdata(pdev);
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+
+	unregister_netdev(ndev);
+	hrtimer_cancel(&priv->rx_timer);
+	cancel_delayed_work_sync(&priv->link_work);
+	netif_napi_del(&priv->napi);
+}
+
+static const struct of_device_id ca_saturn_of_match[] = {
+	{ .compatible = "cortina,ni-interface" },
+	{ }
+};
+MODULE_DEVICE_TABLE(of, ca_saturn_of_match);
+
+static struct platform_driver ca_saturn_driver = {
+	.driver = {
+		.name = DRV_NAME,
+		.of_match_table = ca_saturn_of_match,
+	},
+	.probe = ca_saturn_probe,
+	.remove = ca_saturn_remove,
+};
+module_platform_driver(ca_saturn_driver);
+
+MODULE_DESCRIPTION("Cortina Access Saturn (CA8271S) Ethernet Driver");
+MODULE_LICENSE("GPL");

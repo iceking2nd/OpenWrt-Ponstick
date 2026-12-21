@@ -281,3 +281,25 @@
  
  # SPI slave protocol handlers
  obj-$(CONFIG_SPI_SLAVE_TIME)		+= spi-slave-time.o
+--- a/drivers/net/ethernet/cortina/Kconfig
++++ b/drivers/net/ethernet/cortina/Kconfig
+@@ -19,4 +19,12 @@ config GEMINI_ETHERNET
+ 	help
+ 	  This driver supports StorLink SL351x (Gemini) dual Gigabit Ethernet.
+ 
++config CA_SATURN_ETH
++	tristate "Cortina Access Saturn (CA8271S) Ethernet support"
++	depends on MACH_CORTINA_SATURN
++	select CRC32
++	help
++	  Ethernet driver for Cortina Access Saturn (CA8271S) SFP+ ONT stick
++	  using DMA-LSO TX, L3QM RX, and XFI1 (Port 6) 10G/2.5G/1G.
++
+ endif # NET_VENDOR_CORTINA
+--- a/drivers/net/ethernet/cortina/Makefile
++++ b/drivers/net/ethernet/cortina/Makefile
+@@ -2,3 +2,4 @@
+ # Makefile for the Cortina Gemini network device drivers.
+ 
+ obj-$(CONFIG_GEMINI_ETHERNET) += gemini.o
++obj-$(CONFIG_CA_SATURN_ETH) += ca_saturn_eth.o
