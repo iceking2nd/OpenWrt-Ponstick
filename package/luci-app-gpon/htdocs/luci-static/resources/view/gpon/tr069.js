@@ -6,6 +6,8 @@
 'require ui';
 'require poll';
 
+var tr069Maps = [];
+
 function readStatus() {
 	return Promise.all([
 		fs.read_direct('/var/run/omci-ng/tr069.json').then(function(s) {
@@ -210,6 +212,16 @@ function renderStatusBox(st, opt43) {
 }
 
 return view.extend({
+	handleSave: function() {
+		// Both maps share the global uci state; saving them concurrently sends
+		// duplicate uci/delete requests for options removed on save.
+		var chain = Promise.resolve();
+		tr069Maps.forEach(function(map) {
+			chain = chain.then(function() { return map.save(); });
+		});
+		return chain;
+	},
+
 	load: function() {
 		return Promise.all([
 			uci.load('tr069').catch(function() {}),
@@ -435,6 +447,8 @@ return view.extend({
 		oa = sa.option(form.Value, 'cooldown', _('Alert Cooldown (s)'));
 		oa.datatype = 'uinteger';
 		oa.default = '300';
+
+		tr069Maps = [ m, ma ];
 
 		return Promise.all([m.render(), ma.render()]).then(function(els) {
 			return E('div', {}, [statusWrap, els[0], els[1]]);
