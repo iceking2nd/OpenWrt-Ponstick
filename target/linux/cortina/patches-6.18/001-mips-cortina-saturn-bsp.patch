@@ -303,3 +303,72 @@
  
  obj-$(CONFIG_GEMINI_ETHERNET) += gemini.o
 +obj-$(CONFIG_CA_SATURN_ETH) += ca_saturn_eth.o
+--- a/drivers/i2c/busses/Kconfig
++++ b/drivers/i2c/busses/Kconfig
+@@ -1596,4 +1596,11 @@ config I2C_VIRTIO
+           This driver can also be built as a module. If so, the module
+           will be called i2c-virtio.
+ 
++config I2C_CA77XX
++	tristate "Cortina Access CA77xx / Saturn BIW I2C controller"
++	depends on MACH_CORTINA_SATURN
++	help
++	  Support for the Cortina Access CA77xx / Saturn (CA8271S) on-chip
++	  BIW I2C master controller (used for SFP+/BOSA DDM and EEPROM).
++
+ endmenu
+--- a/drivers/i2c/busses/Makefile
++++ b/drivers/i2c/busses/Makefile
+@@ -161,5 +161,6 @@ obj-$(CONFIG_I2C_XGENE_SLIMPRO) += i2c-x
+ obj-$(CONFIG_SCx200_ACB)	+= scx200_acb.o
+ obj-$(CONFIG_I2C_FSI)		+= i2c-fsi.o
+ obj-$(CONFIG_I2C_VIRTIO)	+= i2c-virtio.o
++obj-$(CONFIG_I2C_CA77XX)	+= i2c-ca77xx.o
+ 
+ ccflags-$(CONFIG_I2C_DEBUG_BUS) := -DDEBUG
+--- a/drivers/gpio/Kconfig
++++ b/drivers/gpio/Kconfig
+@@ -869,6 +869,14 @@ config GPIO_ZYNQ
+ 	help
+ 	  Say yes here to support Xilinx Zynq GPIO controller.
+ 
++config GPIO_CA77XX
++	tristate "Cortina Access CA77xx / Saturn GPIO controller"
++	depends on MACH_CORTINA_SATURN
++	select GPIOLIB_IRQCHIP
++	help
++	  Support for the Cortina Access CA77xx / Saturn (CA8271S)
++	  memory-mapped GPIO controller (4 banks x 32 GPIOs).
++
+ config GPIO_ZYNQMP_MODEPIN
+ 	tristate "ZynqMP ps-mode pin GPIO configuration driver"
+ 	depends on ARCH_ZYNQMP || COMPILE_TEST
+--- a/drivers/gpio/Makefile
++++ b/drivers/gpio/Makefile
+@@ -218,3 +218,4 @@ obj-$(CONFIG_GPIO_XTENSA)		+= gpio-xtens
+ obj-$(CONFIG_GPIO_ZEVIO)		+= gpio-zevio.o
+ obj-$(CONFIG_GPIO_ZYNQ)			+= gpio-zynq.o
+ obj-$(CONFIG_GPIO_ZYNQMP_MODEPIN)	+= gpio-zynqmp-modepin.o
++obj-$(CONFIG_GPIO_CA77XX)		+= gpio-ca77xx.o
+--- a/drivers/thermal/Kconfig
++++ b/drivers/thermal/Kconfig
+@@ -516,5 +516,12 @@ config LOONGSON2_THERMAL
+ 	  temperature range to trigger the interrupt. When the input temperature
+ 	  is higher than the high temperature threshold or lower than the low
+ 	  temperature threshold, the interrupt will occur.
+ 
++config CA_SATURN_THERMAL
++	tristate "Cortina Access Saturn on-chip thermal sensor"
++	depends on MACH_CORTINA_SATURN
++	help
++	  Support for the Cortina Access Saturn (CA8271S) SoC die
++	  temperature sensor.
++
+ endif
+--- a/drivers/thermal/Makefile
++++ b/drivers/thermal/Makefile
+@@ -68,3 +68,4 @@ obj-$(CONFIG_SPRD_THERMAL)	+= sprd_therm
+ obj-$(CONFIG_KHADAS_MCU_FAN_THERMAL)	+= khadas_mcu_fan.o
+ obj-$(CONFIG_LOONGSON2_THERMAL)	+= loongson2_thermal.o
+ obj-$(CONFIG_THERMAL_CORE_TESTING)	+= testing/
++obj-$(CONFIG_CA_SATURN_THERMAL)	+= ca_thermal.o

@@ -13,7 +13,9 @@
 #include <linux/delay.h>
 #include <linux/dma-mapping.h>
 #include <linux/etherdevice.h>
+#include <linux/ethtool.h>
 #include <linux/hrtimer.h>
+#include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/module.h>
 #include <linux/netdevice.h>
@@ -154,6 +156,7 @@
 
 #define SATURN_PORT_XFI1		6
 #define SATURN_LDPID_CPU0		0x10
+#define QM_CPU_EPP_INT_EN0		0x710c	/* bits 7:0: CPU0 EPP FIFO0..7 */
 #define RX_POLL_NS			(250 * NSEC_PER_USEC)
 
 struct ca_tx_desc {
@@ -205,6 +208,7 @@ struct ca_saturn_priv {
 	struct hrtimer rx_timer;
 	struct delayed_work link_work;
 	spinlock_t tx_lock;
+	int rx_irq;
 	bool link_up;
 	enum ca_xfi_mode xfi_mode;
 	bool hw_inited;
@@ -1022,6 +1026,27 @@ static void ca_saturn_link_poll(struct work_struct *work)
 		schedule_delayed_work(&priv->link_work, HZ);
 }
 
+static void ca_saturn_rx_irq_enable(struct ca_saturn_priv *priv, bool enable)
+{
+	u32 val = ne_rd(priv, QM_CPU_EPP_INT_EN0);
+
+	if (enable)
+		val |= 0x000000ffU;
+	else
+		val &= ~0x000000ffU;
+	ne_wr(priv, QM_CPU_EPP_INT_EN0, val);
+}
+
+static irqreturn_t ca_saturn_rx_irq(int irq, void *dev_id)
+{
+	struct ca_saturn_priv *priv = dev_id;
+
+	ca_saturn_rx_irq_enable(priv, false);
+	if (likely(napi_schedule_prep(&priv->napi)))
+		__napi_schedule(&priv->napi);
+	return IRQ_HANDLED;
+}
+
 static int ca_saturn_rx_poll(struct napi_struct *napi, int budget)
 {
 	struct ca_saturn_priv *priv =
@@ -1103,9 +1128,22 @@ static int ca_saturn_rx_poll(struct napi_struct *napi, int budget)
 
 	if (work_done < budget) {
 		napi_complete_done(napi, work_done);
-		if (netif_running(ndev))
-			hrtimer_start(&priv->rx_timer, ns_to_ktime(RX_POLL_NS),
-				      HRTIMER_MODE_REL);
+		if (netif_running(ndev)) {
+			if (priv->rx_irq > 0) {
+				ca_saturn_rx_irq_enable(priv, true);
+				/* Catch packets that arrived during unmask window */
+				wrptr = ne_rd(priv, QM_CPUEPP64_WRPTR0) & 0x00ffffffU;
+				if (wrptr != priv->rx_rdptr &&
+				    napi_schedule_prep(napi)) {
+					ca_saturn_rx_irq_enable(priv, false);
+					__napi_schedule(napi);
+				}
+			} else {
+				hrtimer_start(&priv->rx_timer,
+					      ns_to_ktime(RX_POLL_NS),
+					      HRTIMER_MODE_REL);
+			}
+		}
 	}
 
 	return work_done;
@@ -1225,12 +1263,19 @@ static int ca_saturn_open(struct net_device *ndev)
 		netif_carrier_off(ndev);
 
 	napi_enable(&priv->napi);
-	hrtimer_start(&priv->rx_timer, ns_to_ktime(RX_POLL_NS), HRTIMER_MODE_REL);
+	if (priv->rx_irq > 0) {
+		ca_saturn_rx_irq_enable(priv, true);
+		enable_irq(priv->rx_irq);
+	} else {
+		hrtimer_start(&priv->rx_timer, ns_to_ktime(RX_POLL_NS),
+			      HRTIMER_MODE_REL);
+	}
 	schedule_delayed_work(&priv->link_work, HZ);
 	netif_start_queue(ndev);
 
 	netdev_info(ndev,
-		    "opened (DMA-LSO/L3QM, XFI1 mode=0x%x link=%s, tx_rptr=%u rx_wptr=%u)\n",
+		    "opened (DMA-LSO/L3QM, irq=%d, XFI1 mode=0x%x link=%s, tx_rptr=%u rx_wptr=%u)\n",
+		    priv->rx_irq,
 		    ne_rd(priv, XFI1_OFF + XFI_MODE_REG),
 		    priv->link_up ? "UP" : "DOWN",
 		    ne_rd(priv, DMA_LSO_VP0_TXQ0_RPTR) & 0x1fffU,
@@ -1244,6 +1289,10 @@ static int ca_saturn_stop(struct net_device *ndev)
 
 	netif_stop_queue(ndev);
 	cancel_delayed_work_sync(&priv->link_work);
+	if (priv->rx_irq > 0) {
+		disable_irq(priv->rx_irq);
+		ca_saturn_rx_irq_enable(priv, false);
+	}
 	hrtimer_cancel(&priv->rx_timer);
 	napi_disable(&priv->napi);
 
@@ -1251,6 +1300,57 @@ static int ca_saturn_stop(struct net_device *ndev)
 	ne_wr(priv, QM_CFG0, ne_rd(priv, QM_CFG0) & ~BIT(31));
 	return 0;
 }
+
+static void ca_saturn_get_drvinfo(struct net_device *ndev,
+				  struct ethtool_drvinfo *info)
+{
+	strscpy(info->driver, DRV_NAME, sizeof(info->driver));
+	strscpy(info->bus_info, dev_name(ndev->dev.parent),
+		sizeof(info->bus_info));
+}
+
+static int ca_saturn_get_link_ksettings(struct net_device *ndev,
+					struct ethtool_link_ksettings *cmd)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+
+	ethtool_link_ksettings_zero_link_mode(cmd, supported);
+	ethtool_link_ksettings_zero_link_mode(cmd, advertising);
+
+	ethtool_link_ksettings_add_link_mode(cmd, supported, 10000baseT_Full);
+	ethtool_link_ksettings_add_link_mode(cmd, supported, 2500baseX_Full);
+	ethtool_link_ksettings_add_link_mode(cmd, supported, 1000baseX_Full);
+	ethtool_link_ksettings_add_link_mode(cmd, supported, FIBRE);
+
+	cmd->base.port = PORT_FIBRE;
+	cmd->base.autoneg = AUTONEG_DISABLE;
+
+	if (priv->link_up) {
+		switch (priv->xfi_mode) {
+		case XFI_MODE_10G:
+			cmd->base.speed = SPEED_10000;
+			break;
+		case XFI_MODE_2G5:
+			cmd->base.speed = SPEED_2500;
+			break;
+		default:
+			cmd->base.speed = SPEED_1000;
+			break;
+		}
+		cmd->base.duplex = DUPLEX_FULL;
+	} else {
+		cmd->base.speed = SPEED_UNKNOWN;
+		cmd->base.duplex = DUPLEX_UNKNOWN;
+	}
+
+	return 0;
+}
+
+static const struct ethtool_ops ca_saturn_ethtool_ops = {
+	.get_drvinfo		= ca_saturn_get_drvinfo,
+	.get_link		= ethtool_op_get_link,
+	.get_link_ksettings	= ca_saturn_get_link_ksettings,
+};
 
 static int ca_saturn_set_mac(struct net_device *ndev, void *p)
 {
@@ -1317,6 +1417,7 @@ static int ca_saturn_probe(struct platform_device *pdev)
 
 	eth_hw_addr_set(ndev, default_mac);
 	ndev->netdev_ops = &ca_saturn_netdev_ops;
+	ndev->ethtool_ops = &ca_saturn_ethtool_ops;
 	ndev->min_mtu = ETH_ZLEN;
 	ndev->max_mtu = ETH_DATA_LEN;
 
@@ -1324,6 +1425,19 @@ static int ca_saturn_probe(struct platform_device *pdev)
 	hrtimer_setup(&priv->rx_timer, ca_saturn_rx_timer, CLOCK_MONOTONIC,
 		      HRTIMER_MODE_REL);
 	INIT_DELAYED_WORK(&priv->link_work, ca_saturn_link_poll);
+
+	priv->rx_irq = platform_get_irq_byname_optional(pdev, "cpu_epp_fifo_0");
+	if (priv->rx_irq > 0) {
+		ret = devm_request_irq(&pdev->dev, priv->rx_irq,
+				       ca_saturn_rx_irq, IRQF_NO_AUTOEN,
+				       ndev->name, priv);
+		if (ret) {
+			dev_warn(&pdev->dev,
+				 "cpu_epp_fifo_0 IRQ %d failed (%d), using hrtimer\n",
+				 priv->rx_irq, ret);
+			priv->rx_irq = 0;
+		}
+	}
 
 	ret = register_netdev(ndev);
 	if (ret) {
