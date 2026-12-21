@@ -967,6 +967,10 @@ const struct gpon_key GPON_KEYS[] = {
 	{ .key = "gpon.onu.nto1_vlan", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
 	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_ROUTER, .kind = GKF_ENUM, .arg = "auto|1|0", .side = GKS_ROUTER,
 	  .meaning = GK_T("N:1 VLAN mode (shared-VLAN MAC learning): auto = enable when tvlan maps multiple router VLANs to one OLT VLAN; 1 = force on; 0 = off (1:1)") },
+	{ .key = "gpon.onu.mcast_no_learn", .trigger = "change", .effect = "live", .owner = "netifd",
+	  .reader = "owrt:package/gpon/omci-utils-ng/files/prx300/omcid.init",
+	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_TV, .kind = GKF_FLAG, .def = "|0", .side = GKS_ROUTER,
+	  .meaning = GK_T("PRX300: 1 = skip GSWIP source MAC learning for IPv4 multicast UDP on downstream-only GEMs (prevents gateway MAC flapping); 0 = off") },
 	/* config_onu's own debug lines (stock2's [config_onu cmd] syslogs) and the monitor's (its reader: mon_core.c) */
 	{ .key = "gpon.onu.vlandebug", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_CO,
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_MODULE,

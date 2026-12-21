@@ -152,6 +152,7 @@ const ONU_MODE = {
 	"tvlan": {},
 	"_tvlan_status": {},
 	"nto1_vlan": { "def": [ null, "auto" ] },
+	"mcast_no_learn": { "def": [ null, "0" ] },
 	"mgmt_vlan": {},
 	"mgmt_mac": {},
 	"_mgmt_status": {},
@@ -1187,6 +1188,18 @@ return view.extend({
 		o.validate = gpon.vKey('gpon.onu.igmp_version');
 		T(o, _('Sets the IGMP protocol version enforced for multicast channel joins (ME 309 / MCC and PRX300 multicast bridges). Leave on Automatic to follow the OLT\'s multicast profile.') +
 			((eff('gpon.onu.igmp_version') === 'live') ? '\n' + _('Applied at once on Save & Apply.') : ''));
+
+		if (isPrx300) {
+			const curMnl = (liveStatus.mcast_no_learn === 1) ? _('enabled')
+				: (liveStatus.mcast_no_learn === 0) ? _('disabled') : _('unknown');
+			o = s.taboption('vlan', form.Flag, 'mcast_no_learn', _('Disable Multicast MAC Learning (IPTV)'),
+				_('Skip GSWIP source MAC learning for IPv4 multicast UDP on downstream-only GEMs to prevent gateway MAC flapping. Active now: %s.').format(curMnl));
+			o.enabled = '1';
+			o.disabled = '0';
+			o.default = '0';
+			o.rmempty = false;
+			T(o, _('Controls /sys/module/pon_eth/parameters/mcast_no_learn on boot and Save & Apply.\nEnable this if downstream IPTV multicast UDP frames carry the same source MAC as your gateway/BRAS and cause unicast drops or gateway MAC flapping across bridge ports.\nApplied immediately on Save & Apply without dropping O5.'));
+		}
 
 		o = s.taboption('vlan', form.ListValue, 'nto1_vlan', _('N:1 VLAN Mode (Shared-VLAN MAC Learning)'),
 			_('Allows multiple router-side VLANs to share one OLT VLAN (e.g. tvlan 10:100,20:100) using hardware N:1 MAC learning.'));
