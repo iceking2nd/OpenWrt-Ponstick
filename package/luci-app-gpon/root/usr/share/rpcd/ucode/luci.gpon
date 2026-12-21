@@ -214,6 +214,7 @@
 'use strict';
 
 import { popen, readfile, writefile, readlink, open, stat, lsdir, statvfs, mkdtemp, mkdir, rmdir, unlink, rename, chmod } from 'fs';
+import { exp } from 'math';
 import { cursor } from 'uci';
 
 // PATHS (TASKS #657 D1, W932) — every GPON program this plugin runs, spelled ONCE, in OpenWrt's layout: the administrator
@@ -706,7 +707,86 @@ function prx300_pon_status() {
 	return { is_prx300: true, pon_mode: m, tx_disable: tdv, mcast_no_learn: mnlv };
 }
 
+let saturn_cache = null, saturn_ts = 0;
+
+function saturn_mode_str(m) {
+	if (m == 0) return '1g-epon';
+	if (m == 1) return '10g1g-epon';
+	if (m == 2) return '10g-epon';
+	if (m == 3) return 'gpon';
+	if (m == 4) return 'xgpon';
+	if (m == 5) return 'xgspon';
+	if (m == 7) return 'active-eth';
+	return 'xgpon';
+}
+
+function saturn_pon_status() {
+	if (stat('/sys/class/saturn-pon/pon0/mode') == null && stat('/dev/ca-sdk-dev') == null)
+		return { is_saturn: false };
+	const now = mono();
+	if (saturn_cache && now - saturn_ts < 2)
+		return saturn_cache;
+	const r = exec_argv('/usr/bin/saturn-pon-ctl', [], { secs: 4 });
+	let d = (r.rc == 0 && r.out) ? jparse(r.out) : null;
+	if (type(d) != 'object' || type(d.pon) != 'object')
+		return { is_saturn: true, pon_mode: 'xgpon', ploam_state: 1, signal: 'false', rx_power: '0.00uW -infdBm', laser_temp_k: null, tx_disable: null, raw: null };
+	const pon = d.pon;
+	const opt = d.optic ?? {};
+	const mode_s = saturn_mode_str(pon.mode);
+	let ps = 1;
+	if (pon.family == 'epon') {
+		ps = pon.epon_link ? 5 : 1;
+	} else {
+		const st = pon.onu_state ?? 0;
+		ps = (st == 4 || st == 5) ? 5 : (st == 3) ? 4 : (st == 2) ? 3 : (st == 1) ? 2 : (st == 6) ? 6 : (st == 7) ? 7 : 1;
+	}
+	const los = (opt.rx_los === true || opt.rx_power_dbm == null);
+	let rx_str = '0.00uW -infdBm';
+	let rx_nw = 0;
+	if (!los && type(opt.rx_power_dbm) != 'null') {
+		const dbm = +opt.rx_power_dbm;
+		const mw = exp(dbm * 0.2302585092994046);
+		rx_str = sprintf('%.2fuW %.2fdBm', mw * 1000.0, dbm);
+		rx_nw = int(mw * 1000000.0 + 0.5);
+	}
+	let tx_nw = 0;
+	if (type(opt.tx_power_dbm) != 'null') {
+		const dbm = +opt.tx_power_dbm;
+		tx_nw = int(exp(dbm * 0.2302585092994046) * 1000000.0 + 0.5);
+	}
+	const le = readfile('/sys/class/saturn-pon/pon0/laser_enable');
+	const tdv = (le != null) ? (trim(le) == '0' ? 1 : 0) : null;
+	saturn_cache = {
+		is_saturn: true,
+		pon_mode: mode_s,
+		ploam_state: ps,
+		signal: los ? 'false' : 'true',
+		rx_power: rx_str,
+		rx_nw: rx_nw,
+		tx_nw: tx_nw,
+		tx_on: (tdv == 1) ? 0 : (tx_nw > 0 ? 1 : 0),
+		bias_ua: (opt.tx_bias_ma != null) ? int(+opt.tx_bias_ma * 1000.0 + 0.5) : null,
+		vcc_mv: (opt.vcc_v != null) ? int(+opt.vcc_v * 1000.0 + 0.5) : null,
+		laser_c100: (opt.i2c_ok && opt.temp_c != null) ? int(+opt.temp_c * 100.0 + 0.5) : null,
+		laser_temp_k: (opt.i2c_ok && opt.temp_c != null) ? int(+opt.temp_c + 273.65) : null,
+		tx_disable: tdv,
+		raw: d
+	};
+	saturn_ts = now;
+	return saturn_cache;
+}
+
 function tx_disable_set(dis) {
+	if (stat('/sys/class/saturn-pon/pon0/laser_enable') != null) {
+		const f = open('/sys/class/saturn-pon/pon0/laser_enable', 'w');
+		if (!f)
+			return { ok: false, error: 'laser_enable control not available' };
+		const n = f.write(dis ? '0\n' : '1\n');
+		f.close();
+		status_cache = null;
+		saturn_cache = null;
+		return { ok: n > 0, tx_disable: dis ? 1 : 0 };
+	}
 	const p = '/sys/kernel/debug/pon_mbox/tx_disable';
 	const f = open(p, 'w');
 	if (!f)
@@ -727,10 +807,30 @@ function status() {
 		return status_cache;
 	}
 
+	const si = static_info();
+	const sat = saturn_pon_status();
+	if (sat.is_saturn) {
+		status_cache = {
+			ploam_state: sat.ploam_state,
+			signal: sat.signal,
+			rx_power: sat.rx_power,
+			laser_temp_k: sat.laser_temp_k,
+			reboot_nono5: tmpnum('/tmp/reboottrynum'),
+			active_bank: 'A',
+			iop_version: si.iop_version,
+			platform: 'saturn',
+			pon_mode: sat.pon_mode,
+			tx_disable: sat.tx_disable,
+			mcast_no_learn: null,
+			saturn: sat.raw
+		};
+		status_ts = now;
+		return status_cache;
+	}
+
 	const lv = status_live() ?? { p: null, o: null };
 	const ps = ploam_state(lv);
 	const ot = lv.o ? '' : exec_argv(OTOP, [ '-b', '-g', 's' ], { secs: 5 }).out;
-	const si = static_info();
 	const sl = slot_names();
 	const prx = prx300_pon_status();
 
@@ -2535,7 +2635,33 @@ function live_ngd(since, cursor, slow_wanted, slow_since) {
 // since ABSENT (null) = no cursor (TASKS #564): the newest sample, never the FAST ring. The call is omci_ngd's heartbeat
 function live_get(since, want_slow, slow_since) {
 	const cursor = since != null;
-	return live_ngd(live_seqarg(since), cursor, want_slow, slow_since);
+	const res = live_ngd(live_seqarg(since), cursor, want_slow, slow_since);
+	const sat = saturn_pon_status();
+	if (sat.is_saturn && type(res) == 'object' && type(res.docs) == 'array' && length(res.docs) > 0 && type(res.docs[0]) == 'string') {
+		const d = jparse(res.docs[0]);
+		if (type(d) == 'object' && type(d.live) == 'object' && type(d.live.m) == 'object') {
+			const m = d.live.m;
+			const len = (type(d.live.t) == 'array' && length(d.live.t) > 0) ? length(d.live.t) : 1;
+			const fill = function(key, val) {
+				if (val == null) return;
+				if (type(m[key]) != 'array' || length(m[key]) == 0 || m[key][length(m[key]) - 1] == null) {
+					const arr = [];
+					for (let i = 0; i < len; i++) push(arr, val);
+					m[key] = arr;
+				}
+			};
+			fill('pon.state', sat.ploam_state);
+			fill('pon.los', (sat.signal == 'true') ? 0 : 1);
+			fill('optic.rx_nw', sat.rx_nw);
+			fill('optic.tx_nw', sat.tx_nw);
+			fill('optic.tx_on', sat.tx_on);
+			fill('optic.bias_ua', sat.bias_ua);
+			fill('optic.laser_c100', sat.laser_c100);
+			fill('optic.vcc_mv', sat.vcc_mv);
+			res.docs[0] = sprintf('%J', d);
+		}
+	}
+	return res;
 }
 
 // omci_ngd's `inventory` (versioned: the section this plugin holds is answered again while its inv_seq is the daemon's — a

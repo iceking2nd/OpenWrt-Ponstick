@@ -25995,3 +25995,55 @@ msgstr ""
 "在开机及保存应用时同步控制 /sys/module/pon_eth/parameters/mcast_no_learn。\n"
 "如果下行 IPTV 组播 UDP 报文携带与网关/BRAS 相同的源 MAC，导致网桥端口间网关 MAC 漂移或单播丢包，请开启此项。\n"
 "保存并应用后立即生效，不会断开 O5。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Optical PON standard used by Saturn CA8271S (live switch on Linux 6.18 without reboot). Active now: %s."
+msgstr "Saturn CA8271S 使用的 PON 光口制式（Linux 6.18 下支持在线热切换无需重启）。当前激活：%s。"
+
+msgid "GPON (2.5G / 1.25G)"
+msgstr "GPON (2.5G / 1.25G)"
+
+msgid "10G-EPON Symmetric (10G / 10G)"
+msgstr "10G-EPON 对称 (10G / 10G)"
+
+msgid "10G-EPON Asymmetric (10G / 1G)"
+msgstr "10G-EPON 非对称 (10G / 1G)"
+
+msgid "1G-EPON (1.25G / 1.25G)"
+msgstr "1G-EPON (1.25G / 1.25G)"
+
+msgid "Active Ethernet"
+msgstr "Active Ethernet (有源以太网)"
+
+msgid "SFP+ Electrical Interface (Port 6)"
+msgstr "SFP+ 电口速率模式 (Port 6)"
+
+msgid "Match the host switch / router SFP+ port speed (e.g. XFI 10G or SGMII 1G)."
+msgstr "需与上级交换机/路由器 SFP+ 端口速率匹配（例如 10G 选 XFI，1G 选 SGMII）。"
+
+msgid "EPON ONU Mode"
+msgstr "EPON ONU 模式"
+
+msgid "0 = SIEPON-A (DPoE), 2 = SIEPON-C (CTC 10G-EPON), 3 = SIEPON-C (KT)."
+msgstr "0 = SIEPON-A (DPoE)，2 = SIEPON-C (国内 CTC 10G-EPON)，3 = SIEPON-C (KT)。"
+
+msgid "EPON Encryption Mode"
+msgstr "EPON 加密模式"
+
+msgid "5 = HW CTC Triple Churning (default), 1 = AES-CTR (DPoE)."
+msgstr "5 = 硬件 CTC 三重搅动（国内默认），1 = AES-CTR (DPoE)。"
+
+msgid "Controls the Saturn PON laser burst transmitter immediately without rebooting."
+msgstr "立即控制 Saturn PON 激光发射器开关，无需重启。"
+
+msgid "OLT Compatibility Mode"
+msgstr "OLT 厂商适配模式"
+
+msgid "Hardware driver OLT vendor compatibility profile (CFG_ID_PON_OLT_TYPE)."
+msgstr "驱动层 OLT 厂商兼容配置 (CFG_ID_PON_OLT_TYPE)。"
+
+msgid "GPON ONU Mode"
+msgstr "GPON ONU 模式"
+
+msgid "0 = Standard G.983/G.988, 1 = ZTE, 2 = CALIX."
+msgstr "0 = 标准 G.983/G.988，1 = ZTE，2 = CALIX。"

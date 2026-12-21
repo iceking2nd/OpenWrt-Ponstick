@@ -125,6 +125,11 @@ function K(key, i) { return gpon.keyText(key, i); }
 const ONU_MODE = {
 	"pon_mode": { "simple": "basic", "def": [ null, "xgspon" ] },
 	"pon_mac": { "simple": "basic" },
+	"saturn_phy6": { "simple": "basic", "def": [ null, "8" ] },
+	"saturn_epon_mode": { "simple": "basic", "def": [ null, "2" ] },
+	"saturn_epon_enc": { "simple": "basic", "def": [ null, "5" ] },
+	"saturn_olt_type": { "def": [ null, "ALCL" ] },
+	"saturn_gpon_mode": { "def": [ null, "0" ] },
 	"nSerial": { "simple": "basic" },
 	"_auth_mode": { "simple": "basic" },
 	"omci_loid": { "simple": "basic" },
@@ -351,7 +356,12 @@ return view.extend({
 		/* r659 nosy pass: Simple mode has no Automatic Maintenance tab, so its description does not point there */
 		const liveStatus = data[12] || {};
 		const pmRaw = liveStatus.pon_mode ? String(liveStatus.pon_mode).toLowerCase() : '';
-		const ponTag = (pmRaw === 'xgspon') ? 'XGS-PON' : (pmRaw === 'xgpon') ? 'XG-PON' : (pmRaw === 'ngpon2') ? 'NG-PON2' : null;
+		const ponTag = (pmRaw === 'xgspon') ? 'XGS-PON'
+			: (pmRaw === 'xgpon' || pmRaw === 'xgpon1') ? 'XG-PON1'
+			: (pmRaw === '10g-epon') ? '10G-EPON'
+			: (pmRaw === '10g1g-epon') ? '10G/1G-EPON'
+			: (pmRaw === '1g-epon') ? '1G-EPON'
+			: (pmRaw === 'ngpon2') ? 'NG-PON2' : null;
 		m = new form.Map('gpon', ponTag ? _('%s ONU Configuration').format(ponTag) : _('GPON ONU Configuration'), gpon.isExpert()
 			? _('Identity, VLAN and interoperability settings for the OLT. "Save & Apply" does not reboot the module; only "Reboot Once" (Automatic Maintenance tab) does. Each setting\'s description says when a change takes effect: at once, when Save & Apply makes the ONU register with the OLT again (a note above the form says so before saving), or only after a manual reboot.')
 			: _('What the operator needs to let this module connect. "Save & Apply" does not reboot the module. Each setting says when a change takes effect.'));
@@ -437,22 +447,68 @@ return view.extend({
 		/* ---------------------------------------------------------------- authentication */
 		const mibTplData = data[13] || {};
 		const isPrx300 = (liveStatus.platform === 'prx300');
+		const isSaturn = (liveStatus.platform === 'saturn');
 
-		if (isPrx300) {
+		if (isPrx300 || isSaturn) {
 			const curMode = liveStatus.pon_mode ? String(liveStatus.pon_mode).toUpperCase() : _('unknown');
 			o = s.taboption('basic', form.ListValue, 'pon_mode', _('PON Mode'),
-				_('Optical PON standard used by the PRX300 PON IP. Active now: %s.').format(curMode));
+				(isSaturn
+					? _('Optical PON standard used by Saturn CA8271S (live switch on Linux 6.18 without reboot). Active now: %s.')
+					: _('Optical PON standard used by the PRX300 PON IP. Active now: %s.')).format(curMode));
 			o.value('xgspon', _('XGS-PON (10G / 10G)'));
 			o.value('xgpon', _('XG-PON (10G / 2.5G)'));
-			o.default = 'xgspon';
+			if (isSaturn) {
+				o.value('gpon', _('GPON (2.5G / 1.25G)'));
+				o.value('10g-epon', _('10G-EPON Symmetric (10G / 10G)'));
+				o.value('10g1g-epon', _('10G-EPON Asymmetric (10G / 1G)'));
+				o.value('1g-epon', _('1G-EPON (1.25G / 1.25G)'));
+				o.value('active-eth', _('Active Ethernet'));
+			}
+			o.default = isSaturn ? 'xgpon' : 'xgspon';
 			o.rmempty = false;
-			T(o, _('Selects the optical PON standard and firmware loaded into the PRX300 PON IP (XGS-PON or XG-PON).\nSave & Apply reloads omcid and resets the PON IP into the selected mode.'));
+			T(o, isSaturn
+				? _('Selects the optical PON standard (XGS-PON / XG-PON1 / GPON / 10G-EPON / 1G-EPON).\nSave & Apply writes /config/scfg.txt and reconfigures PSDS + PON MAC immediately on Linux 6.18.')
+				: _('Selects the optical PON standard and firmware loaded into the PRX300 PON IP (XGS-PON or XG-PON).\nSave & Apply reloads omcid and resets the PON IP into the selected mode.'));
 
 			o = s.taboption('basic', form.Value, 'pon_mac', _('PON Interface MAC (pon0)'),
 				_('Custom MAC address for the PON interface pon0 (xx:xx:xx:xx:xx:xx), used by MAC-authenticated OLTs. Leave empty to use U-Boot ethaddr.'));
-			o.placeholder = 'aa:bb:cc:dd:ee:ff';
+			o.placeholder = isSaturn ? '10:39:4e:b5:dc:82' : 'aa:bb:cc:dd:ee:ff';
 			o.validate = gpon.vKey('gpon.onu.pon_mac');
-			T(o, _('Sets the MAC address of the PRX300 PON master interface (pon0) for OLTs that authenticate by MAC address.\nApplied immediately on Save & Apply without rebooting.'));
+			T(o, _('Sets the MAC address of the PON master interface for OLTs that authenticate by MAC address.\nApplied immediately on Save & Apply without rebooting.'));
+		}
+
+		if (isSaturn) {
+			o = s.taboption('basic', form.ListValue, 'saturn_phy6', _('SFP+ Electrical Interface (Port 6)'),
+				_('Match the host switch / router SFP+ port speed (e.g. XFI 10G or SGMII 1G).'));
+			o.value('8', _('SXGMII / XFI (10G) [0x08]'));
+			o.value('17', _('XFI-2500BASE-X (2.5G) [0x11]'));
+			o.value('10', _('HSGMII (2.5G) [0x0a]'));
+			o.value('9', _('SGMII (1G) [0x09]'));
+			o.value('13', _('AUTO-XFI [0x0d]'));
+			o.default = '8';
+			o.rmempty = false;
+
+			o = s.taboption('basic', form.ListValue, 'saturn_epon_mode', _('EPON ONU Mode'),
+				_('0 = SIEPON-A (DPoE), 2 = SIEPON-C (CTC 10G-EPON), 3 = SIEPON-C (KT).'));
+			o.depends('pon_mode', '10g-epon');
+			o.depends('pon_mode', '10g1g-epon');
+			o.depends('pon_mode', '1g-epon');
+			o.value('2', _('2 — SIEPON-C (CTC 10G-EPON)'));
+			o.value('0', _('0 — SIEPON-A (DPoE)'));
+			o.value('3', _('3 — SIEPON-C (KT)'));
+			o.default = '2';
+
+			o = s.taboption('basic', form.ListValue, 'saturn_epon_enc', _('EPON Encryption Mode'),
+				_('5 = HW CTC Triple Churning (default), 1 = AES-CTR (DPoE).'));
+			o.depends('pon_mode', '10g-epon');
+			o.depends('pon_mode', '10g1g-epon');
+			o.depends('pon_mode', '1g-epon');
+			o.value('5', _('5 — HW CTC Churning (Default)'));
+			o.value('0', _('0 — Disabled'));
+			o.value('1', _('1 — AES-CTR (DPoE)'));
+			o.value('2', _('2 — AES-CFB (DPoE)'));
+			o.value('4', _('4 — SW CTC Churning'));
+			o.default = '5';
 		}
 
 		o = s.taboption('basic', form.Value, 'nSerial', _('GPON SN'), _('The serial number this ONU presents to the OLT.'));
@@ -592,9 +648,11 @@ return view.extend({
 		T(o, (K('gpon.onu.omci_psk') || _('Enables G.988 ME 332 Enhanced Security Control when set to "auto" or a custom PSK (ASCII or 32 hex digits).')) + '\n' +
 			(restarts('gpon.onu.omci_psk') ? gpon.omcidRestartText() : gpon.applyText(caps, 'gpon.onu.omci_psk')));
 
-		if (isPrx300 && liveStatus.tx_disable != null) {
+		if ((isPrx300 || isSaturn) && liveStatus.tx_disable != null) {
 			o = s.taboption('basic', form.DummyValue, '_laser_tx', _('Optical Transmitter'),
-				_('Controls the PRX126 laser driver TX_DISABLE pin (GPIO 24) immediately without rebooting.'));
+				isSaturn
+					? _('Controls the Saturn PON laser burst transmitter immediately without rebooting.')
+					: _('Controls the PRX126 laser driver TX_DISABLE pin (GPIO 24) immediately without rebooting.'));
 			o.renderWidget = function(section_id) {
 				let disabled = (liveStatus.tx_disable === 1);
 				const stEl = E('span', { 'style': 'margin-right:.8em; font-weight:600' }, '');
@@ -1821,6 +1879,20 @@ return view.extend({
 		o.value('4', _('4 — off'));
 		o.default = '3';
 		T(o, _('Verbosity of omcid\'s log: 0 = everything, 3 = errors only (the default), 4 = off. Lower levels fill the log in RAM; use 0-1 only while debugging.') + liveText('gpon.onu.omci_log_level'));
+
+		if (isSaturn) {
+			o = s.taboption('advanced', form.ListValue, 'saturn_olt_type', _('OLT Compatibility Mode'),
+				_('Hardware driver OLT vendor compatibility profile (CFG_ID_PON_OLT_TYPE).'));
+			['ALCL', 'HUAWEI', 'ZTE', 'CORTINA', 'CALIX', 'ADTRAN', 'SUMITOMO'].forEach(function(v) { o.value(v, v); });
+			o.default = 'ALCL';
+
+			o = s.taboption('advanced', form.ListValue, 'saturn_gpon_mode', _('GPON ONU Mode'),
+				_('0 = Standard G.983/G.988, 1 = ZTE, 2 = CALIX.'));
+			o.value('0', _('0 — Standard'));
+			o.value('1', _('1 — ZTE'));
+			o.value('2', _('2 — CALIX'));
+			o.default = '0';
+		}
 
 		/* TASKS #620: "Re-register Now" (was "Restart omcid Now"): omcid re-registers in-process with the SAVED settings */
 		o = s.taboption('advanced', form.Button, '_omcid_restart', _('Re-register Now'),
