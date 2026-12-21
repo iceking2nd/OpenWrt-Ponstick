@@ -256,7 +256,7 @@ static int parse_options(int argc, char **argv)
 static int prx300_onu_cli(int argc, char **argv)
 {
 	if (argc < 2 || strcmp(argv[1], "help") == 0) {
-		dprintf(1, "errorcode=0 commands: ploamsg lanpsg lantcg gpegtcg gsw_macs ddm reg regw mbox\n");
+		dprintf(1, "errorcode=0 commands: ploamsg lanpsg lantcg gpegtcg gsw_macs ddm reg regw mbox ploamcntg\n");
 		return 0;
 	}
 	if (strcmp(argv[1], "lantcg") == 0) {
@@ -319,6 +319,45 @@ static int prx300_onu_cli(int argc, char **argv)
 		}
 		if (!g_silence)
 			dprintf(1, "errorcode=0 curr_state=%u previous_state=%u elapsed_msec=%u\n", cur, prev, el);
+		return 0;
+	}
+	if (strcmp(argv[1], "ploamcntg") == 0 || strcmp(argv[1], "ploam_counters_get") == 0) {
+		static const char *const ds_names[PRX300_PLOAM_DS__N] = {
+			"ds_burst_profile", "ds_assign_onu_id", "ds_ranging_time",
+			"ds_deactivate_onu_id", "ds_disable_serial_number", "ds_request_registration",
+			"ds_assign_alloc_id", "ds_key_control", "ds_sleep_allow",
+			"ds_calibration_request", "ds_adjust_tx_wavelength", "ds_tuning_control",
+			"ds_system_profile", "ds_channel_profile", "ds_protection_control",
+			"ds_power_level", "ds_power_cons_inquire", "ds_rate_control",
+			"ds_reboot_onu", "ds_unknown", "ds_mic_errors",
+		};
+		static const char *const us_names[PRX300_PLOAM_US__N] = {
+			"us_serial_number", "us_registration", "us_key_report", "us_acknowledge",
+			"us_sleep_request", "us_tuning_response", "us_power_consumption", "us_rate_response",
+		};
+		struct prx300_ploam_counters c;
+		if (prx300_ploam_counters_get(&c) < 0) {
+			dprintf(1, "errorcode=-1\n");
+			return -1;
+		}
+		if (!g_silence) {
+			char out[1400];
+			size_t off = 0;
+			int n = snprintf(out, sizeof out, "errorcode=0");
+			if (n > 0 && (size_t)n < sizeof out) off = (size_t)n;
+			for (int i = 0; i < (int)PRX300_PLOAM_DS__N && (size_t)i < sizeof ds_names / sizeof ds_names[0]; i++) {
+				n = snprintf(out + off, sizeof out - off, " %s=%u", ds_names[i], (unsigned)c.ds[i]);
+				if (n < 0 || (size_t)n >= sizeof out - off) { off = sizeof out - 1; break; }
+				off += (size_t)n;
+			}
+			for (int i = 0; i < (int)PRX300_PLOAM_US__N && (size_t)i < sizeof us_names / sizeof us_names[0]; i++) {
+				n = snprintf(out + off, sizeof out - off, " %s=%u", us_names[i], (unsigned)c.us[i]);
+				if (n < 0 || (size_t)n >= sizeof out - off) { off = sizeof out - 1; break; }
+				off += (size_t)n;
+			}
+			out[off] = '\0';
+			dprintf(1, "%s\n", out);
+		}
 		return 0;
 	}
 	if (strcmp(argv[1], "lanpsg") == 0) {

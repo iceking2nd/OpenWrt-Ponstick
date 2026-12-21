@@ -26,6 +26,8 @@
 #define PRX300_XGPON_CRED_CMD_ID	0x2055u
 #define PRX300_GPON_CRED_CMD_ID		0x2056u
 #define PRX300_FEC_COUNTERS_CMD_ID	0x2081u
+#define PRX300_PLOAM_DS_COUNTERS_CMD_ID	0x2085u
+#define PRX300_PLOAM_US_COUNTERS_CMD_ID	0x2086u
 
 struct prx300_ddm {
 	s32 temp_c100;		/* temperature in 0.01 degC */
@@ -83,6 +85,52 @@ struct prx300_fec_counters {
 #define PRX300_FEC_WORDS_PER_FRAME 627u
 int prx300_fec_counters_get(struct prx300_fec_counters *fc);
 void prx300_fec_decode(const u8 *rep, struct prx300_fec_counters *fc);   /* a 0x2081 reply (56 B at least) */
+
+/* PON FW PLOAM message counters: 0x2085 = 21 downstream counters (big-endian u32, 84 B at least),
+ * 0x2086 = 8 upstream counters (big-endian u32, 32 B at least). The firmware's debug names are preserved
+ * in the enum comments; these are the counters the OLT's PLOAM handling leaves behind. */
+enum prx300_ploam_ds_counter {
+	PRX300_PLOAM_DS_BURST_PROFILE,
+	PRX300_PLOAM_DS_ASSIGN_ONU_ID,
+	PRX300_PLOAM_DS_RANGING_TIME,
+	PRX300_PLOAM_DS_DEACTIVATE_ONU_ID,
+	PRX300_PLOAM_DS_DISABLE_SERIAL_NUMBER,
+	PRX300_PLOAM_DS_REQUEST_REGISTRATION,
+	PRX300_PLOAM_DS_ASSIGN_ALLOC_ID,
+	PRX300_PLOAM_DS_KEY_CONTROL,
+	PRX300_PLOAM_DS_SLEEP_ALLOW,
+	PRX300_PLOAM_DS_CALIBRATION_REQUEST,
+	PRX300_PLOAM_DS_ADJUST_TX_WAVELENGTH,
+	PRX300_PLOAM_DS_TUNING_CONTROL,
+	PRX300_PLOAM_DS_SYSTEM_PROFILE,
+	PRX300_PLOAM_DS_CHANNEL_PROFILE,
+	PRX300_PLOAM_DS_PROTECTION_CONTROL,
+	PRX300_PLOAM_DS_POWER_LEVEL,
+	PRX300_PLOAM_DS_POWER_CONS_INQUIRE,
+	PRX300_PLOAM_DS_RATE_CONTROL,
+	PRX300_PLOAM_DS_REBOOT_ONU,
+	PRX300_PLOAM_DS_UNKNOWN,
+	PRX300_PLOAM_DS_MIC_ERRORS,
+	PRX300_PLOAM_DS__N
+};
+enum prx300_ploam_us_counter {
+	PRX300_PLOAM_US_SERIAL_NUMBER,
+	PRX300_PLOAM_US_REGISTRATION,
+	PRX300_PLOAM_US_KEY_REPORT,
+	PRX300_PLOAM_US_ACKNOWLEDGE,
+	PRX300_PLOAM_US_SLEEP_REQUEST,
+	PRX300_PLOAM_US_TUNING_RESPONSE,
+	PRX300_PLOAM_US_POWER_CONSUMPTION,
+	PRX300_PLOAM_US_RATE_RESPONSE,
+	PRX300_PLOAM_US__N
+};
+struct prx300_ploam_counters {
+	u32 ds[PRX300_PLOAM_DS__N];   /* DS PLOAM messages received */
+	u32 us[PRX300_PLOAM_US__N];   /* US PLOAM messages sent */
+};
+int prx300_ploam_counters_get(struct prx300_ploam_counters *c);
+void prx300_ploam_counters_decode(const u8 *ds, u32 ds_len, const u8 *us, u32 us_len,
+				  struct prx300_ploam_counters *c);
 
 /* OMCI performance monitoring (prx300.c, "PM counters"): the counters omcid's PM ioctls read (omcid_pm.h), kept here from the
  * PRX126's running totals — GSWIP RMON per CTP (the UNI: logical port 4, sub-interface group 0; a GEM port: logical port 2,

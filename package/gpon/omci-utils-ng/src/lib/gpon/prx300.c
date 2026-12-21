@@ -388,6 +388,45 @@ void prx300_fec_decode(const u8 *rep, struct prx300_fec_counters *fc)
 	fc->fec_sec = (u64)get_be32(rep + 52);
 }
 
+void prx300_ploam_counters_decode(const u8 *ds, u32 ds_len, const u8 *us, u32 us_len,
+				  struct prx300_ploam_counters *c)
+{
+	u32 i;
+
+	if (!c)
+		return;
+	memset(c, 0, sizeof *c);
+	if (ds) {
+		for (i = 0; i < PRX300_PLOAM_DS__N && (i + 1u) * 4u <= ds_len; i++)
+			c->ds[i] = get_be32(ds + i * 4u);
+	}
+	if (us) {
+		for (i = 0; i < PRX300_PLOAM_US__N && (i + 1u) * 4u <= us_len; i++)
+			c->us[i] = get_be32(us + i * 4u);
+	}
+}
+
+int prx300_ploam_counters_get(struct prx300_ploam_counters *c)
+{
+	u8 ds[PRX300_PLOAM_DS__N * 4u];
+	u8 us[PRX300_PLOAM_US__N * 4u];
+	int dn, un;
+
+	if (!c)
+		return -EINVAL;
+	memset(c, 0, sizeof *c);
+	dn = prx300_mbox_send(PRX300_PLOAM_DS_COUNTERS_CMD_ID, PRX300_MBOX_D_READ,
+			      NULL, 0, ds, sizeof ds);
+	if (dn < (int)sizeof ds)
+		return dn < 0 ? dn : -EPROTO;
+	un = prx300_mbox_send(PRX300_PLOAM_US_COUNTERS_CMD_ID, PRX300_MBOX_D_READ,
+			      NULL, 0, us, sizeof us);
+	if (un < (int)sizeof us)
+		return un < 0 ? un : -EPROTO;
+	prx300_ploam_counters_decode(ds, (u32)dn, us, (u32)un, c);
+	return 0;
+}
+
 void prx300_at24_ensure_bound(void)
 {
 	static const char *const devs[] = { "0-0050", "0-0051", "0-004e", "0-004f" };
