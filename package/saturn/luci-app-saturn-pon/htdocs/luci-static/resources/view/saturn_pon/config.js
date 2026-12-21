@@ -153,7 +153,10 @@ return view.extend({
 
 				callSetConfig(mode, phy6, vid, vssn, olt, mac, loid, pw, gmode, emode, tvlan, enc).then(function(res) {
 					if (res && res.ok) {
-						ui.addNotification(null, E('p', _('已保存到持久化 /config/scfg.txt！请点击“立即重启”使新 PON/电口模式生效。')), 'info');
+						var msg = res.live_applied
+							? _('已保存到 /config/scfg.txt 并实时生效到原生 PON 驱动（无需重启）！')
+							: _('已保存到持久化 /config/scfg.txt！请点击“立即重启”使新 PON/电口模式生效。');
+						ui.addNotification(null, E('p', msg), 'info');
 					} else {
 						ui.addNotification(null, E('p', _('保存失败：') + ((res && res.error) || '未知错误')), 'error');
 					}

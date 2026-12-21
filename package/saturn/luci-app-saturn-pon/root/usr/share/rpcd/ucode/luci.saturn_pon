@@ -159,6 +159,10 @@ const methods = {
 				vid, replace(loid, /'/g, ''), tvlan));
 
 			system('sync');
+			if (readfile('/sys/class/saturn-pon/pon0/mode') != null) {
+				system('/etc/init.d/saturn-pond restart >/dev/null 2>&1 &');
+				return { ok: true, reboot_required: false, live_applied: true };
+			}
 			return { ok: true, reboot_required: true };
 		}
 	},

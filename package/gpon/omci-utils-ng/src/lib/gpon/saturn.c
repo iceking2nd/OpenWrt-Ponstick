@@ -95,6 +95,7 @@ struct sat_gem_ent {
 };
 
 static int g_sat_checked = -1;
+static int g_sat_native = 0;
 static int g_sat_rx_wr = -1;
 static int g_sat_pon_mode = 4;
 static u8  g_sat_sn[8] = { 'Z', 'T', 'E', 'G', 0x23, 0x30, 0x00, 0x03 };
@@ -152,11 +153,48 @@ static void sat_dp_log(const char *fmt, ...)
 	fclose(f);
 }
 
+#define SATURN_PON_SYS  "/sys/class/saturn-pon/pon0"
+#define SATURN_OMCI_DEV "/dev/saturn_omci"
+
+static int sat_read_sysfs(const char *path, char *buf, size_t bufsz)
+{
+	FILE *f = fopen(path, "r");
+	if (!f)
+		return -1;
+	size_t n = fread(buf, 1, bufsz - 1, f);
+	fclose(f);
+	buf[n] = '\0';
+	while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r'))
+		buf[--n] = '\0';
+	return 0;
+}
+
+static int sat_write_sysfs(const char *path, const char *val)
+{
+	int fd = open(path, O_WRONLY);
+	if (fd < 0)
+		return -errno;
+	size_t len = strlen(val);
+	ssize_t n = write(fd, val, len);
+	int err = (n == (ssize_t)len) ? 0 : -EIO;
+	close(fd);
+	return err;
+}
+
 bool saturn_is_active(void)
 {
 	if (g_sat_checked < 0) {
 		struct stat st;
-		g_sat_checked = (stat("/dev/ca-sdk-dev", &st) == 0) ? 1 : 0;
+		if (stat(SATURN_OMCI_DEV, &st) == 0 && stat(SATURN_PON_SYS, &st) == 0) {
+			g_sat_native = 1;
+			g_sat_checked = 1;
+		} else if (stat("/dev/ca-sdk-dev", &st) == 0) {
+			g_sat_native = 0;
+			g_sat_checked = 1;
+		} else {
+			g_sat_native = 0;
+			g_sat_checked = 0;
+		}
 	}
 	return g_sat_checked != 0;
 }
@@ -193,6 +231,15 @@ static void saturn_parse_scfg(void)
 
 static bool saturn_sdk_init(void)
 {
+	(void)saturn_is_active();
+	if (g_sat_native) {
+		static bool native_inited;
+		if (!native_inited) {
+			saturn_parse_scfg();
+			native_inited = true;
+		}
+		return true;
+	}
 	if (g_sdk_h)
 		return true;
 	saturn_parse_scfg();
@@ -265,6 +312,13 @@ int saturn_omci_sock_open(bool *is_packet_sock)
 		*is_packet_sock = false;
 	if (!saturn_sdk_init())
 		return -ENODEV;
+	if (g_sat_native) {
+		int fd = open(SATURN_OMCI_DEV, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+		if (fd < 0)
+			return -errno;
+		(void)sat_write_sysfs(SATURN_PON_SYS "/laser_enable", "1");
+		return fd;
+	}
 	if (socketpair(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, sv) < 0)
 		return -errno;
 	g_sat_rx_wr = sv[1];
@@ -290,7 +344,7 @@ int saturn_omci_sock_open(bool *is_packet_sock)
 int saturn_omci_recv(int fd, bool is_packet_sock, u8 *out, u32 cap, u32 *out_len)
 {
 	(void)is_packet_sock;
-	ssize_t n = recv(fd, out, cap, MSG_DONTWAIT);
+	ssize_t n = g_sat_native ? read(fd, out, cap) : recv(fd, out, cap, MSG_DONTWAIT);
 	if (n < 0) {
 		if (errno == EAGAIN || errno == EWOULDBLOCK)
 			return 0;
@@ -305,9 +359,10 @@ int saturn_omci_recv(int fd, bool is_packet_sock, u8 *out, u32 cap, u32 *out_len
 
 int saturn_omci_send(int fd, bool is_packet_sock, const u8 *msg, u32 len)
 {
-	(void)fd;
 	(void)is_packet_sock;
-	if (!g_ca_tx || !msg || len < 8u || len > 1980u)
+	if (!msg || len < 8u || len > 1980u)
+		return -EINVAL;
+	if (!g_sat_native && !g_ca_tx)
 		return -EINVAL;
 
 	u8 wire[1984];
@@ -320,7 +375,7 @@ int saturn_omci_send(int fd, bool is_packet_sock, const u8 *msg, u32 len)
 		wire_len = 48u;
 		set_be16(wire + 40, 0x0000u);
 		set_be16(wire + 42, 0x0028u);
-		if (g_sat_pon_mode >= 4 && g_omci_mic &&
+		if (!g_sat_native && g_sat_pon_mode >= 4 && g_omci_mic &&
 		    g_omci_mic(0, 2, wire, 44u, 4, wire + 44u) == 0) {
 			/* hardware AES-CMAC MIC written */
 		} else {
@@ -331,13 +386,20 @@ int saturn_omci_send(int fd, bool is_packet_sock, const u8 *msg, u32 len)
 		u32 body_end = 10u + clen;
 		if (body_end + 4u <= sizeof wire) {
 			wire_len = body_end + 4u;
-			if (g_sat_pon_mode >= 4 && g_omci_mic &&
+			if (!g_sat_native && g_sat_pon_mode >= 4 && g_omci_mic &&
 			    g_omci_mic(0, 2, wire, body_end, 4, wire + body_end) == 0) {
 				/* hardware AES-CMAC MIC written */
 			} else {
 				set_be32(wire + body_end, crc32_ieee(0u, wire, body_end));
 			}
 		}
+	}
+
+	if (g_sat_native) {
+		if (fd < 0)
+			return -EBADF;
+		ssize_t n = write(fd, wire, wire_len);
+		return (n == (ssize_t)wire_len) ? 0 : -EIO;
 	}
 
 	uint32_t omci_pid = 0;
@@ -412,6 +474,26 @@ static int saturn_i2c_read_a2(uint8_t a2[16])
 
 static u32 saturn_ploam_state(void)
 {
+	if (g_sat_native) {
+		char buf[256];
+		if (sat_read_sysfs(SATURN_PON_SYS "/onu_state", buf, sizeof buf) == 0) {
+			char *lp = strchr(buf, '(');
+			unsigned int st = 0;
+			if (lp && sscanf(lp + 1, "%u", &st) == 1) {
+				if (st == 4u || st == 5u)
+					return 5u; /* O5 Operation */
+				if (st == 3u)
+					return 4u; /* O4 Ranging */
+				if (st == 2u)
+					return 3u; /* O3 Serial Number */
+				if (st == 6u)
+					return 6u;
+				if (st == 7u)
+					return 7u;
+			}
+		}
+		return 1u;
+	}
 	uint32_t st = 0;
 	if (g_onu_state_get && g_onu_state_get(0, 7, &st) == 0) {
 		if (st == 4u || st == 5u)
@@ -467,7 +549,7 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 		if (b && size >= 480u) {
 			memset(b, 0, size);
 			snprintf((char *)b + 0,   80, "Saturn-CA8271S");
-			snprintf((char *)b + 80,  80, "4.14.172-saturn");
+			snprintf((char *)b + 80,  80, g_sat_native ? "6.18-saturn" : "4.14.172-saturn");
 			snprintf((char *)b + 320, 80, "CA8271S");
 			snprintf((char *)b + 400, 80, "XS-010S-Q");
 		}
@@ -511,14 +593,24 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 	case 0x80040107u: /* OMCID_IOC_ONU_LINE_ENABLE_SET (4 B) */
 		if (b && size >= 4u) {
 			g_sat_line_en = (sat_get_u32(b) != 0u);
-			if (g_port_en_set)
+			if (g_sat_native)
+				(void)sat_write_sysfs(SATURN_PON_SYS "/laser_enable", g_sat_line_en ? "1" : "0");
+			else if (g_port_en_set)
 				g_port_en_set(0, CA_PORT_GPON_7, g_sat_line_en ? 1 : 0);
 		}
 		return 0;
 
 	case 0x80080313u: /* FIO_GTC_SERIAL_NUMBER_SET (8 B) */
-		if (b && size >= 8u)
+		if (b && size >= 8u) {
 			memcpy(g_sat_sn, b, 8u);
+			if (g_sat_native) {
+				char sn_buf[32];
+				snprintf(sn_buf, sizeof sn_buf, "%c%c%c%c%02X%02X%02X%02X",
+					 g_sat_sn[0], g_sat_sn[1], g_sat_sn[2], g_sat_sn[3],
+					 g_sat_sn[4], g_sat_sn[5], g_sat_sn[6], g_sat_sn[7]);
+				(void)sat_write_sysfs(SATURN_PON_SYS "/serial", sn_buf);
+			}
+		}
 		return 0;
 
 	case 0x800a0315u:
@@ -526,6 +618,13 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 		if (b && size >= 10u) {
 			u32 n = size < sizeof g_sat_pw ? size : (u32)sizeof g_sat_pw;
 			memcpy(g_sat_pw, b, n);
+			if (g_sat_native) {
+				char hex_buf[80];
+				size_t p = 0;
+				for (u32 i = 0; i < n && p + 2 < sizeof hex_buf; i++)
+					p += (size_t)snprintf(hex_buf + p, sizeof hex_buf - p, "%02x", g_sat_pw[i]);
+				(void)sat_write_sysfs(SATURN_PON_SYS "/reg_id", hex_buf);
+			}
 		}
 		return 0;
 
@@ -539,13 +638,24 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 	case 0xc0340704u: /* OMCID_IOC_LAN_PORT_CFG_GET */
 	case 0xc010070au: { /* FIO_LAN_PORT_STATUS_GET */
 		uint32_t link = 0;
-		if (g_eth_link_get)
+		uint32_t speed_mbps = 10000u;
+		if (g_sat_native) {
+			char sbuf[32];
+			if (sat_read_sysfs("/sys/class/net/eth0/carrier", sbuf, sizeof sbuf) == 0)
+				link = (atoi(sbuf) != 0) ? 1u : 0u;
+			if (sat_read_sysfs("/sys/class/net/eth0/speed", sbuf, sizeof sbuf) == 0) {
+				int spd = atoi(sbuf);
+				if (spd > 0)
+					speed_mbps = (uint32_t)spd;
+			}
+		} else if (g_eth_link_get) {
 			g_eth_link_get(0, CA_PORT_ETH_6, &link);
+		}
 		if (b && size >= 16u) {
 			memset(b, 0, size);
 			sat_set_u32(b + 4, 1u);
 			sat_set_u32(b + 8, link ? 1u : 0u);
-			sat_set_u32(b + 12, link ? 10000u : 0u);
+			sat_set_u32(b + 12, link ? speed_mbps : 0u);
 		}
 		return 0;
 	}
@@ -573,7 +683,14 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 				g_sat_tconts[idx].alloc_id = aid;
 				g_sat_tconts[idx].reg_ep = sat_get_u32(b + 8);
 				g_sat_tconts[idx].pre_ep = sat_get_u32(b + 12);
-				if (g_tcont_set && aid > 0u && aid != 0xffu && aid < 0x4000u) {
+				if (g_sat_native && aid > 0u && aid != 0xffu && aid < 0x4000u) {
+					u32 hw_tcont = idx + 1u;
+					char cmd_buf[64];
+					snprintf(cmd_buf, sizeof cmd_buf, "add %u %u 0", hw_tcont, aid);
+					int rc = sat_write_sysfs(SATURN_PON_SYS "/tcont", cmd_buf);
+					g_sat_tconts[idx].hw_set = (rc == 0);
+					sat_dp_log("native tcont_set idx=%u hw_tcont=%u alloc_id=%u rc=%d", idx, hw_tcont, aid, rc);
+				} else if (g_tcont_set && aid > 0u && aid != 0xffu && aid < 0x4000u) {
 					uint32_t sched[12];
 					u32 hw_tcont = idx + 1u; /* T-CONT 0 is reserved for OMCC on Saturn */
 					memset(sched, 0, sizeof sched);
@@ -614,6 +731,11 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 		if (b && size >= 4u) {
 			u32 idx = sat_get_u32(b + 0);
 			if (idx < 32u) {
+				if (g_sat_native && g_sat_tconts[idx].hw_set) {
+					char cmd_buf[32];
+					snprintf(cmd_buf, sizeof cmd_buf, "del %u", idx + 1u);
+					(void)sat_write_sysfs(SATURN_PON_SYS "/tcont", cmd_buf);
+				}
 				memset(&g_sat_tconts[idx], 0, sizeof g_sat_tconts[idx]);
 				g_sat_tconts[idx].alloc_id = 0xffu;
 			}
@@ -672,6 +794,11 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 			u32 gid = sat_get_u32(b + 0);
 			for (int i = 1; i < 256; i++) {
 				if (g_sat_gems[i].used && g_sat_gems[i].gem_id == gid) {
+					if (g_sat_native && g_sat_gems[i].hw_added) {
+						char cmd_buf[32];
+						snprintf(cmd_buf, sizeof cmd_buf, "del %d", i);
+						(void)sat_write_sysfs(SATURN_PON_SYS "/gem", cmd_buf);
+					}
 					memset(&g_sat_gems[i], 0, sizeof g_sat_gems[i]);
 					break;
 				}
@@ -764,7 +891,7 @@ static u32 saturn_find_active_tcont(void)
 
 static int saturn_ensure_gem_hw(u16 gem_id, bool is_mc, u16 *out_gem_index)
 {
-	if (!g_gem_add || gem_id == 0u)
+	if ((!g_sat_native && !g_gem_add) || gem_id == 0u)
 		return -EINVAL;
 	int slot = saturn_gem_alloc_slot(gem_id);
 	if (slot <= 0)
@@ -775,6 +902,25 @@ static int saturn_ensure_gem_hw(u16 gem_id, bool is_mc, u16 *out_gem_index)
 	}
 
 	u32 tcont_id = saturn_find_active_tcont();
+	if (g_sat_native) {
+		char cmd_buf[64];
+		snprintf(cmd_buf, sizeof cmd_buf, "add %d %u %u %u %u",
+			 slot, (unsigned)gem_id, tcont_id, is_mc ? 1u : 0u,
+			 g_sat_gems[slot].enc ? 1u : 0u);
+		int rc = sat_write_sysfs(SATURN_PON_SYS "/gem", cmd_buf);
+		sat_dp_log("native gem_add slot=%d gem_id=%u tcont=%u mc=%d rc=%d",
+			   slot, (unsigned)gem_id, tcont_id, is_mc ? 1 : 0, rc);
+		if (rc != 0)
+			return rc;
+		(void)sat_write_sysfs(SATURN_PON_SYS "/bridge_enable", "1");
+		g_sat_gems[slot].used = true;
+		g_sat_gems[slot].hw_added = true;
+		g_sat_gems[slot].gem_id = gem_id;
+		g_sat_gems[slot].tcont_id = tcont_id;
+		g_sat_gems[slot].hw_gem_index = (u16)slot;
+		*out_gem_index = (u16)slot;
+		return 0;
+	}
 	u32 dir = is_mc ? 1u : 2u; /* 0=UP, 1=DN, 2=BI */
 	u8 gem[80];
 	memset(gem, 0, sizeof gem);

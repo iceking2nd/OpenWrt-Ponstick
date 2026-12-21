@@ -11,8 +11,18 @@ get_scfg_num() {
 }
 
 start_service() {
-	[ -c /dev/ca-sdk-dev ] || return 0
+	local native=0
+	if [ -c /dev/saturn_omci ] && [ -d /sys/class/saturn-pon/pon0 ]; then
+		native=1
+	elif [ ! -c /dev/ca-sdk-dev ]; then
+		return 0
+	fi
 	mkdir -p /var/run/saturn-pon
+
+	# On Linux 6.18 native PON driver, configure PSDS + PON MAC from /config/scfg.txt
+	if [ "$native" -eq 1 ] && [ -x /usr/bin/saturn-pon-ctl ]; then
+		/usr/bin/saturn-pon-ctl apply-scfg
+	fi
 
 	local mode emode
 	mode=$(get_scfg_num "CFG_ID_PON_MAC_MODE" 4)
@@ -30,8 +40,9 @@ start_service() {
 	fi
 
 	# 1G/10G-EPON (0, 1, 2):
-	# - SIEPON-A (emode=0) / SIEPON-C (emode=2/3): Cortina ca-app + libca-oam (DPoE / CTC 3.0)
-	if [ "$mode" -le 2 ]; then
+	# - On Linux 6.18 native: run built-in saturn-pond CTC OAM daemon over /dev/saturn_omci
+	# - On Linux 4.14 legacy: run vendor ca-app stack over /dev/ca-sdk-dev
+	if [ "$mode" -le 2 ] && [ "$native" -eq 0 ]; then
 		if [ -x /usr/sbin/saturn-epon-oam ]; then
 			procd_open_instance saturn-epon-oam
 			procd_set_param command /usr/sbin/saturn-epon-oam -d
@@ -43,7 +54,7 @@ start_service() {
 		fi
 	fi
 
-	# Fallback: built-in saturn-pond
+	# Native 6.18 EPON OAM or fallback: built-in saturn-pond
 	procd_open_instance saturn-pond
 	procd_set_param command /usr/sbin/saturn-pond
 	procd_set_param respawn 3600 5 5

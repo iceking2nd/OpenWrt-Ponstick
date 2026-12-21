@@ -7,6 +7,8 @@
 #include <ctype.h>
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
@@ -17,6 +19,8 @@
 #include <syslog.h>
 #include <time.h>
 #include <unistd.h>
+
+#define SATURN_OMCI_DEV  "/dev/saturn_omci"
 
 #define CA_PORT_CPU_0    0x00040010u
 #define CA_PORT_OMCI_SRC 0x00030004u
@@ -83,6 +87,8 @@ struct daemon_state {
 	char events[MAX_EVENTS][128];
 	int ev_head;
 	int ev_count;
+	/* Native Linux 6.18 /dev/saturn_omci channel */
+	int native_fd;
 	/* SDK function pointers */
 	void *sdk_h;
 	ca_sp_set_fn sp_set;
@@ -200,7 +206,19 @@ static uint32_t crc32_itu(const uint8_t *buf, size_t len)
 
 static int send_pon_pkt(uint32_t pkt_type, const uint8_t *buf, uint32_t len)
 {
-	if (!g.tx || !buf || len == 0)
+	if (!buf || len == 0)
+		return -1;
+	if (g.native_fd >= 0) {
+		ssize_t n = write(g.native_fd, buf, len);
+		if (n == (ssize_t)len) {
+			pthread_mutex_lock(&g.lock);
+			g.tx_frames++;
+			pthread_mutex_unlock(&g.lock);
+			return 0;
+		}
+		return -1;
+	}
+	if (!g.tx)
 		return -1;
 	struct ca_pkt_block blk;
 	memset(&blk, 0, sizeof(blk));
@@ -583,6 +601,7 @@ static void on_sig(int sig)
 int main(void)
 {
 	memset(&g, 0, sizeof(g));
+	g.native_fd = -1;
 	pthread_mutex_init(&g.lock, NULL);
 	g.running = 1;
 	g.start_ts = time(NULL);
@@ -596,6 +615,49 @@ int main(void)
 
 	load_scfg(&g.cfg);
 	g.is_epon = (g.cfg.pon_mac_mode >= 0 && g.cfg.pon_mac_mode <= 2) ? 1 : 0;
+
+	/* Prefer native Linux 6.18 /dev/saturn_omci over legacy 4.14 libca-sdk.so */
+	struct stat st;
+	if (stat(SATURN_OMCI_DEV, &st) == 0) {
+		g.native_fd = open(SATURN_OMCI_DEV, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+		if (g.native_fd < 0) {
+			syslog(LOG_ERR, "open %s failed: %s", SATURN_OMCI_DEV, strerror(errno));
+			return 1;
+		}
+		g.rx_registered = 1;
+		log_event(g.is_epon
+			  ? "Native 6.18 10G-EPON CTC OAM active (/dev/saturn_omci)"
+			  : "Native 6.18 G.988 OMCI active (/dev/saturn_omci)");
+		write_status_json();
+
+		uint8_t rxbuf[2048];
+		time_t last_flush = time(NULL);
+		while (g.running) {
+			struct pollfd pfd = { .fd = g.native_fd, .events = POLLIN };
+			int rc = poll(&pfd, 1, 2000);
+			if (rc > 0 && (pfd.revents & POLLIN)) {
+				ssize_t n = read(g.native_fd, rxbuf, sizeof(rxbuf));
+				if (n > 0) {
+					pthread_mutex_lock(&g.lock);
+					g.rx_frames++;
+					g.last_rx_ts = time(NULL);
+					pthread_mutex_unlock(&g.lock);
+					if (g.is_epon)
+						handle_epon_oam_rx(rxbuf, (uint32_t)n);
+					else
+						handle_omci_rx(rxbuf, (uint32_t)n);
+				}
+			}
+			time_t now = time(NULL);
+			if (now - last_flush >= 2) {
+				write_status_json();
+				last_flush = now;
+			}
+		}
+		close(g.native_fd);
+		closelog();
+		return 0;
+	}
 
 	if (!dlopen("/usr/lib/libnl-3.so.200", RTLD_NOW | RTLD_GLOBAL)) {
 		syslog(LOG_ERR, "dlopen libnl-3 failed: %s", dlerror());

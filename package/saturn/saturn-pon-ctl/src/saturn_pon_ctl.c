@@ -13,10 +13,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #define CA_PORT_ETH_6   0x00030006u
 #define CA_PORT_PON_7   0x00000007u
+#define SATURN_PON_SYS  "/sys/class/saturn-pon/pon0"
 
 typedef uint32_t (*ca_u32_get_fn)(uint32_t dev, uint32_t port, uint32_t *val);
 
@@ -243,44 +245,175 @@ static unsigned long long read_sysfs_ull(const char *path)
 	return v;
 }
 
+static int read_sysfs_str(const char *path, char *buf, size_t bufsz)
+{
+	FILE *f = fopen(path, "r");
+	if (!f) return -1;
+	size_t n = fread(buf, 1, bufsz - 1, f);
+	fclose(f);
+	buf[n] = '\0';
+	while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r'))
+		buf[--n] = '\0';
+	return 0;
+}
+
+static int write_sysfs_str(const char *path, const char *val)
+{
+	int fd = open(path, O_WRONLY);
+	if (fd < 0) return -1;
+	size_t len = strlen(val);
+	ssize_t n = write(fd, val, len);
+	close(fd);
+	return (n == (ssize_t)len) ? 0 : -1;
+}
+
+static const char *pon_mode_sysfs_name(int m)
+{
+	switch (m) {
+	case 0: return "1g-epon";
+	case 1: return "10g1g-epon";
+	case 2: return "10g-epon";
+	case 3: return "gpon";
+	case 4: return "xgpon1";
+	case 5: return "xgspon";
+	default: return NULL;
+	}
+}
+
+static int apply_scfg_native(const struct scfg_info *sc)
+{
+	struct stat st;
+	if (stat(SATURN_PON_SYS, &st) != 0) {
+		fprintf(stderr, "saturn-pon-ctl: %s not found\n", SATURN_PON_SYS);
+		return 1;
+	}
+
+	/* 1. Serial number: 4-char vendor_id + 8 hex digits VSSN */
+	uint32_t vssn_u32 = (uint32_t)strtoul(sc->vssn, NULL, 0);
+	char sn_buf[32];
+	snprintf(sn_buf, sizeof(sn_buf), "%.4s%08X", sc->vendor_id, vssn_u32);
+	write_sysfs_str(SATURN_PON_SYS "/serial", sn_buf);
+
+	/* 2. Registration ID / GPON password: prefer passwd if set, else loid */
+	const char *reg = sc->passwd[0] ? sc->passwd : sc->loid;
+	if (reg[0])
+		write_sysfs_str(SATURN_PON_SYS "/reg_id", reg);
+
+	/* 3. PON mode (triggers PSDS + MAC init) */
+	const char *mname = pon_mode_sysfs_name(sc->pon_mac_mode);
+	if (mname) {
+		if (write_sysfs_str(SATURN_PON_SYS "/mode", mname) != 0) {
+			fprintf(stderr, "saturn-pon-ctl: failed to set mode %s\n", mname);
+			return 1;
+		}
+	}
+
+	/* 4. Enable laser burst & EPON L2FE bridge */
+	write_sysfs_str(SATURN_PON_SYS "/laser_enable", "1");
+	if (sc->pon_mac_mode >= 0 && sc->pon_mac_mode <= 2)
+		write_sysfs_str(SATURN_PON_SYS "/bridge_enable", "1");
+
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
-	(void)argc;
-	(void)argv;
-
 	struct scfg_info sc;
 	parse_scfg(&sc);
 
-	/* Query libca-sdk.so */
+	if (argc >= 2 && strcmp(argv[1], "apply-scfg") == 0)
+		return apply_scfg_native(&sc);
+
+	/* Query native Linux 6.18 /sys/class/saturn-pon/pon0 first, fallback to 4.14 libca-sdk.so */
 	int sdk_ok = 0;
+	int native_pon = 0;
+	int psds_synced = 0, psds_rx_los = 1;
 	uint32_t onu_state = 0, onu_id = 0, onu_eqd = 0;
 	uint32_t epon_link = 0, mpcp_state = 0;
 	uint32_t eth_link = 0, eth_speed = 0, eth_duplex = 0;
+	int live_mode = sc.pon_mac_mode;
 
-	void *h = dlopen("/lib/libca-sdk.so", RTLD_LAZY);
-	if (h) {
+	struct stat st;
+	if (stat(SATURN_PON_SYS, &st) == 0) {
+		native_pon = 1;
 		sdk_ok = 1;
-		ca_u32_get_fn f_eth_link = dlsym(h, "ca_eth_port_link_status_get");
-		ca_u32_get_fn f_eth_speed = dlsym(h, "ca_eth_port_speed_get");
-		ca_u32_get_fn f_eth_duplex = dlsym(h, "ca_eth_port_duplex_get");
-		if (f_eth_link) f_eth_link(0, CA_PORT_ETH_6, &eth_link);
-		if (f_eth_speed) f_eth_speed(0, CA_PORT_ETH_6, &eth_speed);
-		if (f_eth_duplex) f_eth_duplex(0, CA_PORT_ETH_6, &eth_duplex);
 
-		if (sc.pon_mac_mode >= 3 && sc.pon_mac_mode <= 6) {
-			ca_u32_get_fn f_state = dlsym(h, "ca_gpon_port_onu_state_get");
-			ca_u32_get_fn f_id = dlsym(h, "ca_gpon_port_onu_id_get");
-			ca_u32_get_fn f_eqd = dlsym(h, "ca_gpon_port_onu_eqd_get");
-			if (f_state) f_state(0, CA_PORT_PON_7, &onu_state);
-			if (f_id) f_id(0, CA_PORT_PON_7, &onu_id);
-			if (f_eqd) f_eqd(0, CA_PORT_PON_7, &onu_eqd);
-		} else if (sc.pon_mac_mode >= 0 && sc.pon_mac_mode <= 2) {
-			ca_u32_get_fn f_elink = dlsym(h, "ca_epon_port_link_status_get");
-			ca_u32_get_fn f_mpcp = dlsym(h, "ca_epon_mpcp_registration_status_get");
-			if (f_elink) f_elink(0, CA_PORT_PON_7, &epon_link);
-			if (f_mpcp) f_mpcp(0, CA_PORT_PON_7, &mpcp_state);
+		char buf[256];
+		if (read_sysfs_str(SATURN_PON_SYS "/mode", buf, sizeof(buf)) == 0) {
+			char *lp = strchr(buf, '(');
+			if (lp) {
+				int m = atoi(lp + 1);
+				if (m >= 0 && m <= 5)
+					live_mode = m;
+			}
 		}
-		dlclose(h);
+
+		if (read_sysfs_str(SATURN_PON_SYS "/onu_state", buf, sizeof(buf)) == 0) {
+			unsigned int st_v = 0, id_v = 0, eqd_v = 0, llid_mask = 0;
+			char *p;
+			if ((p = strchr(buf, '(')) != NULL)
+				sscanf(p + 1, "%u", &st_v);
+			if ((p = strstr(buf, "onu_id=")) != NULL)
+				sscanf(p + 7, "%u", &id_v);
+			if ((p = strstr(buf, "eqd=")) != NULL)
+				sscanf(p + 4, "%u", &eqd_v);
+			if ((p = strstr(buf, "llid_mask=0x")) != NULL)
+				sscanf(p + 12, "%x", &llid_mask);
+			if (live_mode >= 3 && live_mode <= 6) {
+				onu_state = st_v;
+				onu_id = (id_v == 65535u) ? 0u : id_v;
+				onu_eqd = (eqd_v == 0xffffffu) ? 0u : eqd_v;
+			} else if (live_mode >= 0 && live_mode <= 2) {
+				epon_link = (llid_mask != 0u) ? 1u : 0u;
+				mpcp_state = epon_link ? 1u : 0u;
+			}
+		}
+
+		if (read_sysfs_str(SATURN_PON_SYS "/psds_status", buf, sizeof(buf)) == 0) {
+			char *p;
+			if ((p = strstr(buf, "synced=")) != NULL)
+				psds_synced = atoi(p + 7);
+			if ((p = strstr(buf, "rx_los=")) != NULL)
+				psds_rx_los = atoi(p + 7);
+		}
+
+		if (read_sysfs_str("/sys/class/net/eth0/carrier", buf, sizeof(buf)) == 0)
+			eth_link = (atoi(buf) != 0) ? 1u : 0u;
+		if (read_sysfs_str("/sys/class/net/eth0/speed", buf, sizeof(buf)) == 0) {
+			int spd = atoi(buf);
+			if (spd >= 10000) eth_speed = 5;
+			else if (spd >= 2500) eth_speed = 4;
+			else if (spd >= 1000) eth_speed = 2;
+			else if (spd >= 100) eth_speed = 1;
+		}
+		if (read_sysfs_str("/sys/class/net/eth0/duplex", buf, sizeof(buf)) == 0)
+			eth_duplex = (strncmp(buf, "full", 4) == 0) ? 1u : 0u;
+	} else if (stat("/dev/ca-sdk-dev", &st) == 0) {
+		void *h = dlopen("/lib/libca-sdk.so", RTLD_LAZY);
+		if (h) {
+			sdk_ok = 1;
+			ca_u32_get_fn f_eth_link = dlsym(h, "ca_eth_port_link_status_get");
+			ca_u32_get_fn f_eth_speed = dlsym(h, "ca_eth_port_speed_get");
+			ca_u32_get_fn f_eth_duplex = dlsym(h, "ca_eth_port_duplex_get");
+			if (f_eth_link) f_eth_link(0, CA_PORT_ETH_6, &eth_link);
+			if (f_eth_speed) f_eth_speed(0, CA_PORT_ETH_6, &eth_speed);
+			if (f_eth_duplex) f_eth_duplex(0, CA_PORT_ETH_6, &eth_duplex);
+
+			if (sc.pon_mac_mode >= 3 && sc.pon_mac_mode <= 6) {
+				ca_u32_get_fn f_state = dlsym(h, "ca_gpon_port_onu_state_get");
+				ca_u32_get_fn f_id = dlsym(h, "ca_gpon_port_onu_id_get");
+				ca_u32_get_fn f_eqd = dlsym(h, "ca_gpon_port_onu_eqd_get");
+				if (f_state) f_state(0, CA_PORT_PON_7, &onu_state);
+				if (f_id) f_id(0, CA_PORT_PON_7, &onu_id);
+				if (f_eqd) f_eqd(0, CA_PORT_PON_7, &onu_eqd);
+			} else if (sc.pon_mac_mode >= 0 && sc.pon_mac_mode <= 2) {
+				ca_u32_get_fn f_elink = dlsym(h, "ca_epon_port_link_status_get");
+				ca_u32_get_fn f_mpcp = dlsym(h, "ca_epon_mpcp_registration_status_get");
+				if (f_elink) f_elink(0, CA_PORT_PON_7, &epon_link);
+				if (f_mpcp) f_mpcp(0, CA_PORT_PON_7, &mpcp_state);
+			}
+			dlclose(h);
+		}
 	}
 
 	/* Read SFF-8472 A0h (0x50) and A2h DDM (0x51) from /dev/i2c-0 */
@@ -348,16 +481,19 @@ int main(int argc, char **argv)
 
 	printf("{\n");
 	printf("  \"sdk_ok\": %s,\n", sdk_ok ? "true" : "false");
+	printf("  \"driver\": \"%s\",\n", native_pon ? "native-6.18" : "ca-sdk-4.14");
 	printf("  \"pon\": {\n");
-	printf("    \"mode\": %d,\n", sc.pon_mac_mode);
-	printf("    \"mode_name\": \"%s\",\n", pon_mode_name(sc.pon_mac_mode));
-	printf("    \"family\": \"%s\",\n", pon_family_name(sc.pon_mac_mode));
+	printf("    \"mode\": %d,\n", live_mode);
+	printf("    \"mode_name\": \"%s\",\n", pon_mode_name(live_mode));
+	printf("    \"family\": \"%s\",\n", pon_family_name(live_mode));
 	printf("    \"onu_state\": %u,\n", onu_state);
-	printf("    \"onu_state_name\": \"%s\",\n", gpon_state_name((int)onu_state, sc.pon_mac_mode));
+	printf("    \"onu_state_name\": \"%s\",\n", gpon_state_name((int)onu_state, live_mode));
 	printf("    \"onu_id\": %u,\n", onu_id);
 	printf("    \"eqd\": %u,\n", onu_eqd);
 	printf("    \"epon_link\": %u,\n", epon_link);
-	printf("    \"mpcp_state\": %u\n", mpcp_state);
+	printf("    \"mpcp_state\": %u,\n", mpcp_state);
+	printf("    \"psds_synced\": %s,\n", psds_synced ? "true" : "false");
+	printf("    \"psds_rx_los\": %s\n", psds_rx_los ? "true" : "false");
 	printf("  },\n");
 	printf("  \"eth\": {\n");
 	printf("    \"port6_link\": %s,\n", eth_link ? "true" : "false");
