@@ -26,6 +26,7 @@
 #include <linux/workqueue.h>
 
 #include "ca_saturn_xfi_tbl.h"
+#include "ca_saturn_pon.h"
 
 #define DRV_NAME		"ca-saturn-eth"
 
@@ -1448,6 +1449,11 @@ static int ca_saturn_probe(struct platform_device *pdev)
 	dev_info(&pdev->dev,
 		 "Cortina Saturn eth registered (%s, MAC %pM, DMA-LSO tx=%pad, L3QM epp=%pad)\n",
 		 ndev->name, ndev->dev_addr, &priv->tx_ring_dma, &priv->epp_fifo_dma);
+
+	ret = ca_saturn_pon_probe(pdev);
+	if (ret)
+		dev_warn(&pdev->dev, "Saturn PON core init failed (%d)\n", ret);
+
 	return 0;
 }
 
@@ -1456,6 +1462,7 @@ static void ca_saturn_remove(struct platform_device *pdev)
 	struct net_device *ndev = platform_get_drvdata(pdev);
 	struct ca_saturn_priv *priv = netdev_priv(ndev);
 
+	ca_saturn_pon_remove(pdev);
 	unregister_netdev(ndev);
 	hrtimer_cancel(&priv->rx_timer);
 	cancel_delayed_work_sync(&priv->link_work);

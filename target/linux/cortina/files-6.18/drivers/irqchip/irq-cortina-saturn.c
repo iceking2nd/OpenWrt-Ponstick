@@ -108,9 +108,11 @@ IRQCHIP_DECLARE(cortina_per_ictl, "cortina,per-ictl", cortina_per_ictl_init);
 
 /*
  * Taroko / RLX LXCP0 vectored interrupt controller (8 lines in ESTATUS/ECAUSE bits 16..23).
- * Milestone 1 registers the domain and mask/unmask ops so DTB nodes (ne_ictl, ipc0_ictl)
- * resolve cleanly; full LXCP0 exception vectoring will be wired in Milestone 2/3.
+ * INTVEC (LXCP0 $2) points to taroko_vec_table (arch/mips/cortina/vec_irq.S).
  */
+extern char taroko_vec_table[];
+static struct irq_domain *cortina_vec_domain;
+
 static inline u32 taroko_read_estatus(void)
 {
 	u32 val;
@@ -138,6 +140,55 @@ static inline void taroko_write_estatus(u32 val)
 		:
 		: "r"(val)
 		: "$2");
+}
+
+static inline u32 taroko_read_ecause(void)
+{
+	u32 val;
+
+	__asm__ __volatile__(
+		".set push\n\t"
+		".set noreorder\n\t"
+		".word 0x40620800\n\t" /* mflxc0 $v0, $1 (ECAUSE) */
+		"move %0, $2\n\t"
+		".set pop\n\t"
+		: "=r"(val)
+		:
+		: "$2");
+	return val;
+}
+
+static inline void taroko_write_ecause(u32 val)
+{
+	__asm__ __volatile__(
+		".set push\n\t"
+		".set noreorder\n\t"
+		"move $2, %0\n\t"
+		".word 0x40e20800\n\t" /* mtlxc0 $v0, $1 (ECAUSE) */
+		".set pop\n\t"
+		:
+		: "r"(val)
+		: "$2");
+}
+
+static inline void taroko_write_intvec(u32 val)
+{
+	__asm__ __volatile__(
+		".set push\n\t"
+		".set noreorder\n\t"
+		"move $2, %0\n\t"
+		".word 0x40e21000\n\t" /* mtlxc0 $v0, $2 (INTVEC) */
+		".set pop\n\t"
+		:
+		: "r"(val)
+		: "$2");
+}
+
+asmlinkage void cortina_vec_irq_dispatch(unsigned int hwirq);
+asmlinkage void cortina_vec_irq_dispatch(unsigned int hwirq)
+{
+	if (likely(cortina_vec_domain && hwirq < 8))
+		generic_handle_domain_irq(cortina_vec_domain, hwirq);
 }
 
 static void cortina_vec_mask(struct irq_data *d)
@@ -179,12 +230,17 @@ static int __init cortina_vec_ictl_init(struct device_node *np,
 {
 	struct irq_domain *domain;
 
-	/* Mask all 8 vectored interrupts in ESTATUS[23:16] */
+	/* Mask and clear all 8 vectored interrupts in ESTATUS/ECAUSE[23:16] */
 	taroko_write_estatus(taroko_read_estatus() & 0xff00ffffU);
+	taroko_write_ecause(taroko_read_ecause() & 0xff00ffffU);
 
 	domain = irq_domain_add_linear(np, 8, &cortina_vec_domain_ops, NULL);
 	if (!domain)
 		return -ENOMEM;
+
+	cortina_vec_domain = domain;
+	taroko_write_intvec((u32)(uintptr_t)taroko_vec_table);
+	pr_info("cortina-vec: LXCP0 INTVEC installed at %px\n", taroko_vec_table);
 
 	return 0;
 }
