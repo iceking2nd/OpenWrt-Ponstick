@@ -13,10 +13,15 @@
  *     (Attr 10), sets Attr 9 = 3 (authenticated) or 4 (failed), and emits AVC.
  *
  * With ONU-G vendor HWTC, the ONU challenge uses Huawei's private 48-byte form:
- * a 15-byte header + 33 random bytes, AES-ECB encrypted with MD5("HWOLT" |
- * uppercase_hex(ONU_serial) | 00*3). The encrypted challenge is also the input
- * of the CMAC calculations. OLT challenge parsing selects explicit PSK (4),
- * Huawei OLT / LOID-first (2), or the other fallback order (3).
+ * a 15-byte header + 33 random bytes. OLT row 1 is decrypted with the Dn key
+ * MD5("HWOLT" | uppercase_hex(ONU_serial) | "HWONT" | 88 77); the ONU header
+ * echoes its first two bytes plus type/version fields and "HWTC", then the
+ * whole 48-byte table is encrypted with the Up key
+ * MD5("HWOLT" | uppercase_hex(ONU_serial) | "HWONT" | 55 66). The encrypted
+ * challenge is also the input of the CMAC calculations. OLT challenge parsing
+ * selects source 1..4 from the decrypted row; explicit PSK overrides it as 4.
+ * Huawei step 2 sends only the Attr 5 and Attr 6 AVCs (no Attr 9), and its
+ * MSK name input repeats the 8-byte pi constant twice (16 bytes).
  */
 #ifndef OMCID_SEC_H
 #define OMCID_SEC_H

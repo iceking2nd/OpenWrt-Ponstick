@@ -240,7 +240,7 @@ static void t_sec_me332_handshake(void)
 		0xf7,0xe4,0xbe,0x94,0x51,0x0e,0x0b,0xa5,
 	};
 	expect(omcid_sec_msk_get(msk) && memcmp(msk, exp_msk, 16) == 0, "ME 332 derived MSK matches");
-	expect(memcmp(msk_name, exp_msk_name, 16) == 0, "ME 332 MSK_name uses ONU_challenge | OLT_challenge | pi");
+	expect(memcmp(msk_name, exp_msk_name, 16) == 0, "ME 332 MSK_name uses ONU_challenge | OLT_challenge | 8-byte pi");
 
 	/* Broadcast key fragments are AES-ECB encrypted with the MSK on the OMCI wire. */
 	static const u8 plain_key[16] = {
@@ -299,6 +299,84 @@ static void t_sec_me332_handshake(void)
 	free(mib);
 }
 OMCID_UTEST(t_sec_me332_handshake);
+
+static u8 g_order[16];
+static u32 g_order_n;
+
+static int order_notify(struct omci_ctx *ctx, const u8 *frame, u32 len)
+{
+	(void)ctx;
+	if (len >= 10 && frame[2] == OMCID_MT_AVC) {
+		u16 mask = get_be16(frame + 8);
+		if (g_order_n < ARRAY_LEN(g_order))
+			g_order[g_order_n++] = mask == 0x0800u ? '5' : mask == 0x0400u ? '6' : mask == 0x0080u ? '9' : '?';
+	}
+	return 0;
+}
+
+static int order_tx(struct omci_ctx *ctx, const u8 *frame, u32 len)
+{
+	(void)ctx;
+	(void)frame;
+	(void)len;
+	if (g_order_n < ARRAY_LEN(g_order))
+		g_order[g_order_n++] = 'R';
+	return 0;
+}
+
+/* The Set Attr 3 response precedes the Asynchronous AVCs (G.988 Attr 5, 6 and 9 for a standard device). */
+static void t_sec_step2_avc_after_response(void)
+{
+	omcid_sec_psk_set("10001234");
+	omcid_sec_rng_set(test_rng_fixed);
+	omcid_ident_set(NULL);
+	struct mib *mib = calloc(1, sizeof *mib);
+	expect(mib != NULL, "ME 332 ordering test: mib alloc");
+	struct omci_ctx ctx;
+	memset(&ctx, 0, sizeof ctx);
+	ctx.mib = mib;
+	mib_init_ex(&ctx, mib);
+	struct me *me = mib_me_find(mib, OMCID_ME_ENHANCED_SEC_CTRL, 0u);
+	struct me *onug = mib_me_find(mib, 256u, 0u);
+	expect(me != NULL && onug != NULL, "ME 332 ordering test: MEs exist");
+	if (me && onug) {
+		memcpy(onug->data, "ZZZZ", 4);
+		g_order_n = 0;
+		omcid_notify_hook_set(order_notify);
+		omcid_notify_enable(true);
+
+		u8 buf[32];
+		struct omci_rsp rsp;
+		memset(buf, 0, sizeof buf);
+		set_be16(buf, 0x8000u);
+		buf[2] = 0x80u;
+		expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 18, &rsp) == OMCI_MR_OK, "ordering: Set Attr 1");
+		memset(buf, 0, sizeof buf);
+		set_be16(buf, 0x4000u);
+		buf[2] = 1u;
+		memcpy(buf + 3, "0123456789abcdef", 16u);
+		expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 19, &rsp) == OMCI_MR_OK, "ordering: Set Attr 2 row 1");
+
+		u8 content[3];
+		set_be16(content, 0x2000u);
+		content[2] = 1u;
+		u8 frame[OMCI_BASELINE_LEN];
+		expect(omci_frame_baseline(frame, 0x1234u, (u8)(OMCI_MT_AR | OMCI_ACT_SET), 332u, 0u, content, 3u) ==
+		       OMCI_BASELINE_LEN, "ordering: Set Attr 3 frame");
+		g_order_n = 0;
+		(void)omcid_core_handle(&ctx, mib, frame, sizeof frame, order_tx, NULL);
+		expect(g_order_n == 4 && g_order[0] == 'R' && g_order[1] == '5' && g_order[2] == '6' && g_order[3] == '9',
+		       "ME 332 Set Attr 3 response precedes AVC Attr 5, Attr 6 and Attr 9");
+		expect(omcid_notify_held() == 0, "ME 332 deferred AVCs drained");
+	}
+	omcid_notify_hook_set(NULL);
+	omcid_sec_rng_set(NULL);
+	omcid_sec_psk_set(NULL);
+	omcid_ident_set(NULL);
+	mib_free(mib);
+	free(mib);
+}
+OMCID_UTEST(t_sec_step2_avc_after_response);
 
 /* ours (prx300): with enhanced security control off (no gpon.onu.omci_psk) the registered ME 332 is a store — the OLT's
  * writes are kept and no authentication step runs (the same early trigger that fails the handshake above with the setting on) */
@@ -389,33 +467,35 @@ OMCID_UTEST(t_sec_me332_off_persona);
 static void t_sec_huawei_private_handshake(void)
 {
 	static const u8 olt_chal[48] = {
-		0x98,0xaa,0xef,0xb9,0xb3,0xec,0x08,0x18,0x95,0xa7,0x2d,0x8c,0xa5,0x2f,0xa0,0x85,
+		0xdd,0xc8,0x54,0x30,0xe4,0xf8,0xb2,0xdc,0x21,0xdf,0x50,0xcc,0x7f,0x97,0x5e,0x3c,
 		0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x27,0x28,0x29,0x2a,0x2b,0x2c,0x2d,0x2e,0x2f,
 		0x30,0x31,0x32,0x33,0x34,0x35,0x36,0x37,0x38,0x39,0x3a,0x3b,0x3c,0x3d,0x3e,0x3f,
 	};
 	static const u8 onu_chal[48] = {
-		0xda,0xf8,0x78,0xbe,0x3e,0x7d,0x9c,0x1b,0x96,0xc4,0x71,0x71,0xf8,0x39,0x91,0x27,
-		0x26,0xb7,0xda,0x34,0x79,0x15,0xce,0x04,0x9b,0xa0,0xf3,0x3f,0x6a,0x6d,0xe8,0xbd,
-		0x88,0xce,0x88,0x7a,0x46,0x37,0x1e,0x70,0x2b,0x20,0xb2,0x59,0xeb,0x39,0x64,0x7a,
+		0x86,0xd4,0x55,0x7c,0x87,0x6d,0xeb,0x39,0x3e,0xe7,0xfe,0xbd,0xce,0xb9,0x7d,0x98,
+		0x84,0xdc,0x73,0x54,0xbd,0x96,0x9a,0x8a,0x62,0xc3,0x52,0xc3,0x13,0xf4,0x6f,0xbb,
+		0xe5,0xfd,0x53,0x07,0xdf,0x14,0x44,0x63,0x56,0x11,0x56,0x9b,0x8b,0x0e,0x00,0x0b,
 	};
 	static const u8 onu_res[16] = {
-		0x26,0x5c,0xda,0x0a,0x2a,0xd3,0x52,0x16,0x55,0x87,0x50,0x14,0xda,0xb9,0x89,0x76,
+		0xc1,0xa0,0x76,0x6f,0xa4,0xff,0x5f,0x86,0x42,0x00,0xff,0x8c,0x48,0xd1,0xf1,0xd3,
 	};
 	static const u8 olt_res[16] = {
-		0x1e,0x71,0x5f,0x38,0x25,0xb5,0xed,0x33,0xd0,0xf8,0xed,0x41,0x9b,0xf1,0x9f,0x5f,
+		0x99,0xbd,0xcc,0x29,0x3c,0x60,0x50,0x75,0xfd,0xbc,0x03,0xb6,0x5b,0xaf,0x99,0x84,
 	};
 	static const u8 exp_msk[16] = {
-		0x83,0xec,0x0d,0x8b,0xd9,0x4d,0xf2,0x08,0xac,0x3a,0xe7,0xb1,0x01,0xd2,0xdd,0x6b,
+		0x3f,0x45,0xae,0x92,0x18,0xde,0x53,0x86,0x75,0x51,0x16,0x08,0x2f,0x81,0xb2,0x8d,
 	};
 	static const u8 exp_msk_name[16] = {
-		0x5c,0xd6,0xc8,0xd6,0x53,0x8d,0x54,0x66,0x54,0x56,0x19,0xf6,0x91,0x82,0xf7,0x8d,
+		0x2c,0x23,0xd6,0x6e,0xa6,0x94,0xe9,0x22,0x7f,0x96,0x75,0x98,0xc9,0x4d,0xe6,0x64,
 	};
 	static const u8 sn[8] = { 'H','W','T','C',0x3d,0x27,0x9a,0xa8 };
 	static const char loid[] = "1080011B99435EC0";
+	static const char lpwd[] = "TESTLPWD0123";
 	struct omcid_cfg cfg;
 	const char *const uci[] = {
 		"gpon.onu.vendor_id", "HWTC",
 		"gpon.onu.omci_loid", loid,
+		"gpon.onu.omci_lpwd", lpwd,
 		"gpon.onu.omci_psk", "auto",
 		NULL,
 	};
@@ -425,8 +505,9 @@ static void t_sec_huawei_private_handshake(void)
 	cfg.id.on = true;
 	cfg.id.vendor_src = OMCID_ID_CONFIG;
 	memcpy(cfg.id.vendor, "HWTC", 4);
-	cfg.id.cred_src[0] = OMCID_CRED_CONFIG;
+	cfg.id.cred_src[0] = cfg.id.cred_src[1] = OMCID_CRED_CONFIG;
 	snprintf(cfg.id.cred[0], sizeof cfg.id.cred[0], "%s", loid);
+	snprintf(cfg.id.cred[1], sizeof cfg.id.cred[1], "%s", lpwd);
 	omcid_ident_set(&cfg.id);
 	omcid_test_cli_serial(sn);
 	(void)mib_me_delete(mib, 256u, 0u);
@@ -467,7 +548,8 @@ static void t_sec_huawei_private_handshake(void)
 	set_be16(buf, 0x2000u);
 	buf[2] = 1u;
 	expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 3, &rsp) == OMCI_MR_OK, "Huawei ME 332 trigger step 2");
-	expect(g_avc_cnt == 3, "Huawei ME 332 step 2 emits three AVCs");
+	expect(g_avc_cnt == 2 && g_avc_masks[0] == 0x0800u && g_avc_masks[1] == 0x0400u,
+	       "Huawei ME 332 step 2 emits AVCs for Attr 5 and 6");
 
 	set_be16(buf, 0x0800u);
 	expect(send_req(&ctx, mib, me, OMCI_ACT_GET, buf, 2, &rsp) == OMCI_MR_OK &&
