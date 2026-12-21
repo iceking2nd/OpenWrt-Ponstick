@@ -23014,3 +23014,23 @@ msgid ""
 msgstr ""
 "●●● diukur pada ONT asal · ●●○ dibaca daripada perisian tegarnya atau "
 "rakaman · ●○○ diketahui sebahagian · ✓ berjalan pada talian pengguna"
+
+msgid "VoIP / TR-069 Routing Table"
+msgstr "Jadual Penghalaan VoIP / TR-069"
+
+msgid ""
+"Named policy routing table (declared in /etc/iproute2/rt_tables, default "
+"voip) holding the VoIP interface address, IMS routes and default route. "
+"TR-069 shares the VoIP interface and this table, so neither touches the "
+"main table."
+msgstr ""
+"Jadual penghalaan dasar bernama (diumumkan dalam /etc/iproute2/rt_tables, "
+"lalai voip) yang menyimpan alamat antara muka VoIP, laluan IMS dan laluan "
+"lalai. TR-069 berkongsi antara muka VoIP dan jadual ini, jadi kedua-duanya "
+"tidak menyentuh jadual utama (main)."
+
+msgid "Routing table ID must be between 1 and 252"
+msgstr "ID jadual penghalaan mesti antara 1 dan 252"
+
+msgid "Invalid routing table name"
+msgstr "Nama jadual penghalaan tidak sah"

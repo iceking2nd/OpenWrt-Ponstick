@@ -22842,3 +22842,23 @@ msgstr ""
 "●●● orijinal ONT üzerinde ölçüldü · ●●○ sistem yazılımından veya bir "
 "kayıttan okundu · ●○○ kısmen biliniyor · ✓ kullanıcıların hatlarında "
 "çalışıyor"
+
+msgid "VoIP / TR-069 Routing Table"
+msgstr "VoIP / TR-069 Yönlendirme Tablosu"
+
+msgid ""
+"Named policy routing table (declared in /etc/iproute2/rt_tables, default "
+"voip) holding the VoIP interface address, IMS routes and default route. "
+"TR-069 shares the VoIP interface and this table, so neither touches the "
+"main table."
+msgstr ""
+"VoIP arayüz adresini, IMS rotalarını ve varsayılan rotayı tutan "
+"adlandırılmış politika yönlendirme tablosu (/etc/iproute2/rt_tables içinde "
+"tanımlıdır, varsayılan voip). TR-069, VoIP arayüzünü ve bu tabloyu "
+"paylaşır; böylece ikisi de ana (main) tabloya dokunmaz."
+
+msgid "Routing table ID must be between 1 and 252"
+msgstr "Yönlendirme tablosu kimliği 1 ile 252 arasında olmalıdır"
+
+msgid "Invalid routing table name"
+msgstr "Geçersiz yönlendirme tablosu adı"

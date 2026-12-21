@@ -20101,3 +20101,23 @@ msgid ""
 "●●● measured on the original ONT · ●●○ read from its firmware or a recording "
 "· ●○○ partly known · ✓ runs on users' lines"
 msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js:123
+msgid "VoIP / TR-069 Routing Table"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js:124
+msgid ""
+"Named policy routing table (declared in /etc/iproute2/rt_tables, default "
+"voip) holding the VoIP interface address, IMS routes and default route. "
+"TR-069 shares the VoIP interface and this table, so neither touches the "
+"main table."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js:132
+msgid "Routing table ID must be between 1 and 252"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js:135
+msgid "Invalid routing table name"
+msgstr ""

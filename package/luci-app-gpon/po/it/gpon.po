@@ -23348,3 +23348,23 @@ msgid ""
 msgstr ""
 "●●● misurato sull'ONT originale · ●●○ letto dal suo firmware o da una "
 "registrazione · ●○○ noto in parte · ✓ funziona sulle linee degli utenti"
+
+msgid "VoIP / TR-069 Routing Table"
+msgstr "Tabella di routing VoIP / TR-069"
+
+msgid ""
+"Named policy routing table (declared in /etc/iproute2/rt_tables, default "
+"voip) holding the VoIP interface address, IMS routes and default route. "
+"TR-069 shares the VoIP interface and this table, so neither touches the "
+"main table."
+msgstr ""
+"Tabella di policy routing con nome (dichiarata in /etc/iproute2/rt_tables, "
+"predefinita voip) che contiene l'indirizzo dell'interfaccia VoIP, le route "
+"IMS e la route predefinita. TR-069 condivide l'interfaccia VoIP e questa "
+"tabella, quindi nessuno dei due tocca la tabella main."
+
+msgid "Routing table ID must be between 1 and 252"
+msgstr "L'ID della tabella di routing deve essere tra 1 e 252"
+
+msgid "Invalid routing table name"
+msgstr "Nome della tabella di routing non valido"

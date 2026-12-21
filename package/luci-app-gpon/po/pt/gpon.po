@@ -23211,3 +23211,23 @@ msgid ""
 msgstr ""
 "●●● medido na ONT original · ●●○ lido do seu firmware ou de uma gravação · "
 "●○○ conhecido em parte · ✓ funciona em linhas de utilizadores"
+
+msgid "VoIP / TR-069 Routing Table"
+msgstr "Tabela de encaminhamento VoIP / TR-069"
+
+msgid ""
+"Named policy routing table (declared in /etc/iproute2/rt_tables, default "
+"voip) holding the VoIP interface address, IMS routes and default route. "
+"TR-069 shares the VoIP interface and this table, so neither touches the "
+"main table."
+msgstr ""
+"Tabela de encaminhamento de políticas nomeada (declarada em /etc/iproute2/"
+"rt_tables, predefinida voip) que contém o endereço da interface VoIP, as "
+"rotas IMS e a rota predefinida. O TR-069 partilha a interface VoIP e esta "
+"tabela, pelo que nenhum dos dois toca na tabela main."
+
+msgid "Routing table ID must be between 1 and 252"
+msgstr "O ID da tabela de encaminhamento tem de estar entre 1 e 252"
+
+msgid "Invalid routing table name"
+msgstr "Nome de tabela de encaminhamento inválido"
