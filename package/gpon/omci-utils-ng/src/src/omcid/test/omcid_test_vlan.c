@@ -13,6 +13,8 @@
 #include "omcid_equip.h"
 #include "omcid_vlan.h"
 #include "omcid_uni.h"   /* the VEIP map (association 10) */
+#include "omcid_persona.h"
+#include "omcid_present.h"
 #include "crc32/crc32.h"
 #include <string.h>
 
@@ -968,6 +970,52 @@ static void t_vlan78(void)
 	       "78 api: IP host -> LAN 4, US only");
 }
 OMCID_UTEST(t_vlan78);
+
+/*@ HN8145X6N's ME 78 (lib/omci_module/libomci_l2_shell.so OMCI_ME_VlanTagCreate @0x22c7c): the operation modes are not range
+ * checked (15 accepted), association types other than 0 / 4 / 10 are stored without a driver call, a shown-only PPTP UNI at
+ * the same id is an association the OLT sees, and a missing PPTP UNI answers 3 with mask 0x1800 */
+static void t_vlan78_huawei(void)
+{
+	static struct mib mib;
+	struct omci_ctx ctx;
+	struct omci_msg r;
+	u8 c[7], rsp[OMCI_FRAME_MAX], g[2];
+	struct omcid_present_ent pe;
+	const struct omcid_persona *p = omcid_persona_find("huawei_hn8145x6n");
+	vfix(&ctx, &mib);
+	omcid_test_persona_set(p);
+	expect(p && omcid_persona_quirk(OMCID_PQ_VLAN_TAG_ANY_MODE), "78 huawei: the HN8145X6N model takes vlan_tag_any_mode");
+	omcid_present_reset();
+	memset(&pe, 0, sizeof pe);
+	pe.kind = OMCID_PRESENT_SHOWN;
+	pe.me.class_id = 11;
+	pe.me.instance = 0x0102;
+	expect(omcid_present_add(&pe) == 0, "78 huawei: shown-only PPTP UNI 0x0102 presented");
+	c[0] = 15; set_be16(c + 1, 1); c[3] = 15; c[4] = 0; set_be16(c + 5, 0);
+	V.n = 0;
+	expect(xfer(&ctx, &mib, 1, OMCI_ACT_CREATE, 78, 0x0102, c, 7, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK,
+	       "78 huawei: US/DS mode 15 on a shown-only PPTP UNI -> 0");
+	expect(V.n == 0, "78 huawei: mode 15 / shown-only stores the attributes and drives nothing");
+	set_be16(g, 0x8000);
+	expect(xfer(&ctx, &mib, 2, OMCI_ACT_GET, 78, 0x0102, g, 2, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK &&
+	       r.content[3] == 15, "78 huawei: the stored mode 15 reads back");
+	c[4] = 0; set_be16(c + 5, 0);
+	expect(xfer(&ctx, &mib, 3, OMCI_ACT_CREATE, 78, 0x0103, c, 7, rsp, &r) == 0 && r.content[0] == OMCI_MR_PARAM_ERR &&
+	       get_be16(r.content + 1) == 0x1800, "78 huawei: association type 0 without a PPTP UNI -> 3, 0x1800");
+	c[4] = 3; set_be16(c + 5, 0x0799);
+	V.n = 0;
+	expect(xfer(&ctx, &mib, 4, OMCI_ACT_CREATE, 78, 0x0104, c, 7, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK &&
+	       V.n == 0, "78 huawei: association type 3 is stored with no association check and no driver call");
+	(void)mib_me_create(&mib, 11, 0x0101, NULL);
+	omci_map_explicit(&ctx, OMCI_MAP_PPTPETHUNI, 0x0101, 0);
+	c[0] = 15; set_be16(c + 1, 1); c[3] = 15; c[4] = 0; set_be16(c + 5, 0);
+	V.n = 0;
+	expect(xfer(&ctx, &mib, 5, OMCI_ACT_CREATE, 78, 0x0101, c, 7, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK &&
+	       V.n == 0, "78 huawei: mode 15 on the engine PPTP UNI is stored without an ext-VLAN driver call");
+	omcid_present_reset();
+	omcid_test_persona_set(NULL);
+}
+OMCID_UTEST(t_vlan78_huawei);
 
 /* MIB-Reset tears the group's driver state down (stock mib_destroy -> every me_shutdown) */
 static void t_vlan_mib_reset(void)

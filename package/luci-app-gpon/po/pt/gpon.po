@@ -23231,3 +23231,19 @@ msgstr "O ID da tabela de encaminhamento tem de estar entre 1 e 252"
 
 msgid "Invalid routing table name"
 msgstr "Nome de tabela de encaminhamento inválido"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:328
+msgid "Extended PM parent classes"
+msgstr "Classes pai de PM estendida"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:329
+msgid "The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown parent with a parameter error, as this model does."
+msgstr "O monitoramento de desempenho estendido da OLT aceita PPTP Ethernet, xDSL, bridge, porta de bridge, ANI-G, GEM e VEIP como classes pai, e responde a uma classe pai desconhecida com erro de parâmetro, como este modelo faz."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:330
+msgid "VLAN tagging operation modes"
+msgstr "Modos da operação de marcação VLAN"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:331
+msgid "The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity."
+msgstr "A operação de marcação VLAN da OLT aceita todos os modos de operação, incluindo VLAN nativa, e verifica uma associação apenas para UNIs PPTP Ethernet e xDSL, como este modelo faz. Um modo que o módulo não consegue controlar é mantido com a entidade."

@@ -1668,7 +1668,7 @@ static void t_persona_rows(void)
 		}
 		expect(nq == TQ_ITEMS && k == TQ_ITEMS && bits == (1u << TQ_ITEMS) - 1u,
 		       "persona rows: the policy's items — each word of the vocabulary but a slot's first is one item: a model stating it "
-		       "loads that item alone, an owner's `list policy` item over no layer gives that item alone; eighteen distinct items");
+		       "loads that item alone, an owner's `list policy` item over no layer gives that item alone; twenty distinct items");
 	}
 	{
 		static const u8 acts[OMNG_PACT__N] = { OMCI_ACT_CREATE, OMCI_ACT_DELETE, OMCI_ACT_SET, OMCI_ACT_GET, OMCI_ACT_GET_NEXT,

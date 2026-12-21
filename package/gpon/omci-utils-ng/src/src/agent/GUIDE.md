@@ -7,12 +7,12 @@ about 6451 what the module is: two sides, five stages, who does what
 inspect 5807 read-only programs (beyond get): what each shows, its arguments; run with omng agent inspect
 verbs 27598 every verb: arguments, options, exit codes, reply codes, side effects
 exit 1655 exit codes and the reply envelope
-profile 21036 the module's identity to the OLT (the profile): base, family, changes, whose value, row grammar, fields
+profile 21735 the module's identity to the OLT (the profile): base, family, changes, whose value, row grammar, fields
 reset 4270 identity settings an upgrade or restore reset or kept: names, where each is set now
 targets 4466 what get reads and try writes (TARGET grammar)
 safety 24016 the trial: what reverts it, verdicts, doors, attempt limit, privacy
 keys 11360 every option of the module's registry: effect of a change, owner, format
-keys.meaning 21028 what each option of the registry means (and its default)
+keys.meaning 21042 what each option of the registry means (and its default)
 keys.guide 45487 when to change an option, what to read after, what a wrong value costs; every bit of a bit option
 keys.rescue 7231 the last-resort settings: the ladder step, the two sentences, the findings that propose each
 docs 10267 every status document: what it holds, source, writer, cadence (fields: doc.NAME)
@@ -517,6 +517,10 @@ cell ani_g_test_any_select policy - answers enum:off|on profile policy:ani_g_tes
  words off=Off; on=On
 cell activate_keeps_commit policy - answers enum:off|on profile policy:activate_keeps_commit | Activation keeps the commit | When the OLT activates the other software image, the module reports it running and keeps the committed one, as this model does. Until the OLT commits it, a restart of the module comes back on the committed image.
  words off=Off; on=On
+cell ext_pm_any_parent policy - answers enum:off|on profile policy:ext_pm_any_parent | Extended PM parent classes | The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown parent with a parameter error, as this model does.
+ words off=Off; on=On
+cell vlan_tag_any_mode policy - answers enum:off|on profile policy:vlan_tag_any_mode | VLAN tagging operation modes | The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity.
+ words off=Off; on=On
 cell card_identity policy - values enum:0|1|all profile policy:card_identity | Card identity | The OLT reads a hardware version for the module and again for each of its cards. Some OLTs refuse the module when the two differ after the ONT Version was copied from the operator's ONT. "Version = ONT Version" copies the ONT Version to every card; the third choice also copies the vendor and equipment ID, when all three are set. Use it only if the OLT refuses the module after the identity was copied. It does nothing while the ONT Version is empty.
  words 0=Off; 1=The ONT version on every card; all=The ONT version, vendor ID and equipment ID on every card
 cell iop_mask policy - iop num:0:4294967295 profile policy:iop_mask | Compatibility switches | One switch per bit of the compatibility mask the GPON service starts with; each switch shows its bit value.
@@ -893,7 +897,7 @@ uci:gpon.onu.ploam_password_fmt How ploam_password is written: text (or empty) o
 uci:network.lct.ifname The older name of network.lct.device (a configuration from another firmware): read only when device is absent, its first word
 uci:gpon.onu.uvlan The VLAN the router's untagged frames are sent on to the operator (0-4094), or u (they pass untagged): the service on that VLAN reaches the router untagged, the owner's choice; empty = as the OLT set up the router's port (the module never picks one)
 uci:gpon.onu.tvlan VLAN translation pairs router:operator, comma separated, e.g. 2:41,3:43,4:u,5:44@5,x:46 (VLAN 0-4094, operator side also u, @0-8 a priority; at most 16 pairs); a pair R:V is the owner's choice for the service on operator VLAN V: the router gets it on VLAN R (V:V = tagged as the operator sends it); S.V:V = the router gets it double-tagged, inside outer VLAN S (1-4094); R:V.R = the router sends and gets VLAN R (1-4094) alone and the module carries it inside operator VLAN V, adding V towards the operator and removing it towards the router; x:V = the service on operator VLAN V is not delivered
-uci:gpon.onu.mc_vlan How the router gets the TV (multicast): u = untagged, 0-4094 = on that VLAN (its channel requests go back to the OLT as it expects them), x = not delivered (the router's channel requests are not passed on); empty = as the OLT set it up
+uci:gpon.onu.mc_vlan How the router gets the TV (multicast): u = untagged, 0-4094[@0-7][:1-4094] = on that VLAN with optional egress PCP and OLT source VLAN (e.g. 43@5:40), x = not delivered (the router's channel requests are not passed on); empty = as the OLT set it up
 uci:gpon.onu.mcast_vlan The VLAN the router gets the operator's multicast (TV) on: A[@P] = every multicast VLAN as VLAN A (optional 802.1p priority P 0-7), A[@P]:M = the same, and the operator's multicast VLAN M admitted (router side first, as tvlan; VLAN 1-4094, e.g. 43@5:40); empty = as the OLT set it up
 uci:gpon.onu.igmp_version IGMP version for multicast (1, 2 or 3); empty = follow the OLT
 uci:gpon.onu.nto1_vlan N:1 VLAN mode (shared-VLAN MAC learning): auto = enable when tvlan maps multiple router VLANs to one OLT VLAN; 1 = force on; 0 = off (1:1)

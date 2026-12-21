@@ -467,7 +467,7 @@
 {"key": "gpon.@profile.policy", "value": "iop_mask=0", "ok": true},
 {"key": "gpon.@profile.policy", "value": "iop_mask=010", "ok": true},
 {"key": "gpon.@profile.policy", "value": "dying_gasp=off card_identity=all ext_vlan_tpid_8100=on table_with_others=all get_undefined=9_masks", "ok": true},
-{"key": "gpon.@profile.policy", "value": "unknown_class=default absent_instance=default get_undefined=default table_with_others=stock unsupported=default ext_vlan_tpid_8100=off cp_vendor_from_mib=off cp_type_any=off dyn_pwr_later=off ani_g_test_any_select=off activate_keeps_commit=off card_identity=0 iop_mask=16 dying_gasp=on", "ok": true, "why": "every row of the policy once"},
+{"key": "gpon.@profile.policy", "value": "unknown_class=default absent_instance=default get_undefined=default table_with_others=stock unsupported=default ext_vlan_tpid_8100=off cp_vendor_from_mib=off cp_type_any=off dyn_pwr_later=off ani_g_test_any_select=off activate_keeps_commit=off ext_pm_any_parent=off vlan_tag_any_mode=off card_identity=0 iop_mask=16 dying_gasp=on", "ok": true, "why": "every row of the policy once"},
 {"key": "gpon.@profile.policy", "value": "unknown_class=0 create_unknown_class=unknown_class", "ok": true, "why": "W1334 C5: a class the stock ONT lacks answered done with nothing; a Create as unknown_class"},
 {"key": "gpon.@profile.policy", "value": "unknown_class=4 create_unknown_class=0", "ok": true, "why": "W1334 C5: the Create's own word beside unknown_class's"},
 {"key": "gpon.@profile.policy", "value": "create_unknown_class=default", "ok": true},

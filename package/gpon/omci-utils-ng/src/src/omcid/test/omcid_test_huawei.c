@@ -278,3 +278,38 @@ static void t_huawei_models(void)
 		hw_case(&T[i]);
 }
 OMCID_UTEST(t_huawei_models);
+
+/*@ THE HN8145X6N PROFILE'S OWN FACTS: its two behaviours and its four answers for ME 303 (the firmware has no
+ * libomci_ethoam.so, so class 303 is unknown: result 4 for every message type, the OLT's two Sets included) */
+static void t_huawei_hn8145x6n(void)
+{
+	const struct omcid_persona *p = omcid_persona_find("huawei_hn8145x6n");
+	const struct omng_prow *row = NULL;
+	struct omci_msg r;
+	u8 res = 0, c[4];
+	omcid_olt_reset();
+	omcid_test_persona_set(p);
+	expect(p && omcid_persona_quirk(OMCID_PQ_EXT_PM_ANY_PARENT) && omcid_persona_quirk(OMCID_PQ_VLAN_TAG_ANY_MODE),
+	       "huawei hn8145x6n: the model states ext_pm_any_parent and vlan_tag_any_mode");
+	expect(omcid_persona_fixed(303, OMCI_ACT_SET, 0, 0x2000, &res, &row) && res == OMCI_MR_UNKNOWN_ME,
+	       "huawei hn8145x6n: Set 303 #0 mask 0x2000 is a fixed answer 4");
+	res = 0;
+	expect(omcid_persona_fixed(303, OMCI_ACT_SET, 0, 0xc000, &res, &row) && res == OMCI_MR_UNKNOWN_ME,
+	       "huawei hn8145x6n: Set 303 #0 mask 0xc000 is a fixed answer 4");
+	if (omcid_test_cli_env(HW_TMPL)) {
+		u8 a, g;
+		(void)omcid_mib_origin(omcid_test_cli_mib(), OMCID_ORIGIN_OLT);
+		set_be16(c, 0x2000);
+		c[2] = 0;
+		c[3] = 0;
+		a = hreq(OMCI_ACT_SET, 303, 0, c, 4);
+		set_be16(c, 0x8000);
+		g = hreq(OMCI_ACT_GET, 303, 0, c, 2);
+		expect(a == OMCI_MR_UNKNOWN_ME && g == OMCI_MR_UNKNOWN_ME && !mib_me_find(omcid_test_cli_mib(), 303, 0),
+		       "huawei hn8145x6n: dispatch answers ME 303 #0 Set and Get 4, nothing made");
+	} else {
+		expect(0, "huawei hn8145x6n: the PPTP template builds under the model");
+	}
+	hend();
+}
+OMCID_UTEST(t_huawei_hn8145x6n);

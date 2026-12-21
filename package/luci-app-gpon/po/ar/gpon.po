@@ -22753,3 +22753,19 @@ msgstr "يجب أن يكون معرّف جدول التوجيه بين 1 و252"
 
 msgid "Invalid routing table name"
 msgstr "اسم جدول التوجيه غير صالح"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:328
+msgid "Extended PM parent classes"
+msgstr "فئات الأصل لمراقبة الأداء الموسعة"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:329
+msgid "The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown parent with a parameter error, as this model does."
+msgstr "تقبل مراقبة الأداء الموسعة لدى OLT فئات الأصل PPTP Ethernet وxDSL والجسر ومنفذ الجسر وANI-G وGEM وVEIP، وتجيب على فئة أصل غير معروفة بخطأ معامل، كما يفعل هذا الطراز."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:330
+msgid "VLAN tagging operation modes"
+msgstr "أوضاع عملية وسم VLAN"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:331
+msgid "The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity."
+msgstr "تقبل عملية وسم VLAN لدى OLT جميع أوضاع التشغيل، بما في ذلك VLAN الأصلية، وتتحقق من الارتباط فقط لواجهات PPTP Ethernet وxDSL UNI، كما يفعل هذا الطراز. يُحفظ الوضع الذي لا تستطيع الوحدة تشغيله مع الكيان."

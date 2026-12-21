@@ -268,7 +268,7 @@ const struct profile_fact PROFILE_FACTS[] = {
 PROFILE_TABLE(struct profile_fact, PROFILE_FACTS, PROFILE_FACTS_N);
 
 /*@ PROFILE_POLICY (W1334 §5.5 "THE TABLES", §5.5.2 F1) — THE VOCABULARY of the answer policy and its ONE HOME: the slots of a
- * model's or a family's `policy` and their words, the six behaviours, a model's `unsupported`, and the settings the pages show
+ * model's or a family's `policy` and their words, the behaviours, a model's `unsupported`, and the settings the pages show
  * beside them. The library loader (omcid_library.c) and the compiler (presets/lib_dist.py, through tools/profile_fields_src.py,
  * the one reader of this source) read it; neither keeps a list of its own — nor does the owner's grammar: an item of the
  * custom profile's `list policy` is NAME=WORD of these rows (omng_prof_rows.c, W1334 §5.6 step 6), each replacing ONE slot,
@@ -292,7 +292,7 @@ enum profile_policy_row {
 	PP_TABLE_WITH_OTHERS,                     /* (omcid_persona.h OMCID_POL_*) */
 	PP_UNSUPPORTED,
 	PP_EXT_VLAN_TPID_8100, PP_CP_VENDOR_FROM_MIB, PP_CP_TYPE_ANY, PP_DYN_PWR_LATER, PP_ANI_G_TEST_ANY_SELECT,   /* behaviours */
-	PP_ACTIVATE_KEEPS_COMMIT,
+	PP_ACTIVATE_KEEPS_COMMIT, PP_EXT_PM_ANY_PARENT, PP_VLAN_TAG_ANY_MODE,
 	PP_CARD_IDENTITY, PP_IOP_MASK, PP_DYING_GASP,
 	PP__N
 };
@@ -317,6 +317,8 @@ const struct profile_policy PROFILE_POLICY[PP__N] = {
 	[PP_DYN_PWR_LATER] = { "dyn_pwr_later", "behaviour", "answers", "off|on", NULL, "Power saving, newer layout", "Off|On", "Power saving is reported in the newer layout; the module itself never sleeps." },
 	[PP_ANI_G_TEST_ANY_SELECT] = { "ani_g_test_any_select", "behaviour", "answers", "off|on", NULL, "Optical test of any kind", "Off|On", "Any optical test the OLT asks for runs the self test." },
 	[PP_ACTIVATE_KEEPS_COMMIT] = { "activate_keeps_commit", "behaviour", "answers", "off|on", NULL, "Activation keeps the commit", "Off|On", "When the OLT activates the other software image, the module reports it running and keeps the committed one, as this model does. Until the OLT commits it, a restart of the module comes back on the committed image." },
+	[PP_EXT_PM_ANY_PARENT] = { "ext_pm_any_parent", "behaviour", "answers", "off|on", NULL, "Extended PM parent classes", "Off|On", "The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown parent with a parameter error, as this model does." },
+	[PP_VLAN_TAG_ANY_MODE] = { "vlan_tag_any_mode", "behaviour", "answers", "off|on", NULL, "VLAN tagging operation modes", "Off|On", "The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity." },
 	[PP_CARD_IDENTITY] = { "card_identity", "setting", "values", "0|1|all", NULL, "Card identity", "Off|The ONT version on every card|The ONT version, vendor ID and equipment ID on every card", "The OLT reads a hardware version for the module and again for each of its cards. Some OLTs refuse the module when the two differ after the ONT Version was copied from the operator's ONT. \"Version = ONT Version\" copies the ONT Version to every card; the third choice also copies the vendor and equipment ID, when all three are set. Use it only if the OLT refuses the module after the identity was copied. It does nothing while the ONT Version is empty." },
 	[PP_IOP_MASK] = { "iop_mask", "setting", "iop", NULL, "num:0:4294967295", "Compatibility switches", NULL, "One switch per bit of the compatibility mask the GPON service starts with; each switch shows its bit value." },
 	[PP_DYING_GASP] = { "dying_gasp", "setting", "leave", "on|off", NULL, "Dying Gasp", "Announce it|Do not announce it", "A Dying Gasp tells the OLT that the module is about to go off the line, so the OLT does not report a fault." },
