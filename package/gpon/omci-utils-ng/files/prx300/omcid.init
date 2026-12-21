@@ -4,6 +4,10 @@ START=13
 STOP=10
 USE_PROCD=1
 
+# Named routing table for the TR-069 management interface (pon_mgmt)
+MGMT_ROUTE_TABLE="tr069"
+MGMT_ROUTE_TABLE_ID="101"
+
 find_fw_zone() {
 	local target="$1" i=0 name
 	while name=$(uci -q get "firewall.@zone[$i].name"); do
@@ -50,6 +54,17 @@ uci_del_if_set() {
 		return 0
 	fi
 	return 1
+}
+
+# Make sure the named management routing table is declared in rt_tables
+# (rt_tables is a conffile and an upgraded installation keeps its own copy)
+ensure_mgmt_route_table() {
+	awk -v n="$MGMT_ROUTE_TABLE" '
+		/^[[:space:]]*#/ { next }
+		NF >= 2 && $2 == n { found = 1; exit }
+		END { exit !found }' /etc/iproute2/rt_tables 2>/dev/null && return 0
+	[ -w /etc/iproute2/rt_tables ] || return 1
+	printf '%s\t%s\n' "$MGMT_ROUTE_TABLE_ID" "$MGMT_ROUTE_TABLE" >> /etc/iproute2/rt_tables
 }
 
 ensure_br_lan_lct_port() {
@@ -251,6 +266,7 @@ reconcile_mgmt_iface() {
 	z=$(find_wan_zone)
 
 	if [ "$valid" = "1" ]; then
+		ensure_mgmt_route_table
 		if [ -z "$(uci -q get network.mgmt)" ]; then
 			uci set network.mgmt='interface'
 			uci set network.mgmt.device='pon_mgmt'
@@ -258,10 +274,14 @@ reconcile_mgmt_iface() {
 			uci set network.mgmt.defaultroute='1'
 			uci set network.mgmt.metric='100'
 			uci set network.mgmt.peerdns='0'
+			uci set network.mgmt.ip4table="$MGMT_ROUTE_TABLE"
+			uci set network.mgmt.ip6table="$MGMT_ROUTE_TABLE"
 			net_changed=1
-		elif [ "$(uci -q get network.mgmt.device)" != "pon_mgmt" ]; then
-			uci set network.mgmt.device='pon_mgmt'
-			net_changed=1
+		else
+			# Keep the management interface and its routing table owned by omcid
+			uci_set_if_diff "network.mgmt.device" "pon_mgmt" && net_changed=1
+			uci_set_if_diff "network.mgmt.ip4table" "$MGMT_ROUTE_TABLE" && net_changed=1
+			uci_set_if_diff "network.mgmt.ip6table" "$MGMT_ROUTE_TABLE" && net_changed=1
 		fi
 
 		if [ -n "$z" ]; then
