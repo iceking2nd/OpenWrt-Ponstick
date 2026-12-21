@@ -59,6 +59,9 @@ void __init plat_mem_setup(void)
 {
 	const void *fdt = saturn_get_fdt();
 
+	/* Disarm any boot-time rollback watchdog armed by U-Boot (300s WDT_LD=0x493e0) */
+	writel(0, SATURN_WDT_BASE + 0x00);
+
 	if (fdt)
 		__dt_setup_arch((void *)fdt);
 

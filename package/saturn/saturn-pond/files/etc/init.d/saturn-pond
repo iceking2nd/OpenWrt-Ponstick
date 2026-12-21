@@ -57,12 +57,12 @@ str_to_hex_array() {
 }
 
 mac_inc() {
-	awk -F':' -v m="$1" 'BEGIN {
-		n = split(m, a, ":")
-		if (n != 6) { print m; exit }
-		last = (strtonum("0x" a[6]) + 1) % 256
-		printf "%s:%s:%s:%s:%s:%02x\n", a[1], a[2], a[3], a[4], a[5], last
-	}'
+	local m="$1" prefix last next
+	prefix="${m%:*}"
+	last="${m##*:}"
+	[ "$prefix" != "$m" ] || { echo "$m"; return; }
+	next=$(( (0x$last + 1) % 256 ))
+	printf '%s:%02x\n' "$prefix" "$next"
 }
 
 sync_uci_and_scfg() {
