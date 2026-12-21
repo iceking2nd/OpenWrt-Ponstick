@@ -1359,3 +1359,173 @@ static void t_w874_pm(void)
 	mib_free(&E.mib);
 }
 OMCID_UTEST(t_w874_pm);
+
+/*@ PRX300 (omcid_pm.h OMCID_PM_*): MaxLinear's PM rules against stock2's — the clamp of a driver-kept count narrowed into its
+ * attribute (8311 omcid @0x2fcc0), and Synchronize time clearing an INTERNAL class's intervals with a new baseline
+ * (pm_me_reset @0x30930). With no rule set every answer stays stock2's. */
+static void t_pm_maxlinear_rules(void)
+{
+	struct omci_msg r;
+	struct pf_ans *a;
+	struct me *ctp;
+	u8 c[16];
+	env();
+	omcid_pm_set_rules(0);
+	/* ---- 312: a FEC count over 32 bits (XGS-PON's ~4.5e9 codewords in an interval) */
+	parent(263, 0x8001);
+	mk_thr(8, 0x71, 0x78);
+	a = ans(PM_IOC_GTC_STATUS_GET, 0, 1);
+	a->img[0] = 1;
+	a = ans(PM_IOC_GTC_COUNTER_GET, 2, 42);
+	put64w(a->img, 0x28 / 4u, 0x0000000100000005ull);   /* corrected bytes */
+	put64w(a->img, 0x30 / 4u, 7u);                      /* corrected codewords */
+	put64w(a->img, 0x40 / 4u, 4511704527ull);           /* total codewords */
+	expect(create_pm(312, 0x8001, 8) == OMCI_MR_OK, "rules: 312 create");
+	get(OMCI_ACT_GET, 312, 0x8001, 0x3c00, &r);
+	expect(r.content[0] == OMCI_MR_OK && get_be32(r.content + 3) == 5u && get_be32(r.content + 7) == 7u &&
+	       get_be32(r.content + 15) == (u32)4511704527ull, "rules 0 (stock2): 312 counts over 32 bits keep their low 32");
+	omcid_pm_set_rules(OMCID_PM_CLAMP);
+	get(OMCI_ACT_GET, 312, 0x8001, 0x3c00, &r);
+	expect(r.content[0] == OMCI_MR_OK && get_be32(r.content + 3) == 0xffffffffu && get_be32(r.content + 7) == 7u &&
+	       get_be32(r.content + 15) == 0xffffffffu, "OMCID_PM_CLAMP: 312 counts over 32 bits read 0xffffffff, the rest exact");
+	/* ---- 267: a byte count over the 5-byte attribute */
+	ctp = mib_me_create(&E.mib, 268, 0x0300, NULL);
+	expect(ctp != NULL, "rules: CTP 268 created");
+	if (!ctp)
+		return;
+	set_be16(ctp->data, 1100);
+	expect(omci_qos_map_explicit(&E.ctx, QOS_MAP_GEMCTP, 0x0300, (1100u << 16) | 17u) == OMCI_API_SUCCESS, "rules: CTP map");
+	a = ans(PM_IOC_GEM_COUNTER_GET, 3, 8);
+	put64w(a->img, 0, 0x20u);                            /* rx_frames */
+	put64w(a->img, 2, 0x0000012300000000ull);            /* rx_bytes: over 40 bits */
+	mk_thr(6, 0x61, 0x68);
+	expect(create_pm(267, 0x0300, 6) == OMCI_MR_OK, "rules: 267 create");
+	omcid_pm_set_rules(0);
+	get(OMCI_ACT_GET, 267, 0x0300, 0x0c00, &r);
+	expect(r.content[0] == OMCI_MR_OK && ben(r.content + 3, 5) == 0x20u && ben(r.content + 8, 5) == 0x2300000000ull,
+	       "rules 0: 267 received blocks keep their low 40 bits");
+	omcid_pm_set_rules(OMCID_PM_CLAMP);
+	get(OMCI_ACT_GET, 267, 0x0300, 0x0c00, &r);
+	expect(r.content[0] == OMCI_MR_OK && ben(r.content + 3, 5) == 0x20u && ben(r.content + 8, 5) == 0xffffffffffull,
+	       "OMCID_PM_CLAMP: 267 received blocks read the 5-byte maximum, received packets exact");
+	/* ---- 334 (INTERNAL) across Synchronize time */
+	parent(11, 1);
+	omci_map_explicit(&E.ctx, OMCI_MAP_PPTPETHUNI, 1, 0);
+	mk_thr(7, 100, 0x1000);
+	ext_answers(50, 10, 0x100);
+	ext_ctrl(c, 7, 11, 1, 0, 0, 0);
+	expect(req(OMCI_ACT_CREATE, 334, 9, c, 16, &r) == 0 && r.content[0] == OMCI_MR_OK, "rules: 334 create");
+	ext_answers(200, 10, 0x105);
+	omcid_pm_tick(&E.ctx, &E.mib, 1000);
+	omcid_pm_interval_end_event(&E.ctx, &E.mib);         /* history: drop 150 */
+	ext_answers(260, 10, 0x107);
+	omcid_pm_tick(&E.ctx, &E.mib, 1000);                 /* current: drop 60 */
+	omcid_pm_set_rules(0);
+	omcid_pm_sync_reset(&E.ctx, &E.mib);
+	get(OMCI_ACT_GET_CURRENT, 334, 9, 0x2000, &r);
+	expect(get_be32(r.content + 3) == 60u, "rules 0: Synchronize time keeps 334's current interval (drop 60)");
+	get(OMCI_ACT_GET, 334, 9, 0xa000, &r);
+	expect(r.content[3] == 0 && get_be32(r.content + 4) == 150u, "rules 0: and its previous interval (drop 150)");
+	omcid_pm_set_rules(OMCID_PM_SYNC_CLEARS);
+	omcid_pm_sync_reset(&E.ctx, &E.mib);
+	get(OMCI_ACT_GET_CURRENT, 334, 9, 0x3000, &r);
+	expect(get_be32(r.content + 3) == 0u && get_be32(r.content + 7) == 0u, "OMCID_PM_SYNC_CLEARS: 334 current 0 after it");
+	get(OMCI_ACT_GET, 334, 9, 0xa000, &r);
+	expect(r.content[3] == 0 && get_be32(r.content + 4) == 0u, "OMCID_PM_SYNC_CLEARS: 334 previous interval 0 after it");
+	ext_answers(300, 10, 0x108);
+	omcid_pm_tick(&E.ctx, &E.mib, 1000);
+	get(OMCI_ACT_GET_CURRENT, 334, 9, 0x3000, &r);
+	expect(get_be32(r.content + 3) == 40u && get_be32(r.content + 7) == 1u,
+	       "OMCID_PM_SYNC_CLEARS: the next tick counts from the sync's baseline (drop 260 -> 300, octets +1)");
+	/* the clamp narrows what the OLT reads, never an INTERNAL class's absolute snapshot: the LAN totals here are over 32 bits
+	 * (cv: word i+1 in the high half), so a clamped 4-byte snapshot would stop at 0xffffffff and count nothing */
+	omcid_pm_set_rules(OMCID_PM_CLAMP | OMCID_PM_SYNC_CLEARS);
+	ext_answers(320, 10, 0x10b);
+	omcid_pm_tick(&E.ctx, &E.mib, 1000);
+	get(OMCI_ACT_GET_CURRENT, 334, 9, 0x3000, &r);
+	expect(get_be32(r.content + 3) == 60u && get_be32(r.content + 7) == 4u,
+	       "OMCID_PM_CLAMP: 334 still counts from its over-32-bit LAN totals (drop 300 -> 320, octets +3)");
+	omcid_pm_set_rules(0);
+}
+OMCID_UTEST(t_pm_maxlinear_rules);
+
+/*@ PRX300 OMCID_PM_EXT_UNI (omcid_pm.h): the extended PM on a UNI-side bridge port (this OLT's 425s: parent 47, one per
+ * direction) and on a PPTP UNI (334, both directions) reports the UNI's own counts as 8311's libponnet name table does —
+ * drop events, broadcast, multicast, CRC errored (upstream), undersize and oversize frames — and a PPTP parent's upstream
+ * frames do not count the oversize ones twice. Without the rule every answer stays stock2's. The LAN totals move +5 in every
+ * field (cv), the SCE counts +7 (the bridge port's frames sent, and a PPTP parent's upstream SCE drop share), TMU not at all. */
+/* add `add` to one lan_cnt_val field (its byte offset) of the LAN total answer image */
+static void lan_bump(u32 byte, u32 add)
+{
+	for (u32 i = 0; i < F.nans; i++)
+		if (F.ans[i].cmd == PM_IOC_LAN_TOTAL_COUNTER_GET)
+			F.ans[i].img[byte / 4u + 1u] += add;
+}
+
+static void t_pm_ext_uni(void)
+{
+	struct omci_msg r;
+	u8 c[16];
+	env();
+	parent(11, 1);
+	omci_map_explicit(&E.ctx, OMCI_MAP_PPTPETHUNI, 1, 0);
+	bridge_port(0x0003, 1, 1, 5, 0, 0);   /* a UNI-side bridge port on PPTP 1: index 5, table row LAN port 0 (the PRX126's zero row) */
+	for (u32 on = 0; on < 2u; on++) {
+		u16 base = (u16)(on ? 0x20 : 0x10);
+		u64 v;
+		omcid_pm_set_rules(on ? OMCID_PM_EXT_UNI : 0u);
+		ext_answers(0, 40, 0x300);
+		ext_ctrl(c, 0, 47, 0x0003, 0, 0, 2);
+		expect(req(OMCI_ACT_CREATE, 425, base + 1, c, 16, &r) == 0 && r.content[0] == OMCI_MR_OK, "ext uni: 425 DS on 47");
+		ext_ctrl(c, 0, 47, 0x0003, 0, 0, 0);
+		expect(req(OMCI_ACT_CREATE, 425, base + 2, c, 16, &r) == 0 && r.content[0] == OMCI_MR_OK, "ext uni: 425 US on 47");
+		ext_ctrl(c, 0, 11, 1, 0, 0, 0);
+		expect(req(OMCI_ACT_CREATE, 334, base + 3, c, 16, &r) == 0 && r.content[0] == OMCI_MR_OK, "ext uni: 334 US on 11");
+		ext_ctrl(c, 0, 11, 1, 0, 0, 2);
+		expect(req(OMCI_ACT_CREATE, 334, base + 4, c, 16, &r) == 0 && r.content[0] == OMCI_MR_OK, "ext uni: 334 DS on 11");
+		ext_answers(0, 47, 0x305);
+		/* the counts sent move +8, those received +5: a direction mixed up shows */
+		lan_bump(LAN_TX_DROP, 3u); lan_bump(LAN_SCE_TX_BC, 3u); lan_bump(LAN_SCE_TX_MC, 3u); lan_bump(LAN_TX1519, 3u);
+		lan_bump(LAN_TX_UNDERSIZED_PRX, 3u);
+		omcid_pm_tick(&E.ctx, &E.mib, 1000);
+		/* 425 DS on the bridge port: 3 drop 4 octets 5 frames 6 bc 7 mc 8 crc 9 under 10 over (mask 0x3fc0) */
+		get(OMCI_ACT_GET_CURRENT, 425, base + 1, 0x2000, &r);
+		v = ben(r.content + 3, 8);
+		expect(r.content[0] == OMCI_MR_OK && v == (on ? 8u : 0u), on ? "EXT_UNI 425 DS: drop events = the UNI's tx drops (8)"
+									      : "rules 0: 425 DS on a bridge port: no drop events");
+		get(OMCI_ACT_GET_CURRENT, 425, base + 1, 0x0e00, &r);   /* 5 frames, 6 broadcast, 7 multicast (a baseline Get holds 3 x 8 bytes) */
+		expect(r.content[0] == OMCI_MR_OK && ben(r.content + 3, 8) == 7u && ben(r.content + 11, 8) == (on ? 8u : 0u) &&
+		       ben(r.content + 19, 8) == (on ? 8u : 0u),
+		       on ? "EXT_UNI 425 DS: frames 7 (SCE), broadcast 8, multicast 8"
+			  : "rules 0: 425 DS on a bridge port: frames 7, no broadcast or multicast (stock2)");
+		get(OMCI_ACT_GET_CURRENT, 425, base + 1, 0x01c0, &r);   /* 8 CRC, 9 undersize, 10 oversize */
+		expect(r.content[0] == OMCI_MR_OK && ben(r.content + 3, 8) == 0u && ben(r.content + 11, 8) == (on ? 8u : 0u) &&
+		       ben(r.content + 19, 8) == (on ? 8u : 0u),
+		       on ? "EXT_UNI 425 DS: CRC 0, undersize 8, oversize 8" : "rules 0: 425 DS on a bridge port: no CRC, undersize, oversize");
+		get(OMCI_ACT_GET_CURRENT, 425, base + 2, 0x2000, &r);
+		expect(r.content[0] == OMCI_MR_OK && ben(r.content + 3, 8) == (on ? 5u : 0u),
+		       on ? "EXT_UNI 425 US: drop events = the UNI's rx drops (5)" : "rules 0: 425 US on a bridge port: no drop events");
+		get(OMCI_ACT_GET_CURRENT, 425, base + 2, 0x0e00, &r);
+		expect(r.content[0] == OMCI_MR_OK && ben(r.content + 3, 8) == 5u && ben(r.content + 11, 8) == (on ? 5u : 0u) &&
+		       ben(r.content + 19, 8) == (on ? 5u : 0u),
+		       on ? "EXT_UNI 425 US: frames 5, broadcast 5, multicast 5" : "rules 0: 425 US on a bridge port: frames 5, no broadcast or multicast");
+		get(OMCI_ACT_GET_CURRENT, 425, base + 2, 0x01c0, &r);
+		expect(r.content[0] == OMCI_MR_OK && ben(r.content + 3, 8) == (on ? 5u : 0u) && ben(r.content + 11, 8) == (on ? 5u : 0u) &&
+		       ben(r.content + 19, 8) == (on ? 5u : 0u),
+		       on ? "EXT_UNI 425 US: CRC 5, undersize 5, oversize 5" : "rules 0: 425 US on a bridge port: no CRC, undersize, oversize");
+		/* 334 (4-byte counters) US on the PPTP UNI: drop = TMU + SCE {3} (stock2: 0 + 7) or the UNI's rx drops (5) */
+		get(OMCI_ACT_GET_CURRENT, 334, base + 3, 0x3840, &r);   /* 3 drop, 4 octets, 5 frames, 10 oversize */
+		expect(r.content[0] == OMCI_MR_OK && get_be32(r.content + 3) == (on ? 5u : 7u) && get_be32(r.content + 11) == (on ? 10u : 15u) &&
+		       get_be32(r.content + 15) == 5u,
+		       on ? "EXT_UNI 334 US on a PPTP UNI: drop 5 (rx drops), frames = good + FCS (10), oversize 5"
+			  : "rules 0: 334 US on a PPTP UNI: drop 7 (TMU + SCE), frames = rx + FCS + oversized (15), oversize 5");
+		get(OMCI_ACT_GET_CURRENT, 334, base + 4, 0x2000, &r);
+		expect(r.content[0] == OMCI_MR_OK && get_be32(r.content + 3) == (on ? 8u : 0u),
+		       on ? "EXT_UNI 334 DS on a PPTP UNI: drop 8 (tx drops)" : "rules 0: 334 DS on a PPTP UNI: drop 0 (the TMU queues')");
+		get(OMCI_ACT_GET_CURRENT, 334, base + 4, 0x00c0, &r);   /* 9 undersize, 10 oversize */
+		expect(r.content[0] == OMCI_MR_OK && get_be32(r.content + 3) == (on ? 8u : 0u) && get_be32(r.content + 7) == (on ? 8u : 0u),
+		       on ? "EXT_UNI 334 DS on a PPTP UNI: undersize 8, oversize 8" : "rules 0: 334 DS on a PPTP UNI: undersize 0, oversize 0");
+	}
+	omcid_pm_set_rules(0);
+}
+OMCID_UTEST(t_pm_ext_uni);

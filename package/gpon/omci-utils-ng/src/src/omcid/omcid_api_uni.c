@@ -15,6 +15,8 @@
 #include "omcid_misc.h"   /* omci_api_dotx_port_ext_pkg_pptp_eth_uni_update (one copy) */
 #include "omcid_qos.h"   /* omci_api_uni2lan / omci_api_lport2port (one copy) */
 #include "../common/omng_host_lane.h"   /*@ the 0x00 lane's six values: THE host lane (W1441 LP) */
+#include "gpon/prx300.h"   /* PRX300_LAN_SPEED_10000: the backend's 10G, the same number as ours */
+_Static_assert(OMCID_LAN_SPEED_10000 == PRX300_LAN_SPEED_10000, "the 10G LAN speed: omcid's and the PRX300 backend's");
 #include "base/base.h"
 #include <string.h>
 
@@ -616,6 +618,7 @@ int omci_api_pptp_ethernet_uni_sensed_type_get(struct omci_ctx *ctx, u16 me_id, 
 	case 1: *sensed = 22; break;
 	case 2: case 3: *sensed = 23; break;
 	case 4: case 5: *sensed = 47; break;
+	case OMCID_LAN_SPEED_10000: *sensed = 49; break;   /* ours: the PRX300 10GBASE-R port (omcid_uni.h) */
 	case 0:
 		*sensed = (c.mode == 2 || c.mode - 6u < 2u || c.mode - 10u < 4u) ? 24 : 47;
 		break;

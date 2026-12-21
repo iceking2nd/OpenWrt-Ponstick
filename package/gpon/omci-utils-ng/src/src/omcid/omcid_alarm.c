@@ -16,6 +16,7 @@
  * The group's reset hook empties it at MIB build (ctx NULL) and applies stock2's MIB-Reset rules (ctx set).
  */
 #include "omcid_alarm.h"
+#include "omcid_uni.h"       /* OMCID_LAN_SPEED_10000: a link-state event's 10G speed */
 #include "omcid_present.h"   /*@ W1440 S4c: a bound entity's notifications, an internal one's silence */
 #include "omcid_pool.h"      /* the Get-all-alarms snapshot past its static part */ /*@ W874 */
 #include "omcid_loopdet.h"   /* ME 65528: its timers ride on this group's tick, its event 21 on the switch below */
@@ -155,6 +156,15 @@ static bool g_enabled = true;    /* omci_processing_enable (stock2 ctx+1872) */
 static u64  g_now;               /* the last tick */
 static omcid_notify_fn g_hook;
 
+/* Notifications emitted inside a request handler wait here until the response is on the wire. */
+#define OMCID_NOTIFY_HELD_MAX 8u
+static struct notify_held {
+	u16 len;
+	u8  frame[OMCI_FRAME_MAX];
+} g_held_notify[OMCID_NOTIFY_HELD_MAX];
+static u8 g_held_n;
+static u8 g_hold_depth;
+
 /* ---- helpers ---------------------------------------------------------------------------------------------- */
 
 static const struct me_attr *attr_find(const struct me_class *cls, u8 n)
@@ -220,8 +230,44 @@ void omcid_notify_hook_set(omcid_notify_fn fn) { g_hook = fn; }
 static omcid_rxlow_fn g_rxlow;
 void omcid_rxlow_hook_set(omcid_rxlow_fn fn) { g_rxlow = fn; }
 
+void omcid_notify_hold(bool on)
+{
+	if (on) {
+		if (g_hold_depth < 255u)
+			g_hold_depth++;
+	} else if (g_hold_depth) {
+		g_hold_depth--;
+	}
+}
+
+u32 omcid_notify_held(void) { return g_held_n; }
+
+int omcid_notify_release(struct omci_ctx *ctx)
+{
+	int rc = 0;
+	if (g_hold_depth)
+		return 0;
+	for (u8 i = 0; i < g_held_n; i++) {
+		int r = g_hook ? g_hook(ctx, g_held_notify[i].frame, g_held_notify[i].len) : 0;
+		if (r && !rc)
+			rc = r;
+	}
+	g_held_n = 0;
+	return rc;
+}
+
 int omcid_notify_issue(struct omci_ctx *ctx, const u8 *frame, u32 len)
 {
+	if (g_hold_depth) {
+		if (!frame || len > OMCI_FRAME_MAX)
+			return -EINVAL;
+		if (g_held_n >= OMCID_NOTIFY_HELD_MAX)
+			return -ENOBUFS;
+		g_held_notify[g_held_n].len = (u16)len;
+		memcpy(g_held_notify[g_held_n].frame, frame, len);
+		g_held_n++;
+		return 0;
+	}
 	return g_hook ? g_hook(ctx, frame, len) : 0;
 }
 
@@ -917,6 +963,7 @@ int omcid_alarm_onu_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 len)
 			case 1: l.cfg = 1; break;
 			case 2: l.cfg = 2; break;
 			case 4: case 5: l.cfg = 3; break;
+			case OMCID_LAN_SPEED_10000: l.cfg = 4; break;   /* ours: 10 Gb/s Ethernet (PRX300, omcid_uni.h) */
 			default: l.cfg = 0; break;
 			}
 			if (get_be32(data + 16) == 2)

@@ -168,7 +168,9 @@ int omcid_core_handle(struct omci_ctx *ctx, struct mib *mib, const u8 *frame, u3
 			log("service_retransmission - omci_msg_send failed", 0);
 		return 0;
 	}
+	omcid_notify_hold(true);
 	rc = msg_handle(ctx, mib, frame, len, rsp, sizeof rsp);
+	omcid_notify_hold(false);
 	if (g_failsafe && omcid_msg_handle_failed()) {
 		if (log)
 			log("ActionThread - Got the %d error from msg_handle in failsafe mode", rc);
@@ -183,6 +185,7 @@ int omcid_core_handle(struct omci_ctx *ctx, struct mib *mib, const u8 *frame, u3
 	} else if (rc < 0 && log) {
 		log("msg_handle: %d", rc);
 	}
+	(void)omcid_notify_release(ctx);
 	/* THE IDENTIFICATION reads the OLT's request once it is answered — its MIB reset opens one, a rule of
 	 * the walk's `identify` list identifies (omcid_olt.h; nothing without a persona stating modes). A retransmission above is
 	 * no new request */

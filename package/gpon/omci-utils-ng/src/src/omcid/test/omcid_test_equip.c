@@ -1189,6 +1189,14 @@ static void t_eq_ani_g_get(void)
 	data[11] = data[12] = 0x55;
 	expect(omcid_equip_volatile_read(&ctx, a, data, 0x0044, true) == OMCI_MR_OK && cap.n == 0 && get_be16(data + 11) == 0 &&
 	       get_be16(data + 17) == 0, "ani-g upload read: attrs 10/14 = 0, no optic ioctl (stock2 ctx+1304)");
+	/* a PRX300 (omcid_main.c): the upload reads them as a Get does, as the operator's ONT uploads them */
+	omcid_equip_upload_levels_set(true);
+	cap.n = 0;
+	memcpy(data, a->data, sizeof data);
+	expect(omcid_equip_volatile_read(&ctx, a, data, 0x0044, true) == OMCI_MR_OK && cap.n == 2 && get_be16(data + 11) == 5000 &&
+	       get_be16(data + 17) == 1416, "ani-g upload read, upload_levels: attrs 10/14 read live (5000, 1416), 2 optic ioctls");
+	expect(get_be16(a->data + 11) == 0 && get_be16(a->data + 17) == 0, "ani-g upload read, upload_levels: nothing stored");
+	omcid_equip_upload_levels_set(false);
 	resp_clear();
 	resp_add(CAP_OPTIC, OMCID_IOC_BOSA_RX_STATUS_GET, -5, NULL, 0);
 	set_be16(c, 0x0040);
@@ -1197,6 +1205,38 @@ static void t_eq_ani_g_get(void)
 	eq_done();
 }
 OMCID_UTEST(t_eq_ani_g_get);
+
+/* a PRX300 (omcid_main.c, omcid_equip_uptime_from_boot_set): SysUpTime from the clock's zero, the boot, as the operator's ONT
+ * counts it (the XSR151DK: 8670 at 86.7 s after its boot), not from the daemon's start; hooks_set(NULL) turns both switches off */
+static void t_eq_sysuptime_from_boot(void)
+{
+	struct omci_ctx ctx;
+	static struct mib mib;
+	static struct cap cap;
+	u8 c[2], rsp[OMCI_FRAME_MAX];
+	struct omci_msg r;
+
+	eq_setup(&ctx, &mib, &cap, false, 0xa0);
+	H.clock = 50000000u;     /* the hooks are set 50 s after the boot */
+	hooks_all();
+	H.clock += 12345678u;    /* 12.345678 s later */
+	set_be16(c, 0x0040);
+	xfer(&ctx, &mib, 1, OMCI_ACT_GET, 257, 0, c, 2, rsp, &r);
+	expect(r.content[0] == OMCI_MR_OK && get_be16(r.content + 1) == 0x0040 && get_be32(r.content + 3) == 1234,
+	       "sysuptime: from the hooks' setting by default (1234 x 10 ms)");
+	omcid_equip_uptime_from_boot_set(true);
+	omcid_equip_upload_levels_set(true);
+	xfer(&ctx, &mib, 2, OMCI_ACT_GET, 257, 0, c, 2, rsp, &r);
+	expect(r.content[0] == OMCI_MR_OK && get_be32(r.content + 3) == 6234, "sysuptime from boot: 62.345678 s -> 6234 x 10 ms");
+	omcid_equip_hooks_set(NULL);
+	hooks_all();             /* set again at 62.345678 s */
+	H.clock += 1000000u;
+	xfer(&ctx, &mib, 3, OMCI_ACT_GET, 257, 0, c, 2, rsp, &r);
+	expect(get_be32(r.content + 3) == 100 && !omcid_equip_upload_levels(),
+	       "hooks_set(NULL) turns both switches off: 1 s from the new setting (100), upload levels off");
+	eq_done();
+}
+OMCID_UTEST(t_eq_sysuptime_from_boot);
 
 static void t_eq_ani_g_test(void)
 {

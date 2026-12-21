@@ -11,6 +11,7 @@
  */
 #include "omcid_test.h"
 #include "omcid_cli.h"
+#include "omcid_sec.h"     /* ME 332 (the dump layout test) */
 #include "omcid_equip.h"
 #include "omcid_uni.h"
 #include "omcid_swimage.h"
@@ -28,6 +29,7 @@
 #include "str/str.h"
 #include "io/io.h"
 #include <errno.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -1243,6 +1245,35 @@ static void t_cli_api_codes(void)
 	cli_env_end();
 }
 OMCID_UTEST(t_cli_api_codes);
+
+/* the MIB page (src/mib/mib.uc) judges a dumped class by its `layout`: 0 = no row of omcid's table (me751.json, generated from
+ * the model's own sources) describes it, so the page takes meg's headers and reports nothing. ME 332 is omcid's own class
+ * (omcid_me_sec.c), outside the model: layout 0 — the page reported "class 332 is not in omcid's table (me751.json)" while it
+ * was layout 1. A model class (ONU-G) stays 1 */
+static void t_cli_dump_layout_outside_model(void)
+{
+	struct mib *mib = calloc(1, sizeof *mib);
+	struct omci_ctx ctx;
+	struct omcid_mer *rec = omcid_mer_scratch();
+	expect(mib != NULL, "dump layout: mib alloc");
+	if (!mib)
+		return;
+	omcid_sec_psk_set("10001234");    /* (ME 332's instance 0 is made with a PSK) */
+	omcid_ident_set(NULL);
+	memset(&ctx, 0, sizeof ctx);
+	ctx.mib = mib;
+	mib_init_ex(&ctx, mib);
+	expect(mib_me_find(mib, OMCID_ME_ENHANCED_SEC_CTRL, 0) != NULL && omcid_model_find(OMCID_ME_ENHANCED_SEC_CTRL) == NULL,
+	       "dump layout: ME 332 instance 0 exists and has no model row");
+	expect(omcid_mer_collect(&ctx, mib, OMCID_ME_ENHANCED_SEC_CTRL, 0, 0, 0xFFFFu, false, rec) == 0 && rec->layout == 0,
+	       "dump layout: ME 332 (omcid's own class, outside the model) -> layout 0");
+	expect(omcid_mer_collect(&ctx, mib, 256, 0, 0, 0xFFFFu, false, rec) == 0 && rec->layout == 1,
+	       "dump layout: ONU-G (a model class) -> layout 1");
+	omcid_sec_psk_set(NULL);
+	mib_free(mib);
+	free(mib);
+}
+OMCID_UTEST(t_cli_dump_layout_outside_model);
 
 
 

@@ -112,6 +112,14 @@ struct omcid_equip_hooks {
 void omcid_equip_hooks_set(const struct omcid_equip_hooks *h);   /* copied; NULL clears every hook. A clock_us hook
                                                                   * read here is the SysUpTime origin. */
 bool omcid_equip_uptime_us(u64 *us);   /* false: no clock hook */
+/* What a PRX300 shows the OLT as its operator's own ONT does (omcid_main.c; the XSR151DK's session: SysUpTime 8670 at
+ * 86.7 s after its boot, its optical levels in its MIB upload). Both off by default (stock2's), and hooks_set(NULL) clears both.
+ * uptime_from_boot: SysUpTime counts from the clock's zero (the boot) instead of from the hooks' setting (the daemon's start).
+ * upload_levels: the MIB upload reads ANI-G's optical signal level and transmit optical level (attributes 10 and 14) as a Get
+ * does, instead of stock2's 0 without a driver read (omcid_equip_volatile_read) */
+void omcid_equip_uptime_from_boot_set(bool on);
+void omcid_equip_upload_levels_set(bool on);
+bool omcid_equip_upload_levels(void);
 const struct omcid_equip_hooks *omcid_equip_hooks_get(void);
 /*@ the OLT type stock2's OLT-G update derives from the OLT's identity (omcid_me_equip.c, update 0x41f6f0 steps 1-2: ALCL ->
  * "0"/"1"/"2" by its version, another named vendor -> "0", four spaces -> nothing), stored through olt_type_get / _set when it

@@ -29,6 +29,12 @@
 #define OMCID_IOC_LAN_802_1X_AUTH_SET 0x80080725u /* {u32 lport; u32 state} 8 B; stock2 litpool 0x443600 */
 #define OMCID_IOC_ONU_PORTMAP_GET    0x400c0111u /*@ onu_portmap 12 B (common magic 1 nr 0x11); SPEC_ioctl_abi D3 */
 
+/* ours: the 10 Gb/s LAN speed, beyond the Falcon driver's enum lan_mode_speed (it ends at 5 = 2500 and 6 = UNKNOWN; Falcon
+ * never reports 7). The PRX300 backend's 10GBASE-R host link (lib/gpon/prx300.h PRX300_LAN_SPEED_10000, asserted equal in
+ * omcid_api_uni.c) in a LAN config's speed_mode and a link-state event's speed: ME 11 Sensed type 49 (G.988 10G Ethernet,
+ * what MaxLinear's own omcid reports for this port) and Configuration ind 0x04 (10 Gb/s Ethernet full duplex). */
+#define OMCID_LAN_SPEED_10000 7u
+
 /* the driver structs (DATA: mod_onu DWARF, struct_offset.py --ko src_onu_r649/mod_onu.ko --dump). Native members,
  * no padding: a field read back through the struct is endian-faithful on host and mips. */
 struct lan_port_cfg_751 {        /* 52 B */
@@ -39,7 +45,8 @@ struct lan_port_cfg_751 {        /* 52 B */
 	u32 mode;                    /* 0x10 enum lan_mode_interface: 0 OFF, 14 TBI_MAC, 15 TBI_PHY */
 	u32 duplex_mode;             /* 0x14 enum lan_mode_duplex: 0 AUTO, 1 FULL, 2 HALF */
 	u32 flow_control_mode;
-	u32 speed_mode;              /* 0x1c enum lan_mode_speed: 0 AUTO 1 10 2 100 3 200 4 1000 5 2500 */
+	u32 speed_mode;              /* 0x1c enum lan_mode_speed: 0 AUTO 1 10 2 100 3 200 4 1000 5 2500 (6 UNKNOWN; 7 10G:
+	                              * OMCID_LAN_SPEED_10000) */
 	u8  tx_clk_dly;
 	u8  rx_clk_dly;
 	u16 max_frame_size;          /* 0x22 */

@@ -516,7 +516,7 @@ int omci_api_gem_port_pmhd_cnt_reset(struct omci_ctx *ctx, u32 gpix)
  * stock2 cnt_get @0x43acec: FIO_GTC_STATUS_GET first; ds_fec_enable (word 0) == 0 -> all outputs 0, success; else
  * GTC_COUNTER_GET {reset ? 480 : 0, curr} -> the LOW words of fec_error_corr, fec_words_corr, fec_words_uncorr,
  * fec_words_total, and the low 16 bits of fec_seconds. */
-int omci_api_fec_pmhd_cnt_get(struct omci_ctx *ctx, u16 me_id, bool reset, bool curr, u32 out[4], u16 *fec_seconds)
+int omci_api_fec_pmhd_cnt_get(struct omci_ctx *ctx, u16 me_id, bool reset, bool curr, u64 out[4], u16 *fec_seconds)
 {
 	u32 st[11], g[44];
 	int rc;
@@ -536,10 +536,12 @@ int omci_api_fec_pmhd_cnt_get(struct omci_ctx *ctx, u16 me_id, bool reset, bool 
 	rc = omci_api_issue(ctx, PM_IOC_GTC_COUNTER_GET, g, (u32)sizeof g);
 	if (rc != 0)
 		return rc;
-	out[0] = (u32)get64(g, 2u + GTC_FEC_ERROR_CORR / 4u);
-	out[1] = (u32)get64(g, 2u + GTC_FEC_WORDS_CORR / 4u);
-	out[2] = (u32)get64(g, 2u + GTC_FEC_WORDS_UNCORR / 4u);
-	out[3] = (u32)get64(g, 2u + GTC_FEC_WORDS_TOTAL / 4u);
+	/* the full counts: the ME layer narrows them into the 4-byte attributes (omcid_me_pm.c put_cnt: stock2's low 32 bits, or
+	 * OMCID_PM_CLAMP's maximum) */
+	out[0] = get64(g, 2u + GTC_FEC_ERROR_CORR / 4u);
+	out[1] = get64(g, 2u + GTC_FEC_WORDS_CORR / 4u);
+	out[2] = get64(g, 2u + GTC_FEC_WORDS_UNCORR / 4u);
+	out[3] = get64(g, 2u + GTC_FEC_WORDS_TOTAL / 4u);
 	*fec_seconds = (u16)get64(g, 2u + GTC_FEC_SECONDS / 4u);
 	return 0;
 }
@@ -701,6 +703,30 @@ static const u8 uni_us_base[4] = { 3, 2, 1, 0 };
 static const u8 uni_ds_base[4] = { 0x80, 0x88, 0x90, 0x98 };
 #define PM_LAN_TOTAL_UNAVAILABLE (-6011)   /*@ DATA: `addiu v1,v0,6011; beqz` @0x437420 / @0x4372f4 */
 
+/*@ OMCID_PM_EXT_UNI (omcid_pm.h): a UNI-side extended PM's drop events, broadcast, multicast, CRC errored, undersize and
+ * oversize frames are the UNI's own counts (LAN_TOTAL_COUNTER_GET's lan_cnt_val), as 8311's eth_ext_cnt name table has them;
+ * octets, frames and the size buckets stay each helper's. dir 1 = upstream (received from the UNI), 2 = downstream */
+static void ext_uni_counts(const u32 w[PM_LAN_THR_WORDS], u8 dir, u64 out[14])
+{
+	if (!(omcid_pm_rules() & OMCID_PM_EXT_UNI))
+		return;
+	if (dir == 1u) {
+		out[0] = LT(w, LAN_RX_BUF_OVF);       /* RxDroppedPkts */
+		out[3] = LT(w, LAN_SCE_RX_BC);
+		out[4] = LT(w, LAN_SCE_RX_MC);
+		out[5] = LT(w, LAN_MAC_FCS);
+		out[6] = LT(w, LAN_RX_UNDERSIZED);
+		out[7] = LT(w, LAN_RX_OVERSIZED);
+		return;
+	}
+	out[0] = LT(w, LAN_TX_DROP);
+	out[3] = LT(w, LAN_SCE_TX_BC);
+	out[4] = LT(w, LAN_SCE_TX_MC);
+	out[5] = 0;                                   /* (8311's downstream table has no FCS count) */
+	out[6] = LT(w, LAN_TX_UNDERSIZED_PRX);
+	out[7] = LT(w, LAN_TX1519);                   /* TxOversizeGoodPkts */
+}
+
 /*@ UNI upstream (stock2 @0x43737c): drop = TMU {1, base}.dropped[0] + SCE {3, base}.counter; LAN_TOTAL_COUNTER_GET {lan}:
  * octets rx_bytes, frames rx_frames + mac.rx_fcs_err + rx_oversized (64-bit), bc/mc sce.rx_bc/mc, crc fcs, undersize,
  * oversize, 64..1518 rx64..rx1024. */
@@ -724,12 +750,15 @@ static int ext_uni_us(struct omci_ctx *ctx, u32 lan, u64 out[14])
 	if (rc != 0)
 		return rc;
 	out[1] = LT(w, LAN_RX_BYTES);
-	out[2] = LT(w, LAN_RX_FRAMES) + LT(w, LAN_MAC_FCS) + LT(w, LAN_RX_OVERSIZED);
+	/* OMCID_PM_EXT_UNI: the PRX126's good frames already hold the oversize ones */
+	out[2] = LT(w, LAN_RX_FRAMES) + LT(w, LAN_MAC_FCS) +
+		 ((omcid_pm_rules() & OMCID_PM_EXT_UNI) ? 0u : LT(w, LAN_RX_OVERSIZED));
 	out[3] = LT(w, LAN_SCE_RX_BC);
 	out[4] = LT(w, LAN_SCE_RX_MC);
 	out[5] = LT(w, LAN_MAC_FCS);
 	out[6] = LT(w, LAN_RX_UNDERSIZED);
 	out[7] = LT(w, LAN_RX_OVERSIZED);
+	ext_uni_counts(w, 1u, out);
 	for (u32 i = 0; i < 6u; i++)
 		out[8 + i] = LT(w, LAN_RX64 + 8u * i);
 	return 0;
@@ -761,6 +790,7 @@ static int ext_uni_ds(struct omci_ctx *ctx, u32 lan, u64 out[14])
 	out[3] = LT(w, LAN_SCE_TX_BC);
 	out[4] = LT(w, LAN_SCE_TX_MC);
 	out[5] = out[6] = out[7] = 0;
+	ext_uni_counts(w, 2u, out);
 	for (u32 i = 0; i < 6u; i++)
 		out[8 + i] = LT(w, LAN_TX64 + 8u * i);
 	return 0;
@@ -852,6 +882,7 @@ static int ext_bridge_port(struct omci_ctx *ctx, u16 me_id, u8 dir, u64 out[14])
 		}
 		for (u32 i = 0; i < 6u; i++)
 			out[8 + i] = LT(w, LAN_RX64 + 8u * i);
+		ext_uni_counts(w, 1u, out);
 		return 0;
 	}
 	rc = sce_get(ctx, ani == 0u ? 6u : 5u, bp, &c);
@@ -869,6 +900,7 @@ static int ext_bridge_port(struct omci_ctx *ctx, u16 me_id, u8 dir, u64 out[14])
 	out[1] = LT(w, LAN_TX_BYTES);
 	for (u32 i = 0; i < 6u; i++)
 		out[8 + i] = LT(w, LAN_TX64 + 8u * i);
+	ext_uni_counts(w, 2u, out);
 	return 0;
 }
 

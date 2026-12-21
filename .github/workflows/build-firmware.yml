@@ -98,6 +98,13 @@ jobs:
           cp -v "$TARGET_DIR"/*fullimage.img release-out/ 2>/dev/null || true
           cp -v "$TARGET_DIR"/*initramfs*.bin release-out/ 2>/dev/null || true
           cp -v "$TARGET_DIR"/sha256sums release-out/ 2>/dev/null || true
+          if [ "${{ steps.meta.outputs.subtarget }}" = "falcon" ]; then
+            cp -v ma5671a/falcon_upgrade.sh release-out/ 2>/dev/null || true
+            cp -v ma5671a/falcon_upgrade.txt release-out/ 2>/dev/null || true
+          elif [ "${{ steps.meta.outputs.subtarget }}" = "prx300" ]; then
+            cp -v prx126/prx126_upgrade.sh release-out/ 2>/dev/null || true
+            cp -v prx126/prx126_upgrade.txt release-out/ 2>/dev/null || true
+          fi
           ls -lh release-out/
 
       - name: Upload build artifacts
@@ -116,6 +123,21 @@ jobs:
           prerelease: true
           make_latest: false
           body: |
-            Automated build for branch `${{ github.ref_name }}` (`${{ github.sha }}`).
-            Built on ${{ steps.meta.outputs.date }} (UTC).
+            Automated build for branch `${{ github.ref_name }}` (`${{ github.sha }}`), built on ${{ steps.meta.outputs.date }} (UTC).
+
+            ---
+
+            ### 简体中文 — 升级与首次刷机说明（PRX126）
+
+            - **已运行本固件（OpenWrt-Ponstick）**：直接在 LuCI **系统 › 备份与更新** 上传 `*-erofs-sysupgrade.bin`，或通过 SSH 执行 `sysupgrade /tmp/<镜像>.bin`（自动写入非活动 A/B 分区并开启试启动回滚保护）。
+            - **从 8311 / 原厂固件首次刷入**：请下载附件中的 **`prx126_upgrade.sh`** 与 **`prx126_upgrade.txt`**（含中英双语详细步骤），上传脚本与 `*-erofs-sysupgrade.bin` 到 `/tmp`，先执行 `sh /tmp/prx126_upgrade.sh --dry-run /tmp/<镜像>.bin` 预检，再执行 `sh /tmp/prx126_upgrade.sh /tmp/<镜像>.bin` 写入非活动分区并 MD5 校验后切换启动。
+            - **U-Boot TFTP 整包刷写 / 救砖**：下载 `*-erofs-fullimage.img`，参考 `prx126_upgrade.txt` 在 U-Boot 下执行 `run update_fullimage`。
+
+            ---
+
+            ### English — Upgrade & First-Time Flash Guide (PRX126)
+
+            - **Already running this firmware (OpenWrt-Ponstick)**: Upload `*-erofs-sysupgrade.bin` in LuCI (**System › Backup / Flash Firmware**) or run `sysupgrade /tmp/<image>.bin` over SSH (writes to the inactive A/B bank with trial-boot rollback protection).
+            - **First-time migration from 8311 / stock firmware**: Download **`prx126_upgrade.sh`** and **`prx126_upgrade.txt`** (bilingual CN/EN guide) from the assets below, upload the script and `*-erofs-sysupgrade.bin` to `/tmp`, run `sh /tmp/prx126_upgrade.sh --dry-run /tmp/<image>.bin` to verify, then run `sh /tmp/prx126_upgrade.sh /tmp/<image>.bin` to flash the inactive bank with MD5 verification and trial-boot switch.
+            - **U-Boot TFTP full-image flash / recovery**: Download `*-erofs-fullimage.img` and follow `prx126_upgrade.txt` (`run update_fullimage`).
           files: release-out/*

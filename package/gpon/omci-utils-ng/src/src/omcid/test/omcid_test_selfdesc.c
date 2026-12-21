@@ -34,7 +34,7 @@ static void t_selfdesc_287(void)
 	set_be16(c + 2, 0);
 	expect(xfer(&ctx, &m, 2, OMCI_ACT_GET_NEXT, 287, 0, c, 4, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK &&
 	       memcmp(r.content + 3, tbl, 29) == 0, "287/0 Get-next seq 0: the first 29 bytes of the ME type table");
-	expect(get_be16(tbl) == omcid_stock2_class_order[0], "287: rows in stock2's class-table order (0x44f670)");
+	expect(get_be16(tbl) == omcid_vendor_class_order[0], "287: rows in stock2's class-table order (0x44f670)");
 	set_be16(c, 0x4000);
 	expect(xfer(&ctx, &m, 3, OMCI_ACT_GET, 287, 0, c, 2, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK &&
 	       r.content[6] == 22, "287/0 Get attr 2: 22 message types (stock2 0x41f9c4)");

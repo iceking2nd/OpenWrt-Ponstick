@@ -278,7 +278,7 @@ static void t_fw_model(void)
 		const struct omcid_model_class *fb = fb_pick(0x350u, 0);
 		expect(fb && omcid_class_resolve(fb->class_id) == fb->fallback, "resolve: a class no group has falls back to the model");
 	}
-	expect(omcid_stock2_class_order_n == 100 && omcid_stock2_class_order[12] == 157 && omcid_stock2_class_order[50] == 157,
+	expect(omcid_vendor_class_order_n == 100 && omcid_vendor_class_order[12] == 157 && omcid_vendor_class_order[50] == 157,
 	       "stock2 class-table order: 100 entries, 157 listed twice");
 	mib_init(&m);
 	expect(m.nclass >= omcid_model_nclasses, "MIB: every model class registered");

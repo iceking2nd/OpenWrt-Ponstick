@@ -1,0 +1,27 @@
+{
+ "name": "xsr151dk",
+ "label": "MEO XSR151DK (Altice Labs XGS-PON)",
+ "oem": "Altice Labs (PT Inovacao) XSR151DK XGS-PON home gateway, MEO's; the GR141DG's / FGW6's OMCI software family (Broadcom BCA omcid, promiscuous) on a BCM6858, ONU-G version 3NTRGW3291r001",
+ "src": "DATA: the XSR151DK's own MIB upload, its session on MEO's PTIN OLT (an OMCI capture of an XSR151DK on MEO's PTIN OLT, not published)",
+ "evidence": "model",
+ "evidence_src": "its own MIB upload and answers, recorded on its operator's line",
+ "evidence_from": [
+  "recording",
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: an OMCI capture of an XSR151DK on MEO's PTIN OLT (not published) (898 frames: its MIB upload of 259 records, 93 Creates, 20 Sets, 45 Gets, every answer 0); its firmware 3XGS020900r29 (squashfs: bin/omcid, lib/libomci*.so)",
+ "match": [
+  {
+   "vendor_id": "PTIN",
+   "equipment_id_prefix": "XSR151",
+   "src": "DATA: its ONU-G vendor id PTIN and ONU2-G equipment id XSR151DK (its upload)"
+  }
+ ],
+ "model": "xsr151dk",
+ "operators": [
+  "MEO"
+ ],
+ "operators_src": "DATA: an XSR151DK's session on MEO's XGS-PON line (OLT-G vendor PTIN)",
+ "lines": [],
+ "lines_src": "no Ponstick report shows this device in force yet"
+}

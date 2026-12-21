@@ -128,7 +128,7 @@ struct vrule { u8 attr, kind; u16 max; const u16 *cp; u8 ncp; };
 static const u16 cp_type[]   = { 0, 22, 23, 24, 47, 49, 243, 244, 245, 246, 247, 248, 249 };  /*@ @0x46d994 + G.988 10G */
 static const u16 cp_auto[]   = { 0, 1, 2, 3, 4, 16, 17, 18, 19, 20, 32, 48 };              /*@ @0x46d97c */
 static const u16 cp_loop[]   = { 0, 3 };                                                   /*@ @0x46d978 */
-static const u16 cp_cfgind[] = { 0, 1, 2, 3, 17, 18, 19 };                                 /*@ @0x46d968 */
+static const u16 cp_cfgind[] = { 0, 1, 2, 3, 4, 17, 18, 19 };                              /*@ @0x46d968 + G.988 10G */
 static const u16 cp_dte[]    = { 0, 1 };                                                   /*@ @0x46d964 */
 static const u16 cp_brip[]   = { 0, 1, 2 };                                                /*@ @0x46d95c */
 #define CP(t) t, (u8)ARRAY_LEN(t)

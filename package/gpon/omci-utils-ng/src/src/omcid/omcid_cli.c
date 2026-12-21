@@ -394,7 +394,12 @@ static int mer_collect(struct omci_ctx *ctx, struct mib *mib, u16 class_id, u16 
 		const struct omcid_lib_class *lib = cls->attrs ? omcid_persona_lib_of(cls) : NULL;
 		const struct omcid_model_class *mc = omcid_model_of(cls);
 		r->added = lib ? lib->added : 0u;
-		r->layout = (lib && !lib->added) ? 0u : (mc && mc == omcid_model_layout(class_id, 2u)) ? 2u : 1u;
+		/* layout 0 = no row of omcid's table describes the class (mib.uc: neither judged nor reported missing; meg's
+		 * headers are its layout): the identity's own class, AND a class omcid implements outside its model — ME 332
+		 * (omcid_me_sec.c) — since the MIB page's table (src/mib/me751.json) is generated from the model's own sources
+		 * (omcid751_me.json + omcid819_later.json): no model row = no table row */
+		r->layout = (lib && !lib->added) ? 0u : !omcid_model_find(class_id) ? 0u
+			    : (mc && mc == omcid_model_layout(class_id, 2u)) ? 2u : 1u;
 	}
 	for (u8 n = 1; n <= 16; n++)
 		if (!attr_info(ctx, class_id, cls, n, &at[n - 1]))

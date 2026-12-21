@@ -80,6 +80,11 @@
 typedef int (*omcid_notify_fn)(struct omci_ctx *ctx, const u8 *frame, u32 len);
 void omcid_notify_hook_set(omcid_notify_fn fn);
 int  omcid_notify_issue(struct omci_ctx *ctx, const u8 *frame, u32 len);
+/*@ Hold autonomous frames emitted while an OLT request is handled; omcid_notify_release() sends them after the
+ * response (stock2's handler returns the response before its asynchronous AVCs go out). */
+void omcid_notify_hold(bool on);
+int  omcid_notify_release(struct omci_ctx *ctx);
+u32  omcid_notify_held(void);
 /*@ Call for EVERY parsed inbound OMCI request: an extended (0x0B) one switches the autonomous notifications to the
  * extended format until MIB-Reset (stock2 @0x409614-0x409636: dev 11 with content length < 1967). */
 void omcid_notify_rx(const struct omci_msg *m);

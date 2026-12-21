@@ -697,11 +697,13 @@ function ploam_state(lv) {
 function prx300_pon_status() {
 	const st = readfile('/sys/kernel/debug/pon_mbox/status');
 	if (st == null)
-		return { is_prx300: false, pon_mode: null, tx_disable: null };
+		return { is_prx300: false, pon_mode: null, tx_disable: null, mcast_no_learn: null };
 	const m = first(/mode:[ \t]+[0-9]+[ \t]+\(([a-z0-9]+)\)/, st);
 	const td = readfile('/sys/kernel/debug/pon_mbox/tx_disable');
 	const tdv = (td != null) ? num(/(-?[0-9]+)/, td) : null;
-	return { is_prx300: true, pon_mode: m, tx_disable: tdv };
+	const mnl = readfile('/sys/module/pon_eth/parameters/mcast_no_learn');
+	const mnlv = (mnl != null) ? (match(trim(mnl), /^[1yY]/) ? 1 : 0) : null;
+	return { is_prx300: true, pon_mode: m, tx_disable: tdv, mcast_no_learn: mnlv };
 }
 
 function tx_disable_set(dis) {
@@ -717,8 +719,13 @@ function tx_disable_set(dis) {
 
 function status() {
 	const now = mono();
-	if (status_cache && now - status_ts < 3)
+	if (status_cache && now - status_ts < 3) {
+		if (status_cache.platform == 'prx300') {
+			const mnl = readfile('/sys/module/pon_eth/parameters/mcast_no_learn');
+			status_cache.mcast_no_learn = (mnl != null) ? (match(trim(mnl), /^[1yY]/) ? 1 : 0) : null;
+		}
 		return status_cache;
+	}
 
 	const lv = status_live() ?? { p: null, o: null };
 	const ps = ploam_state(lv);
@@ -737,7 +744,8 @@ function status() {
 		iop_version: si.iop_version,
 		platform: prx.is_prx300 ? 'prx300' : 'falcon',
 		pon_mode: prx.pon_mode,
-		tx_disable: prx.tx_disable
+		tx_disable: prx.tx_disable,
+		mcast_no_learn: prx.mcast_no_learn
 	};
 	if (status_cache.rx_power) status_cache.rx_power = trim(status_cache.rx_power);
 	status_ts = now;
@@ -1243,6 +1251,7 @@ function info() {
 		platform: prx.is_prx300 ? 'prx300' : 'falcon',
 		pon_mode: prx.pon_mode,
 		tx_disable: prx.tx_disable,
+		mcast_no_learn: prx.mcast_no_learn,
 		olt_code: olt || null,
 		olt_vendor: olt ? olt_maker(olt).id : null,
 		olt_vendor_name: olt ? olt_maker(olt).name : null,          // E4: the maker's name and the one it also goes by (KB)
