@@ -24,7 +24,9 @@ define Device/nokia_xs-010s-q
   DEVICE_VENDOR := Nokia
   DEVICE_MODEL := XS-010S-Q (Cortina Saturn CA8271S)
   SUPPORTED_DEVICES := nokia,xs-010s-q rtk,sheipa
-  DEVICE_PACKAGES := saturn-omcid saturn-epon-oam
+  DEVICE_PACKAGES := omci-utils-ng omci-utils-ng-assist gpon-pon-watch \
+	luci-app-gpon luci-app-saturn-pon saturn-pon-ctl saturn-pond \
+	tr069d msd_lite saturn-epon-oam
 endef
 TARGET_DEVICES += nokia_xs-010s-q
 

@@ -80,7 +80,7 @@ define Package/omci-utils-ng
   CATEGORY:=Network
   SUBMENU:=GPON
   TITLE:=omci-utils-ng: GPON helpers, one multi-call program /usr/sbin/omng (config_onu, monitor, pipes, sfp_i2c, vlan_injector, …) + omci_ngd + our omcid
-  DEPENDS:=@(TARGET_lantiq_falcon||TARGET_lantiq_prx300) \
+  DEPENDS:=@(TARGET_lantiq_falcon||TARGET_lantiq_prx300||TARGET_cortina_saturn) \
 	+TARGET_lantiq_falcon:gpon-stack-bin \
 	+TARGET_lantiq_falcon:kmod-gpon-onu-drv \
 	+TARGET_lantiq_falcon:kmod-gpon-optic-drv \
@@ -169,26 +169,32 @@ OMNG_OUT:=$(PKG_BUILD_DIR)/build/mips
 # vlan_injector and omci_rules left with the recipe executor and the rules engine (TASKS #672 Part 2, W975/W976)
 OMNG_SBIN_APPLETS:=config_onu omci_pipe ocal_pipe sfp_i2c omci_trace onu optic otop gtop omci_simulate gexdump ocal omci_ngd
 OMNG_LIBEXEC_APPLETS:=monitor omci_hook
+ifdef CONFIG_TARGET_cortina_saturn
+OMNG_MAKE_EXTRA:=ARCHFLAGS="-march=mips1 -mtune=mips1 -mno-mips16 -msoft-float -EL -mabi=32 -D_GNU_SOURCE= -Wno-sign-compare" LDSTATIC="-Wl,--gc-sections -Wl,-z,noexecstack -Wl,--build-id=none" LTO=0
+else
+OMNG_MAKE_EXTRA:=
+endif
+
 define Build/Compile
 	$(MAKE) -C $(PKG_BUILD_DIR) release \
-		CROSS=$(TOOLCHAIN_DIR)/bin/mips-openwrt-linux- \
+		CROSS=$(TARGET_CROSS) \
 		STAGING_DIR=$(STAGING_DIR) \
 		TOOLCHAIN=$(TOOLCHAIN_DIR) \
-		TARGET_STAGING=$(STAGING_DIR)
-	# omcid: dynamic musl, NEEDED = libuci + libubus + libubox (+ libc.so, the loader); anything else is a packaging error
-	$(TOOLCHAIN_DIR)/bin/mips-openwrt-linux-readelf -dW $(OMNG_OUT)/omcid.stripped | grep -q 'NEEDED.*libubus\.so' || { echo "omci-utils-ng: $(OMNG_OUT)/omcid.stripped does not link libubus (a stale static build?)" >&2; exit 1; }
-	# omng (TASKS #663): static — no PT_INTERP, so no NEEDED — and it carries the omci_ngd applet with libubus linked in
-	! $(TOOLCHAIN_DIR)/bin/mips-openwrt-linux-readelf -lW $(OMNG_OUT)/omng | grep -q INTERP || { echo "omci-utils-ng: $(OMNG_OUT)/omng is not static" >&2; exit 1; }
-	# gh_issue (TASKS #764, #777 R2): dynamic, NEEDED = libuclient + libubox + libz + libmbedcrypto (W1446 part RP: the sealed
-	# block, the image's own mbedTLS — +libmbedtls, which +libustream-mbedtls already pulls in) (+ libc.so); libustream-ssl is
-	# libuclient's dlopen
-	$(TOOLCHAIN_DIR)/bin/mips-openwrt-linux-readelf -dW $(OMNG_OUT)/gh_issue.stripped | grep -q 'NEEDED.*libuclient\.so' || { echo "omci-utils-ng: $(OMNG_OUT)/gh_issue.stripped does not link libuclient" >&2; exit 1; }
-	# boot_readahead (TASKS #876): dynamic, NEEDED = libc.so only — preinit starts it, before anything but the root is mounted
-	test "$$$$($(TOOLCHAIN_DIR)/bin/mips-openwrt-linux-readelf -dW $(OMNG_OUT)/boot_readahead.stripped | grep -o 'NEEDED.*' | tr -s ' ')" = 'NEEDED) Shared library: [libc.so]' || \
+		TARGET_STAGING=$(STAGING_DIR) \
+		$(OMNG_MAKE_EXTRA)
+	# omcid: dynamic, NEEDED = libuci + libubus + libubox (+ libc.so / libc.so.6); anything else is a packaging error
+	$(TARGET_CROSS)readelf -dW $(OMNG_OUT)/omcid.stripped | grep -q 'NEEDED.*libubus\.so' || { echo "omci-utils-ng: $(OMNG_OUT)/omcid.stripped does not link libubus (a stale static build?)" >&2; exit 1; }
+ifndef CONFIG_TARGET_cortina_saturn
+	# omng (TASKS #663): static on musl — no PT_INTERP, so no NEEDED — and it carries the omci_ngd applet with libubus linked in
+	! $(TARGET_CROSS)readelf -lW $(OMNG_OUT)/omng | grep -q INTERP || { echo "omci-utils-ng: $(OMNG_OUT)/omng is not static" >&2; exit 1; }
+endif
+	# gh_issue (TASKS #764, #777 R2): dynamic, NEEDED = libuclient + libubox + libz + libmbedcrypto (+ libc)
+	$(TARGET_CROSS)readelf -dW $(OMNG_OUT)/gh_issue.stripped | grep -q 'NEEDED.*libuclient\.so' || { echo "omci-utils-ng: $(OMNG_OUT)/gh_issue.stripped does not link libuclient" >&2; exit 1; }
+	# boot_readahead (TASKS #876): dynamic, NEEDED = libc only — preinit starts it, before anything but the root is mounted
+	$(TARGET_CROSS)readelf -dW $(OMNG_OUT)/boot_readahead.stripped | grep -o 'NEEDED.*' | tr -s ' ' | grep -qE '^NEEDED\) Shared library: \[libc\.so(\.6)?\]' || \
 	  { echo "omci-utils-ng: $(OMNG_OUT)/boot_readahead.stripped is not a dynamic program of libc alone" >&2; exit 1; }
-	# (W1441 part FL: omng is linked as ONE LTO unit, so its symbols are local — `t` — and libubus is named by ubus_handle_data,
-	#  the socket reader ubus_connect_ctx installs: address-taken, it survives the link that inlines ubus_connect_ctx)
-	test "$$$$($(TOOLCHAIN_DIR)/bin/mips-openwrt-linux-nm $(OMNG_OUT)/omng.full | grep -cwE '[Tt] (omng_omci_ngd_main|ubus_handle_data)')" = 2 || \
+	# (W1441 part FL: omng carries omci_ngd and libubus)
+	test "$$$$($(TARGET_CROSS)nm $(OMNG_OUT)/omng.full | grep -cwE '[Tt] (omng_omci_ngd_main|ubus_handle_data)')" = 2 || \
 	  { echo "omci-utils-ng: $(OMNG_OUT)/omng.full lacks the omci_ngd applet or libubus (a build from before TASKS #663?)" >&2; exit 1; }
 endef
 
@@ -277,6 +283,14 @@ ifdef CONFIG_TARGET_lantiq_prx300
 	$(LN) prx300_1U.ini $(1)/etc/mibs/data_1g_8q_us1280_ds512.ini
 	$(LN) prx300_1V.ini $(1)/etc/mibs/data_1v_8q.ini
 endif
+ifdef CONFIG_TARGET_cortina_saturn
+	$(INSTALL_DIR) $(1)/etc/config $(1)/etc/mibs
+	$(INSTALL_CONF) $(TOPDIR)/package/saturn/saturn-omcid/files/etc/config/gpon $(1)/etc/config/gpon
+	$(INSTALL_CONF) ./files/prx300/sfp_eeprom.config $(1)/etc/config/sfp_eeprom
+	$(INSTALL_DATA) ./files/prx300/mibs/*.ini $(1)/etc/mibs/
+	$(LN) prx300_1U.ini $(1)/etc/mibs/data_1g_8q_us1280_ds512.ini
+	$(LN) prx300_1V.ini $(1)/etc/mibs/data_1v_8q.ini
+endif
 	# TASKS #789 (W1337): the LLDP / MNDP announcements' service — an instance (`/usr/sbin/omng lldp_mndp run`, no link) only while
 	# gpon.onu.lldp_mndp is 1 (off by default: no process); enabled like every service here, so a Save & Apply reaches its trigger
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/src/lldp_mndp/files/lldp_mndp.init $(1)/etc/init.d/lldp_mndp
@@ -349,6 +363,10 @@ endef
 define Package/omci-utils-ng/conffiles
 /etc/config/omci_agent
 ifdef CONFIG_TARGET_lantiq_prx300
+/etc/config/sfp_eeprom
+endif
+ifdef CONFIG_TARGET_cortina_saturn
+/etc/config/gpon
 /etc/config/sfp_eeprom
 endif
 endef

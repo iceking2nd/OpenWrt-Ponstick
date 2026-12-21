@@ -60,7 +60,7 @@ define Package/gpon-pon-watch
   CATEGORY:=Network
   SUBMENU:=GPON
   TITLE:=Fibre-day PON diagnostics logger (pon_watch)
-  DEPENDS:=@(TARGET_lantiq_falcon||TARGET_lantiq_prx300) +TARGET_lantiq_falcon:kmod-gpon-onu-drv +zlib +omci-utils-ng +libubus +libubox
+  DEPENDS:=@(TARGET_lantiq_falcon||TARGET_lantiq_prx300||TARGET_cortina_saturn) +TARGET_lantiq_falcon:kmod-gpon-onu-drv +zlib +omci-utils-ng +libubus +libubox
 endef
 
 define Package/gpon-pon-watch/description
