@@ -310,7 +310,7 @@
  
  obj-$(CONFIG_GEMINI_ETHERNET) += gemini.o
 +obj-$(CONFIG_CA_SATURN_ETH) += ca_saturn_eth.o
-+obj-$(CONFIG_CA_SATURN_PON) += ca_saturn_pon.o
++obj-$(CONFIG_CA_SATURN_PON) += ca_saturn_pon.o ca_saturn_xgpon.o ca_saturn_gpon.o ca_saturn_epon.o
 --- a/drivers/i2c/busses/Kconfig
 +++ b/drivers/i2c/busses/Kconfig
 @@ -1596,4 +1596,11 @@ config I2C_VIRTIO

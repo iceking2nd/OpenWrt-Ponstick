@@ -1101,17 +1101,21 @@ static int ca_saturn_rx_poll(struct napi_struct *napi, int budget)
 		/* L2FE/XGE already stripped FCS; pkt_len is the exact Ethernet frame size */
 		if (pkt_len >= ETH_HLEN && pkt_len <= RX_BUF_SIZE - hdr_bytes) {
 			u32 copy_len = pkt_len;
+			u8 lspid = (hdr1 >> 9) & 0x3fU;
+			u8 cos = hdr1 & 0x7U;
 
-			skb = netdev_alloc_skb_ip_align(ndev, copy_len);
-			if (skb) {
-				memcpy(skb_put(skb, copy_len),
-				       buf + hdr_bytes, copy_len);
-				skb->protocol = eth_type_trans(skb, ndev);
-				ndev->stats.rx_packets++;
-				ndev->stats.rx_bytes += copy_len;
-				napi_gro_receive(napi, skb);
-			} else {
-				ndev->stats.rx_dropped++;
+			if (!ca_saturn_pon_rx_pkt(buf + hdr_bytes, copy_len, lspid, cos)) {
+				skb = netdev_alloc_skb_ip_align(ndev, copy_len);
+				if (skb) {
+					memcpy(skb_put(skb, copy_len),
+					       buf + hdr_bytes, copy_len);
+					skb->protocol = eth_type_trans(skb, ndev);
+					ndev->stats.rx_packets++;
+					ndev->stats.rx_bytes += copy_len;
+					napi_gro_receive(napi, skb);
+				} else {
+					ndev->stats.rx_dropped++;
+				}
 			}
 		} else {
 			ndev->stats.rx_errors++;
@@ -1249,6 +1253,112 @@ static netdev_tx_t ca_saturn_start_xmit(struct sk_buff *skb,
 	dev_kfree_skb_any(skb);
 	return NETDEV_TX_OK;
 }
+
+#if IS_ENABLED(CONFIG_CA_SATURN_PON)
+int ca_saturn_eth_tx_pon(struct net_device *ndev, const u8 *data, u32 len,
+			 u8 cos, u16 pol_id)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	unsigned long flags;
+	u32 rptr, wptr, free_descs, slot, pad_len;
+	u32 *hdr;
+	u8 *buf;
+	dma_addr_t hdr_dma, buf_dma;
+	struct ca_tx_desc *d0, *d1;
+
+	if (!priv->hw_inited || len == 0 || len > TX_BUF_SIZE)
+		return -EINVAL;
+
+	spin_lock_irqsave(&priv->tx_lock, flags);
+
+	rptr = ne_rd(priv, DMA_LSO_VP0_TXQ0_RPTR) & 0x1fffU;
+	wptr = priv->tx_wptr;
+	free_descs = (rptr + TX_RING_SIZE - 1 - wptr) & TX_RING_MASK;
+	if (free_descs < 2) {
+		spin_unlock_irqrestore(&priv->tx_lock, flags);
+		return -EBUSY;
+	}
+
+	slot = priv->tx_slot;
+	priv->tx_slot = (slot + 1) % TX_SLOTS;
+
+	hdr = (u32 *)(priv->tx_hdrs + slot * TX_HDR_SIZE);
+	hdr_dma = priv->tx_hdrs_dma + slot * TX_HDR_SIZE;
+	buf = priv->tx_bufs + slot * TX_BUF_SIZE;
+	buf_dma = priv->tx_bufs_dma + slot * TX_BUF_SIZE;
+
+	memcpy(buf, data, len);
+	pad_len = len;
+	if (pad_len < ETH_ZLEN) {
+		memset(buf + pad_len, 0, ETH_ZLEN - pad_len);
+		pad_len = ETH_ZLEN;
+	}
+
+	/* Route via DMA-LSO bypass directly to PON Port 7 (ldpid=7, cos, pol_id) */
+	hdr[0] = 0x002505eaU;
+	hdr[1] = BIT(16) | (pad_len & 0xffffU);
+	hdr[2] = ((u32)(pol_id & 0x1ffU) << 9);
+	hdr[3] = BIT(29) | ((pad_len & 0x3fffU) << 15) |
+		 ((SATURN_LDPID_CPU0 & 0x3fU) << 9) |
+		 ((7U & 0x3fU) << 3) | (cos & 0x7U);
+
+	d0 = &priv->tx_ring[wptr & TX_RING_MASK];
+	d0->buf_addr = (u32)hdr_dma;
+	d0->ctrl = 0x41000000U | (TX_HDR_SIZE << 8);
+	wptr = (wptr + 1) & TX_RING_MASK;
+
+	d1 = &priv->tx_ring[wptr & TX_RING_MASK];
+	d1->buf_addr = (u32)buf_dma;
+	d1->ctrl = 0x20000000U | ((pad_len & 0xffffU) << 8);
+	wptr = (wptr + 1) & TX_RING_MASK;
+
+	wmb();
+	priv->tx_wptr = wptr;
+	ne_wr(priv, DMA_LSO_VP0_TXQ0_WPTR, wptr);
+	spin_unlock_irqrestore(&priv->tx_lock, flags);
+	return 0;
+}
+
+void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	int i;
+
+	if (!priv->hw_inited)
+		return;
+
+	/* Enable L2FE ELPB for Port 7 (PON) matching Port 6 */
+	l2fe_tbl_wr(priv, L2FE_ELPB_ACCESS, L2FE_ELPB_DATA, 7, 0x001c0187U);
+
+	/*
+	 * Configure L2FE ILPB[7] (PON ingress) and PLE default-forward for Port 7:
+	 * When bridge is enabled, unknown unicast/BC/MC from Port 7 forwards to
+	 * Port 6 (XFI1) and vice versa while CPU-addressed traffic still traps via
+	 * MY_MAC / OMCI fe_bypass=1.
+	 */
+	ne_wr(priv, L2FE_ILPB_DATA4, 0x00000000U);
+	ne_wr(priv, L2FE_ILPB_DATA3, 0x00008001U);
+	ne_wr(priv, L2FE_ILPB_DATA2, 0xc60088a8U);
+	ne_wr(priv, L2FE_ILPB_DATA1, 0xe0a00c7bU);
+	ne_wr(priv, L2FE_ILPB_DATA0, 0xe0800308U);
+	ne_wr(priv, L2FE_ILPB_ACCESS, 0xc0000000U | 7U);
+	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_ILPB_ACCESS) & BIT(31)); i++)
+		udelay(1);
+
+	if (enable) {
+		/* Port 7 default forward -> Port 6 (0x06), Port 6 stays L2-switched + CPU MY_MAC */
+		for (i = 0; i < 4; i++)
+			l2fe_tbl_wr(priv, 0x154c, 0x1550, (7U << 2) | i, 0x00000006U);
+	} else {
+		/* Drop Port 7 unknown traffic when hardware bridge is disabled */
+		for (i = 0; i < 4; i++)
+			l2fe_tbl_wr(priv, 0x154c, 0x1550, (7U << 2) | i, 0x00000000U);
+	}
+
+	netdev_info(ndev, "L2FE Port 7 (PON) <-> Port 6 (XFI1) bridge %s\n",
+		    enable ? "ENABLED" : "DISABLED");
+}
+#endif
 
 static int ca_saturn_open(struct net_device *ndev)
 {
@@ -1450,7 +1560,7 @@ static int ca_saturn_probe(struct platform_device *pdev)
 		 "Cortina Saturn eth registered (%s, MAC %pM, DMA-LSO tx=%pad, L3QM epp=%pad)\n",
 		 ndev->name, ndev->dev_addr, &priv->tx_ring_dma, &priv->epp_fifo_dma);
 
-	ret = ca_saturn_pon_probe(pdev);
+	ret = ca_saturn_pon_probe(pdev, ndev);
 	if (ret)
 		dev_warn(&pdev->dev, "Saturn PON core init failed (%d)\n", ret);
 
