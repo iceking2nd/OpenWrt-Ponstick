@@ -1,8 +1,8 @@
 #!/bin/sh /etc/rc.common
 # SPDX-License-Identifier: GPL-2.0-only
-# Manage pon_voip VLAN interface, DHCP (network.voip), IMS routing in a dedicated
-# policy routing table, TR-069 interface binding, LAN->VoIP NAT, and platform SIP
-# gateway:
+# Manage pon_voip VLAN interface, DHCP (network.voip), IMS routing in the
+# configured routing table (main when unset), TR-069 interface binding,
+# LAN->VoIP NAT, and platform SIP gateway:
 #   - siproxd  (lightweight SIP/RTP proxy, default on Lantiq FALCON)
 #   - asterisk (mini-PBX with IMS trunk + LAN extensions 1001/1002, default on PRX126)
 
@@ -375,14 +375,17 @@ cidr_overlap() {
 	}'
 }
 
-# Keep the policy rules for the IMS/MGC routes in the VoIP/TR-069 routing table in
+# Keep the policy rules for the IMS/MGC routes in the VoIP routing table in
 # sync with the settings (like reconcile_voip_fw does for the firewall zone).
+# An empty table means the main table and needs no policy rules.
 reconcile_voip_rules() {
 	local tbl="$1" i=0 name dest s ln conflict=0 lan_nets
 
 	for s in $(voip_rule_sections); do
 		uci -q delete "network.$s"
 	done
+
+	[ -n "$tbl" ] || return 0
 
 	lan_nets=$(uci -q get network.lan.ipaddr)
 	for s in $(printf '%s %s %s %s' \
@@ -515,14 +518,22 @@ start() {
 	config_get h248_rtp_pfx main h248_rtp_prefix "RTP/"
 	config_get_bool h248_short main h248_short_fmt 0
 
-	# VoIP/TR-069 routing table: pon_voip.main.route_table, else the existing
-	# network.voip.ip4table, else the named table "voip"
+	# VoIP routing table: pon_voip.main.route_table; empty or main/254 means
+	# the main routing table. Keep a declaration for the default named table
+	# on upgraded installations whose rt_tables predates it.
 	config_get route_tbl main route_table ""
-	[ -n "$route_tbl" ] || route_tbl=$(uci -q get network.voip.ip4table)
-	if ! route_table_valid "$route_tbl"; then
-		ensure_default_route_table
-		route_tbl="$DEFAULT_ROUTE_TABLE"
-	fi
+	case "$route_tbl" in
+		''|main|254)
+			route_tbl=""
+			;;
+		*)
+			[ "$route_tbl" = "$DEFAULT_ROUTE_TABLE" ] && ensure_default_route_table
+			if ! route_table_valid "$route_tbl"; then
+				logger -t pon-voip "Routing table '$route_tbl' is not declared in rt_tables; using main"
+				route_tbl=""
+			fi
+			;;
+	esac
 
 	gw=$(detect_gw_mode "$gw_req")
 
@@ -591,8 +602,13 @@ start() {
 	uci set network.voip.defaultroute='1'
 	uci set network.voip.peerdns='0'
 	uci set network.voip.metric='200'
-	uci set network.voip.ip4table="$route_tbl"
-	uci set network.voip.ip6table="$route_tbl"
+	if [ -n "$route_tbl" ]; then
+		uci set network.voip.ip4table="$route_tbl"
+		uci set network.voip.ip6table="$route_tbl"
+	else
+		uci -q delete network.voip.ip4table
+		uci -q delete network.voip.ip6table
+	fi
 	[ -n "$mac" ] && uci set network.voip.macaddr="$mac"
 	if [ "$vproto" = "static" ] && [ -n "$vip" ]; then
 		uci set network.voip.proto='static'
@@ -637,7 +653,12 @@ start() {
 		done
 		if [ -n "$vgw" ]; then
 			for sub in $(uci -q get pon_voip.main.ims_subnets | tr ',' ' ') "$h248_mgc" "$h248_mgc_bak"; do
-				[ -n "$sub" ] && ip route replace "$sub" via "$vgw" dev "$voip_dev" table "$route_tbl" 2>/dev/null || true
+				[ -n "$sub" ] || continue
+				if [ -n "$route_tbl" ]; then
+					ip route replace "$sub" via "$vgw" dev "$voip_dev" table "$route_tbl" 2>/dev/null || true
+				else
+					ip route replace "$sub" via "$vgw" dev "$voip_dev" 2>/dev/null || true
+				fi
 			done
 		fi
 		mkdir -p /var/run/omci-ng
