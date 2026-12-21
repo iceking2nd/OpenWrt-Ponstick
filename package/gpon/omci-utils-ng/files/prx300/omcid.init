@@ -254,6 +254,12 @@ reconcile_mgmt_iface() {
 	local vid valid=0 net_changed=0 fw_changed=0 z nets
 
 	vid=$(uci -q get gpon.onu.mgmt_vlan)
+	# TR-069 off: the management VLAN belongs to the router (omcid delivers it
+	# like any other service VLAN); do not keep the module's pon_mgmt interface
+	if [ "$(uci -q get tr069.main.enabled)" != "1" ]; then
+		vid=""
+		valid=0
+	fi
 	case "$vid" in
 	''|*[!0-9]*) valid=0 ;;
 	*) [ "$vid" -ge 1 ] && [ "$vid" -le 4094 ] && valid=1 || valid=0 ;;
@@ -397,7 +403,7 @@ start_service() {
 }
 
 service_triggers() {
-	procd_add_reload_trigger "gpon" "network"
+	procd_add_reload_trigger "gpon" "network" "tr069"
 }
 
 reload_service() {

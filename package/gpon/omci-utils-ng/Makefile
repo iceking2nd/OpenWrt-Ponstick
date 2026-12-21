@@ -62,7 +62,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=omci-utils-ng
 PKG_VERSION:=1.0
-PKG_RELEASE:=35
+PKG_RELEASE:=36
 PKG_MAINTAINER:=Peter Pon <336728588+metal-stress@users.noreply.github.com>
 PKG_LICENSE:=GPL-2.0-only
 PKG_LICENSE_FILES:=LICENSE

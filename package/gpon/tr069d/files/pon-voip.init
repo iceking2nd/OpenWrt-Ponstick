@@ -48,11 +48,11 @@ resolve_voip_dev() {
 	local custom="$2"
 	local gem=""
 
-	if [ -n "$custom" ] && [ -d "/sys/class/net/$custom" ]; then
-		if [ -d "/sys/class/net/$custom/bridge" ]; then
-			echo "direct:$custom"
-			return 0
-		fi
+	# Never use a bridge (e.g. the OMCI service bridge swv<vid>) as the L3
+	# device: netifd deletes an existing bridge named as an interface's device
+	# (system_if_clear_state). Use the GEM VLAN subinterface instead: omcid
+	# leaves gem<id>.<vid> unbridged when a UCI interface claims it.
+	if [ -n "$custom" ] && [ -d "/sys/class/net/$custom" ] && [ ! -d "/sys/class/net/$custom/bridge" ]; then
 		case "$custom" in
 			*."$vid")
 				echo "direct:$custom"
@@ -60,12 +60,6 @@ resolve_voip_dev() {
 				;;
 		esac
 		echo "vlan:$custom"
-		return 0
-	fi
-
-	# Prefer OMCI-created per-VLAN service bridge on PRX300 (e.g. swv2000 containing gem*.2000 + eth0_0.2000)
-	if [ -d "/sys/class/net/swv${vid}" ]; then
-		echo "direct:swv${vid}"
 		return 0
 	fi
 
@@ -87,15 +81,10 @@ resolve_voip_dev() {
 				}
 			}
 		' /var/run/omci-ng/service_map.json 2>/dev/null)
-		if [ -n "$gem" ]; then
-			if [ -d "/sys/class/net/${gem}.${vid}" ]; then
-				echo "direct:${gem}.${vid}"
-				return 0
-			fi
-			if [ -d "/sys/class/net/$gem" ]; then
-				echo "vlan:$gem"
-				return 0
-			fi
+		if [ -n "$gem" ] && [ -d "/sys/class/net/$gem" ]; then
+			# netifd creates gem<id>.<vid> itself when the interface claims it
+			echo "direct:${gem}.${vid}"
+			return 0
 		fi
 	fi
 
@@ -433,8 +422,45 @@ reconcile_voip_rules() {
 	done
 }
 
+# omcid reads /etc/config/network to see which GEM VLAN subinterface a UCI
+# interface claims and re-applies the service bridges when that changes: a
+# disabled VoIP or TR-069 hands its VLAN back to the router.
+notify_omcid_claims() {
+	ubus list omcid >/dev/null 2>&1 && \
+		ubus call omcid reload '{"by":"pon-voip"}' >/dev/null 2>&1 || true
+}
+
+# At boot the OLT's service map does not exist yet: the VLAN is built on pon0.
+# Once the OMCI service VLAN device appears, reload to use the GEM interface.
+start_backend_waiter() {
+	local vid="$1" gem="$2" pidf="/var/run/pon-voip.wait.pid" pid
+	if [ -f "$pidf" ]; then
+		pid=$(cat "$pidf" 2>/dev/null)
+		[ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && return 0
+	fi
+	(
+		echo $$ > "$pidf"
+		i=0
+		while [ "$i" -lt 60 ]; do
+			sleep 5
+			i=$((i + 1))
+			r=$(resolve_voip_dev "$vid" "$gem") || continue
+			case "$r" in
+				vlan:pon0|'') continue ;;
+			esac
+			/etc/init.d/pon-voip reload >/dev/null 2>&1
+			break
+		done
+		rm -f "$pidf"
+	) &
+}
+
 cleanup_voip() {
 	local net_changed=0 s
+	if [ -f /var/run/pon-voip.wait.pid ]; then
+		kill "$(cat /var/run/pon-voip.wait.pid 2>/dev/null)" 2>/dev/null || true
+		rm -f /var/run/pon-voip.wait.pid
+	fi
 	stop_sip_daemons
 	rm -f "$DNSMASQ_CONF"
 	ip link del pon_voip 2>/dev/null || true
@@ -449,6 +475,7 @@ cleanup_voip() {
 	if [ "$net_changed" = "1" ]; then
 		uci commit network
 		ubus list network >/dev/null 2>&1 && /etc/init.d/network reload >/dev/null 2>&1
+		notify_omcid_claims
 	fi
 	reconcile_voip_fw 0
 	write_down_json 0 "$(detect_gw_mode auto)" "pon_voip"
@@ -552,7 +579,7 @@ start() {
 		''|*[!0-9]*) mgmt_vlan="" ;;
 		*) [ "$mgmt_vlan" -ge 1 ] && [ "$mgmt_vlan" -le 4094 ] || mgmt_vlan="" ;;
 	esac
-	if [ -z "$mgmt_vlan" ] && [ -n "$(uci -q get tr069.main)" ] && [ "$(uci -q get tr069.main.ifname)" != "$voip_dev" ]; then
+	if [ -z "$mgmt_vlan" ] && [ "$(uci -q get tr069.main.enabled)" = "1" ] && [ "$(uci -q get tr069.main.ifname)" != "$voip_dev" ]; then
 		uci set tr069.main.ifname="$voip_dev"
 		uci commit tr069
 		logger -t pon-voip "Synced tr069.main.ifname to ${voip_dev}"
@@ -566,6 +593,7 @@ start() {
 	uci set network.voip.metric='200'
 	uci set network.voip.ip4table="$route_tbl"
 	uci set network.voip.ip6table="$route_tbl"
+	[ -n "$mac" ] && uci set network.voip.macaddr="$mac"
 	if [ "$vproto" = "static" ] && [ -n "$vip" ]; then
 		uci set network.voip.proto='static'
 		uci set network.voip.ipaddr="$vip"
@@ -593,6 +621,7 @@ start() {
 	if [ "$net_changed" = "1" ]; then
 		uci commit network
 		ubus list network >/dev/null 2>&1 && /etc/init.d/network reload >/dev/null 2>&1
+		notify_omcid_claims
 	fi
 
 	reconcile_voip_fw 1
@@ -622,6 +651,10 @@ EOF
 		asterisk) start_asterisk_pbx "$sip_port" "$proxy" "$proxy_port" "$domain" "$ims_user" "$ims_auth" "$ims_pass" "$ext_pass" ;;
 		h248)     start_h248_bridge "$voip_dev" "$sip_port" "$h248_mgc" "$h248_mgc_port" "$h248_mgc_bak" "$h248_mid" "$h248_term" "$h248_rtp_pfx" "$h248_short" ;;
 	esac
+
+	if [ "$dev_mode" = "vlan" ] && [ "$base" = "pon0" ]; then
+		start_backend_waiter "$vid" "$custom_gem"
+	fi
 
 	logger -t pon-voip "Started VoIP on ${voip_dev} (mode=${dev_mode}, base=${base}, VLAN ${vid}, PCP ${pcp}, gateway=${gw})"
 }
