@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Handle DHCP events on pon_voip: record live status, add IMS routes, and
 # configure domain-scoped dnsmasq forwarding without polluting global DNS.
+# IMS routes go into the VoIP/TR-069 routing table (pon_voip.main.route_table),
+# never into the main table.
 
 voip_dev=$(uci -q get network.voip.device)
 [ -n "$voip_dev" ] || voip_dev="pon_voip"
@@ -12,7 +14,34 @@ DNSMASQ_CONF="/tmp/dnsmasq.d/pon_voip.conf"
 
 mkdir -p /var/run/omci-ng /tmp/dnsmasq.d
 
+# Dedicated VoIP/TR-069 routing table (pon_voip.main.route_table, default voip)
+voip_route_table() {
+	local t
+	t=$(uci -q get pon_voip.main.route_table)
+	[ -n "$t" ] || t=$(uci -q get network.voip.ip4table)
+	case "$t" in
+		''|*[!A-Za-z0-9_-]*) echo voip ;;
+		*) echo "$t" ;;
+	esac
+}
+
+voip_route_targets() {
+	printf '%s %s %s %s' \
+		"$(uci -q get pon_voip.main.ims_subnets)" \
+		"$(uci -q get pon_voip.main.sip_proxy)" \
+		"$(uci -q get pon_voip.main.h248_mgc)" \
+		"$(uci -q get pon_voip.main.h248_mgc_backup)" | tr ',' ' '
+}
+
 if [ "$1" = "deconfig" ]; then
+	tbl=$(voip_route_table)
+	for s in $(voip_route_targets); do
+		case "$s" in
+			[0-9]*.[0-9]*.[0-9]*.[0-9]*)
+				ip route del "$s" table "$tbl" 2>/dev/null || true
+				;;
+		esac
+	done
 	rm -f "$DNSMASQ_CONF"
 	cat <<EOF > "$VOIP_JSON"
 {"up":false,"ifname":"${interface}","vlan":$(uci -q get pon_voip.main.voip_vlan || echo 0),"ip":"","router":"","dns":"","opt120":""}
@@ -38,16 +67,15 @@ cat <<EOF > "${VOIP_JSON}.tmp"
 EOF
 mv -f "${VOIP_JSON}.tmp" "$VOIP_JSON"
 
-# Add IMS / H.248 MGC static routes via VoIP gateway
+# Add IMS / H.248 MGC static routes via the VoIP gateway in the VoIP/TR-069 routing table
 if [ -n "$gw" ]; then
-	subnets=$(uci -q get pon_voip.main.ims_subnets)
-	proxy=$(uci -q get pon_voip.main.sip_proxy)
-	mgc=$(uci -q get pon_voip.main.h248_mgc)
-	mgc_bak=$(uci -q get pon_voip.main.h248_mgc_backup)
-	for s in $(printf '%s %s %s %s' "$subnets" "$proxy" "$mgc" "$mgc_bak" | tr ',' ' '); do
+	tbl=$(voip_route_table)
+	for s in $(voip_route_targets); do
 		case "$s" in
 			[0-9]*.[0-9]*.[0-9]*.[0-9]*)
-				ip route replace "$s" via "$gw" dev "$interface" 2>/dev/null || true
+				# drop a main-table copy left by older firmware
+				ip route del "$s" via "$gw" dev "$interface" 2>/dev/null || true
+				ip route replace "$s" via "$gw" dev "$interface" table "$tbl" 2>/dev/null || true
 				;;
 		esac
 	done
