@@ -416,7 +416,8 @@ int main(int argc, char **argv)
 	tr069_dm_refresh_system(&rt);
 
 	int cr_fd = tr069_conn_req_open(rt.cfg.ifname, rt.cfg.conn_req_port);
-	int stun_fd = rt.cfg.stun_enable ? tr069_stun_open(rt.cfg.ifname, rt.cfg.source_ip) : -1;
+	int stun_fd = (rt.cfg.stun_enable && strcmp(rt.local_ip, "127.0.0.1") != 0) ?
+		tr069_stun_open(rt.cfg.ifname, rt.cfg.source_ip) : -1;
 	time_t next_stun = 0;
 
 	/* Build initial boot events */
@@ -507,6 +508,15 @@ int main(int argc, char **argv)
 					  last_ip, rt.local_ip, rt.conn_req_url);
 				snprintf(last_ip, sizeof(last_ip), "%s", rt.local_ip);
 				tr069_status_write(&rt);
+				/* The STUN socket is bound to the old source IP; rebind it. */
+				if (stun_fd >= 0) {
+					close(stun_fd);
+					stun_fd = -1;
+				}
+				if (rt.cfg.stun_enable && strcmp(rt.local_ip, "127.0.0.1") != 0) {
+					stun_fd = tr069_stun_open(rt.cfg.ifname, rt.cfg.source_ip);
+					next_stun = 0;
+				}
 				if (strcmp(rt.local_ip, "127.0.0.1") != 0) {
 					if (next_retry) {
 						backoff = 10;
