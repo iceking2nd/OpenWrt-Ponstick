@@ -35,28 +35,7 @@ tr069_route_table() {
 			[ "$t" -ge 1 ] && [ "$t" -le 252 ] || return 0
 			;;
 	esac
-	local v tid vid
-	v=$(uci -q get pon_voip.main.route_table)
-	case "$v" in
-		''|main|254) ;;
-		*)
-			tid=$(route_table_id "$t")
-			vid=$(route_table_id "$v")
-			if [ -n "$tid" ] && [ "$tid" = "$vid" ]; then
-				return 0
-			fi
-			;;
-	esac
 	echo "$t"
-}
-
-route_table_id() {
-	local t="$1"
-	case "$t" in
-		''|main|254) echo 254; return 0 ;;
-		*[!0-9]*) awk -v n="$t" '/^[[:space:]]*#/ { next } NF >= 2 && $2 == n { print $1; exit }' /etc/iproute2/rt_tables 2>/dev/null ;;
-		*) echo "$t" ;;
-	esac
 }
 
 tr069_mgmt_vlan_active() {
