@@ -52,9 +52,9 @@
 #define L2FE_ARB_MAP_ACCESS	0x1650
 #define L2FE_ARB_MAP_DATA	0x1654
 #define L2FE_CLS_KEY_ACCESS	0x1b10
-#define L2FE_CLS_KEY_DATA(n)	(0x1b14 + ((n) * 4))
+#define L2FE_CLS_KEY_DATA(n)	(0x1b44 - ((n) * 4))
 #define L2FE_CLS_EGR_KEY_ACCESS	0x1b48
-#define L2FE_CLS_EGR_KEY_DATA(n) (0x1b4c + ((n) * 4))
+#define L2FE_CLS_EGR_KEY_DATA(n) (0x1b7c - ((n) * 4))
 #define L2FE_CLS_FIB_ACCESS	0x1b80
 #define L2FE_CLS_FIB_DATA(n)	(0x1b84 + ((n) * 4))
 #define L2FE_CLS_EGR_FIB_ACCESS	0x1b98
@@ -603,8 +603,12 @@ static void ca_saturn_init_l2tm(struct ca_saturn_priv *priv)
 	ne_wr(priv, 0x2220, 0x00c00080U);
 	ne_wr(priv, 0x2224, 0x01400100U);
 
-	/* L2TE global & WRED (matching stock 4.14 aal_l2_te_init) */
-	ne_wr(priv, 0x2404, 0x0700000fU);
+	/*
+	 * Keep L2TE policer/shaper/WRED/tail-drop and L2TM CB drop disabled
+	 * (0x2404=0, 0x2d0c=0) so unconfigured L2TE token buckets do not drop
+	 * hardware-bridged downstream PON -> Port 6 traffic.
+	 */
+	ne_wr(priv, 0x2404, 0x00000000U);
 	ne_wr(priv, 0x2410, 0x8700f000U);
 	ne_wr(priv, 0x2414, 0x000007ffU);
 	ne_wr(priv, 0x2418, 0x80000000U);
@@ -612,7 +616,7 @@ static void ca_saturn_init_l2tm(struct ca_saturn_priv *priv)
 	ne_wr(priv, 0x2910, 0x800030ffU);
 
 	/* L2TM Cell Buffer thresholds & free buffer counts (matching aal_l2_tm_cb_init) */
-	ne_wr(priv, 0x2d0c, 0x8003ff03U);
+	ne_wr(priv, 0x2d0c, 0x00000000U);
 	ne_wr(priv, 0x2d60, 0x0041ffffU);
 	ne_wr(priv, 0x2d7c, 0x03000010U);
 	ne_wr(priv, 0x2d80, 0x7fff7fffU);
@@ -744,6 +748,77 @@ static void ca_saturn_init_l3te(struct ca_saturn_priv *priv)
 		l2fe_tbl_wr(priv, 0x6628, 0x662c, i, 0x00000073U);
 }
 
+/*
+ * Initialize L3FE in transparent L2 pass-through mode for downstream
+ * PDC (fe_bypass=0) -> L3FE -> NI RX DEMUX (ldpid=0x19) -> L2FE (lspid=0x18).
+ * L3_CLS Default FIB entries 0x100..0x107 set keep_orig_pkt=1 and bypass
+ * T2/T3/T4/T5 so L3PE never rewrites PPPoE LCP/IP headers.
+ */
+static void ca_saturn_init_l3fe(struct ca_saturn_priv *priv)
+{
+	int i, w;
+
+	/* L3FE global ILPB/ELPB/deepq (matching aal_l3fe_init) */
+	ne_wr(priv, 0x30d4, 0x008f3133U);
+	ne_wr(priv, 0x30e0, 0x0300007fU);
+	ne_wr(priv, 0x30e4, 0x00000000U);
+	ne_wr(priv, 0x30e8, 0x000000ffU);
+	ne_wr(priv, 0x30ec, 0x00000000U);
+	ne_wr(priv, 0x30f4, 0x0000000aU);
+	ne_wr(priv, 0x30f8, 0x00000600U);
+
+	/* L3FE STG0 control & LPB_TBL_0..3: T1 profile 0 enabled, T5 bypassed, lspid=0x18 -> ldpid=0x19 */
+	ne_wr(priv, 0x3380, 0x000c7c7fU);
+	for (i = 0; i < 4; i++) {
+		u32 base = 0x3388U + i * 12U;
+
+		ne_wr(priv, base + 0, 0x00000000U);
+		ne_wr(priv, base + 4, 0x000003c0U);
+		ne_wr(priv, base + 8, 0x18100190U);
+	}
+
+	/* Clear all 64 L3_CLS_KEY entries (0x3300, data 0x3304..0x332c) */
+	for (w = 0; w < 11; w++)
+		ne_wr(priv, 0x3304U + w * 4U, 0);
+	for (i = 0; i < 64; i++) {
+		ne_wr(priv, 0x3300U, BIT(31) | BIT(30) | i);
+		for (w = 0; w < 1000 && (ne_rd(priv, 0x3300U) & BIT(31)); w++)
+			udelay(1);
+	}
+
+	/*
+	 * Program L3_CLS Default FIB pairs 0x100..0x107 (0x3330, data 0x3334..0x334c):
+	 *   Even slot (fib_lo): 0x3334=0x000003ff (t4/t5_ctrl=0xf), 0x3338=0xffff0000 (keep_orig_pkt=1, t2/t3=0xf)
+	 *   Odd  slot (fib_hi): 0x3334=0x00000800 (fib_mode=1)
+	 */
+	for (i = 0; i < 8; i++) {
+		for (w = 0; w < 7; w++)
+			ne_wr(priv, 0x3334U + w * 4U, 0);
+		if ((i & 1) == 0) {
+			ne_wr(priv, 0x3334U, 0x000003ffU);
+			ne_wr(priv, 0x3338U, 0xffff0000U);
+		} else {
+			ne_wr(priv, 0x3334U, 0x00000800U);
+		}
+		ne_wr(priv, 0x3330U, BIT(31) | BIT(30) | (0x100U + i));
+		for (w = 0; w < 1000 && (ne_rd(priv, 0x3330U) & BIT(31)); w++)
+			udelay(1);
+	}
+
+	/* L3PE port egress behavior (12-byte stride, matching aal_l3pe_port_egress_behavior_init) */
+	ne_wr(priv, 0x3528U, 0x00000019U);
+	ne_wr(priv, 0x352cU, 0x00001023U);
+	ne_wr(priv, 0x3530U, 0x00000000U);
+	ne_wr(priv, 0x3534U, 0x00000007U);
+	ne_wr(priv, 0x3538U, 0x00001021U);
+	ne_wr(priv, 0x353cU, 0x00000000U);
+	ne_wr(priv, 0x3540U, 0x00000019U);
+	ne_wr(priv, 0x3544U, 0x00001023U);
+	ne_wr(priv, 0x3548U, 0x00000000U);
+	ne_wr(priv, 0x354cU, 0x00000000U);
+	ne_wr(priv, 0x3550U, 0x00001020U);
+}
+
 static void ca_saturn_init_ni_l2fe(struct ca_saturn_priv *priv)
 {
 	void __iomem *blk_rst = (void __iomem *)SATURN_GLB_BLK_RST;
@@ -855,9 +930,9 @@ static void ca_saturn_init_ni_l2fe(struct ca_saturn_priv *priv)
 
 	ne_wr(priv, L2FE_PLE_CTRL, 0x00000013U);
 	ne_wr(priv, 0x1504, 0x001b0001U);
-	ne_wr(priv, 0x1508, 0x000081c8U);
+	ne_wr(priv, 0x1508, 0x0000ffffU);
 	ne_wr(priv, 0x150c, 0x00000001U);
-	ne_wr(priv, 0x1510, 0x000081c8U);
+	ne_wr(priv, 0x1510, 0x0000ffffU);
 	ne_wr(priv, 0x1514, 0x00000012U);
 	ne_wr(priv, 0x1520, 0x00000012U);
 	ne_wr(priv, 0x152c, 0x00000610U);
@@ -872,6 +947,8 @@ static void ca_saturn_init_ni_l2fe(struct ca_saturn_priv *priv)
 	for (i = 19; i < 25; i++)
 		l2fe_tbl_wr(priv, 0x1554, 0x1558, i, i - 9);
 	l2fe_tbl_wr(priv, 0x1554, 0x1558, 25, 15);
+	for (i = 32; i < 64; i++)
+		l2fe_tbl_wr(priv, 0x1554, 0x1558, i, 7);
 
 	/* L2FE PLE port membership bitmap (all ports permitted, matching 4.14) */
 	for (i = 0; i < 64; i++) {
@@ -934,16 +1011,18 @@ static void ca_saturn_init_ni_l2fe(struct ca_saturn_priv *priv)
 	ne_wr(priv, L2FE_ILPB_DATA4, 0x00000000U);
 	ne_wr(priv, L2FE_ILPB_DATA3, 0x00008001U);
 	ne_wr(priv, L2FE_ILPB_DATA2, 0xc60088a8U);
-	ne_wr(priv, L2FE_ILPB_DATA1, 0xe0a0107bU);
+	ne_wr(priv, L2FE_ILPB_DATA1, 0xe0a00c7bU);
 	ne_wr(priv, L2FE_ILPB_DATA0, 0xe0800308U);
 	ne_wr(priv, L2FE_ILPB_ACCESS, 0xc0000000U | SATURN_PORT_XFI1);
 	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_ILPB_ACCESS) & BIT(31)); i++)
 		udelay(1);
 
-	/* L2FE ELPB for Port 6 (XFI1), Port 7 (PON), and Port 16 (CPU0) */
+	/* L2FE ELPB for Port 6 (XFI1), Port 7 (PON), Port 16 (CPU0), and PON T-CONT ldpids 32..63 */
 	l2fe_tbl_wr(priv, L2FE_ELPB_ACCESS, L2FE_ELPB_DATA, 6, 0x001c0187U);
 	l2fe_tbl_wr(priv, L2FE_ELPB_ACCESS, L2FE_ELPB_DATA, 7, 0x001c0187U);
 	l2fe_tbl_wr(priv, L2FE_ELPB_ACCESS, L2FE_ELPB_DATA, 16, 0x001c6047U);
+	for (i = 32; i < 64; i++)
+		l2fe_tbl_wr(priv, L2FE_ELPB_ACCESS, L2FE_ELPB_DATA, i, 0x001c0187U);
 
 	/*
 	 * L2FE ARB ldpid -> pdpid map (verified from aal_port_init):
@@ -985,6 +1064,7 @@ static void ca_saturn_init_ni_l2fe(struct ca_saturn_priv *priv)
 
 	ca_saturn_init_l2tm(priv);
 	ca_saturn_init_l3te(priv);
+	ca_saturn_init_l3fe(priv);
 }
 
 static void ca_saturn_set_mac_addr(struct ca_saturn_priv *priv, const u8 *mac)
@@ -1309,8 +1389,8 @@ static netdev_tx_t ca_saturn_start_xmit(struct sk_buff *skb,
 }
 
 #if IS_ENABLED(CONFIG_CA_SATURN_PON)
-int ca_saturn_eth_tx_pon(struct net_device *ndev, const u8 *data, u32 len,
-			 u8 cos, u16 pol_id)
+int ca_saturn_eth_tx_pon_dpid(struct net_device *ndev, const u8 *data, u32 len,
+			      u8 ldpid, u8 cos, u16 pol_id)
 {
 	struct ca_saturn_priv *priv = netdev_priv(ndev);
 	unsigned long flags;
@@ -1348,13 +1428,13 @@ int ca_saturn_eth_tx_pon(struct net_device *ndev, const u8 *data, u32 len,
 		pad_len = ETH_ZLEN;
 	}
 
-	/* Route via DMA-LSO bypass directly to PON Port 7 (ldpid=7, cos, pol_id) */
+	/* Route via DMA-LSO bypass directly to PON (ldpid, cos, pol_id) */
 	hdr[0] = 0x002505eaU;
 	hdr[1] = BIT(16) | (pad_len & 0xffffU);
 	hdr[2] = pol_id ? (BIT(16) | ((u32)(pol_id & 0x1ffU) << 18)) : 0U;
 	hdr[3] = BIT(29) | ((pad_len & 0x3fffU) << 15) |
 		 ((SATURN_LDPID_CPU0 & 0x3fU) << 9) |
-		 ((7U & 0x3fU) << 3) | (cos & 0x7U);
+		 ((ldpid & 0x3fU) << 3) | (cos & 0x7U);
 
 	d0 = &priv->tx_ring[wptr & TX_RING_MASK];
 	d0->buf_addr = (u32)hdr_dma;
@@ -1373,10 +1453,17 @@ int ca_saturn_eth_tx_pon(struct net_device *ndev, const u8 *data, u32 len,
 	return 0;
 }
 
+int ca_saturn_eth_tx_pon(struct net_device *ndev, const u8 *data, u32 len,
+			 u8 cos, u16 pol_id)
+{
+	return ca_saturn_eth_tx_pon_dpid(ndev, data, len, 7, cos, pol_id);
+}
+
 void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable)
 {
+	static const u8 ds_ports[] = { 7, 24, 25 };
 	struct ca_saturn_priv *priv = netdev_priv(ndev);
-	int i;
+	int i, p;
 
 	if (!priv->hw_inited)
 		return;
@@ -1385,28 +1472,25 @@ void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable)
 	l2fe_tbl_wr(priv, L2FE_ELPB_ACCESS, L2FE_ELPB_DATA, 7, 0x001c0187U);
 
 	/*
-	 * Configure L2FE ILPB[7] (PON ingress) with cls_start=32, cls_length=32
-	 * (isolated from Port 6 entries 0..31) and PLE default-forward for Port 7:
-	 * When bridge is enabled, unknown unicast/BC/MC from Port 7 forwards to
-	 * Port 6 (XFI1), while OMCI traps directly to CPU0 via PDC fe_bypass=1.
+	 * Configure L2FE ILPB[7, 24, 25] (PON & L3FE WAN->L2FE ingress) with
+	 * cls_start=32, cls_length=24 (isolated from Port 6 entries 0..23) and
+	 * PLE default-forward -> Port 6 (XFI1) when bridge is enabled.
 	 */
-	ne_wr(priv, L2FE_ILPB_DATA4, 0x00000000U);
-	ne_wr(priv, L2FE_ILPB_DATA3, 0x00008001U);
-	ne_wr(priv, L2FE_ILPB_DATA2, 0xc60088a8U);
-	ne_wr(priv, L2FE_ILPB_DATA1, 0xe0a4107bU);
-	ne_wr(priv, L2FE_ILPB_DATA0, 0xe0800308U);
-	ne_wr(priv, L2FE_ILPB_ACCESS, 0xc0000000U | 7U);
-	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_ILPB_ACCESS) & BIT(31)); i++)
-		udelay(1);
+	for (p = 0; p < ARRAY_SIZE(ds_ports); p++) {
+		u8 port = ds_ports[p];
 
-	if (enable) {
-		/* Port 7 default forward -> Port 6 (0x06), Port 6 untagged stays CPU0 */
+		ne_wr(priv, L2FE_ILPB_DATA4, 0x00000000U);
+		ne_wr(priv, L2FE_ILPB_DATA3, 0x00008001U);
+		ne_wr(priv, L2FE_ILPB_DATA2, 0xc60088a8U);
+		ne_wr(priv, L2FE_ILPB_DATA1, 0xe0a40c7bU);
+		ne_wr(priv, L2FE_ILPB_DATA0, 0xe0800308U);
+		ne_wr(priv, L2FE_ILPB_ACCESS, 0xc0000000U | port);
+		for (i = 0; i < 1000 && (ne_rd(priv, L2FE_ILPB_ACCESS) & BIT(31)); i++)
+			udelay(1);
+
 		for (i = 0; i < 4; i++)
-			l2fe_tbl_wr(priv, 0x154c, 0x1550, (7U << 2) | i, 0x00000006U);
-	} else {
-		/* Drop Port 7 unknown traffic when hardware bridge is disabled */
-		for (i = 0; i < 4; i++)
-			l2fe_tbl_wr(priv, 0x154c, 0x1550, (7U << 2) | i, 0x00000000U);
+			l2fe_tbl_wr(priv, 0x154c, 0x1550, ((u32)port << 2) | i,
+				    enable ? 0x00000006U : 0x00000000U);
 	}
 
 	netdev_info(ndev, "L2FE Port 7 (PON) <-> Port 6 (XFI1) bridge %s\n",
@@ -1427,18 +1511,18 @@ static void ca_saturn_cls_prog_vlan(struct ca_saturn_priv *priv, u8 idx,
 	u32 f[5] = { 0 };
 	int i;
 
-	/* L2R 1st key: pri=2, vlan_count=1, top_vid == match_vid */
+	/* L2R 1st key: pri=2, top_vid == match_vid (C-TAG 0x8100: k[8] BIT(6), vlan_msk=1) */
 	k[5]  = (2U << 29);
-	k[6]  = (3U << 10) | (1U << 8) | (3U << 6) | (3U << 3) | (1U << 2);
-	k[7]  = (((u32)match_vid & 0x3fU) << 26) | (1U << 17);
-	k[8]  = (((u32)match_vid & 0xfffU) << 7) | (((u32)match_vid >> 6) & 0x3fU);
+	k[6]  = (3U << 10) | (1U << 8) | (3U << 6) | (3U << 3) | BIT(2) | BIT(1);
+	k[7]  = (((u32)match_vid & 0x3fU) << 26);
+	k[8]  = (((u32)match_vid & 0xfffU) << 7) | BIT(6) | (((u32)match_vid >> 6) & 0x3fU);
 	/* Status: dual-short mode (DATA11[31]=1), 1st_key=L2R (DATA11[29:28]=1), valid (DATA12[1]=1) */
 	k[11] = BIT(31) | (1U << 28);
 	k[12] = BIT(1);
 
-	/* FIB slot 0: permit=1, vl_type=3, dpid_vld=1, dpid[5:0] */
+	/* FIB slot 0: dpid_pri=1 (BIT14), permit=1 (BIT13), permit_vld=1 (BIT12), vl_type=3, dpid_vld=1 */
 	f[1] = ((u32)(dpid >> 2) & 0xfU);
-	f[2] = BIT(29) | (((u32)dpid & 0x3U) << 30) | BIT(12) | (3U << 10);
+	f[2] = BIT(29) | (((u32)dpid & 0x3U) << 30) | BIT(14) | BIT(13) | BIT(12) | (3U << 10);
 
 	if (set_gem) {
 		/* Upstream PON: cos_vld=1 + cos, pol_en=1 + pol_id=gem_idx */

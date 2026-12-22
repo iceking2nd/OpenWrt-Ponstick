@@ -42,7 +42,7 @@ static const char *pon_mode_name(int m)
 	case 1: return "10G/1G-EPON";
 	case 2: return "10G/10G-EPON";
 	case 3: return "GPON";
-	case 4: return "XG-PON1";
+	case 4: return "XG-PON";
 	case 5: return "XGS-PON";
 	case 6: return "NG-PON2";
 	case 7: return "Active-Ethernet";
@@ -166,11 +166,24 @@ static void parse_hex_array_ascii(const char *val, char *out, size_t outsz)
 	out[j] = '\0';
 }
 
+static int mode_str_to_num(const char *s)
+{
+	if (!s || !*s) return 4;
+	if (strcmp(s, "1g-epon") == 0) return 0;
+	if (strcmp(s, "10g1g-epon") == 0) return 1;
+	if (strcmp(s, "10g-epon") == 0) return 2;
+	if (strcmp(s, "gpon") == 0) return 3;
+	if (strcmp(s, "xgpon") == 0 || strcmp(s, "xgpon1") == 0) return 4;
+	if (strcmp(s, "xgspon") == 0) return 5;
+	if (strcmp(s, "active-eth") == 0) return 7;
+	return 4;
+}
+
 static void parse_scfg(struct scfg_info *sc)
 {
 	memset(sc, 0, sizeof(*sc));
 	sc->pon_mac_mode = 4;
-	sc->phy_if_port6 = 9;
+	sc->phy_if_port6 = 8;
 	sc->gpon_onu_mode = 0;
 	sc->epon_onu_mode = 2;
 	strcpy(sc->vendor_id, "HUAW");
@@ -178,58 +191,56 @@ static void parse_scfg(struct scfg_info *sc)
 	strcpy(sc->olt_type, "ALCL");
 	strcpy(sc->mac_addr, "10:39:4e:b5:dc:82");
 
-	FILE *f = fopen("/config/scfg.txt", "r");
+	/* Read single source of truth: OpenWrt UCI /etc/config/gpon */
+	FILE *f = fopen("/etc/config/gpon", "r");
 	if (!f) return;
 	char line[512];
+	int in_onu = 0;
 	while (fgets(line, sizeof(line), f)) {
 		char *p = line;
 		while (*p == ' ' || *p == '\t') p++;
 		if (*p == '#' || *p == '\0' || *p == '\n') continue;
-
-		char *eq = strchr(p, '=');
-		if (!eq) continue;
-		*eq = '\0';
-		char *val = eq + 1;
-		char *semi = strchr(val, ';');
-		if (semi) *semi = '\0';
-		while (*val == ' ' || *val == '\t') val++;
-		size_t vlen = strlen(val);
-		while (vlen > 0 && (val[vlen - 1] == ' ' || val[vlen - 1] == '\t' || val[vlen - 1] == '\r' || val[vlen - 1] == '\n'))
-			val[--vlen] = '\0';
-
-		if (strstr(p, "CFG_ID_PON_MAC_MODE")) {
-			sc->pon_mac_mode = (int)strtol(val, NULL, 0);
-		} else if (strstr(p, "CFG_ID_PON_VENDOR_ID")) {
+		if (strncmp(p, "config ", 7) == 0) {
+			in_onu = (strstr(p, "onu") != NULL);
+			continue;
+		}
+		if (!in_onu || strncmp(p, "option ", 7) != 0) continue;
+		p += 7;
+		while (*p == ' ' || *p == '\t') p++;
+		char key[64] = {0}, val[128] = {0};
+		size_t ki = 0;
+		while (*p && *p != ' ' && *p != '\t' && ki + 1 < sizeof(key))
+			key[ki++] = *p++;
+		while (*p == ' ' || *p == '\t') p++;
+		char q = 0;
+		if (*p == '\'' || *p == '"') q = *p++;
+		size_t vi = 0;
+		while (*p && *p != '\r' && *p != '\n' && vi + 1 < sizeof(val)) {
+			if (q && *p == q) break;
+			if (!q && (*p == ' ' || *p == '\t')) break;
+			val[vi++] = *p++;
+		}
+		if (strcmp(key, "pon_mode") == 0) {
+			sc->pon_mac_mode = mode_str_to_num(val);
+		} else if (strcmp(key, "nSerial") == 0 && strlen(val) >= 12) {
 			snprintf(sc->vendor_id, sizeof(sc->vendor_id), "%.4s", val);
-		} else if (strstr(p, "CFG_ID_PON_VSSN")) {
-			snprintf(sc->vssn, sizeof(sc->vssn), "%s", val);
-		} else if (strstr(p, "CFG_ID_PON_OLT_TYPE")) {
-			snprintf(sc->olt_type, sizeof(sc->olt_type), "%s", val);
-		} else if (strstr(p, "CFG_ID_MAC_ADDRESS")) {
+			snprintf(sc->vssn, sizeof(sc->vssn), "0x%.8s", val + 4);
+		} else if (strcmp(key, "vendor_id") == 0 && strlen(val) >= 4) {
+			snprintf(sc->vendor_id, sizeof(sc->vendor_id), "%.4s", val);
+		} else if (strcmp(key, "pon_mac") == 0 && val[0]) {
 			snprintf(sc->mac_addr, sizeof(sc->mac_addr), "%s", val);
-		} else if (strstr(p, "CFG_ID_GPON_ONU_MODE")) {
+		} else if (strcmp(key, "omci_loid") == 0 || (strcmp(key, "loid") == 0 && !sc->loid[0])) {
+			snprintf(sc->loid, sizeof(sc->loid), "%s", val);
+		} else if (strcmp(key, "ploam_password") == 0) {
+			snprintf(sc->passwd, sizeof(sc->passwd), "%s", val);
+		} else if (strcmp(key, "saturn_phy6") == 0) {
+			sc->phy_if_port6 = (int)strtol(val, NULL, 0);
+		} else if (strcmp(key, "saturn_olt_type") == 0 && val[0]) {
+			snprintf(sc->olt_type, sizeof(sc->olt_type), "%s", val);
+		} else if (strcmp(key, "saturn_gpon_mode") == 0) {
 			sc->gpon_onu_mode = (int)strtol(val, NULL, 0);
-		} else if (strstr(p, "CFG_ID_EPON_ONU_MODE")) {
+		} else if (strcmp(key, "saturn_epon_mode") == 0) {
 			sc->epon_onu_mode = (int)strtol(val, NULL, 0);
-		} else if (strstr(p, "CFG_ID_LOID")) {
-			parse_hex_array_ascii(val, sc->loid, sizeof(sc->loid));
-		} else if (strstr(p, "CFG_ID_PASSWD")) {
-			parse_hex_array_ascii(val, sc->passwd, sizeof(sc->passwd));
-		} else if (strstr(p, "CFG_ID_PHY_INTERFACE")) {
-			const char *b = strchr(val, '{');
-			if (b) {
-				int vals[8] = {0}, idx = 0;
-				b++;
-				while (*b && *b != '}' && idx < 8) {
-					while (*b == ' ' || *b == ',' || *b == '\t') b++;
-					char *end = NULL;
-					long v = strtol(b, &end, 0);
-					if (end == b) break;
-					vals[idx++] = (int)v;
-					b = end;
-				}
-				if (idx >= 7) sc->phy_if_port6 = vals[6];
-			}
 		}
 	}
 	fclose(f);

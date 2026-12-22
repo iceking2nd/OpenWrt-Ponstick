@@ -196,6 +196,8 @@ extern const struct saturn_pon_ops saturn_epon_ops;
 int ca_saturn_pon_probe(struct platform_device *pdev, struct net_device *ndev);
 void ca_saturn_pon_remove(struct platform_device *pdev);
 bool ca_saturn_pon_rx_pkt(const u8 *data, u32 len, u8 lspid, u8 cos);
+int ca_saturn_eth_tx_pon_dpid(struct net_device *ndev, const u8 *data, u32 len,
+			      u8 ldpid, u8 cos, u16 pol_id);
 int ca_saturn_eth_tx_pon(struct net_device *ndev, const u8 *data, u32 len,
 			 u8 cos, u16 pol_id);
 void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable);

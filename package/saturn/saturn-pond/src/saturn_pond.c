@@ -153,37 +153,52 @@ static void load_scfg(struct scfg_params *c)
 	c->mac[3] = 0xb5; c->mac[4] = 0xdc; c->mac[5] = 0x82;
 	strcpy(c->olt_type, "ALCL");
 
-	FILE *f = fopen("/config/scfg.txt", "r");
+	/* Read single source of truth: OpenWrt UCI /etc/config/gpon */
+	FILE *f = fopen("/etc/config/gpon", "r");
 	if (!f) return;
 	char line[512];
+	int in_onu = 0;
 	while (fgets(line, sizeof(line), f)) {
 		char *p = line;
 		while (*p == ' ' || *p == '\t') p++;
 		if (*p == '#' || *p == '\0' || *p == '\n') continue;
-		char *eq = strchr(p, '=');
-		if (!eq) continue;
-		*eq = '\0';
-		char *val = eq + 1;
-		char *semi = strchr(val, ';');
-		if (semi) *semi = '\0';
-		while (*val == ' ' || *val == '\t') val++;
-		size_t vlen = strlen(val);
-		while (vlen > 0 && (val[vlen - 1] == ' ' || val[vlen - 1] == '\t' || val[vlen - 1] == '\r' || val[vlen - 1] == '\n'))
-			val[--vlen] = '\0';
-
-		if (strstr(p, "CFG_ID_PON_MAC_MODE")) {
-			c->pon_mac_mode = (int)strtol(val, NULL, 0);
-		} else if (strstr(p, "CFG_ID_PON_VENDOR_ID")) {
+		if (strncmp(p, "config ", 7) == 0) {
+			in_onu = (strstr(p, "onu") != NULL);
+			continue;
+		}
+		if (!in_onu || strncmp(p, "option ", 7) != 0) continue;
+		p += 7;
+		while (*p == ' ' || *p == '\t') p++;
+		char key[64] = {0}, val[128] = {0};
+		size_t ki = 0;
+		while (*p && *p != ' ' && *p != '\t' && ki + 1 < sizeof(key))
+			key[ki++] = *p++;
+		while (*p == ' ' || *p == '\t') p++;
+		char q = 0;
+		if (*p == '\'' || *p == '"') q = *p++;
+		size_t vi = 0;
+		while (*p && *p != '\r' && *p != '\n' && vi + 1 < sizeof(val)) {
+			if (q && *p == q) break;
+			if (!q && (*p == ' ' || *p == '\t')) break;
+			val[vi++] = *p++;
+		}
+		if (strcmp(key, "pon_mode") == 0) {
+			if (strcmp(val, "1g-epon") == 0) c->pon_mac_mode = 0;
+			else if (strcmp(val, "10g1g-epon") == 0) c->pon_mac_mode = 1;
+			else if (strcmp(val, "10g-epon") == 0) c->pon_mac_mode = 2;
+			else if (strcmp(val, "gpon") == 0) c->pon_mac_mode = 3;
+			else if (strcmp(val, "xgspon") == 0) c->pon_mac_mode = 5;
+			else c->pon_mac_mode = 4;
+		} else if (strcmp(key, "nSerial") == 0 && strlen(val) >= 12) {
 			snprintf(c->vendor_id, sizeof(c->vendor_id), "%.4s", val);
-		} else if (strstr(p, "CFG_ID_PON_VSSN")) {
-			c->vssn = (uint32_t)strtoul(val, NULL, 0);
-		} else if (strstr(p, "CFG_ID_PON_OLT_TYPE")) {
+			c->vssn = (uint32_t)strtoul(val + 4, NULL, 16);
+		} else if (strcmp(key, "saturn_olt_type") == 0 && val[0]) {
 			snprintf(c->olt_type, sizeof(c->olt_type), "%s", val);
-		} else if (strstr(p, "CFG_ID_LOID")) {
-			parse_hex_array(val, c->loid, sizeof(c->loid));
-		} else if (strstr(p, "CFG_ID_PASSWD")) {
-			parse_hex_array(val, c->passwd, sizeof(c->passwd));
-		} else if (strstr(p, "CFG_ID_MAC_ADDRESS")) {
+		} else if (strcmp(key, "omci_loid") == 0 || (strcmp(key, "loid") == 0 && !c->loid[0])) {
+			snprintf(c->loid, sizeof(c->loid), "%s", val);
+		} else if (strcmp(key, "ploam_password") == 0) {
+			snprintf(c->passwd, sizeof(c->passwd), "%s", val);
+		} else if (strcmp(key, "pon_mac") == 0) {
 			unsigned int m[6];
 			if (sscanf(val, "%x:%x:%x:%x:%x:%x", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]) == 6) {
 				for (int i = 0; i < 6; i++) c->mac[i] = (uint8_t)m[i];

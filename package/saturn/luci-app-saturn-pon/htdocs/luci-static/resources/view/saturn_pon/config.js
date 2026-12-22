@@ -24,7 +24,7 @@ var callReboot = rpc.declare({
 
 var PON_MODES = [
 	[5, 'XGS-PON (10G/10G 对称) [0x05]'],
-	[4, 'XG-PON1 (10G/2.5G 非对称) [0x04]'],
+	[4, 'XG-PON (10G/2.5G 非对称) [0x04]'],
 	[3, 'GPON (2.5G/1.25G) [0x03]'],
 	[2, '10G-EPON 对称 (10G/10G BI10G) [0x02]'],
 	[1, '10G-EPON 非对称 (10G/1G D10G) [0x01]'],

@@ -172,14 +172,14 @@ static void saturn_pdc_puc_init(struct saturn_pon *p, enum saturn_pon_mode mode)
 	/*
 	 * Default PDC mapping:
 	 *  - GPON/XG-PON/XGS-PON: GEM index 0 (OMCI) -> CPU0 (0x10, cos=0, fe_bypass=1);
-	 *    GEM 1..127 -> Port 6 via L2FE (lspid=7, fe_bypass=0).
-	 *  - EPON: LLID 0..31 -> Port 6 via L2FE (lspid=7, fe_bypass=0).
+	 *    GEM 1..127 -> L3FE pass-through -> L2FE (lspid=0x18, ldpid=6, fe_bypass=0).
+	 *  - EPON: LLID 0..31 -> L3FE pass-through -> L2FE (lspid=0x18, ldpid=6, fe_bypass=0).
 	 */
 	for (i = 0; i < 128; i++) {
 		if (!is_epon && i == 0)
 			saturn_pdc_map_set(p, i, 0x10, 7, 0, true);
 		else
-			saturn_pdc_map_set(p, i, 6, 7, 0, false);
+			saturn_pdc_map_set(p, i, 6, 0x18, 0, false);
 	}
 
 	/* PUC initialization (verified from aal_puc_init & aal_puc_gpon_init) */

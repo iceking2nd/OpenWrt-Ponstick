@@ -3,178 +3,84 @@
 START=25
 USE_PROCD=1
 
-get_scfg_num() {
-	local key="$1" def="$2" val
-	val=$(awk -F'=' -v k="$key" '$0 ~ "^[[:space:]]*(CHAR|INT)[[:space:]]+" k "[[:space:]]*=" { gsub(/[[:space:];]/, "", $2); print $2; exit }' /config/scfg.txt 2>/dev/null)
-	[ -n "$val" ] || val="$def"
-	printf '%d' "$val" 2>/dev/null || echo "$def"
+mode_str_to_num() {
+	case "$1" in
+		1g-epon)      echo 0 ;;
+		10g1g-epon)   echo 1 ;;
+		10g-epon)     echo 2 ;;
+		gpon)         echo 3 ;;
+		xgpon|xgpon1) echo 4 ;;
+		xgspon)       echo 5 ;;
+		active-eth)   echo 7 ;;
+		*)            echo 4 ;;
+	esac
 }
 
-get_scfg_str() {
-	local key="$1" def="$2" val
-	val=$(awk -F'=' -v k="$key" '$0 ~ "^[[:space:]]*(STRING|MAC)[[:space:]]+" k "[[:space:]]*=" { gsub(/^[[:space:]]+|[[:space:];]+$/, "", $2); print $2; exit }' /config/scfg.txt 2>/dev/null)
-	[ -n "$val" ] && echo "$val" || echo "$def"
-}
-
-mode_num_to_str() {
+mode_num_to_sysfs() {
 	case "$1" in
 		0) echo "1g-epon" ;;
 		1) echo "10g1g-epon" ;;
 		2) echo "10g-epon" ;;
 		3) echo "gpon" ;;
-		4) echo "xgpon" ;;
+		4) echo "xgpon1" ;;
 		5) echo "xgspon" ;;
-		7) echo "active-eth" ;;
-		*) echo "xgpon" ;;
+		*) echo "xgpon1" ;;
 	esac
 }
 
-mode_str_to_num() {
-	case "$1" in
-		1g-epon)    echo 0 ;;
-		10g1g-epon) echo 1 ;;
-		10g-epon)   echo 2 ;;
-		gpon)       echo 3 ;;
-		xgpon|xgpon1) echo 4 ;;
-		xgspon)     echo 5 ;;
-		active-eth) echo 7 ;;
-		*)          echo 4 ;;
-	esac
-}
+apply_uci_native() {
+	local sys="/sys/class/saturn-pon/pon0"
+	local u_mode m sn vid reg loid pw mname
 
-str_to_hex_array() {
-	local s="$1" len="$2"
-	awk -v s="$s" -v n="$len" 'BEGIN {
-		printf "{"
-		for (i = 1; i <= n; i++) {
-			c = (i <= length(s)) ? substr(s, i, 1) : ""
-			v = (c == "") ? 0 : index(" !\"#$%&'\''()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", c) + 31
-			if (c != "" && v == 31) v = 0
-			printf "%s0x%02x", (i > 1 ? "," : ""), v
-		}
-		printf "}"
-	}'
-}
-
-mac_inc() {
-	local m="$1" prefix last next
-	prefix="${m%:*}"
-	last="${m##*:}"
-	[ "$prefix" != "$m" ] || { echo "$m"; return; }
-	next=$(( (0x$last + 1) % 256 ))
-	printf '%s:%02x\n' "$prefix" "$next"
-}
-
-sync_uci_and_scfg() {
-	local u_mode
 	u_mode=$(uci -q get gpon.onu.pon_mode)
-
-	# First boot: seed UCI gpon.onu from existing /config/scfg.txt so LuCI displays real hardware config
-	if [ -z "$u_mode" ] && [ -f /config/scfg.txt ]; then
-		local m vid vssn mac olt gm em enc phy6
-		m=$(get_scfg_num "CFG_ID_PON_MAC_MODE" 4)
-		vid=$(get_scfg_str "CFG_ID_PON_VENDOR_ID" "HUAW")
-		vssn=$(get_scfg_num "CFG_ID_PON_VSSN" 590348291)
-		mac=$(get_scfg_str "CFG_ID_MAC_ADDRESS" "10:39:4e:b5:dc:82")
-		olt=$(get_scfg_str "CFG_ID_PON_OLT_TYPE" "ALCL")
-		gm=$(get_scfg_num "CFG_ID_GPON_ONU_MODE" 0)
-		em=$(get_scfg_num "CFG_ID_EPON_ONU_MODE" 2)
-		enc=$(get_scfg_num "CFG_ID_EPON_ENCRYPTION_MODE" 5)
-		phy6=$(awk -F'=' '/CFG_ID_PHY_INTERFACE/ { gsub(/.*\{|\}.*/, "", $2); n=split($2, a, ","); if (n>=7) { gsub(/[[:space:]]/, "", a[7]); printf "%d", a[7] } }' /config/scfg.txt 2>/dev/null)
-		[ -n "$phy6" ] || phy6=8
-
-		uci -q set gpon.onu=gpon
-		uci -q set gpon.onu.pon_mode="$(mode_num_to_str "$m")"
-		[ -n "$(uci -q get gpon.onu.nSerial)" ] || uci -q set gpon.onu.nSerial="$(printf '%.4s%08X' "$vid" "$vssn")"
-		[ -n "$(uci -q get gpon.onu.pon_mac)" ] || uci -q set gpon.onu.pon_mac="$mac"
-		uci -q set gpon.onu.saturn_phy6="$phy6"
-		uci -q set gpon.onu.saturn_olt_type="$olt"
-		uci -q set gpon.onu.saturn_gpon_mode="$gm"
-		uci -q set gpon.onu.saturn_epon_mode="$em"
-		uci -q set gpon.onu.saturn_epon_enc="$enc"
-		uci -q commit gpon
-		return 0
-	fi
-
-	[ -n "$u_mode" ] || return 0
-
-	# Sync UCI gpon.onu -> /config/scfg.txt
-	local m sn vid vssn mac mac1 phy6 olt gm em enc loid pw
+	[ -n "$u_mode" ] || u_mode="xgpon"
 	m=$(mode_str_to_num "$u_mode")
+
 	sn=$(uci -q get gpon.onu.nSerial)
 	if [ "${#sn}" -ge 12 ]; then
 		vid=$(printf '%.4s' "$sn")
-		vssn="0x$(printf '%s' "$sn" | cut -c5-12)"
-	else
-		vid=$(uci -q get gpon.onu.vendor_id)
-		[ -n "$vid" ] || vid=$(get_scfg_str "CFG_ID_PON_VENDOR_ID" "HUAW")
-		vssn=$(printf '0x%08x' "$(get_scfg_num "CFG_ID_PON_VSSN" 590348291)")
-	fi
-	mac=$(uci -q get gpon.onu.pon_mac)
-	[ -n "$mac" ] || mac=$(get_scfg_str "CFG_ID_MAC_ADDRESS" "10:39:4e:b5:dc:82")
-	mac1=$(mac_inc "$mac")
-	phy6=$(uci -q get gpon.onu.saturn_phy6); [ -n "$phy6" ] || phy6=8
-	olt=$(uci -q get gpon.onu.saturn_olt_type); [ -n "$olt" ] || olt="ALCL"
-	gm=$(uci -q get gpon.onu.saturn_gpon_mode); [ -n "$gm" ] || gm=0
-	em=$(uci -q get gpon.onu.saturn_epon_mode); [ -n "$em" ] || em=2
-	enc=$(uci -q get gpon.onu.saturn_epon_enc); [ -n "$enc" ] || enc=5
-	loid=$(uci -q get gpon.onu.omci_loid)
-	pw=$(uci -q get gpon.onu.ploam_password)
-
-	mkdir -p /config
-	{
-		echo "#===== Customized Startup Configurations ========"
-		echo "# Managed by Peter-Pon LuCI (gpon.onu)"
-		printf "STRING          CFG_ID_PON_VENDOR_ID                            = %.4s;\n" "$vid"
-		printf "INT             CFG_ID_PON_VSSN                                 = %s;\n" "$vssn"
-		printf "MAC             CFG_ID_MAC_ADDRESS                              = %s;\n" "$mac"
-		printf "MAC             CFG_ID_NE_MAC_ADDR0                             = %s;\n" "$mac"
-		printf "MAC             CFG_ID_NE_MAC_ADDR1                             = %s;\n" "$mac1"
-		printf "MAC             CFG_ID_IPHOST_MAC_ADDRESS                       = %s;\n" "$mac"
-		printf "CHAR            CFG_ID_PON_MAC_MODE                             = 0x%02x;\n" "$m"
-		printf "CHAR-ARRAY      CFG_ID_PHY_INTERFACE                            = {0x00,0x00,0x00,0x00,0x02,0x08,0x%02x};\n" "$phy6"
-		printf "STRING          CFG_ID_PON_OLT_TYPE                             = %s;\n" "$olt"
-		printf "CHAR            CFG_ID_GPON_ONU_MODE                            = %d;\n" "$gm"
-		printf "CHAR            CFG_ID_EPON_ONU_MODE                            = %d;\n" "$em"
-		printf "INT             CFG_ID_EPON_ENCRYPTION_MODE                     = 0x%x;\n" "$enc"
-		if [ "$m" -le 2 ] && [ "$em" -eq 1 ]; then
-			echo "CHAR            CFG_ID_PON_REPORT_MODE                          = 0x05;"
-			echo "CHAR            CFG_ID_SIEPON_PACKAGE_B_GRT_PROTECTION_MODE     = 0;"
-			echo "CHAR            CFG_ID_SIEPON_PACKAGE_B_GRT_PROTECTION_DYNAMIC_MODE = 1;"
-			echo "INT             CFG_ID_SIEPON_PACKAGE_B_PROTECTION_GRT_VAL      = 0x3FF;"
-			echo "INT             CFG_ID_SIEPON_PACKAGE_B_MAX_GRT_VAL             = 0x61A8;"
-			echo "INT             CFG_ID_SIEPON_PACKAGE_B_REPORT_LATENCY_ADJ      = 0x464;"
-			echo "INT             CFG_ID_SIEPON_PACKAGE_B_PUC_PVTCFG              = 0x00280011;"
-			echo "CHAR            CFG_ID_PON_UPSTREAM_USE_DEEP_QUEUE              = 1;"
-			echo "CHAR            CFG_ID_PON_LASER_ON_TIME                        = 0x08;"
-			echo "CHAR            CFG_ID_PON_LASER_OFF_TIME                       = 0x08;"
+		if [ "$(uci -q get gpon.onu.vendor_id)" != "$vid" ] || \
+		   [ "$(uci -q get gpon.onu.serial_number)" != "$sn" ]; then
+			uci -q set gpon.onu.vendor_id="$vid"
+			uci -q set gpon.onu.serial_number="$sn"
+			uci -q commit gpon
 		fi
-		[ -n "$loid" ] && printf "CHAR-ARRAY      CFG_ID_LOID                                     = %s;\n" "$(str_to_hex_array "$loid" 24)"
-		[ -n "$pw" ] && printf "CHAR-ARRAY      CFG_ID_PASSWD                                   = %s;\n" "$(str_to_hex_array "$pw" 12)"
-	} > /config/scfg.txt.tmp && mv /config/scfg.txt.tmp /config/scfg.txt
+	else
+		sn=$(uci -q get gpon.onu.serial_number)
+		[ "${#sn}" -ge 12 ] || sn="HUAW23300003"
+	fi
+
+	loid=$(uci -q get gpon.onu.omci_loid)
+	[ -n "$loid" ] || loid=$(uci -q get gpon.onu.loid)
+	pw=$(uci -q get gpon.onu.ploam_password)
+	reg="$pw"
+	[ -n "$reg" ] || reg="$loid"
+
+	printf '%s' "$sn" > "$sys/serial" 2>/dev/null
+	[ -n "$reg" ] && printf '%s' "$reg" > "$sys/reg_id" 2>/dev/null
+
+	mname=$(mode_num_to_sysfs "$m")
+	printf '%s' "$mname" > "$sys/mode" 2>/dev/null
+	printf '1' > "$sys/laser_enable" 2>/dev/null
+	if [ "$m" -le 2 ]; then
+		printf '1' > "$sys/bridge_enable" 2>/dev/null
+	fi
 }
 
 start_service() {
-	local native=0
-	if [ -c /dev/saturn_omci ] && [ -d /sys/class/saturn-pon/pon0 ]; then
-		native=1
-	elif [ ! -c /dev/ca-sdk-dev ]; then
+	local u_mode mode
+	if [ ! -c /dev/saturn_omci ] || [ ! -d /sys/class/saturn-pon/pon0 ]; then
 		return 0
 	fi
 	mkdir -p /var/run/saturn-pon
 
-	sync_uci_and_scfg
+	apply_uci_native
 
-	# On Linux 6.18 native PON driver, configure PSDS + PON MAC from /config/scfg.txt
-	if [ "$native" -eq 1 ] && [ -x /usr/bin/saturn-pon-ctl ]; then
-		/usr/bin/saturn-pon-ctl apply-scfg
-	fi
+	u_mode=$(uci -q get gpon.onu.pon_mode)
+	[ -n "$u_mode" ] || u_mode="xgpon"
+	mode=$(mode_str_to_num "$u_mode")
 
-	local mode emode
-	mode=$(get_scfg_num "CFG_ID_PON_MAC_MODE" 4)
-	emode=$(get_scfg_num "CFG_ID_EPON_ONU_MODE" 2)
-
-	# GPON (3), XG-PON1 (4), XGS-PON (5): Peter-Pon omcid
+	# GPON (3), XG-PON (4), XGS-PON (5): Peter-Pon omcid
 	if [ "$mode" -ge 3 ] && [ "$mode" -le 5 ] && [ -x /usr/sbin/omcid ]; then
 		procd_open_instance omcid
 		procd_set_param command /usr/sbin/omcid
@@ -185,22 +91,7 @@ start_service() {
 		return 0
 	fi
 
-	# 1G/10G-EPON (0, 1, 2):
-	# - On Linux 6.18 native: run built-in saturn-pond CTC OAM daemon over /dev/saturn_omci
-	# - On Linux 4.14 legacy: run vendor ca-app stack over /dev/ca-sdk-dev
-	if [ "$mode" -le 2 ] && [ "$native" -eq 0 ]; then
-		if [ -x /usr/sbin/saturn-epon-oam ]; then
-			procd_open_instance saturn-epon-oam
-			procd_set_param command /usr/sbin/saturn-epon-oam -d
-			procd_set_param respawn 3600 5 5
-			procd_set_param stdout 1
-			procd_set_param stderr 1
-			procd_close_instance
-			return 0
-		fi
-	fi
-
-	# Native 6.18 EPON OAM or fallback: built-in saturn-pond
+	# 1G/10G-EPON (0, 1, 2): native CTC OAM daemon over /dev/saturn_omci
 	procd_open_instance saturn-pond
 	procd_set_param command /usr/sbin/saturn-pond
 	procd_set_param respawn 3600 5 5
