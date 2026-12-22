@@ -71,10 +71,11 @@ ensure_mgmt_route_table() {
 # Configured TR-069 routing table (tr069.main.route_table): empty, main or 254
 # means the main table; a named table must be declared in rt_tables.
 mgmt_route_table() {
-	local t
+	local t v tid vid
 	t=$(uci -q get tr069.main.route_table)
 	case "$t" in
 		''|main|254) return 0 ;;
+		local|default|prelocal|unspec) return 0 ;;
 		*[!A-Za-z0-9_-]*) return 0 ;;
 		*[A-Za-z_-]*)
 			[ "$t" = "$MGMT_ROUTE_TABLE" ] && ensure_mgmt_route_table
@@ -93,7 +94,44 @@ mgmt_route_table() {
 			fi
 			;;
 	esac
+	v=$(uci -q get pon_voip.main.route_table)
+	case "$v" in
+		''|main|254) ;;
+		*)
+			tid=$(route_table_id "$t")
+			vid=$(route_table_id "$v")
+			if [ -n "$tid" ] && [ "$tid" = "$vid" ]; then
+				logger -t omcid "TR-069 routing table '$t' is shared with VoIP; using main"
+				return 0
+			fi
+			;;
+	esac
 	echo "$t"
+}
+
+route_table_id() {
+	local t="$1"
+	case "$t" in
+		''|main|254) echo 254; return 0 ;;
+		*[!0-9]*) awk -v n="$t" '/^[[:space:]]*#/ { next } NF >= 2 && $2 == n { print $1; exit }' /etc/iproute2/rt_tables 2>/dev/null ;;
+		*) echo "$t" ;;
+	esac
+}
+
+# Keep tr069d bound to the interface that actually carries TR-069:
+# pon_mgmt when a separate management VLAN is configured, otherwise the
+# VoIP device shared with pon_voip.
+sync_tr069_ifname() {
+	local want="$1" cur
+	[ "$(uci -q get tr069.main.enabled)" = "1" ] || return 0
+	[ -n "$want" ] || return 0
+	cur=$(uci -q get tr069.main.ifname)
+	[ "$cur" = "$want" ] && return 0
+	uci set "tr069.main.ifname=$want"
+	uci commit tr069
+	logger -t omcid "Synced tr069.main.ifname to $want"
+	[ -x /etc/init.d/tr069d ] && /etc/init.d/tr069d restart >/dev/null 2>&1 || true
+	return 0
 }
 
 ensure_br_lan_lct_port() {
@@ -280,7 +318,7 @@ reconcile_lct_vlan() {
 }
 
 reconcile_mgmt_iface() {
-	local vid valid=0 net_changed=0 fw_changed=0 z nets route_tbl
+	local vid valid=0 net_changed=0 fw_changed=0 z nets route_tbl voip_dev
 
 	vid=$(uci -q get gpon.onu.mgmt_vlan)
 	# TR-069 off: the management VLAN belongs to the router (omcid delivers it
@@ -360,6 +398,15 @@ reconcile_mgmt_iface() {
 	if [ "$fw_changed" = "1" ]; then
 		uci commit firewall
 		[ -e /var/run/fw4.state ] && /etc/init.d/firewall reload >/dev/null 2>&1
+	fi
+	if [ "$valid" = "1" ]; then
+		sync_tr069_ifname "pon_mgmt"
+	elif [ "$(uci -q get tr069.main.enabled)" = "1" ] && [ "$(uci -q get pon_voip.main.enabled)" = "1" ]; then
+		voip_dev=$(uci -q get network.voip.device)
+		[ -n "$voip_dev" ] || voip_dev="pon_voip"
+		sync_tr069_ifname "$voip_dev"
+	else
+		sync_tr069_ifname "pon_mgmt"
 	fi
 	return 0
 }

@@ -26,6 +26,7 @@ voip_route_table() {
 	t=$(uci -q get pon_voip.main.route_table)
 	case "$t" in
 		''|main|254) return 0 ;;
+		local|default|prelocal|unspec) return 0 ;;
 		*[!A-Za-z0-9_-]*) return 0 ;;
 		*[A-Za-z_-]*)
 			awk -v n="$t" '

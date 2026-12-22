@@ -23,6 +23,7 @@ tr069_route_table() {
 	t=$(uci -q get tr069.main.route_table)
 	case "$t" in
 		''|main|254) return 0 ;;
+		local|default|prelocal|unspec) return 0 ;;
 		*[!A-Za-z0-9_-]*) return 0 ;;
 		*[A-Za-z_-]*)
 			awk -v n="$t" '
@@ -34,7 +35,37 @@ tr069_route_table() {
 			[ "$t" -ge 1 ] && [ "$t" -le 252 ] || return 0
 			;;
 	esac
+	local v tid vid
+	v=$(uci -q get pon_voip.main.route_table)
+	case "$v" in
+		''|main|254) ;;
+		*)
+			tid=$(route_table_id "$t")
+			vid=$(route_table_id "$v")
+			if [ -n "$tid" ] && [ "$tid" = "$vid" ]; then
+				return 0
+			fi
+			;;
+	esac
 	echo "$t"
+}
+
+route_table_id() {
+	local t="$1"
+	case "$t" in
+		''|main|254) echo 254; return 0 ;;
+		*[!0-9]*) awk -v n="$t" '/^[[:space:]]*#/ { next } NF >= 2 && $2 == n { print $1; exit }' /etc/iproute2/rt_tables 2>/dev/null ;;
+		*) echo "$t" ;;
+	esac
+}
+
+tr069_mgmt_vlan_active() {
+	local v
+	v=$(uci -q get gpon.onu.mgmt_vlan)
+	case "$v" in
+		''|*[!0-9]*) return 1 ;;
+	esac
+	[ "$v" -ge 1 ] && [ "$v" -le 4094 ]
 }
 
 tr069_dns_rules_apply() {
@@ -59,19 +90,24 @@ tr069_dns_rules_apply() {
 }
 
 tr_if=$(uci -q get tr069.main.ifname || echo "pon_mgmt")
-[ "$interface" = "$tr_if" ] || exit 0
-
 if [ "$1" = "deconfig" ]; then
+	[ "$interface" = "$tr_if" ] || [ "$interface" = "pon_mgmt" ] || exit 0
 	tr069_dns_rules_clear
 	exit 0
 fi
+[ "$interface" = "$tr_if" ] || exit 0
 [ "$1" = "bound" ] || [ "$1" = "renew" ] || exit 0
 
 mkdir -p /var/run/omci-ng
 if [ -n "$dns" ]; then
 	printf '%s\n' "$dns" > /var/run/omci-ng/tr069_dns
 fi
-tr069_dns_rules_apply "$(tr069_route_table)" "$dns"
+if tr069_mgmt_vlan_active; then
+	tr069_dns_rules_apply "$(tr069_route_table)" "$dns"
+else
+	# Shared with pon_voip: pon-voip.sh owns the DNS policy rules.
+	tr069_dns_rules_clear
+fi
 
 if [ -z "$opt43" ]; then
 	# Always wake tr069d on DHCP bound/renew so it refreshes its live IP & ConnectionRequestURL

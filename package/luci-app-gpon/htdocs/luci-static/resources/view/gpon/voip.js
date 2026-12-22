@@ -31,10 +31,13 @@ function readJson(path) {
 }
 
 function parseRtTables(lines) {
+	var reserved = { main: 1, local: 1, default: 1, prelocal: 1, unspec: 1 };
 	return (lines || []).map(function(l) {
 		var m = l.trim().match(/^(\d+)\s+(\S+)$/);
 		return m ? [ +m[1], m[2] ] : null;
-	}).filter(function(e) { return e && e[0] > 0; });
+	}).filter(function(e) {
+		return e && e[0] >= 1 && e[0] <= 252 && !reserved[e[1]];
+	});
 }
 
 function renderVoipBox(st, h248) {
