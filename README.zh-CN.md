@@ -131,6 +131,8 @@ make -j"$(nproc)"
 
 本项目的源码与固件完全免费开源。如果它帮你折腾好了光猫棒、省下了不少时间，欢迎点个 Star，或者随缘请作者喝杯咖啡（赞赏完全自愿，将用于购置测试光模块及日常适配维护）：
 
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/wackejohn)
+
 <details>
 <summary>☕ 微信赞赏（点击展开二维码）</summary>
 
