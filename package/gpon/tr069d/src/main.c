@@ -416,7 +416,7 @@ int main(int argc, char **argv)
 	tr069_dm_refresh_system(&rt);
 
 	int cr_fd = tr069_conn_req_open(rt.cfg.ifname, rt.cfg.conn_req_port);
-	int stun_fd = rt.cfg.stun_enable ? tr069_stun_open(rt.cfg.ifname) : -1;
+	int stun_fd = rt.cfg.stun_enable ? tr069_stun_open(rt.cfg.ifname, rt.cfg.source_ip) : -1;
 	time_t next_stun = 0;
 
 	/* Build initial boot events */
@@ -483,7 +483,7 @@ int main(int argc, char **argv)
 
 		/* STUN Binding keepalive & UDPConnectionRequest handling */
 		if (rt.cfg.stun_enable && stun_fd < 0 && strcmp(rt.local_ip, "127.0.0.1") != 0)
-			stun_fd = tr069_stun_open(rt.cfg.ifname);
+			stun_fd = tr069_stun_open(rt.cfg.ifname, rt.cfg.source_ip);
 		if (rt.cfg.stun_enable && stun_fd >= 0 && now >= next_stun) {
 			tr069_stun_send_bind(stun_fd, &rt.cfg);
 			next_stun = now + 60;
