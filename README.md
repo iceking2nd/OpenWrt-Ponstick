@@ -131,6 +131,8 @@ Each component retains its original license as stated in its source headers and 
 
 All firmware builds and source code in this repository are completely free and open-source. If this project helped you get your PON stick up and running, feel free to leave a Star or buy the maintainer a coffee (100% voluntary — contributions go toward test SFP/SFP+ modules and ongoing maintenance):
 
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/wackejohn)
+
 <details>
 <summary>☕ WeChat Reward / 微信赞赏 (Click to expand)</summary>
 
