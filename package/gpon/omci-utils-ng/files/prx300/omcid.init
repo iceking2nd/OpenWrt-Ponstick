@@ -393,6 +393,30 @@ reconcile_pon0_mac() {
 	return 0
 }
 
+reconcile_mcast_no_learn() {
+	local p="/sys/module/pon_eth/parameters/mcast_no_learn"
+	[ -w "$p" ] || return 0
+	local want cur
+	want=$(uci -q get gpon.onu.mcast_no_learn)
+	case "$want" in
+	1|y|Y|true|on) want="Y" ;;
+	0|n|N|false|off) want="N" ;;
+	'')
+		if grep -qE '(^| )pon_eth\.mcast_no_learn=(1|y|Y|true|on)( |$)' /proc/cmdline 2>/dev/null; then
+			want="Y"
+		else
+			want="N"
+		fi
+		;;
+	*) want="N" ;;
+	esac
+	cur=$(cat "$p" 2>/dev/null)
+	if [ "$cur" != "$want" ]; then
+		printf '%s\n' "$want" > "$p" 2>/dev/null
+	fi
+	return 0
+}
+
 reconcile_luci_pon_menu() {
 	local want_mode title menu="/usr/share/luci/menu.d/zz-luci-app-gpon-ponmode.json" cur
 	[ -d /usr/share/luci/menu.d ] || return 0
@@ -425,6 +449,7 @@ start_service() {
 		esac
 	fi
 	reconcile_pon0_mac
+	reconcile_mcast_no_learn
 	reconcile_mgmt_iface
 	reconcile_lct_vlan
 	reconcile_luci_pon_menu
@@ -445,6 +470,7 @@ service_triggers() {
 reload_service() {
 	local cur_mode want_mode
 	reconcile_pon0_mac
+	reconcile_mcast_no_learn
 	reconcile_mgmt_iface
 	reconcile_lct_vlan
 	reconcile_luci_pon_menu
