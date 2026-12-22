@@ -1,5 +1,24 @@
 # Changelog / 更新日志
 
+## 2026-12-22
+
+### 双平台通用（`prx300` & `lantiq`）
+- **同步上游 OpenWrt 主线与 Peter-Pon 更新**：
+  - 升级至 Linux 6.18.68，清理已被上游合并的 `ustream-ssl` 本地补丁；同步 Peter-Pon `omcid`（保留声明 ME 332 的 ONT 模板、消除 MIB 页面误报警告）。
+- **华为 OLT 私有认证与 ONT 预设扩展**：
+  - 完整实现 **华为 ME 332 私有认证** 应答流程（PR #4）。
+  - 新增 **华为 `HN8145X6N`**（PR #5）与 **MEO `XSR151DK`（XGS-PON）** 预设模型；为华为 `V500R020C10SPC195B235` 补全 ME 373 attr 14。
+- **文档与赞助支持**：
+  - 更新 `README` 与 `.github/FUNDING.yml`，新增 Ko-fi 赞助入口。
+
+### MaxLinear PRX126（`prx300` 分支）
+- **下行组播防 MAC 学习（`mcast_no_learn`）**：
+  - 在 `pon_eth` 驱动中新增 PRX300 PCE 组播 UDP 防 MAC 学习保护机制，支持 `sysfs` 实时开关及 **LuCI Web 界面配置 + UCI 持久化**，解决下行组播触发错误 MAC 学习导致的业务异常。
+- **10G LAN 口上报与真实 PM 统计**：
+  - 正确向局端 OLT 上报 10G LAN 口能力与状态，并按原厂规则补齐真实硬件 PM 性能计数器。
+
+---
+
 ## 2026-12-16
 
 ### 双平台通用（`prx300` & `lantiq`）
