@@ -594,7 +594,7 @@ start() {
 		*)
 			[ "$route_tbl" = "$DEFAULT_ROUTE_TABLE" ] && ensure_default_route_table
 			if ! route_table_valid "$route_tbl"; then
-				logger -t pon-voip "Routing table '$route_tbl' is not declared in rt_tables; using main"
+				logger -t pon-voip "Routing table '$route_tbl' is reserved or not declared in rt_tables; using main"
 				route_tbl=""
 			fi
 			;;
