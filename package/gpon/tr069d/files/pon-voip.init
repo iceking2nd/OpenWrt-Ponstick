@@ -17,6 +17,10 @@ SIPROXD_CONF="/tmp/siproxd_pon.conf"
 SIPROXD_PID="/var/run/siproxd_pon.pid"
 AST_PJSIP_INC="/etc/asterisk/pjsip_pon_voip.conf"
 AST_EXT_INC="/etc/asterisk/extensions_pon_voip.conf"
+VOIP_DNS_RULE_BASE=22000
+VOIP_DNS_RULE_MAX=8
+AST_LAN_RULE_PREF=21900
+AST_UID_RULE_PREF=21910
 
 detect_gw_mode() {
 	local req="$1"
@@ -458,8 +462,43 @@ start_backend_waiter() {
 	) &
 }
 
+# Asterisk runs as an unprivileged user. Its PJSIP transport listens on
+# 0.0.0.0 and is not bound to pon_voip, so route all Asterisk sockets through
+# the VoIP table by uid, keeping LAN traffic in main via the higher-priority
+# LAN destination rule.
+reconcile_asterisk_policy() {
+	local tbl="$1" gw="$2" uid lan_net
+
+	ip -4 rule del pref "$AST_UID_RULE_PREF" 2>/dev/null || true
+	ip -4 rule del pref "$AST_LAN_RULE_PREF" 2>/dev/null || true
+	[ "$gw" = "asterisk" ] && [ -n "$tbl" ] || return 0
+	uid=$(awk -F: '$1 == "asterisk" { print $3; exit }' /etc/passwd 2>/dev/null)
+	case "$uid" in
+		''|*[!0-9]*) return 0 ;;
+	esac
+	lan_net=$(uci -q get network.lan.ipaddr)
+	case "$lan_net" in
+		[0-9]*.[0-9]*.[0-9]*.[0-9]*/*)
+			ip -4 rule add pref "$AST_LAN_RULE_PREF" to "$lan_net" lookup main 2>/dev/null || true
+			;;
+	esac
+	ip -4 rule add pref "$AST_UID_RULE_PREF" uidrange "$uid-$uid" lookup "$tbl" 2>/dev/null || true
+}
+
+clear_voip_dns_rules() {
+	local i=0
+	while [ "$i" -lt "$VOIP_DNS_RULE_MAX" ]; do
+		ip -4 rule del pref $((VOIP_DNS_RULE_BASE + i)) 2>/dev/null || true
+		i=$((i + 1))
+	done
+}
+
 cleanup_voip() {
 	local net_changed=0 s
+
+	ip -4 rule del pref "$AST_UID_RULE_PREF" 2>/dev/null || true
+	ip -4 rule del pref "$AST_LAN_RULE_PREF" 2>/dev/null || true
+	clear_voip_dns_rules
 	if [ -f /var/run/pon-voip.wait.pid ]; then
 		kill "$(cat /var/run/pon-voip.wait.pid 2>/dev/null)" 2>/dev/null || true
 		rm -f /var/run/pon-voip.wait.pid
@@ -536,6 +575,11 @@ start() {
 	esac
 
 	gw=$(detect_gw_mode "$gw_req")
+
+	# Drop any rules left by a previous run before re-applying them for the
+	# current routing table (also covers early failures and static VoIP).
+	reconcile_asterisk_policy "" ""
+	clear_voip_dns_rules
 
 	if [ "$enabled" != "1" ]; then
 		cleanup_voip
@@ -641,6 +685,7 @@ start() {
 	fi
 
 	reconcile_voip_fw 1
+	reconcile_asterisk_policy "$route_tbl" "$gw"
 	ubus list network.interface.voip >/dev/null 2>&1 && ifup voip >/dev/null 2>&1 || true
 
 	# For static VoIP IP, wait briefly for netifd to assign the address, then add IMS/MGC routes & write voip.json

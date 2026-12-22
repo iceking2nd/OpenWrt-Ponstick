@@ -11,6 +11,10 @@ voip_dev=$(uci -q get network.voip.device)
 
 VOIP_JSON="/var/run/omci-ng/voip.json"
 DNSMASQ_CONF="/tmp/dnsmasq.d/pon_voip.conf"
+# Dedicated priority band for the DHCP DNS servers (kept clear of the IMS
+# destination rules at 21000+ and the remote main table at 32766).
+VOIP_DNS_RULE_BASE=22000
+VOIP_DNS_RULE_MAX=8
 
 mkdir -p /var/run/omci-ng /tmp/dnsmasq.d
 
@@ -66,7 +70,40 @@ voip_route_targets() {
 		"$(uci -q get pon_voip.main.h248_mgc_backup)" | tr ',' ' '
 }
 
+voip_dns_rules_clear() {
+	local i=0
+	while [ "$i" -lt "$VOIP_DNS_RULE_MAX" ]; do
+		ip -4 rule del pref $((VOIP_DNS_RULE_BASE + i)) 2>/dev/null || true
+		i=$((i + 1))
+	done
+}
+
+# Route DNS queries to the ISP-provided DHCP servers through the VoIP table.
+# dnsmasq itself is not bound to an interface, so without these rules a
+# carrier-internal DNS outside ims_subnets would fall through to main/br-lan.
+voip_dns_rules_apply() {
+	local tbl="$1" list="$2" i=0 d seen=" "
+
+	voip_dns_rules_clear
+	[ -n "$tbl" ] || return 0
+	list=$(printf '%s' "$list" | tr ',' ' ')
+	for d in $list; do
+		case "$d" in
+			[0-9]*.[0-9]*.[0-9]*.[0-9]*) ;;
+			*) continue ;;
+		esac
+		case "$seen" in
+			*" $d "*) continue ;;
+		esac
+		[ "$i" -ge "$VOIP_DNS_RULE_MAX" ] && break
+		seen="$seen$d "
+		ip -4 rule add pref $((VOIP_DNS_RULE_BASE + i)) to "$d/32" lookup "$tbl" 2>/dev/null || true
+		i=$((i + 1))
+	done
+}
+
 if [ "$1" = "deconfig" ]; then
+	voip_dns_rules_clear
 	tbl=$(voip_route_table)
 	for s in $(voip_route_targets); do
 		case "$s" in
@@ -92,6 +129,7 @@ if [ "$gw_mode" = "auto" ]; then
 	else gw_mode="nat"; fi
 fi
 gw=$(printf '%s' "$router" | awk '{print $1}')
+tbl=$(voip_route_table)
 first_dns=$(printf '%s' "$dns" | awk '{print $1}')
 
 # Write live VoIP runtime JSON
@@ -103,7 +141,6 @@ mv -f "${VOIP_JSON}.tmp" "$VOIP_JSON"
 # Add IMS / H.248 MGC static routes via the VoIP gateway in the configured
 # VoIP routing table (main when pon_voip.main.route_table is empty)
 if [ -n "$gw" ]; then
-	tbl=$(voip_route_table)
 	for s in $(voip_route_targets); do
 		case "$s" in
 			[0-9]*.[0-9]*.[0-9]*.[0-9]*)
@@ -112,6 +149,7 @@ if [ -n "$gw" ]; then
 		esac
 	done
 fi
+voip_dns_rules_apply "$tbl" "$dns"
 
 # Configure domain-scoped DNS forwarding for ISP IMS domains (zero global DNS pollution)
 domains=$(uci -q get pon_voip.main.ims_domains)

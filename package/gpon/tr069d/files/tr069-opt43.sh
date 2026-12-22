@@ -4,15 +4,74 @@
 # and management DNS servers from DHCP on the management interface without
 # polluting global /etc/resolv.conf.
 
-[ "$1" = "bound" ] || [ "$1" = "renew" ] || exit 0
+TR069_DNS_RULE_BASE=22100
+TR069_DNS_RULE_MAX=8
+
+tr069_dns_rules_clear() {
+	local i=0
+	while [ "$i" -lt "$TR069_DNS_RULE_MAX" ]; do
+		ip -4 rule del pref $((TR069_DNS_RULE_BASE + i)) 2>/dev/null || true
+		i=$((i + 1))
+	done
+}
+
+# TR-069 runs over its own management table (tr069) when configured; route
+# the DHCP-provided management DNS servers there as well, so resolver
+# fallbacks cannot leak to the main table (br-lan).
+tr069_route_table() {
+	local t
+	t=$(uci -q get tr069.main.route_table)
+	case "$t" in
+		''|main|254) return 0 ;;
+		*[!A-Za-z0-9_-]*) return 0 ;;
+		*[A-Za-z_-]*)
+			awk -v n="$t" '
+				/^[[:space:]]*#/ { next }
+				NF >= 2 && $2 == n { found = 1; exit }
+				END { exit !found }' /etc/iproute2/rt_tables 2>/dev/null || return 0
+			;;
+		*)
+			[ "$t" -ge 1 ] && [ "$t" -le 252 ] || return 0
+			;;
+	esac
+	echo "$t"
+}
+
+tr069_dns_rules_apply() {
+	local tbl="$1" list="$2" i=0 d seen=" "
+
+	tr069_dns_rules_clear
+	[ -n "$tbl" ] || return 0
+	list=$(printf '%s' "$list" | tr ',' ' ')
+	for d in $list; do
+		case "$d" in
+			[0-9]*.[0-9]*.[0-9]*.[0-9]*) ;;
+			*) continue ;;
+		esac
+		case "$seen" in
+			*" $d "*) continue ;;
+		esac
+		[ "$i" -ge "$TR069_DNS_RULE_MAX" ] && break
+		seen="$seen$d "
+		ip -4 rule add pref $((TR069_DNS_RULE_BASE + i)) to "$d/32" lookup "$tbl" 2>/dev/null || true
+		i=$((i + 1))
+	done
+}
 
 tr_if=$(uci -q get tr069.main.ifname || echo "pon_mgmt")
 [ "$interface" = "$tr_if" ] || exit 0
+
+if [ "$1" = "deconfig" ]; then
+	tr069_dns_rules_clear
+	exit 0
+fi
+[ "$1" = "bound" ] || [ "$1" = "renew" ] || exit 0
 
 mkdir -p /var/run/omci-ng
 if [ -n "$dns" ]; then
 	printf '%s\n' "$dns" > /var/run/omci-ng/tr069_dns
 fi
+tr069_dns_rules_apply "$(tr069_route_table)" "$dns"
 
 if [ -z "$opt43" ]; then
 	# Always wake tr069d on DHCP bound/renew so it refreshes its live IP & ConnectionRequestURL
