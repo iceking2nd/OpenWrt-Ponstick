@@ -5,6 +5,9 @@
 'require uci';
 'require ui';
 'require poll';
+'require rpc';
+
+const callVoipRegistration = rpc.declare({ object: 'luci.gpon', method: 'voip_registration' });
 
 var VOIP_PRESETS = {
 	ct: {
@@ -30,6 +33,10 @@ function readJson(path) {
 	}).catch(function() { return null; });
 }
 
+function readRegistration() {
+	return callVoipRegistration().catch(function() { return null; });
+}
+
 function parseRtTables(lines) {
 	return (lines || []).map(function(l) {
 		var m = l.trim().match(/^(\d+)\s+(\S+)$/);
@@ -37,19 +44,27 @@ function parseRtTables(lines) {
 	}).filter(function(e) { return e && e[0] > 0; });
 }
 
-function renderVoipBox(st, h248) {
+function renderVoipBox(st, h248, reg) {
 	var badge = (st && st.up)
 		? E('span', { 'style': 'color:#16a34a;font-weight:600' }, _('Online'))
 		: E('span', { 'style': 'color:#64748b;font-weight:600' }, _('Offline'));
 
 	var pairs = [
-		[_('VoIP Interface'), badge],
+		[_('VoIP Interface'), badge]
+	];
+	if (st && st.gateway === 'asterisk') {
+		var regAvail = reg && reg.available;
+		var regTxt = regAvail ? (reg.status || _('Not registered')) : _('Offline');
+		var regColor = !regAvail ? '#64748b' : (reg.registered ? '#16a34a' : '#dc2626');
+		pairs.push([_('IMS SIP Registration'), E('span', { 'style': 'color:' + regColor + ';font-weight:600' }, regTxt)]);
+	}
+	pairs.push(
 		[_('Active SIP Gateway'), (st && st.gateway) ? st.gateway : 'auto'],
 		[_('VLAN / Device'), (st && st.vlan > 0) ? ('VLAN ' + st.vlan + ' (' + (st.ifname || 'pon_voip') + ')') : '-'],
 		[_('VoIP IPv4 / Gateway'), (st && st.ip) ? (st.ip + ' / ' + (st.router || '-')) : '-'],
 		[_('VoIP DNS'), (st && st.dns) ? st.dns : '-'],
 		[_('DHCP Option 120 (SIP)'), (st && st.opt120) ? st.opt120 : '-']
-	];
+	);
 	if (h248) {
 		var hbadge = h248.registered
 			? E('span', { 'style': 'color:#16a34a;font-weight:600' }, _('Registered') + ' (' + (h248.mgc || '-') + ')')
@@ -72,7 +87,8 @@ return view.extend({
 			uci.load('pon_voip').catch(function() {}),
 			readJson('/var/run/omci-ng/voip.json'),
 			readJson('/var/run/omci-ng/h248.json'),
-			fs.lines('/etc/iproute2/rt_tables').catch(function() { return []; })
+			fs.lines('/etc/iproute2/rt_tables').catch(function() { return []; }),
+			readRegistration()
 		]);
 	},
 
@@ -80,7 +96,8 @@ return view.extend({
 		var voipData = data[1];
 		var h248Data = data[2];
 		var rtTables = parseRtTables(data[3]);
-		var voipBox = E('div', { 'id': 'voip-status-box' }, [ renderVoipBox(voipData, h248Data) ]);
+		var regData = data[4];
+		var voipBox = E('div', { 'id': 'voip-status-box' }, [ renderVoipBox(voipData, h248Data, regData) ]);
 
 		var m = new form.Map('pon_voip', _('VoIP / IMS Voice Gateway'),
 			_('Creates an isolated pon_voip VLAN interface with DHCP, IMS static routing, domain-scoped DNS, and LAN-to-VoIP NAT so LAN SIP phones, softphones, or ATA boxes can register directly to the ISP IMS network.'));
@@ -245,10 +262,11 @@ return view.extend({
 		poll.add(function() {
 			return Promise.all([
 				readJson('/var/run/omci-ng/voip.json'),
-				readJson('/var/run/omci-ng/h248.json')
+				readJson('/var/run/omci-ng/h248.json'),
+				readRegistration()
 			]).then(function(res) {
 				voipBox.innerHTML = '';
-				voipBox.appendChild(renderVoipBox(res[0], res[1]));
+				voipBox.appendChild(renderVoipBox(res[0], res[1], res[2]));
 			});
 		}, 5);
 

@@ -23237,3 +23237,11 @@ msgstr "Режимы операции тегирования VLAN"
 #: package/luci-app-gpon/msgids/gpon_keytext.js:331
 msgid "The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity."
 msgstr "Операция тегирования VLAN в OLT принимает все режимы работы, включая native VLAN, и проверяет связь только для UNI PPTP Ethernet и xDSL, как и эта модель. Режим, который модуль не может применить, сохраняется вместе с сущностью."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "IMS SIP Registration"
+msgstr "Регистрация IMS SIP"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "Not registered"
+msgstr "Не зарегистрировано"

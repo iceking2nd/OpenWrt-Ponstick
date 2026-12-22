@@ -3611,8 +3611,22 @@ function gh_preview(a) {
 }
 // GH-END
 
+// On-demand Asterisk IMS PJSIP registration status for the VoIP page (voip-reg reads the Asterisk console socket).
+function voip_registration() {
+	const v = jparse(readfile('/var/run/omci-ng/voip.json'));
+	if (!v || v.gateway != 'asterisk')
+		return { available: false, gateway: v ? v.gateway : null, registered: false, status: '' };
+	const r = exec_argv('/usr/sbin/voip-reg', [], { secs: 3 });
+	const d = jparse(r.out);
+	if (type(d) == 'object')
+		return d;
+	return { available: false, registered: false, status: '', error: r.timed_out ? 'timeout' : ('exit ' + r.rc) };
+}
+
 const methods = {
 	status: { call: function() { return status(); } },
+
+	voip_registration: { call: function() { return voip_registration(); } },
 
 	info: { call: function() { return info(); } },
 

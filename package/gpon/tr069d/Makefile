@@ -47,6 +47,7 @@ define Package/tr069d/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/tr069d $(1)/usr/sbin/tr069d
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/vlan-probe $(1)/usr/sbin/vlan-probe
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/h248-sipd $(1)/usr/sbin/h248-sipd
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/voip-reg $(1)/usr/sbin/voip-reg
 	$(INSTALL_BIN) ./files/tr069-ctl $(1)/usr/sbin/tr069-ctl
 	$(INSTALL_BIN) ./files/pon-alert $(1)/usr/sbin/pon-alert
 	$(INSTALL_BIN) ./files/tr069d.init $(1)/etc/init.d/tr069d

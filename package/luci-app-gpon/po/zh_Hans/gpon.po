@@ -26023,3 +26023,11 @@ msgstr "VLAN 标记操作模式"
 #: package/luci-app-gpon/msgids/gpon_keytext.js:331
 msgid "The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity."
 msgstr "在 OLT 的 VLAN 标记操作中，接受包括原生 VLAN 在内的所有操作模式，并仅对 PPTP 以太网和 xDSL UNI 检查关联，与本型号行为一致。模块无法驱动的模式会随该实体一起保存。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "IMS SIP Registration"
+msgstr "IMS SIP 注册"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "Not registered"
+msgstr "未注册"

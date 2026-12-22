@@ -23042,3 +23042,11 @@ msgstr "Mod operasi penandaan VLAN"
 #: package/luci-app-gpon/msgids/gpon_keytext.js:331
 msgid "The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity."
 msgstr "Operasi penandaan VLAN OLT menerima setiap mod operasi, termasuk VLAN asli, dan menyemak persatuan hanya untuk UNI PPTP Ethernet dan xDSL, seperti model ini. Mod yang tidak dapat dipacu oleh modul disimpan bersama entiti."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "IMS SIP Registration"
+msgstr "Pendaftaran IMS SIP"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "Not registered"
+msgstr "Tidak berdaftar"
