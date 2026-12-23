@@ -28,6 +28,15 @@ saturn_apply_upgrade() {
 	rm -rf "$stage.used"
 }
 
+# DEVTMPFS is off. procd hotplug may not have created the character
+# nodes yet. Mount by name works without them, but UBI ioctls need them.
+saturn_ubi_node() {
+	local dev
+	[ -c "/dev/$1" ] && return 0
+	dev="$(cat "/sys/class/ubi/$1/dev")" || return 1
+	mknod -m 600 "/dev/$1" c "${dev%:*}" "${dev#*:}" 2>/dev/null || [ -c "/dev/$1" ]
+}
+
 do_saturn_overlay() {
 	local mtd_num name volume=Intelligent free used total
 
@@ -48,7 +57,9 @@ do_saturn_overlay() {
 		if [ "$free" -gt 0 ] && [ "$total" -le 151 ] &&
 		   [ "$name" = /sys/class/ubi/ubi0_0/name ] &&
 		   [ "$(cat /sys/class/ubi/ubi0/volumes_count)" = 1 ] &&
+		   saturn_ubi_node ubi0 && saturn_ubi_node ubi0_0 &&
 		   [ "$(hexdump -s44 -n4 -e '1/4 "%u"' /dev/ubi0_0)" = 151 ]; then
+			echo "Saturn: growing rootfs_data from $used to $total LEBs" >/dev/console
 			/usr/sbin/ubirsvol /dev/ubi0 -n 0 -S "$total" ||
 				echo "Saturn: rootfs_data expansion failed" >/dev/console
 		fi

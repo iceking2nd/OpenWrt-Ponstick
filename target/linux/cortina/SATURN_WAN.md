@@ -989,3 +989,26 @@ fdt set /chosen bootargs "${bootargs}"
 fdt print /chosen bootargs
 bootm 0x85100000 - 0x85000000
 ```
+
+#### 11.33 最终扩容与复核
+
+A 先验证 mtdblock4 和共享 rootfs_data 可用，但仍为 69 LEB。
+已挂载的 UBIFS 拒绝在线调整（EBUSY）。此内核关闭 DEVTMPFS，
+挂载前按 sysfs 提供的设备号补齐 /dev/ubi0 和 /dev/ubi0_0。
+本机模拟缺少节点的启动过程，并测试多卷和没有剩余空间时跳过扩容。
+修正版仅更新 B，保留已验证能挂载 rootfs_data 的 A。B 的内核和根分区
+写后回读通过。未改 U-Boot 环境。以下摘要取代上一节中间版本。
+
+| 最终产物 | SHA-256 |
+|---|---|
+| sysupgrade.bin | `01581db55765a1d74bac08d33b8765bea723db1e0e4896ac03de18c525fa2b4f` |
+| KernelB | `d9065cca21faef582811d20f8791c3cc9f3d4b5e7d50fc4ae97f511e096814de` |
+| RootfsB | `a07b78c0bdfc4f1a551b44dd4504f4fa8999e534dc812a1ee9f36cf4924fab3b` |
+
+自动引导后实测 /rom 为 31:7，ubi0 仅余 rootfs_data（卷 0），
+136 LEB 共 17268736 字节，未分配块 0，坏块预留 20。
+UBIFS 超级块 leb_cnt=136，max_leb_cnt=151。df -k /overlay
+总计 13644 KiB，128 KiB 文件写入、同步、回读摘要和删除后可用 13568 KiB。
+管理地址 192.168.11.33/24，saturn-pond、omcid 正常运行，四个旧副本
+不在 upper 中。最终包在 B 运行 sysupgrade -T 通过，识别目标 A。
+重启结束了临时 PPPoE 测试会话，未再次读取拨号配置。

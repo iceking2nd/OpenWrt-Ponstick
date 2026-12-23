@@ -83,3 +83,39 @@ reject saturn_target
 head -c 500000 "$image" >"$tmp/truncated"
 reject saturn_validate "$tmp/truncated"
 echo "Saturn shared overlay and A/B upgrade tests passed"
+
+# Reproduce the interval between ubiattach and procd creating device nodes.
+# Extract the pre-mount part only. No real device operations in this test.
+sed -n '/^saturn_ubi_node()/,/^[[:space:]]*mkdir -p \/overlay$/p' "$lib/preinit/79_saturn_overlay" |
+	sed -e '/mkdir -p/d' -e 's|/usr/sbin/ubirsvol|fake_resize|g;s|/usr/sbin/ubiattach|fake_attach|g' \
+	    -e "s|/sys/class/ubi|$tmp/ubi|g;s|/dev/|$tmp/dev/|g;s|/proc/mtd|$tmp/mtd-list|g" >"$tmp/preinit"
+echo '}' >>"$tmp/preinit"
+. "$tmp/preinit"
+fake_attach() { [ "$*" = "-m 8" ]; }
+fake_resize() { echo "$*" >"$tmp/resized"; }
+mknod() {
+	case "$3:$5:$6" in
+		"$tmp/dev/ubi0:253:0") touch "$3" ;;
+		"$tmp/dev/ubi0_0:253:1") printf '%044d\227\000\000\000' 0 >"$3" ;;
+		*) return 1 ;;
+	esac
+}
+mkdir -p "$tmp/dev" "$tmp/ubi/ubi0" "$tmp/ubi/ubi0_0"
+echo 'mtd8: 01400000 00020000 "Userdata"' >"$tmp/mtd-list"
+echo 8 >"$tmp/ubi/ubi0/mtd_num"
+echo 253:0 >"$tmp/ubi/ubi0/dev"
+echo 253:1 >"$tmp/ubi/ubi0_0/dev"
+echo rootfs_data >"$tmp/ubi/ubi0_0/name"
+echo 69 >"$tmp/ubi/ubi0_0/reserved_ebs"
+echo 67 >"$tmp/ubi/ubi0/avail_eraseblocks"
+echo 2 >"$tmp/ubi/ubi0/volumes_count"
+do_saturn_overlay
+test ! -e "$tmp/resized"
+echo 1 >"$tmp/ubi/ubi0/volumes_count"
+do_saturn_overlay
+test "$(cat "$tmp/resized")" = "$tmp/dev/ubi0 -n 0 -S 136"
+rm "$tmp/resized"
+echo 0 >"$tmp/ubi/ubi0/avail_eraseblocks"
+do_saturn_overlay
+test ! -e "$tmp/resized"
+echo "Saturn delayed UBI device nodes and expansion tests passed"
