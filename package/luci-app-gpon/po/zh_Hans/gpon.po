@@ -24478,9 +24478,6 @@ msgstr "“%s”对此配置文件无效。每个值按 单元=值 的格式输�
 msgid "\"On\" (default) reports a signal to the router even without fibre, keeping the LAN link and this page accessible. \"Off\" reports loss of signal when the fibre is down, as in the original firmware. Many routers then disable the port. Applied immediately on Save & Apply."
 msgstr "“开”（默认）即使没有光纤也向路由器报告有信号，使 LAN 链路和此页面保持可访问。“关”在光纤断开时报告信号丢失，与原版固件相同，许多路由器随后会关闭端口。点击“保存并应用”后立即生效。"
 
-msgid "%d Ethernet ports"
-msgstr "%d 个以太网口"
-
 msgid "%d address could not be learned"
 msgstr "%d 项按运营商设备应答"
 
@@ -25522,9 +25519,6 @@ msgstr "模块没有返回识别信息表，因此无法显示这些行。请重
 msgid "The module has no internet access. Complete the submission in this browser."
 msgstr "模块无法访问互联网。请在此浏览器中完成提交。"
 
-msgid "The module keeps losing the OLT while the system log shows event queue overflows."
-msgstr "模块不断与 OLT 失去联系，系统日志中显示事件队列溢出。"
-
 msgid "The module never installs firmware sent by the operator. It can stream images of any size to a computer without holding the entire image in memory. Enter tcp://HOST:PORT for a listener such as nc -l PORT > image.bin, tftp://HOST/NAME for a TFTP server accepting uploads or ftp://USER:PASS@HOST/DIR/ for an FTP server. The computer must be listening before the push starts. The Connection page shows the last result. Leave empty (default) to send nothing automatically. You can still fetch the firmware with ssh root@MODULE omng olt_image follow --wait > image.bin."
 msgstr "模块从不安装运营商发送的固件。它可以把任意大小的镜像流式传到电脑，无需在内存中保存整个镜像。监听程序（例如 nc -l PORT > image.bin）填 tcp://HOST:PORT，接受上传的 TFTP 服务器填 tftp://HOST/NAME，FTP 服务器填 ftp://USER:PASS@HOST/DIR/。推送开始前电脑必须已在监听。“连接状态”页面显示最近一次的结果。留空（默认）则不自动发送。仍可用 ssh root@MODULE omng olt_image follow --wait > image.bin 获取固件。"
 
@@ -25873,9 +25867,6 @@ msgstr "会在日志中加入 MAC、IP 地址、主机名，以及模块和 OLT 
 msgid "adds both towards the operator"
 msgstr "发往运营商时加上两层"
 
-msgid "asked for %s"
-msgstr "%s请求"
-
 msgid "communicating"
 msgstr "通信中"
 
@@ -25929,9 +25920,6 @@ msgstr "此读数之后 MIB 已改变"
 
 msgid "the OLT assigned no upstream channel for this priority"
 msgstr "OLT 没有为此优先级分配上行通道"
-
-msgid "the OLT connected it to no port"
-msgstr "OLT 未将其连接到任何端口"
 
 msgid "the OLT maker"
 msgstr "OLT 制造商"
@@ -26000,9 +25988,6 @@ msgstr ""
 msgid "Optical PON standard used by Saturn CA8271S (live switch on Linux 6.18 without reboot). Active now: %s."
 msgstr "Saturn CA8271S 使用的 PON 光口制式（Linux 6.18 下支持在线热切换无需重启）。当前激活：%s。"
 
-msgid "GPON (2.5G / 1.25G)"
-msgstr "GPON (2.5G / 1.25G)"
-
 msgid "10G-EPON Symmetric (10G / 10G)"
 msgstr "10G-EPON 对称 (10G / 10G)"
 
@@ -26047,3 +26032,123 @@ msgstr "GPON ONU 模式"
 
 msgid "0 = Standard G.983/G.988, 1 = ZTE, 2 = CALIX."
 msgstr "0 = 标准 G.983/G.988，1 = ZTE，2 = CALIX。"
+
+msgid "Not registered"
+msgstr "未注册"
+
+msgid "Optical link"
+msgstr "光纤链路"
+
+msgid "Optical diagnostics"
+msgstr "光模块诊断"
+
+msgid "Voltage"
+msgstr "电压"
+
+msgid "Bias current"
+msgstr "偏置电流"
+
+msgid "Host interface"
+msgstr "主机接口"
+
+msgid "Link down"
+msgstr "链路断开"
+
+msgid "Full duplex"
+msgstr "全双工"
+
+msgid "Half duplex"
+msgstr "半双工"
+
+msgid "Local PON WAN"
+msgstr "本机 PON WAN"
+
+msgid "Mapped"
+msgstr "已映射"
+
+msgid "Not mapped"
+msgstr "未映射"
+
+msgid "GEM slot / T-CONT"
+msgstr "GEM 槽位 / T-CONT"
+
+msgid "Upgrade target"
+msgstr "升级目标"
+
+msgid "Bank %s"
+msgstr "%s 槽"
+
+msgid "Unknown image"
+msgstr "未知镜像"
+
+msgid "Image data %s · Bank capacity %s"
+msgstr "镜像数据 %s · 槽容量 %s"
+
+msgid "UBI root detected. Boot compatibility is unknown."
+msgstr "检测到 UBI 根文件系统，尚未确认能否启动。"
+
+msgid "Image headers do not match this bank."
+msgstr "镜像头与此槽不匹配。"
+
+msgid "Download bank %s"
+msgstr "下载 %s 槽镜像"
+
+msgid "Shared overlay"
+msgstr "共享可写层"
+
+msgid "Not mounted"
+msgstr "未挂载"
+
+msgid "Used"
+msgstr "已用"
+
+msgid "Filesystem size"
+msgstr "文件系统容量"
+
+msgid "UBI volume"
+msgstr "UBI 卷"
+
+msgid "Reserved bad block pool"
+msgstr "坏块预留块数"
+
+msgid "The running bank could not be verified. Do not flash."
+msgstr "无法确认当前启动槽，请勿刷写。"
+
+msgid "Running bank %s. Sysupgrade writes bank %s and leaves U-Boot selection unchanged."
+msgstr "当前从 %s 槽运行。系统升级将写入 %s 槽，保留 U-Boot 的启动选择。"
+
+msgid "Backup / Flash Firmware"
+msgstr "备份与刷写固件"
+
+msgid "Download boot and factory partitions"
+msgstr "下载引导与出厂分区"
+
+msgid "This archive contains the bootloader, both environments and both manufacturing partitions. Save the banks and configuration separately."
+msgstr "此备份包含引导程序、两份环境变量和两份出厂信息。请另行备份系统槽和配置。"
+
+msgid "Live status unavailable"
+msgstr "暂时无法获取实时状态"
+
+msgid "Both banks share the same settings. Reset is unavailable here."
+msgstr "两个槽共用配置，此处不支持恢复出厂设置。"
+
+msgid "Both banks share settings. Use the Saturn sysupgrade.bin and prepare the serial console before rebooting."
+msgstr "两个槽共用配置。请使用 Saturn 的 sysupgrade.bin，并在重启前准备好串口。"
+
+msgid "View partitions and backups"
+msgstr "查看分区与备份"
+
+msgid "Type"
+msgstr "类型"
+
+msgid "UBI volumes (Userdata)"
+msgstr "UBI 卷（用户数据区）"
+
+msgid "Fibre (1G-EPON)"
+msgstr "光纤（1G-EPON）"
+
+msgid "Fibre (10G/1G-EPON)"
+msgstr "光纤（10G/1G-EPON）"
+
+msgid "Fibre (10G-EPON)"
+msgstr "光纤（10G-EPON）"

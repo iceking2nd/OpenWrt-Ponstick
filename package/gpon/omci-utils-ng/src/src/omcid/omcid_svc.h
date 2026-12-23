@@ -35,6 +35,7 @@ void omcid_svc_init(struct omci_ctx *ctx);
 void omcid_svc_line_restarted(struct omci_ctx *ctx);
 /* every main-loop pass (now = mono ms, truncated: compare by unsigned difference): compiles once 1 s passes with no frame
  * from the OLT after a write to a placement class or a MIB rebuild — or 10 s with no such write, whatever it reads meanwhile */
+u32 omcid_svc_wait_ms(u32 now_ms);
 void omcid_svc_tick(struct omci_ctx *ctx, u32 now_ms);
 /* msg_handle, one call per frame of the OLT's (origin OLT): its activity times the tick; a write to a class the placement
  * reads (or a MIB reset) asks for a compile */

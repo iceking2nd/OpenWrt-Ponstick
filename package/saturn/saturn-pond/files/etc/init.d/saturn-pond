@@ -29,30 +29,36 @@ mode_num_to_sysfs() {
 
 apply_uci_native() {
 	local sys="/sys/class/saturn-pon/pon0"
-	local u_mode m sn vid reg loid pw mname gem wanvid mac profile eap=0
+	local m sn vid reg loid pw mname gem wanvid mac profile
+	local device proto enabled vendor serial u_mode NO_EXPORT=1
 
-	u_mode=$(uci -q get gpon.onu.pon_mode)
+	# Parse each package once before turning up the laser.
+	config_load network || return 1
+	config_get device wan device
+	config_get proto wan proto
+	config_get enabled wan auto
+	config_get gem wan pon_gem
+	config_get wanvid wan pon_vid
+	config_load gpon || return 1
+	config_get u_mode onu pon_mode
 	[ -n "$u_mode" ] || u_mode="xgpon"
 	m=$(mode_str_to_num "$u_mode") || {
 		logger -t saturn-pond "Unsupported PON mode: $u_mode"
 		return 1
 	}
 
-	gem=0
-	wanvid=0
-	if [ "$(uci -q get network.wan.device)" = ponwan ] &&
-	   [ "$(uci -q get network.wan.proto)" = pppoe ] &&
-	   [ "$(uci -q get network.wan.auto)" != 0 ]; then
+	if [ "$device" = ponwan ] && [ "$proto" = pppoe ] && [ "$enabled" != 0 ]; then
 		[ "$m" -ge 3 ] || return 1
-		gem=$(uci -q get network.wan.pon_gem)
-		wanvid=$(uci -q get network.wan.pon_vid)
 		case "$gem:$wanvid" in *[!0-9:]*|:*|*:) return 1 ;; esac
 		[ "$gem" -gt 0 ] && [ "$gem" -lt 65535 ] &&
 			[ "$wanvid" -gt 0 ] && [ "$wanvid" -le 4094 ] || return 1
+	else
+		gem=0
+		wanvid=0
 	fi
 
 	if [ "$m" -le 2 ]; then
-		profile=$(uci -q get gpon.onu.saturn_epon_mode)
+		config_get profile onu saturn_epon_mode
 		case "${profile:-2}" in
 			2) ;;
 			*) return 1 ;;
@@ -61,7 +67,7 @@ apply_uci_native() {
 			logger -t saturn-pond "EPON requires native oamd and matching kernel"
 			return 1
 		}
-		mac=$(uci -q get gpon.onu.pon_mac)
+		config_get mac onu pon_mac
 		if [ -n "$mac" ]; then
 			printf '%s\n' "$mac" | grep -Eq '^[[:xdigit:]][02468AaCcEe](:[[:xdigit:]]{2}){5}$' &&
 				[ "$mac" != '00:00:00:00:00:00' ] || return 1
@@ -69,23 +75,25 @@ apply_uci_native() {
 		printf off > "$sys/mode" || return 1
 		printf '%s' "${mac:-default}" > "$sys/epon_mac" || return 1
 	else
-		sn=$(uci -q get gpon.onu.nSerial)
+		config_get sn onu nSerial
+		config_get vendor onu vendor_id
+		config_get serial onu serial_number
 		if [ "${#sn}" -ge 12 ]; then
 			vid=$(printf '%.4s' "$sn")
-			if [ "$(uci -q get gpon.onu.vendor_id)" != "$vid" ] || \
-			   [ "$(uci -q get gpon.onu.serial_number)" != "$sn" ]; then
+			if [ "$vendor" != "$vid" ] || \
+			   [ "$serial" != "$sn" ]; then
 				uci -q set gpon.onu.vendor_id="$vid"
 				uci -q set gpon.onu.serial_number="$sn"
 				uci -q commit gpon
 			fi
 		else
-			sn=$(uci -q get gpon.onu.serial_number)
+			sn=$serial
 			[ "${#sn}" -ge 12 ] || sn="HUAW23300003"
 		fi
 
-		loid=$(uci -q get gpon.onu.omci_loid)
-		[ -n "$loid" ] || loid=$(uci -q get gpon.onu.loid)
-		pw=$(uci -q get gpon.onu.ploam_password)
+		config_get loid onu omci_loid
+		[ -n "$loid" ] || config_get loid onu loid
+		config_get pw onu ploam_password
 		reg="$pw"
 		[ -n "$reg" ] || reg="$loid"
 
@@ -100,24 +108,23 @@ apply_uci_native() {
 		logger -t saturn-pond "Kernel lacks ponwan support"
 		return 1
 	fi
-	printf '1' > "$sys/laser_enable" 2>/dev/null
+	printf '1' > "$sys/laser_enable" 2>/dev/null || return 1
+	# Numeric mode for the matching procd instance, from the same snapshot.
+	saturn_mode=$m
 	if [ "$m" -le 2 ]; then
 		printf '1' > "$sys/bridge_enable" || return 1
 	fi
 }
 
 start_service() {
-	local u_mode mode
+	local saturn_mode mode
 	if [ ! -c /dev/saturn_omci ] || [ ! -d /sys/class/saturn-pon/pon0 ]; then
 		return 0
 	fi
 	mkdir -p /var/run/saturn-pon
 
 	apply_uci_native || return 1
-
-	u_mode=$(uci -q get gpon.onu.pon_mode)
-	[ -n "$u_mode" ] || u_mode="xgpon"
-	mode=$(mode_str_to_num "$u_mode")
+	mode=$saturn_mode
 
 	if [ "$mode" -le 2 ]; then
 		procd_open_instance oamd

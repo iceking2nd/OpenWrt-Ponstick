@@ -20101,3 +20101,159 @@ msgid ""
 "●●● measured on the original ONT · ●●○ read from its firmware or a recording "
 "· ●○○ partly known · ✓ runs on users' lines"
 msgstr ""
+
+msgid "Not registered"
+msgstr ""
+
+msgid "Optical link"
+msgstr ""
+
+msgid "Receive power"
+msgstr ""
+
+msgid "Optical diagnostics"
+msgstr ""
+
+msgid "Voltage"
+msgstr ""
+
+msgid "Bias current"
+msgstr ""
+
+msgid "Host interface"
+msgstr ""
+
+msgid "Link down"
+msgstr ""
+
+msgid "Device"
+msgstr ""
+
+msgid "Full duplex"
+msgstr ""
+
+msgid "Half duplex"
+msgstr ""
+
+msgid "Local PON WAN"
+msgstr ""
+
+msgid "Mapped"
+msgstr ""
+
+msgid "Not mapped"
+msgstr ""
+
+msgid "GEM slot / T-CONT"
+msgstr ""
+
+msgid "Upgrade target"
+msgstr ""
+
+msgid "Bank %s"
+msgstr ""
+
+msgid "Unknown image"
+msgstr ""
+
+msgid "Image data %s · Bank capacity %s"
+msgstr ""
+
+msgid "UBI root detected. Boot compatibility is unknown."
+msgstr ""
+
+msgid "Image headers do not match this bank."
+msgstr ""
+
+msgid "Download bank %s"
+msgstr ""
+
+msgid "Shared overlay"
+msgstr ""
+
+msgid "Not mounted"
+msgstr ""
+
+msgid "Used"
+msgstr ""
+
+msgid "Filesystem size"
+msgstr ""
+
+msgid "UBI volume"
+msgstr ""
+
+msgid "Reserved bad block pool"
+msgstr ""
+
+msgid "The running bank could not be verified. Do not flash."
+msgstr ""
+
+msgid "Running bank %s. Sysupgrade writes bank %s and leaves U-Boot selection unchanged."
+msgstr ""
+
+msgid "Backup / Flash Firmware"
+msgstr ""
+
+msgid "Download boot and factory partitions"
+msgstr ""
+
+msgid "This archive contains the bootloader, both environments and both manufacturing partitions. Save the banks and configuration separately."
+msgstr ""
+
+msgid "XGS-PON module"
+msgstr ""
+
+msgid "Live status unavailable"
+msgstr ""
+
+msgid "Both banks share the same settings. Reset is unavailable here."
+msgstr ""
+
+msgid "Both banks share settings. Use the Saturn sysupgrade.bin and prepare the serial console before rebooting."
+msgstr ""
+
+msgid "View partitions and backups"
+msgstr ""
+
+msgid "Volume"
+msgstr ""
+
+msgid "Reserved"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Data"
+msgstr ""
+
+msgid "LEBs"
+msgstr ""
+
+msgid "SPI-NAND MTD partitions"
+msgstr ""
+
+msgid "UBI volumes (Userdata)"
+msgstr ""
+
+msgid "UBI volumes (system_sw)"
+msgstr ""
+
+msgid "SPI-NAND partitions and UBI volumes"
+msgstr ""
+
+msgid "Fibre (1G-EPON)"
+msgstr ""
+
+msgid "Fibre (10G/1G-EPON)"
+msgstr ""
+
+msgid "Fibre (10G-EPON)"
+msgstr ""
+
+msgid "Active Ethernet"
+msgstr ""
+
+msgid "PON Mode"
+msgstr ""

@@ -1,6 +1,7 @@
 'use strict';
 'require baseclass';
 'require tools.gpon as gpon';
+'require tools.pp_saturn as saturn';
 'require tools.gpon_svg as gsvg';
 'require tools.pp_live as live';
 'require tools.pp_metrics as ppm';
@@ -255,6 +256,10 @@ const card = {
 		case 'xgspon': return _('Fibre (XGS-PON)');
 		case 'xgpon': return _('Fibre (XG-PON)');
 		case 'ngpon2': return _('Fibre (NG-PON2)');
+		case '1g-epon': return _('Fibre (1G-EPON)');
+		case '10g1g-epon': return _('Fibre (10G/1G-EPON)');
+		case '10g-epon': return _('Fibre (10G-EPON)');
+		case 'active-eth': return _('Active Ethernet');
 		default: return _('Fibre (GPON)');
 		}
 	},
@@ -304,9 +309,13 @@ const card = {
 		const worst = function(l) {
 			return l.indexOf('err') >= 0 ? 'err' : l.indexOf('warn') >= 0 ? 'warn' : l.indexOf('ok') >= 0 ? 'ok' : (l.some(function(x) { return x; }) ? 'unknown' : null);
 		};
-		const R = this.rows, st = v['pon.state'];
+		const raw = S && S.saturn, pon = raw && raw.pon;
+		const epon = pon && pon.family === 'epon';
+		const R = this.rows, st = epon ? S.ploam_state : v['pon.state'];
 		R.state.node.setAttribute('data-state', this.down ? 'down' : (typeof st === 'number' ? 'O' + st : 'unknown'));   /* W1286: the probes' key */
-		put(R.state, H('pon.state'), (typeof st === 'number' ? ppm.stateShort(st) + ' · ' : '') + ppm.stateWord(st),
+		if (epon)
+			put(R.state, st === 5 ? 'ok' : 'warn', st === 5 ? _('Registered') : _('Not registered'), saturn.mode(S));
+		else put(R.state, H('pon.state'), (typeof st === 'number' ? ppm.stateShort(st) + ' · ' : '') + ppm.stateWord(st),
 			this.down ? _('No live data: the module\'s status service is not running. Restart the module if this persists.') : ppm.stateLabel(st));
 		/* light: the Connection page's words (lightQuality) */
 		const rx = v['optic.rx_nw'], rl = H('optic.rx_nw'), sd = ppm.side('optic.rx_nw', rx);
@@ -357,18 +366,25 @@ const card = {
 		/* the details line: what the old table showed besides the six values */
 		while (this.det.firstChild) this.det.removeChild(this.det.firstChild);
 		if (S) {
-			if (S.pon_mode) this.det.appendChild(E('span', {}, [ _('PON Mode') + ': ' + String(S.pon_mode).toUpperCase() ]));
+			if (S.platform === 'saturn') {
+				this.det.appendChild(E('span', {}, [ 'CA8271S · ' + saturn.mode(S) ]));
+				if (pon && !epon && st === 5 && pon.onu_id != null)
+					this.det.appendChild(E('span', {}, [ 'ONU ID ' + pon.onu_id ]));
+				if (raw && raw.wan)
+					this.det.appendChild(E('span', {}, [ _('Local PON WAN') + ' · ' + (raw.wan.active ? 'VLAN ' + raw.wan.vid : _('Not mapped')) ]));
+			}
+			else if (S.pon_mode) this.det.appendChild(E('span', {}, [ _('PON Mode') + ': ' + String(S.pon_mode).toUpperCase() ]));
 			if (S.saturn && S.saturn.pon && S.saturn.pon.family === 'epon') {
 				const oam = S.saturn.oam;
 				this.det.appendChild(E('span', {}, [ oam
 					? _('OAM %s · RX %d / TX %d · LOID %s').format(oam.oam_state, oam.rx_frames, oam.tx_frames, oam.loid_auth)
 					: _('OAM status unavailable') ]));
 			}
-			this.det.appendChild(E('span', {}, [ _('Automatic Reboots') + ': ' + gpon.rebootText(S) ]));
-			if (S.active_bank) this.det.appendChild(E('span', {}, [ _('Active Partition') + ': ' + S.active_bank ]));
-			if (S.iop_version) this.det.appendChild(E('span', {}, [ _('IOP Version') + ': ' + S.iop_version ]));
+			if (S.platform !== 'saturn') this.det.appendChild(E('span', {}, [ _('Automatic Reboots') + ': ' + gpon.rebootText(S) ]));
+			if (S.active_bank) this.det.appendChild(E('span', {}, [ _('Active Partition') + ': ' + (S.platform === 'saturn' ? saturn.bank(S.active_bank) : S.active_bank) ]));
+			if (S.platform !== 'saturn' && S.iop_version) this.det.appendChild(E('span', {}, [ _('IOP Version') + ': ' + S.iop_version ]));
 		}
-		this.brand.textContent = this.rev ? 'Peter-Pon ' + this.rev : 'Peter-Pon';
+		this.brand.textContent = S && S.platform === 'saturn' ? 'Nokia XS-010S-Q' : this.rev ? 'Peter-Pon ' + this.rev : 'Peter-Pon';
 		this.paintTitle();
 		this.paintHide();
 	}
@@ -388,7 +404,7 @@ return baseclass.extend({
 			card.clockOffered = true;
 			L.resolveDefault(callClockSync(Math.round(Date.now() / 1000)), null);
 		}
-		const needStatus = !card.status || (Date.now() - card.statusAt >= DETAILS_MS);
+		const needStatus = !card.status || (Date.now() - card.statusAt >= (card.status.platform === 'saturn' ? 10000 : DETAILS_MS));
 		return Promise.all([
 			P.latest('pon.state') ? null : P.tick(),
 			card.release(),

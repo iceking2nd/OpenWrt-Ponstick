@@ -36,15 +36,23 @@ if (magic != 0x27051956 or zlib.crc32(header) != crc or size != len(payload)
         or zlib.crc32(payload) != checksum or header[28:32] != bytes([5, 5, 2, 3])
         or load != 0x80010000 or not load <= entry < 0x81000000):
     raise ValueError("invalid MIPS uImage")
-if root[:4] != b"hsqs" or not 96 <= struct.unpack_from("<Q", root, 40)[0] <= len(root):
-    raise ValueError("invalid SquashFS")
+fs_marker = b"SATURN_ROOTFS=?"
+if root[1024:1028] == bytes.fromhex("e2e1f5e0"):
+    if root[1036] != 12 or struct.unpack_from("<I", root, 1060)[0] * 4096 != len(root):
+        raise ValueError("invalid EROFS size")
+    fs_type = b"E"
+elif root[:4] == b"hsqs" and 96 <= struct.unpack_from("<Q", root, 40)[0] <= len(root):
+    fs_type = b"S"
+else:
+    raise ValueError("invalid root filesystem")
 raw = lzma.decompress(payload)
-if raw.count(marker) != 1:
+if raw.count(marker) != 1 or raw.count(fs_marker) != 1:
     raise ValueError("expected one Saturn root selector")
 
 
 def slot_kernel(slot, digit):
     stamped = raw.replace(marker, marker[:-1] + digit)
+    stamped = stamped.replace(fs_marker, fs_marker[:-1] + fs_type)
     with tempfile.TemporaryDirectory() as tmp:
         src, dst = Path(tmp, "kernel"), Path(tmp, "kernel.lzma")
         src.write_bytes(stamped)
@@ -54,6 +62,8 @@ def slot_kernel(slot, digit):
         raise ValueError("kernel compression failed")
     h = header.copy()
     h[32:] = f"Saturn-{slot} mtdblock{digit.decode()}".encode().ljust(32, b"\0")
+    if fs_type == b"E":
+        h[50:56] = b" erofs"
     struct.pack_into(">I", h, 12, len(data))
     struct.pack_into(">I", h, 24, zlib.crc32(data))
     struct.pack_into(">I", h, 4, zlib.crc32(h))

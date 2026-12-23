@@ -5,6 +5,7 @@
 'require fs';
 'require rpc';
 'require tools.gpon as gpon';
+'require tools.pp_saturn as saturn';
 'require tools.gpon_svg as gsvg';
 'require tools.pp_flash as ppf';
 'require tools.pp_slots as pps';
@@ -327,16 +328,16 @@ return view.extend({
 				E('td', {}, [ E('code', {}, [ hexOff(x.offset) ]) ]), E('td', {}, [ mib(x.size) ]), E('td', {}, [ String(x.bad_blocks || 0) ]) ]);
 		})));
 		const volTbl = E('table', { 'class': 'gfm-tbl' }, [
-			E('tr', {}, [ E('th', {}, [ _('Volume') ]), E('th', {}, [ _('Name') ]), E('th', {}, [ _('Reserved') ]), E('th', {}, [ _('Data') ]), E('th', {}, [ _('LEBs') ]) ])
+			E('tr', {}, [ E('th', {}, [ _('Volume') ]), E('th', {}, [ _('Name') ]), E('th', {}, [ _('Reserved') ]), E('th', {}, [ this.isSaturn ? _('Type') : _('Data') ]), E('th', {}, [ _('LEBs') ]) ])
 		].concat(vols.map(function(v) {
 			return E('tr', {}, [ E('td', {}, [ E('code', {}, [ v.vol ]) ]), E('td', {}, [ v.name ]),
-				E('td', {}, [ mib(v.size) ]), E('td', {}, [ mib(v.data_bytes) ]), E('td', {}, [ String(v.reserved_ebs) ]) ]);
+				E('td', {}, [ mib(v.size) ]), E('td', {}, [ m.platform === 'saturn' ? v.type : mib(v.data_bytes) ]), E('td', {}, [ String(v.reserved_ebs) ]) ]);
 		})));
 		const ubiInfo = ub.total_eraseblocks
 			? P(_('UBI ubi0 (mtd%d): %d LEBs (%d B each), %d free, max erase count %d, bad PEBs %d').format(
 				ub.mtd_num != null ? ub.mtd_num : 6, ub.total_eraseblocks, ub.leb_size || 0, ub.avail_eraseblocks || 0, ub.max_ec || 0, ub.bad_peb_count || 0), 'gfm-sub')
 			: '';
-		return E('div', {}, [ E('h4', {}, [ _('SPI-NAND MTD partitions') ]), mtdTbl, E('h4', {}, [ _('UBI volumes (system_sw)') ]), ubiInfo, volTbl ]);
+		return E('div', {}, [ E('h4', {}, [ _('SPI-NAND MTD partitions') ]), mtdTbl, E('h4', {}, [ this.isSaturn ? _('UBI volumes (Userdata)') : _('UBI volumes (system_sw)') ]), ubiInfo, volTbl ]);
 	},
 
 	/* ---------------------------------------------------------------- actions */
@@ -405,7 +406,7 @@ return view.extend({
 				wait.close();
 				gpon.notify(false, _('The download failed: %s').format(e.message || e));
 			});
-		}).then(function() { return self.reload(); });
+		}).then(function() { if (!self.isSaturn) return self.reload(); });
 	},
 
 	/* ---------------------------------------------------------------- the slot sizes (Expert mode) */
@@ -552,11 +553,19 @@ return view.extend({
 		this.map = (r && r.flash_map && r.flash_map.map) || null;
 		const m = this.map || {};
 		this.isSaturn = (m.platform === 'saturn');
-		this.isPrx = (m.platform === 'prx300' || m.platform === 'saturn');
+		this.isPrx = (m.platform === 'prx300');
 		const running = (m.running === 0 || m.running === 1) ? m.running : null;
 		this.insp = pps.inspector({ slotText: function(s) { return self.slotLabel(s); } });
-		this.ft = ppf.tools({ running: running, isPrx: this.isPrx, slotText: function(s) { return self.slotLabel(s); },
+		this.ft = ppf.tools({ running: running, isPrx: this.isPrx || this.isSaturn, slotText: function(s) { return self.slotLabel(s); },
 			onAttention: function(a) { self.select(a === 'env' ? 'uboot_env' : a); } });
+		if (this.isSaturn) {
+			const download = function(name, label) {
+				return btn('cbi-button-action', 'download', label, ui.createHandlerFn(self, 'download', name));
+			};
+			return E('div', { 'class': 'cbi-map gfm' }, [ saturn.flash(m, download,
+				gpon.details(_('SPI-NAND partitions and UBI volumes'), this.prxTables()),
+				gpon.details(_('Flash chip health'), this.ft.health())) ]);
+		}
 		const other = (part(m, 'image1') && !part(m, 'image1').alias_of) ? ((running === 0) ? 'image1' : 'image0') : 'image0';
 		this.sel = (running == null) ? null : other;
 		/* the boot settings area is read at once (Expert mode, where its panel has the area), so onAttention above can select env

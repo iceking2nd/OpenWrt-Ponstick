@@ -1026,3 +1026,64 @@ UBIFS 超级块 leb_cnt=136，max_leb_cnt=151。df -k /overlay
 运行 `python3 tests/saturn/nokia-upgrade.py bin/targets/cortina/saturn-glibc/*sysupgrade.bin`
 在主机 BusyBox ash 下模拟原厂双槽及 UBI，检查目标、取消、坏块、损坏、
 回读失败及激活顺序。实际原厂环境未刷写，UART 试启动优先。
+
+## Saturn Web、双格式升级和上线时间
+
+概览显示 Nokia XS-010S-Q、PON 制式、ONU ID（含 0）和实际运行槽。
+连接页分开显示光纤、DDM、eth0 和本机 WAN 映射。映射状态不代表
+PPPoE 在线或硬件 NAT 命中。DDM 改用 I2C_RDWR 合并事务，监视器按网络
+字节序读取模拟驱动字段。11.33 上临时运行的采集器曾因缺少 Taroko TLS
+补丁异常退出，补丁处理后复测正常。单独复制 ELF 到板上测试也要先执行
+target/linux/cortina/scripts/patch-taroko-tls.py。
+
+刷写页交叉比对 cmdline 和 /rom 实际挂载设备，区分 EROFS、SquashFS 和
+原厂 UBI。镜像大小分别取 DTB totalsize、uImage 头及载荷、根文件系统的
+块数或 bytes_used。共享卷使用量来自 /overlay。单槽原始备份包含 DTB、
+内核和完整根分区，可能包含旧数据，须妥善保管。引导与出厂区另行备份，
+配置通过系统备份保存。未验证完整分区实际下载与恢复。
+
+### 升级顺序
+
+- 完整构建生成 erofs 和 squashfs 两种 sysupgrade.bin。EROFS 对齐 PRX126
+  的 Zstd 15、64 KiB 压缩簇，逻辑块为 4096 B。根镜像仍限制在前 16 MiB，
+  共享 ubi0:rootfs_data 或原厂单卷 userdata 不变。
+- 已装旧版只认 SquashFS 的 OpenWrt，先用本次 squashfs-sysupgrade.bin
+  升级到备用槽，串口启动并验证该槽。再从该版本升级 erofs-sysupgrade.bin
+  到另一槽。每一步先运行 sysupgrade -T 检查，禁止强制跳过。第二次写入会
+  覆盖原运行槽，先确认过渡系统可以回退。原厂首次安装用配套外置包。
+- A 绑定 mtdblock4，B 绑定 mtdblock7。带槽标记的内核在解析 FDT 前修正
+  root 与 rootfstype。短参数装不下 squashfs 时去掉类型限制，由内核探测。
+  未标记的独立恢复内核仍需显式提供正确的根设备及文件系统类型。
+- 安装后核对 /proc/cmdline、/proc/self/mountinfo、df -h /overlay。
+  不改变 U-Boot 默认槽。避免在两个版本间交叉加载内核模块。
+
+### 冷启动复测
+
+11.33 旧版日志中 MAC 启动约 53.07 s，原生 XG-PON 状态 3（O5）
+约 56.04 s，第一条 L2FE svc_rule 约 223.58 s。日志有 OMCI 重传和
+稍后到达的 MIB Reset。仅凭旧日志不能归因整个间隔。
+
+S05 在确认 ROM 覆盖后异步预读 omcid，保留 S25 以兼容共享层旧链接，在 network 和 omci_ngd 后
+启动，network 和 gpon 各加载一次。Saturn 首轮业务映射在 OMCI 安静
+300 ms 或 750 ms 没有相关写操作时触发，poll 纳入到期时间。提交非空
+规则后恢复 1000/2500 ms，MIB 重建或重新注册重新计时。没有复用上次
+OLT 的业务表。此优化仅缩短本机等待，无法控制 OLT 何时开始下发业务。
+
+在同一 OLT 上分别冷启动两种版本，记录串口上电时间和以下单调时间点，
+再从路由器侧测首次业务通包。比较多轮中位数，避免用 NTP 校时后的
+logread 墙钟时间直接相减。新版尚无实机冷启动结果。
+
+    dmesg | grep -E 'Mounted root|procd:|MAC/ACTP started|XG-PON state|svc_rule'
+    cat /sys/class/saturn-pon/pon0/onu_state
+    logread | grep -E 'OMCI daemon initialized|OMCI - retransmit|MIB reset'
+
+回归命令在 OpenWrt 根目录执行。
+
+    B=bin/targets/cortina/saturn-glibc
+    sh tests/saturn/run.sh
+    node tests/saturn/web.js
+    for img in "$B"/*-sysupgrade.bin; do
+        sh tests/saturn/sysupgrade.sh "$img" || exit 1
+        python3 tests/saturn/nokia-upgrade.py "$img" || exit 1
+    done
+    staging_dir/host/bin/fsck.erofs --extract "$B"/*-erofs-rootfs.bin

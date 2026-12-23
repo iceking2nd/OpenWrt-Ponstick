@@ -1476,24 +1476,42 @@ static int prx_ubi_find(const char *vol_name, char *dev_out, size_t cap, u32 *si
 	return rc;
 }
 
-static int cmd_backup_prx300(const char *part, bool raw, bool plan, bool sums)
+static int cmd_backup_nand(const char *part, bool raw, bool plan, bool sums, bool saturn)
 {
 	struct prx_bpart {
 		const char *group, *file;
 		char dev[64];
 		u32 off, size;
 		bool in_all, live;
-	} P[10];
+	} P[12];
 	u32 np = 0;
-	const struct { const char *mtd_name, *group, *file; bool in_all; } mlist[] = {
+	const struct nand_part { const char *mtd_name, *group, *file; bool in_all; } prx_parts[] = {
 		{ "ubootconfigA", "uboot_env",    "ubootconfigA.bin", true },
 		{ "ubootconfigB", "uboot_env",    "ubootconfigB.bin", true },
 		{ "calibration",  "calibration",  "calibration.bin",  true },
 		{ "uboot",        "uboot",        "uboot.bin",        true },
 		{ "gphyfirmware", "gphyfirmware", "gphyfirmware.bin", true }
 	};
-	for (u32 i = 0; i < ARRAY_LEN(mlist); i++) {
+	/* Each bank is three physical devices. Keep the mounted Userdata
+	 * filesystem out of raw backups; LuCI exports its configuration. */
+	const struct nand_part sat_parts[] = {
+		{ "ssb", "uboot", "ssb.bin", true },
+		{ "uboot-env", "uboot_env", "uboot-env.bin", true },
+		{ "uboot-env2", "uboot_env", "uboot-env2.bin", true },
+		{ "mfginfo1", "factory", "mfginfo1.bin", true },
+		{ "mfginfo2", "factory", "mfginfo2.bin", true },
+		{ "DtbA", "image0", "DtbA.bin", false },
+		{ "KernelA", "image0", "KernelA.bin", false },
+		{ "RootfsA", "image0", "RootfsA.bin", false },
+		{ "DtbB", "image1", "DtbB.bin", false },
+		{ "KernelB", "image1", "KernelB.bin", false },
+		{ "RootfsB", "image1", "RootfsB.bin", false }
+	};
+	const struct nand_part *mlist = saturn ? sat_parts : prx_parts;
+	u32 nm = saturn ? ARRAY_LEN(sat_parts) : ARRAY_LEN(prx_parts);
+	for (u32 i = 0; i < nm; i++) {
 		int idx = mtd_row_find(F.m, F.nm, mlist[i].mtd_name);
+		if (saturn && idx < 0) return 2;
 		if (idx < 0 || np >= ARRAY_LEN(P)) continue;
 		P[np].group = mlist[i].group;
 		P[np].file = mlist[i].file;
@@ -1504,8 +1522,10 @@ static int cmd_backup_prx300(const char *part, bool raw, bool plan, bool sums)
 		P[np].live = false;
 		np++;
 	}
-	int run_slot = strstr(cmd_buf, "rootfsname=rootfsB") ? 1 : (strstr(cmd_buf, "rootfsname=rootfsA") ? 0 : -1);
-	for (int s = 0; s < 2; s++) {
+	int run_slot = saturn
+		? (strstr(cmd_buf, "root=/dev/mtdblock7") ? 1 : (strstr(cmd_buf, "root=/dev/mtdblock4") ? 0 : -1))
+		: (strstr(cmd_buf, "rootfsname=rootfsB") ? 1 : (strstr(cmd_buf, "rootfsname=rootfsA") ? 0 : -1));
+	for (int s = 0; !saturn && s < 2; s++) {
 		const char *grp = s ? "image1" : "image0";
 		const char *vols[2] = { s ? "kernelB" : "kernelA", s ? "rootfsB" : "rootfsA" };
 		const char *fnames[2] = { s ? "kernelB.bin" : "kernelA.bin", s ? "rootfsB.bin" : "rootfsA.bin" };
@@ -1534,7 +1554,7 @@ static int cmd_backup_prx300(const char *part, bool raw, bool plan, bool sums)
 		dprintf(2, "flash_map: backup --part is all, uboot_env, uboot, calibration, image0 or image1 (single-member with --raw), not '%s'\n", part);
 		return 2;
 	}
-	u8 dig[10][SHA256_LEN];
+	u8 dig[ARRAY_LEN(P)][SHA256_LEN];
 	u32 now = (u32)time(NULL);
 	if (plan) {
 		strbuf sb;
@@ -1557,9 +1577,9 @@ static int cmd_backup_prx300(const char *part, bool raw, bool plan, bool sums)
 			total += ((u64)P[i].size + 511ull) & ~511ull;
 		}
 		u32 members = (u32)__builtin_popcount(sel);
-		sb_printf(&sb, "],\"tar_bytes\":%llu,\"layout\":\"ubi_dual\",\"command\":\"/usr/sbin/omng flash_map backup\"}}",
+		sb_printf(&sb, "],\"tar_bytes\":%llu,\"layout\":\"%s\",\"command\":\"/usr/sbin/omng flash_map backup\"}}",
 			  (unsigned long long)(total + 512ull * (members + 2) + 2048ull + 1024ull +
-					       (members * 100ull + 1023ull) / 512 * 512));
+					       (members * 100ull + 1023ull) / 512 * 512), saturn ? "saturn_mtd_dual" : "ubi_dual");
 		omng_env_close(&sb, 0, now);
 		return io_write_all(1, sb.buf, sb.len) == (long)sb.len ? 0 : 2;
 	}
@@ -1634,8 +1654,8 @@ static int cmd_backup_prx300(const char *part, bool raw, bool plan, bool sums)
 	for (u32 i = 0; i < F.nm; i++) flash_total += F.m[i].size;
 	strbuf mb;
 	sb_init(&mb, prx_man, sizeof prx_man);
-	sb_printf(&mb, "{\"schema\":\"omci-ng/1\",\"tool\":\"flash_map\",\"backup\":{\"flash_size\":%llu,\"layout\":\"ubi_dual\",\"running\":",
-		  (unsigned long long)flash_total);
+	sb_printf(&mb, "{\"schema\":\"omci-ng/1\",\"tool\":\"flash_map\",\"backup\":{\"flash_size\":%llu,\"layout\":\"%s\",\"running\":",
+		  (unsigned long long)flash_total, saturn ? "saturn_mtd_dual" : "ubi_dual");
 	ival(&mb, run_slot);
 	sb_puts(&mb, ",\"parts\":[");
 	bool first = true;
@@ -1673,8 +1693,10 @@ static int cmd_backup(const char *part, bool raw, bool plan, bool sums)
 {
 	J.verb = "backup", J.mode = plan ? "plan" : "run";
 	gather();
+	if (F.mtd_read && mtd_row_find(F.m, F.nm, "ssb") >= 0)
+		return cmd_backup_nand(part, raw, plan, sums, true);
 	if (is_prx300_nand())
-		return cmd_backup_prx300(part, raw, plan, sums);
+		return cmd_backup_nand(part, raw, plan, sums, false);
 	struct bpart P[6];
 	u32 np = backup_parts(P), sel = 0;
 	bool all = str_eq(part, "all");

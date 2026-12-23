@@ -2375,6 +2375,9 @@ int main(int argc, char **argv)
 			d = omcid_api_cli_due();                     /* the kept rest of a long `cli` reply expires */ /*@ W914 */
 			if (d && d < deadline)
 				deadline = d;
+			d = now + omcid_svc_wait_ms((u32)now);
+			if (d < deadline)
+				deadline = d;
 			d = omcid_ubus_sys_next_due();
 			if (d && d < deadline)
 				deadline = d;

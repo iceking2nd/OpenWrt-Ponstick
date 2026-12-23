@@ -5,6 +5,7 @@
 'require ui';
 'require tools.pp_theme as ppt';
 'require tools.gpon as gpon';
+'require tools.pp_saturn as saturn';
 
 /*
  * System → Backup / Flash Firmware, Peter-Pon's (TASKS #637 / #639; design port_scoping/omci_utils/DESIGN_FACTORY_RESET_FLASH_TOOLS.md
@@ -223,7 +224,8 @@ return view.extend({
 			const stock = res[0], slot = res[1];
 			self.stock = stock;
 			self.slotInfo = slot;
-			self.isPrx = !!(slot && (slot.current === 'bankA' || slot.current === 'bankB' || slot.other === 'bankA' || slot.other === 'bankB'));
+			self.isSaturn = !!(slot && slot.platform === 'saturn');
+			self.isPrx = !self.isSaturn && !!(slot && (slot.current === 'bankA' || slot.current === 'bankB' || slot.other === 'bankA' || slot.other === 'bankB'));
 			/* LuCI's class bookkeeping (__id__, __base__, __name__: read-only, assigning one throws in strict mode) is not copied */
 			Object.getOwnPropertyNames(stock).forEach(function(k) {
 				if (k !== 'constructor' && k.indexOf('__') !== 0 && !OWN[k])
@@ -234,13 +236,15 @@ return view.extend({
 	},
 
 	handleFirstboot: function(ev) {
+		if (this.isSaturn)
+			return ui.addNotification(null, E('p', {}, [ _('Both banks share the same settings. Reset is unavailable here.') ]));
 		if (this.isPrx)
 			return this.stock.handleFirstboot.call(this, ev);
 		return resetDialog(false);
 	},
 
 	handleRestore: function(ev) {
-		if (this.isPrx)
+		if (this.isPrx || this.isSaturn)
 			return this.stock.handleRestore.call(this, ev);
 		const self = this;
 		return ui.uploadFile('/tmp/backup.tar.gz', ev.target)
@@ -270,7 +274,17 @@ return view.extend({
 	render: function(data) {
 		const self = this;
 		const top = E('div', { 'class': 'ppfl-top' });
-		if (this.isPrx) {
+		if (this.isSaturn) {
+			const s = this.slotInfo;
+			ppt.content(top, [ gpon.notice('info', [
+				E('p', {}, [ s.current && s.other
+					? _('Running bank %s. Sysupgrade writes bank %s and leaves U-Boot selection unchanged.').format(saturn.bank(s.current), saturn.bank(s.other))
+					: _('The running bank could not be verified. Do not flash.') ]),
+				E('p', {}, [ _('Both banks share settings. Use the Saturn sysupgrade.bin and prepare the serial console before rebooting.'), ' ',
+					E('a', { href: L.url('admin/gpon/flash') }, [ _('View partitions and backups') ]) ])
+			]) ]);
+		}
+		else if (this.isPrx) {
 			const s = this.slotInfo || {};
 			const cur = (s.current === 'bankA') ? 'Bank A' : (s.current === 'bankB' ? 'Bank B' : (s.current || '?'));
 			const com = (s.committed === 'bankA') ? 'Bank A' : (s.committed === 'bankB' ? 'Bank B' : (s.committed || '?'));
@@ -309,7 +323,7 @@ return view.extend({
 				h.parentNode.insertBefore(top, h.nextSibling);
 			else
 				node.insertBefore(top, node.firstChild);
-			if (!self.isPrx) {
+			if (!self.isPrx && !self.isSaturn) {
 				/* r659 nosy pass: LuCI's Restore description says the reset is "only possible with squashfs images"; this image is EROFS
 				   and the reset is ours (the dialog above) — the element showing LuCI's sentence, in the page's language, says so */
 				/* looked up through an alias on purpose: i18n-scan must not copy LuCI's msgid into our catalogue — a second translation of

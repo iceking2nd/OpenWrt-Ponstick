@@ -19,7 +19,7 @@ saturn_target() {
 		*) return 1 ;;
 	esac
 	root="$(tr ' ' '\n' </proc/cmdline | grep '^root=')"
-	rom="$(awk '($5=="/rom" || $5=="/mnt/rom") && / - squashfs / {print $3}' /proc/self/mountinfo)"
+	rom="$(awk '($5=="/rom" || $5=="/mnt/rom") && / - (squashfs|erofs) / {print $3}' /proc/self/mountinfo)"
 	grep -Eq '^ubi0:(Intelligent|rootfs_data|userdata) /overlay ubifs rw,' /proc/mounts || return 1
 	case "$root:$rom" in
 		root=/dev/mtdblock4:31:4)
@@ -42,7 +42,7 @@ saturn_member() {
 }
 
 saturn_validate() {
-	local image="$1" name size hash magic limit control digit
+	local image="$1" name size hash magic limit control digit suffix
 	fwtool -q -i /dev/null "$image" || return 1
 	[ "$(tar -tf "$image")" = "$SATURN_DIR/CONTROL
 $SATURN_DIR/kernelA
@@ -57,11 +57,18 @@ $SATURN_DIR/root" ] || return 1
 		     length($3)!=64 || $3!~/^[0-9a-f]+$/) exit 1}
 		END {if (NR!=5) exit 1}' || return 1
 
-	for name in kernelA kernelB root; do
+	for name in root kernelA kernelB; do
 		size="$(echo "$control" | awk -v n="$name" '$1==n {print $2}')"
 		hash="$(echo "$control" | awk -v n="$name" '$1==n {print $3}')"
 		case "$name" in
-			root) limit=16777216; magic=68737173 ;;
+			root)
+				limit=16777216
+				magic=68737173
+				suffix=
+				if [ "$(saturn_member "$image" root | dd bs=1 skip=1024 count=4 2>/dev/null | hexdump -n4 -e '4/1 "%02x"')" = e2e1f5e0 ]; then
+					magic=00000000
+					suffix=" erofs"
+				fi ;;
 			*) limit=6291456; magic=27051956 ;;
 		esac
 		[ "$size" -le "$limit" ] &&
@@ -72,7 +79,7 @@ $SATURN_DIR/root" ] || return 1
 			root) rsize=$size; rhash=$hash ;;
 			kernel*)
 				case "$name" in kernelA) digit=4 ;; kernelB) digit=7 ;; esac
-				[ "$(saturn_member "$image" "$name" | dd bs=1 skip=32 count=18 2>/dev/null)" = "Saturn-${name#kernel} mtdblock$digit" ] || return 1
+				[ "$(saturn_member "$image" "$name" | dd bs=1 skip=32 count=24 2>/dev/null | tr -d '\000')" = "Saturn-${name#kernel} mtdblock$digit$suffix" ] || return 1
 				if [ "$name" = "kernel$slot" ]; then ksize=$size; khash=$hash; fi ;;
 		esac
 	done

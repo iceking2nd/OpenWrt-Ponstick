@@ -34,6 +34,7 @@
 #if defined(__mips__)
 #include "slog/slog.h"
 #include "gpon/prx300.h"
+#include "gpon/saturn.h"
 #include <syslog.h>
 #include <unistd.h>
 #endif
@@ -92,6 +93,7 @@ static u32 g_frames, g_seen;            /* the OLT's frames msg_handle counted /
 static u32 g_writes, g_wseen;           /* ... its writes to a placement class (and MIB resets), the same way */
 static u32 g_write_since;               /* the tick that last saw one */
 static u32 g_quiet_since;
+static bool g_saturn_starting;
 static bool g_dirty;                    /* a write to a placement class (or a MIB rebuild) since the last compile */
 static bool g_has_gen;
 static u32 g_gen;
@@ -1206,6 +1208,8 @@ static void prx300_push_service_map(void)
 	prx300_igmp_ver_set(m->intent.mc_igmp_ver);
 	prx300_nto1_mode_set(nto1_en);
 	prx300_svc_sync(rules, nr);
+	if (nr)
+		g_saturn_starting = false;
 	prx300_mgmt_sync(mgmt_gem_id, mgmt_vid, mgmt_rvid);
 }
 #endif
@@ -1274,6 +1278,9 @@ int omcid_svc_intent_set(struct omci_ctx *ctx, const struct omcid_intent *in)
  * router-side change when one came with it */
 void omcid_svc_line_restarted(struct omci_ctx *ctx)
 {
+#if defined(__mips__)
+	g_saturn_starting = saturn_is_active();
+#endif
 	check_arm(ctx && ctx->run.now_ms ? (u32)ctx->run.now_ms() : 0u, SVC_ARM_REREG);
 }
 
@@ -1440,6 +1447,9 @@ static bool un_poll(struct omci_ctx *ctx, u32 now_ms)
 
 void omcid_svc_init(struct omci_ctx *ctx)
 {
+#if defined(__mips__)
+	g_saturn_starting = saturn_is_active();
+#endif
 	memset(g_mc, 0, sizeof g_mc);
 	g_mc_has_gen = g_mc_read = false;
 	g_mc_gen = g_mc_last_read = g_mc_last_write = g_mc_wchan = 0;
@@ -1473,6 +1483,20 @@ void omcid_svc_olt_frame(u16 cls, u8 action)
 	}
 }
 
+/* Only shorten the initial placement debounce. A stream of reads must not
+ * defer it indefinitely. No polls are added once the first map is installed. */
+u32 omcid_svc_wait_ms(u32 now_ms)
+{
+	u32 quiet = now_ms - g_quiet_since, writes = now_ms - g_write_since;
+	u32 q = g_saturn_starting ? 300u : SVC_QUIET_MS;
+	u32 w = g_saturn_starting ? 750u : SVC_READS_MS;
+	if (!g_dirty)
+		return ~0u;
+	if (quiet >= q || writes >= w)
+		return 0;
+	return q - quiet < w - writes ? q - quiet : w - writes;
+}
+
 void omcid_svc_tick(struct omci_ctx *ctx, u32 now_ms)
 {
 	if (!ctx || !ctx->mib)
@@ -1481,6 +1505,9 @@ void omcid_svc_tick(struct omci_ctx *ctx, u32 now_ms)
 	if (!g_has_gen || ctx->mib->gen != g_gen) {   /* the MIB was rebuilt: nothing of the overlay is left; compile again */
 		g_has_gen = true;
 		g_gen = ctx->mib->gen;
+#if defined(__mips__)
+		g_saturn_starting = saturn_is_active();
+#endif
 		omcid_overlay_clear();
 		omcid_place_reset();
 		omcid_place_forget();
@@ -1511,7 +1538,7 @@ void omcid_svc_tick(struct omci_ctx *ctx, u32 now_ms)
 		}
 	}
 #endif
-	if (!g_dirty || ((u32)(now_ms - g_quiet_since) < SVC_QUIET_MS && (u32)(now_ms - g_write_since) < SVC_READS_MS))
+	if (omcid_svc_wait_ms(now_ms))
 		return;
 	g_dirty = false;
 	(void)compile(ctx, now_ms);

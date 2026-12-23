@@ -63,9 +63,12 @@ EXPORT_SYMBOL(__wbflush);
  */
 static volatile char saturn_root[] __initdata = "SATURN_MTDROOT=?";
 
+static volatile char saturn_fs[] __initdata = "SATURN_ROOTFS=?";
+
 static void __init saturn_fix_root(void *fdt)
 {
 	char slot = saturn_root[sizeof(saturn_root) - 2];
+	char fs = saturn_fs[sizeof(saturn_fs) - 2];
 	char *args, *p;
 	int chosen, len;
 
@@ -75,7 +78,7 @@ static void __init saturn_fix_root(void *fdt)
 		panic("Saturn: invalid kernel slot");
 
 	/* MIPS scans /chosen again after plat_mem_setup(). The external
-	 * U-Boot FDT is in RAM. Replace one byte without resizing it.
+	 * U-Boot FDT is in RAM. Keep the FDT size unchanged.
 	 */
 	chosen = fdt_path_offset(fdt, "/chosen");
 	args = fdt_getprop_w(fdt, chosen, "bootargs", &len);
@@ -88,6 +91,22 @@ static void __init saturn_fix_root(void *fdt)
 	if ((*p != '4' && *p != '7') || (p[1] && p[1] != ' '))
 		panic("Saturn: unexpected MTD root");
 	*p = slot;
+
+	/* The factory loader forces squashfs, but direct boot commands may
+	 * specify erofs. Do not grow the bootargs property. If "squashfs"
+	 * cannot fit, remove the filter and let VFS probe the built-in types.
+	 */
+	p = strstr(args, "rootfstype=");
+	if (!p)
+		return;
+	if ((p != args && p[-1] != ' ') || strstr(p + 1, " rootfstype="))
+		panic("Saturn: invalid rootfstype");
+	len = strcspn(p, " ");
+	memset(p, ' ', len);
+	if (fs == 'E' && len >= strlen("rootfstype=erofs"))
+		memcpy(p, "rootfstype=erofs", strlen("rootfstype=erofs"));
+	else if (fs == 'S' && len >= strlen("rootfstype=squashfs"))
+		memcpy(p, "rootfstype=squashfs", strlen("rootfstype=squashfs"));
 }
 
 void __init plat_mem_setup(void)

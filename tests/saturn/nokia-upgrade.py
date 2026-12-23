@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the external installer under host BusyBox ash. No real MTD access."""
 import hashlib
+import lzma
 import os
 from pathlib import Path
 import shutil
@@ -138,6 +139,15 @@ for active, slot in [(4, "B"), (7, "A")]:
             for n, member in [(rid-1, "kernel"+slot), (rid, "root")]:
                 data = archive.extractfile("sysupgrade-nokia_xs-010s-q/"+member).read()
                 assert (root / f"dev/mtd{n}").read_bytes() == data
+        fs = "squashfs" if data[:4] == b"hsqs" else "erofs"
+        if fs == "erofs":
+            assert data[1024:1028] == bytes.fromhex("e2e1f5e0")
+            assert data[1036] == 12 and 0 < int.from_bytes(data[1060:1064], "little") * 4096 <= len(data)
+        assert "rootfstype=" + fs in result
+        kernel = (root / f"dev/mtd{rid-1}").read_bytes()
+        raw = lzma.decompress(kernel[64:64+int.from_bytes(kernel[12:16], "big")])
+        assert raw.count(f"SATURN_MTDROOT={rid}".encode()) == 1
+        assert raw.count(b"SATURN_ROOTFS=" + fs[0].upper().encode()) == 1
         assert hashlib.sha256((root / f"dev/mtd{rid-2}").read_bytes()[:8968]).hexdigest() == dtb_hash
         for i in set(range(12)) - {rid, rid-1, rid-2}:
             assert (root / f"dev/mtd{i}").read_text() == "untouched\n"

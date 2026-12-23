@@ -32,6 +32,7 @@
 #include "ucf/ucf.h"
 #include "uenv/uenv.h"
 #include <string.h>
+#include <arpa/inet.h>
 #include <stdio.h>
 #include <errno.h>
 #include <limits.h>
@@ -360,6 +361,21 @@ static int drv_typed(bool optic, u32 req, void *data, u32 len)
 		}
 		int r = prx300_typed_ioctl(optic ? GPON_OPTIC : GPON_ONU, req, data, len);
 		if (r < 0) { drv_ioctl_failed(optic, req, r); return r; }
+		/* The emulated typed API uses network byte order, including
+		 * on little-endian Saturn. Convert only at the native reader. */
+		if (r == 0 && req == FIO_BOSA_RX_STATUS_GET) {
+			struct bosa_rx *rx = data;
+			rx->rx_enable = ntohl(rx->rx_enable);
+			rx->meas_power_1490_rssi = ntohl(rx->meas_power_1490_rssi);
+			rx->loss_of_signal = ntohl(rx->loss_of_signal);
+			rx->loss_of_lock = ntohl(rx->loss_of_lock);
+		} else if (r == 0 && req == FIO_BOSA_TX_STATUS_GET) {
+			struct bosa_tx *tx = data;
+			tx->tx_enable = ntohl(tx->tx_enable);
+			tx->bias_current = ntohs(tx->bias_current);
+			tx->modulation_current = ntohs(tx->modulation_current);
+			tx->slope_efficiency = ntohs(tx->slope_efficiency);
+		}
 		(optic ? &M.optic_ioerr_logged : &M.onu_ioerr_logged)[0] = false;
 		return r;
 	}
@@ -380,6 +396,11 @@ static bool ploam_read(void)
 	if (prx300_is_active()) {
 		int r = prx300_typed_ioctl(GPON_ONU, GPON_FIO_PLOAM_STATE_GET, &M.ploam, sizeof M.ploam);
 		if (r < 0 && r > -4096) drv_ioctl_failed(false, GPON_FIO_PLOAM_STATE_GET, r);
+		if (r == 0) {
+			M.ploam.curr_state = ntohl(M.ploam.curr_state);
+			M.ploam.previous_state = ntohl(M.ploam.previous_state);
+			M.ploam.elapsed_msec = ntohl(M.ploam.elapsed_msec);
+		}
 		M.ploam_ok = r == 0 && M.ploam.curr_state <= 9;
 		return M.ploam_ok;
 	}

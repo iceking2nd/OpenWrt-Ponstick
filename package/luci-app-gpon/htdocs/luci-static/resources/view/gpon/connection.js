@@ -6,6 +6,7 @@
 'require uci';
 'require fs';
 'require tools.gpon as gpon';
+'require tools.pp_saturn as saturn';
 'require tools.gpon_svg as gsvg';
 'require tools.pp_qos as ppq';
 'require tools.pp_live as live';
@@ -1435,7 +1436,7 @@ return view.extend({
 			});
 		}
 		/* no assistant: Light and Registered from the basic status (luci.gpon status, included by assist_get) */
-		const b = (this.doc && this.doc.basic) || {};
+		const b = this.satStatus || (this.doc && this.doc.basic) || {};
 		const rx = dbmOf(b.rx_power);
 		const light = (b.signal === 'false') ? { id: 'light', state: 'err', code: 'light.none' }
 			: (b.signal === 'true') ? { id: 'light', state: (rx != null && rx < -27) ? 'warn' : 'ok', code: (rx != null && rx < -27) ? 'light.low' : null,
@@ -1700,7 +1701,7 @@ return view.extend({
 		this.stages().forEach(function(st) { by[st.id] = st.state; });
 		const olt = this.ctx().olt;
 		const pm = String(this.ponMode || '').toLowerCase();
-		const onuSub = (pm === 'xgspon') ? _('XGS-PON module')
+		const onuSub = this.satStatus ? saturn.mode(this.satStatus) : (pm === 'xgspon') ? _('XGS-PON module')
 			: (pm === 'xgpon') ? _('XG-PON module')
 			: (pm === 'ngpon2') ? _('NG-PON2 module')
 			: _('GPON module');
@@ -3185,6 +3186,7 @@ return view.extend({
 		this.mounts = [];
 		const d = this.doc || {};
 		const kids = [ this.renderHero() ];
+		if (this.satPanel) kids.push(this.satPanel);
 		if (this.ok() && d.stale)
 			kids.push(E('div', { 'class': 'gpc-updated' }, [ gpon.icon('clock', 14), _('The assistant did not answer the last check; this is its previous result.') ]));
 		kids.push(this.renderJourney(), this.renderRemoteControl(), this.renderProviderFirmware(), this.renderProtection(), this.renderServices(),
@@ -3210,7 +3212,13 @@ return view.extend({
 		const diag = diagnosis(force);
 		return Promise.all([ diag.then(function(d) { return d[0]; }), L.resolveDefault(gpon.callServices(), { error: 'failed' }),
 			L.resolveDefault(callOltReq(), null), gpon.profileGet(self.pg), L.resolveDefault(callTv(), null),
-			self.expert ? L.resolveDefault(gpon.callOltAsked(), null) : null, diag.then(function(d) { return d[1]; }) ]).then(function(r) {
+			self.expert ? L.resolveDefault(gpon.callOltAsked(), null) : null, diag.then(function(d) { return d[1]; }),
+			self.satPanel ? L.resolveDefault(gpon.callStatus(), null) : null ]).then(function(r) {
+			if (self.satPanel) {
+				self.satStatus = r[7];
+				if (r[7]) self.ponMode = r[7].pon_mode || '';
+				ppt.content(self.satPanel, r[7] ? saturn.connection(r[7]) : E('p', {}, [ _('Live status unavailable') ]));
+			}
 			/* profile_get: the persona omcid answers the OLT as — what this page draws of it; the page's held answer goes with
 			 * the ask, and an unchanged document comes back as that same answer, unread (gpon.profileGet) */
 			self.pg = r[3];
@@ -3240,6 +3248,8 @@ return view.extend({
 		this.tv = data[7];
 		this.asked = data[8];
 		this.rescue = data[9];
+		this.satStatus = data[10] && data[10].platform === 'saturn' ? data[10] : null;
+		this.satPanel = this.satStatus ? E('div', {}, [ saturn.connection(this.satStatus) ]) : null;
 		this.ponMode = (data[10] && data[10].pon_mode) || '';
 		this.uciOk = data[6] === true;   /* the delivery choices read and stage gpon.onu uvlan / tvlan */
 		this.key = JSON.stringify([ assistKey(data[0]), data[1], data[3], this.persona, tvKey(data[7]), askKey(data[8]), rescueKey(data[9]) ]);

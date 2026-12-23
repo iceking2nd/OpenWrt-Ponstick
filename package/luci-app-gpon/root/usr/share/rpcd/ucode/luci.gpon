@@ -526,14 +526,12 @@ function slot_names() {
 		if (m) {
 			current = 'bank' + m[1];
 			other = (m[1] == 'A') ? 'bankB' : 'bankA';
-		} else if (match(cmdl, /\bca_spinand_flash:/)) {
+		} else if (match(cmdl, /\bca_spinand_flash:/) || stat('/sys/class/saturn-pon/pon0/mode')) {
 			const mb = match(cmdl, /\broot=\/dev\/mtdblock([0-9]+)\b/);
-			if (mb && +mb[1] == 7) {
-				current = 'bankB';
-				other = 'bankA';
-			} else {
-				current = 'bankA';
-				other = 'bankB';
+			const mounted = match(readfile('/proc/self/mountinfo') ?? '', / 31:([47]) \/ \/rom [^\n]* - (squashfs|erofs) /);
+			if (mb && mounted && mounted[1] == mb[1]) {
+				current = mb[1] == '7' ? 'bankB' : 'bankA';
+				other = mb[1] == '7' ? 'bankA' : 'bankB';
 			}
 		}
 	}
@@ -727,7 +725,7 @@ function saturn_mode_str(m) {
 	if (m == 4) return 'xgpon';
 	if (m == 5) return 'xgspon';
 	if (m == 7) return 'active-eth';
-	return 'xgpon';
+	return null;
 }
 
 function saturn_pon_status() {
@@ -739,7 +737,7 @@ function saturn_pon_status() {
 	const r = exec_argv('/usr/bin/saturn-pon-ctl', [], { secs: 4 });
 	let d = (r.rc == 0 && r.out) ? jparse(r.out) : null;
 	if (type(d) != 'object' || type(d.pon) != 'object')
-		return { is_saturn: true, pon_mode: 'xgpon', ploam_state: 1, signal: 'false', rx_power: '0.00uW -infdBm', laser_temp_k: null, tx_disable: null, gpon_sn: null, raw: null };
+		return { is_saturn: true, pon_mode: null, ploam_state: null, signal: null, rx_power: null, laser_temp_k: null, tx_disable: null, gpon_sn: null, raw: null };
 	const pon = d.pon;
 	const opt = d.optic ?? {};
 	const mode_s = saturn_mode_str(pon.mode);
@@ -754,10 +752,12 @@ function saturn_pon_status() {
 			d.oam = agent;
 	} else {
 		const st = pon.onu_state ?? 0;
-		ps = (st == 4 || st == 5) ? 5 : (st == 3) ? 4 : (st == 2) ? 3 : (st == 1) ? 2 : (st == 6) ? 6 : (st == 7) ? 7 : 1;
+		ps = d.driver == 'native-6.18' ? ((st == 4 || st == 5) ? 5 : (st == 3 ? 4 : (st == 2 ? 3 : (st == 6 || st == 7 ? st : 1))))
+			: (st == 4 || st == 5) ? 5 : (st == 3) ? 4 : (st == 2) ? 3 : (st == 1) ? 2 : (st == 6) ? 6 : (st == 7) ? 7 : 1;
 	}
-	const los = (opt.rx_los === true || opt.rx_power_dbm == null);
-	let rx_str = '0.00uW -infdBm';
+	const los = pon.psds_rx_los === true || (opt.i2c_ok && opt.rx_los === true);
+	const known = opt.i2c_ok || type(pon.psds_rx_los) == 'bool';
+	let rx_str = los ? '0.00uW -infdBm' : null;
 	let rx_nw = 0;
 	if (!los && type(opt.rx_power_dbm) != 'null') {
 		const dbm = +opt.rx_power_dbm;
@@ -773,11 +773,17 @@ function saturn_pon_status() {
 	const le = readfile('/sys/class/saturn-pon/pon0/laser_enable');
 	const tdv = (le != null) ? (trim(le) == '0' ? 1 : 0) : null;
 	const sn_s = trim(readfile('/sys/class/saturn-pon/pon0/serial') ?? '');
+	// Expose link state only. Do not copy scfg credentials into the status RPC.
+	const speed = int(readfile('/sys/class/net/eth0/speed') ?? '0');
+	const wan = match(readfile('/sys/class/saturn-pon/pon0/l3fe') ?? '',
+		/^ponwan=(cpu|inactive) gem_slot=([0-9]+) tcont=([0-9]+) vid=([0-9]+) hw_nat=([01])/);
+	const link = wan ? { active: wan[1] == 'cpu', gem_slot: +wan[2], tcont: +wan[3],
+		vid: +wan[4] } : null;
 	saturn_cache = {
 		is_saturn: true,
 		pon_mode: mode_s,
 		ploam_state: ps,
-		signal: los ? 'false' : 'true',
+		signal: known ? (los ? 'false' : 'true') : null,
 		rx_power: rx_str,
 		rx_nw: rx_nw,
 		tx_nw: tx_nw,
@@ -788,7 +794,8 @@ function saturn_pon_status() {
 		laser_temp_k: (opt.i2c_ok && opt.temp_c != null) ? int(+opt.temp_c + 273.65) : null,
 		tx_disable: tdv,
 		gpon_sn: (sn_s != '') ? sn_s : null,
-		raw: d
+		raw: { driver: d.driver, pon: pon, eth: d.eth, optic: opt, oam: d.oam, wan: link,
+			speed_mbps: speed > 0 ? speed : null }
 	};
 	saturn_ts = now;
 	return saturn_cache;
@@ -835,7 +842,7 @@ function status() {
 			rx_power: sat.rx_power,
 			laser_temp_k: sat.laser_temp_k,
 			reboot_nono5: tmpnum('/tmp/reboottrynum'),
-			active_bank: sl.current ?? 'bankA',
+			active_bank: sl.current,
 			iop_version: si.iop_version,
 			platform: 'saturn',
 			pon_mode: sat.pon_mode,
@@ -3767,6 +3774,8 @@ const methods = {
 			if ((req.args ?? {}).confirm !== 'switch')
 				return { ok: false, error: 'confirm must be "switch"' };
 			const s = slot_state();
+			if (s.platform == 'saturn')
+				return { ok: false, error: 'Use the serial console to select a Saturn boot bank' };
 			if (!s.flash)
 				return { ok: false, error: 'running from RAM, not from a flash partition' };
 			if (s.single)

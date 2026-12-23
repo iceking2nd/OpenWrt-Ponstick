@@ -17,6 +17,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/i2c-dev.h>
+#include <linux/i2c.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -482,17 +483,18 @@ static int saturn_i2c_read_a2(uint8_t a2[16])
 	int fd = open("/dev/i2c-0", O_RDWR | O_CLOEXEC);
 	if (fd < 0)
 		return -errno;
-	if (ioctl(fd, I2C_SLAVE, 0x51) < 0) {
-		int e = -errno;
+	/* Other readers also access A2. Never split the offset and read. */
+	uint8_t reg = 0x60;
+	struct i2c_msg msgs[] = {
+		{ .addr = 0x51, .len = 1, .buf = &reg },
+		{ .addr = 0x51, .flags = I2C_M_RD, .len = 16, .buf = a2 },
+	};
+	struct i2c_rdwr_ioctl_data xfer = { .msgs = msgs, .nmsgs = 2 };
+	int rc = ioctl(fd, I2C_RDWR, &xfer);
+	if (rc != 2) {
+		int e = rc < 0 ? -errno : -EIO;
 		close(fd);
 		return e;
-	}
-	for (uint8_t i = 0; i < 16; i++) {
-		uint8_t reg = (uint8_t)(0x60u + i);
-		if (write(fd, &reg, 1) != 1 || read(fd, &a2[i], 1) != 1) {
-			close(fd);
-			return -EIO;
-		}
 	}
 	close(fd);
 	memcpy(cached_a2, a2, 16);

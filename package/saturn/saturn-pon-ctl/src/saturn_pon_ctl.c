@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/i2c-dev.h>
+#include <linux/i2c.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -131,16 +132,13 @@ static void trim_ascii(const uint8_t *src, size_t n, char *dst, size_t dstsz)
 
 static int i2c_read_block(int fd, uint8_t addr, uint8_t reg, uint8_t *buf, size_t len)
 {
-	if (ioctl(fd, I2C_SLAVE, addr) < 0)
-		return -1;
-	for (size_t i = 0; i < len; i++) {
-		uint8_t r = (uint8_t)(reg + i);
-		if (write(fd, &r, 1) != 1)
-			return -1;
-		if (read(fd, &buf[i], 1) != 1)
-			return -1;
-	}
-	return 0;
+	/* Keep the EEPROM offset and data under one adapter lock. */
+	struct i2c_msg msgs[] = {
+		{ .addr = addr, .len = 1, .buf = &reg },
+		{ .addr = addr, .flags = I2C_M_RD, .len = len, .buf = buf },
+	};
+	struct i2c_rdwr_ioctl_data xfer = { .msgs = msgs, .nmsgs = 2 };
+	return ioctl(fd, I2C_RDWR, &xfer) == 2 ? 0 : -1;
 }
 
 static void parse_hex_array_ascii(const char *val, char *out, size_t outsz)
@@ -338,6 +336,7 @@ int main(int argc, char **argv)
 	/* Query native Linux 6.18 /sys/class/saturn-pon/pon0 first, fallback to 4.14 libca-sdk.so */
 	int sdk_ok = 0;
 	int native_pon = 0;
+	char native_state[24] = "Unknown";
 	int psds_synced = 0, psds_rx_los = 1;
 	uint32_t onu_state = 0, onu_id = 0, onu_eqd = 0;
 	uint32_t epon_link = 0, mpcp_state = 0;
@@ -362,6 +361,7 @@ int main(int argc, char **argv)
 		if (read_sysfs_str(SATURN_PON_SYS "/onu_state", buf, sizeof(buf)) == 0) {
 			unsigned int st_v = 0, id_v = 0, eqd_v = 0, llid_mask = 0;
 			char *p;
+			sscanf(buf, "state=%23[A-Z0-9-]", native_state);
 			if ((p = strchr(buf, '(')) != NULL)
 				sscanf(p + 1, "%u", &st_v);
 			if ((p = strstr(buf, "onu_id=")) != NULL)
@@ -498,7 +498,7 @@ int main(int argc, char **argv)
 	printf("    \"mode_name\": \"%s\",\n", pon_mode_name(live_mode));
 	printf("    \"family\": \"%s\",\n", pon_family_name(live_mode));
 	printf("    \"onu_state\": %u,\n", onu_state);
-	printf("    \"onu_state_name\": \"%s\",\n", gpon_state_name((int)onu_state, live_mode));
+	printf("    \"onu_state_name\": \"%s\",\n", native_pon ? native_state : gpon_state_name((int)onu_state, live_mode));
 	printf("    \"onu_id\": %u,\n", onu_id);
 	printf("    \"eqd\": %u,\n", onu_eqd);
 	printf("    \"epon_link\": %u,\n", epon_link);

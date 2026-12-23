@@ -3,6 +3,10 @@
 include $(TOPDIR)/rules.mk
 include $(INCLUDE_DIR)/image.mk
 
+# Match PRX126 compression while limiting decompression memory on Taroko.
+EROFSCOMP := zstd,15
+EROFS_PCLUSTERSIZE := 65536
+
 KERNEL_LOADADDR := 0x80010000
 KERNEL_ENTRY = $(shell awk '/ kernel_entry$$/ { print "0x"$$1 }' $(LINUX_DIR)/System.map 2>/dev/null)
 
@@ -18,7 +22,7 @@ define Device/Default
   PROFILES := Default
   KERNEL_NAME := vmlinux
   KERNEL := kernel-bin | lzma | uImage lzma
-  FILESYSTEMS := squashfs
+  FILESYSTEMS := erofs squashfs
   IMAGES := rootfs.bin kernel-uImage.bin sysupgrade.bin
   IMAGE/rootfs.bin := append-rootfs | pad-to 128k
   IMAGE/kernel-uImage.bin := append-kernel

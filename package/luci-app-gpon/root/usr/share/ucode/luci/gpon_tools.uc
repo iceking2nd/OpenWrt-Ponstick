@@ -12,7 +12,7 @@
 //   module is loaded — after HEAVY-IDLE's release it is read again at the next use.
 'use strict';
 
-import { readfile, open, stat, lsdir, mkdir, unlink, rename, chmod } from 'fs';
+import { readfile, open, stat, statvfs, lsdir, mkdir, unlink, rename, chmod } from 'fs';
 return function(H) {
 // the plugin's helpers and constants (luci.gpon tools_helpers) in ONE declaration, lower-case first: a harness's
 // `^const NAME = …;$` rewrite of a plugin constant then finds the plugin's own line only
@@ -426,82 +426,88 @@ function uboot_health() {
 // the ONU page's partition switch: which slot boots, which one is committed, and whether the OTHER one is bootable — config_onu's
 // verdict (uboot_health; other_reason = its reason code, other_kind = ours / stock / empty / bad / absent: the page words them)
 function saturn_mtd_info() {
-	const info = prx_ubi_info();
-	const by_mtd = {};
+	const info = prx_ubi_info(), by_mtd = {}, slots = [];
 	for (let m in info.mtds)
 		by_mtd[m.name] = m;
-	const slots = [];
 	for (let s = 0; s < 2; s++) {
-		const bch = (s == 0) ? 'A' : 'B';
-		const km = by_mtd['Kernel' + bch], rm = by_mtd['Rootfs' + bch], dm = by_mtd['Dtb' + bch];
-		const present = !!(km && rm);
-		let ksize = null, kname = null, ktime = null, rsize = null, ok = false, reason = null;
-		if (!km || !rm) {
+		const bank = s ? 'B' : 'A';
+		const k = by_mtd['Kernel' + bank], r = by_mtd['Rootfs' + bank], d = by_mtd['Dtb' + bank];
+		const present = !!(k && r && d);
+		const kh = k ? read_at('/dev/' + k.dev, 0, 64) : null;
+		const rh = r ? read_at('/dev/' + r.dev, 0, 1064) : null;
+		const dh = d ? read_at('/dev/' + d.dev, 0, 8) : null;
+		let reason = null, name = null, ks = null, rs = null, ds = null, kt = null;
+		const stock = rh && substr(rh, 0, 4) == 'UBI#';
+		const ero = rh && length(rh) >= 1064 && be32(rh, 1024) == 0xe2e1f5e0;
+		const fs = stock ? 'UBI' : ero ? 'EROFS' : rh && substr(rh, 0, 4) == 'hsqs' ? 'SquashFS' : null;
+		if (!present)
 			reason = 'missing_partition';
-		} else {
-			const kh = read_at('/dev/' + km.dev, 0, 64);
-			if (!kh || length(kh) < 64 || be32(kh, 0) != 0x27051956) {
-				reason = 'bad_kernel_magic';
-			} else {
-				ktime = be32(kh, 8);
-				ksize = be32(kh, 12);
-				let raw_name = substr(kh, 32, 32);
-				const z = index(raw_name, chr(0));
-				if (z >= 0)
-					raw_name = substr(raw_name, 0, z);
-				kname = trim(raw_name);
-				const rh = read_at('/dev/' + rm.dev, 0, 1028);
-				const is_sqfs = rh && length(rh) >= 4 && (substr(rh, 0, 4) == 'hsqs' || substr(rh, 0, 4) == 'sqsh');
-				if (!is_sqfs) {
-					reason = 'bad_rootfs_magic';
-				} else {
-					rsize = rm.size;
-					ok = true;
+		else if (!kh || length(kh) != 64 || be32(kh, 0) != 0x27051956)
+			reason = 'bad_kernel_magic';
+		else if (!dh || length(dh) != 8 || be32(dh, 0) != 0xd00dfeed)
+			reason = 'bad_dtb_magic';
+		else {
+			name = trim(split(substr(kh, 32, 32), chr(0))[0]);
+			ks = 64 + be32(kh, 12);
+			kt = be32(kh, 8);
+			ds = be32(dh, 4);
+			if (ks <= 64 || ks > k.size || ds < 40 || ds > d.size)
+				reason = 'invalid_size';
+			else if (match(name, /^Saturn-/) && name != 'Saturn-' + bank + ' mtdblock' + r.id + (ero ? ' erofs' : ''))
+				reason = 'slot_mismatch';
+			else if (stock)
+				reason = 'ubi_root';
+			else if (ero) {
+				const blocks = ord(rh, 1060) + (ord(rh, 1061) << 8);
+				if (ord(rh, 1036) != 12 || ord(rh, 1062) || ord(rh, 1063) || !blocks || blocks * 4096 > r.size)
+					reason = 'invalid_size';
+				else
+					rs = blocks * 4096;
+			}
+			else if (!rh || length(rh) < 96 || substr(rh, 0, 4) != 'hsqs')
+				reason = 'bad_rootfs_magic';
+			else {
+				// SquashFS bytes_used is little endian u64, not the MTD capacity.
+				rs = ord(rh, 40) + (ord(rh, 41) << 8) + (ord(rh, 42) << 16) + (ord(rh, 43) << 24);
+				if (be32(rh, 44) || rs < 96 || rs > r.size) {
+					reason = 'invalid_size';
+					rs = null;
 				}
 			}
 		}
-		const sz = (dm ? dm.size : 0) + (km ? km.size : 0) + (rm ? rm.size : 0);
 		push(slots, {
-			slot: s,
-			bank: bch,
-			present: present,
-			ok: ok,
-			kind: ok ? 'ours' : (present ? 'bad' : 'absent'),
-			reason: reason,
-			name: kname,
-			kernel: ksize,
-			kernel_time: ktime,
-			rootfs: rsize,
-			size: sz,
-			span: (ksize ?? 0) + (rsize ?? 0),
-			kvol: km ? km.dev : null,
-			rvol: rm ? rm.dev : null,
-			bvol: dm ? dm.dev : null,
-			offset: dm ? dm.offset : (km ? km.offset : 0)
+			slot: s, bank: bank, present: present, ok: reason == null,
+			kind: !present ? 'absent' : (reason == 'ubi_root' ? 'ubi' : (reason ? 'bad' : 'ours')),
+			reason: reason, filesystem: fs, name: name, kernel: ks, kernel_time: kt, rootfs: rs, dtb: ds,
+			size: (d ? d.size : 0) + (k ? k.size : 0) + (r ? r.size : 0),
+			span: reason ? null : ds + ks + rs,
+			kvol: k ? k.dev : null, rvol: r ? r.dev : null, bvol: d ? d.dev : null,
+			offset: d ? d.offset : null
 		});
 	}
-	return { mtds: info.mtds, by_mtd: by_mtd, flash_size: info.flash_size, ubi: info.ubi, vols: info.vols, slots: slots };
+	return { mtds: info.mtds, by_mtd: by_mtd, ubi: info.ubi, vols: info.vols, slots: slots };
 }
 
 function slot_state() {
 	const s = slot_names();
 	if (is_saturn_nand()) {
 		const info = saturn_mtd_info();
-		const cur = s.current ?? 'bankA';
-		const oth = (cur == 'bankA') ? 'bankB' : 'bankA';
+		const cur = s.current;
+		const oth = s.other;
 		const oidx = (oth == 'bankB') ? 1 : 0;
-		const ps = info.slots[oidx];
+		const ps = oth ? info.slots[oidx] : null;
 		return {
-			flash: true,
+			platform: 'saturn',
+			flash: !!(cur && s.flash),
 			current: cur,
 			other: oth,
 			single: false,
-			committed: cur,
+			committed: null,
 			image0_is_valid: info.slots[0].ok ? 'true' : 'false',
 			image1_is_valid: info.slots[1].ok ? 'true' : 'false',
 			other_ok: !!(ps && ps.ok),
 			other_name: ps ? ps.name : null,
-			other_kind: (ps && ps.ok) ? 'ours' : (ps && ps.present ? 'bad' : 'absent'),
+			other_kind: ps ? ps.kind : 'absent',
 			other_reason: (ps && !ps.ok) ? (ps.reason || 'not bootable') : null
 		};
 	}
@@ -714,6 +720,8 @@ function prx_uboot_apply(changes, base) {
 }
 
 function uboot_apply(changes, base, confirm) {
+	if (is_saturn_nand())
+		return { ok: false, error: 'unsupported_on_saturn' };
 	const ce = uboot_confirm_error(confirm);
 	if (ce)
 		return { ok: false, error: ce };
@@ -744,6 +752,8 @@ function uboot_apply(changes, base, confirm) {
 }
 
 function uboot_undo(confirm) {
+	if (is_saturn_nand())
+		return { ok: false, error: 'unsupported_on_saturn' };
 	const ce = uboot_confirm_error(confirm);
 	if (ce)
 		return { ok: false, error: ce };
@@ -1217,6 +1227,8 @@ function unit_env_reset_plan(other) {
 }
 
 function unit_env_reset_go(confirm, other) {
+	if (is_saturn_nand())
+		return { ok: false, error: 'unsupported_on_saturn' };
 	if (confirm !== 'reset' || (other != null && type(other) != 'bool'))
 		return { error: 'bad_args' };
 	run(sprintf('%s %s', UER_LOGGER, shellquote('reset to defaults requested from the web interface')), 3);
@@ -1341,6 +1353,8 @@ function unit_env_envtest_plan(full, rebuild) {
 }
 
 function unit_env_envtest_go(confirm, full) {
+	if (is_saturn_nand())
+		return { ok: false, error: 'unsupported_on_saturn' };
 	if ((confirm !== 'envtest' && confirm !== 'rebuild') || (full != null && type(full) != 'bool') || (full && confirm !== 'envtest'))
 		return { error: 'bad_args' };
 	run(sprintf('%s %s', UEE_LOGGER, shellquote(confirm == 'rebuild' ? 'boot loader settings rebuild requested from the web interface'
@@ -1391,6 +1405,8 @@ function ft_valid(d) {
 }
 
 function flash_test_call(verb, slot, patterns, confirm) {
+	if (is_saturn_nand())
+		return { ok: false, error: 'unsupported_on_saturn' };
 	const a = ft_args(slot, patterns);
 	if (a == null || (verb == 'start' && confirm !== 'erase'))   // W1039 (W1034 F6): the erase carries its confirm word
 		return { error: 'bad_args' };
@@ -1611,67 +1627,37 @@ function flash_map_prx300() {
 }
 
 function flash_map_saturn() {
-	const info = saturn_mtd_info();
-	const sl = slot_names();
-	const running = (sl.current == 'bankB') ? 1 : 0;
-	const by_mtd = info.by_mtd;
+	const info = saturn_mtd_info(), sl = slot_names();
+	const running = sl.current == 'bankB' ? 1 : (sl.current == 'bankA' ? 0 : null);
 	const partitions = [];
-	if (by_mtd.ssb)
-		push(partitions, { name: 'uboot', mtd: by_mtd.ssb.dev, offset: by_mtd.ssb.offset, size: by_mtd.ssb.size });
-	if (by_mtd['uboot-env']) {
-		const env_sz = by_mtd['uboot-env'].size + (by_mtd['uboot-env2'] ? by_mtd['uboot-env2'].size : 0);
-		push(partitions, { name: 'uboot_env', mtd: by_mtd['uboot-env'].dev, offset: by_mtd['uboot-env'].offset, size: env_sz });
-	}
-	const add_slot = function(idx, name, s) {
-		push(partitions, {
-			name: name,
-			bank: s.bank,
-			mtd: s.kvol,
-			rootfs_dev: s.rvol,
-			bootcore_dev: s.bvol,
-			offset: s.offset,
-			size: s.size,
-			image_span: s.span,
-			kernel: s.kernel,
-			rootfs: s.rootfs,
-			image_name: s.name,
-			version: null,
-			valid: s.ok ? 1 : 0,
-			marked_valid: s.ok,
-			running: running === idx,
-			committed: running === idx,
-			retired: false,
-			ok: s.ok,
-			reason: s.reason
-		});
-	};
-	add_slot(0, 'image0', info.slots[0]);
-	add_slot(1, 'image1', info.slots[1]);
-	if (by_mtd.Userdata)
-		push(partitions, { name: 'rootfs_data', mtd: by_mtd.Userdata.dev, offset: by_mtd.Userdata.offset, size: by_mtd.Userdata.size, read_only: false });
-	return {
-		schema: 'omci-ng/1',
-		tool: 'flash_map',
-		flash_map: {
-			map: {
-				platform: 'saturn',
-				flash_size: 0x8000000,
-				running: running,
-				ram_boot: false,
-				layout: { kind: 'saturn_mtd_dual', mtd: 'mtd0..mtd11' },
-				partitions: partitions,
-				mtds: info.mtds,
-				ubi: info.ubi,
-				volumes: info.vols,
-				refused: {
-					copy: 'Saturn updates Bank A/B MTD partitions directly rather than raw Falcon slot copy',
-					single: 'Saturn uses fixed 12-partition SPI-NAND layout',
-					factory: 'Saturn uses fixed 12-partition SPI-NAND layout',
-					boundary: 'Saturn uses fixed 12-partition SPI-NAND layout'
-				}
-			}
+	let end = 0;
+	for (let m in info.mtds) {
+		if (m.offset + m.size > end)
+			end = m.offset + m.size;
+		if (match(m.name, /^(Rootfs|Kernel)[AB]$/))
+			continue;
+		if (match(m.name, /^Dtb[AB]$/)) {
+			const s = info.slots[m.name == 'DtbB' ? 1 : 0];
+			push(partitions, {
+				name: 'image' + s.slot, bank: s.bank, mtd: s.kvol, dtb_dev: s.bvol, rootfs_dev: s.rvol,
+				offset: s.offset, size: s.size, image_span: s.span, kernel: s.kernel, dtb: s.dtb,
+				rootfs: s.rootfs, filesystem: s.filesystem, image_name: s.name, valid: s.ok ? 1 : 0,
+				running: running === s.slot, committed: null, ok: s.ok, reason: s.reason
+			});
+		} else {
+			push(partitions, { name: m.name, mtd: m.dev, offset: m.offset, size: m.size });
 		}
-	};
+	}
+	const mounted = match(readfile('/proc/mounts') ?? '', /ubi0:([^ ]+) \/overlay ubifs /);
+	const fs = mounted ? statvfs('/overlay') : null;
+	return { schema: 'omci-ng/1', tool: 'flash_map', flash_map: { map: {
+		platform: 'saturn', flash_size: 0x8000000, partitioned: end,
+		running: running, ram_boot: !sl.flash,
+		layout: { kind: 'saturn_mtd_dual', mtd: 'mtd0..mtd11' },
+		partitions: partitions, mtds: info.mtds, ubi: info.ubi, volumes: info.vols,
+		overlay: fs ? { volume: mounted[1], size: fs.totalsize, available: fs.bavail * fs.frsize,
+			used: (fs.blocks - fs.bfree) * fs.frsize } : null
+	} } };
 }
 
 function flash_map() {
@@ -1689,6 +1675,8 @@ function flash_copy_plan(settings) {
 }
 
 function flash_copy_start(confirm, settings) {
+	if (is_saturn_nand())
+		return { ok: false, error: 'unsupported_on_saturn' };
 	if (confirm !== 'copy' || !fm_settings_ok(settings))
 		return { error: 'bad_args' };
 	return fm_answer(fm_doc([ 'copy', 'run', '--go', '--background', '--json', ...(settings === false ? [ '--no-settings' ] : []) ], 120));
@@ -1702,6 +1690,8 @@ function flash_layout_plan(a) {
 }
 
 function flash_layout_start(a) {
+	if (is_saturn_nand())
+		return { ok: false, error: 'unsupported_on_saturn' };
 	const w = fm_layout_words(a);
 	if (w == null || (a ?? {}).confirm !== 'layout')
 		return { error: 'bad_args' };
@@ -1728,7 +1718,7 @@ function flash_backup_plan() {
 	if (host == '' || host == '_')
 		host = is_prx300_nand() ? 'prx126-sfp' : 'falcon-sfp';
 	return { plan: r.d.flash_map.backup, exec: FM_EXEC,
-		 filename: sprintf('ma5671a-flash-%04d%02d%02d-%02d%02d.tar', t.year, t.mon, t.mday, t.hour, t.min) };
+		 filename: sprintf('%s-flash-%04d%02d%02d-%02d%02d.tar', is_saturn_nand() ? 'saturn' : host, t.year, t.mon, t.mday, t.hour, t.min) };
 }
 // FLASH-MAP-END
 

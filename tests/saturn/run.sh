@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/../.."
+sh tests/saturn/boot.sh
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cc -O2 -ffunction-sections -fdata-sections -Ipackage/gpon/omci-utils-ng/src/lib \
@@ -8,8 +9,14 @@ cc -O2 -ffunction-sections -fdata-sections -Ipackage/gpon/omci-utils-ng/src/lib 
 "$tmp/wan"
 sed "s|/sys/class/saturn-pon/pon0|$tmp|g;s|/usr/sbin/oamd|$tmp/oamd|g;s|/var/run/saturn-pon|$tmp/run|g;s|/dev/saturn_omci|/dev/null|g" package/saturn/saturn-pond/files/etc/init.d/saturn-pond > "$tmp/init"
 . "$tmp/init"
-uci() {
-	case "$3" in
+config_load() { package=$1; }
+config_get() {
+	local result
+	result=$(mock_option "$package.$2.$3")
+	export "$1=$result"
+}
+mock_option() {
+	case "$1" in
 		gpon.onu.pon_mode) echo "$test_mode" ;;
 		gpon.onu.pon_mac) echo "$test_mac" ;;
 		gpon.onu.saturn_epon_mode) echo "$test_profile" ;;

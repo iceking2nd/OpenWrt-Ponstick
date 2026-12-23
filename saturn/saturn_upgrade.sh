@@ -10,7 +10,7 @@ block=131072
 
 usage() {
 	cat <<'EOF'
-Usage: sh saturn_upgrade.sh [options] openwrt-...-squashfs-sysupgrade.bin
+Usage: sh saturn_upgrade.sh [options] openwrt-...-erofs-sysupgrade.bin
   --dry-run          Validate hardware, image and plan without touching flash
   --sha256 HASH      Check the whole file against a trusted release SHA-256
   --no-activate      Leave U-Boot unchanged (default, boot from serial)
@@ -156,13 +156,27 @@ $prefix/root" ] || die "Wrong sysupgrade board or member list"
 		[ "$(stat -c %s "$f")" = "$size" ] && [ "$(hash <"$f")" = "$digest" ] ||
 			die "$name size or digest mismatch"
 		case "$name" in
-			root) [ "$(magic "$f")" = 68737173 ] || die "Not SquashFS"
+			root) if [ "$(magic "$f")" = 68737173 ]; then
+					fstype=squashfs
+				elif [ "$(hexdump -s 1024 -n4 -e '4/1 "%02x"' "$f")" = e2e1f5e0 ]; then
+					fstype=erofs
+				else
+					die "Unknown root filesystem"
+				fi
+				[ "$fstype" = "$kernel_fs" ] || die "Kernel/root filesystem mismatch"
 			      rsize=$size; rhash=$digest ;;
 			kernel*)
 				case "$name" in kernelA) digit=4 ;; kernelB) digit=7 ;; esac
 				[ "$(magic "$f")" = 27051956 ] &&
 				[ "$(dd if="$f" bs=1 skip=32 count=18 2>/dev/null)" = "Saturn-${name#kernel} mtdblock$digit" ] ||
 					die "Unpaired $name"
+				case "$(dd if="$f" bs=1 skip=50 count=6 2>/dev/null | tr -d '\000')" in
+					" erofs") fmt=erofs ;;
+					"") fmt=squashfs ;;
+					*) die "Unknown kernel format" ;;
+				esac
+				[ "${kernel_fs:-$fmt}" = "$fmt" ] || die "Mismatched kernel formats"
+				kernel_fs=$fmt
 				if [ "$name" = "kernel$target" ]; then
 					ksize=$size; khash=$digest
 				else
@@ -342,7 +356,7 @@ stage_dtb
 echo "Image SHA-256: $filehash"
 echo "DTB $block bytes, kernel $ksize bytes, root $rsize bytes. Userdata unchanged."
 len=$(printf '0x%x' "$ksize")
-args="console=ttyS0,115200 root=/dev/mtdblock$rootfs rootfstype=squashfs"
+args="console=ttyS0,115200 root=/dev/mtdblock$rootfs rootfstype=$fstype"
 bootcmd="run setparts && setenv bootargs $args \${mtdparts} && spi_nand read 0x85100000 $ko $len && spi_nand read 0x85000000 $dto 0x20000 && fdt addr 0x85000000 0x4000 && fdt set /chosen bootargs \"\${bootargs}\" && bootm 0x85100000 - 0x85000000"
 if [ "$activate" = 1 ]; then
 	echo "WARNING: --activate replaces bootcmd after verification. Keep serial access available."

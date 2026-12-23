@@ -47,8 +47,10 @@ mtd() {
 	esac
 }
 boot() {
-	echo "root=/dev/mtdblock$1 rootfstype=squashfs" >"$tmp/cmdline"
-	echo "11 22 31:$1 / /mnt/rom ro - squashfs /dev/root ro" >"$tmp/mountinfo"
+	fs=squashfs
+	[ "$1" != 7 ] || fs=erofs
+	echo "root=/dev/mtdblock$1 rootfstype=$fs" >"$tmp/cmdline"
+	echo "11 22 31:$1 / /mnt/rom ro - $fs /dev/root ro" >"$tmp/mountinfo"
 }
 reject() { if "$@"; then echo "unexpected success: $*" >&2; exit 1; fi; }
 upper=$tmp/overlay/openwrt_upper

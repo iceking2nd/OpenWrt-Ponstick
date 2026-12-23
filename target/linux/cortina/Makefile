@@ -5,7 +5,7 @@ include $(TOPDIR)/rules.mk
 BOARD:=cortina
 BOARDNAME:=Cortina Access Saturn (CA8271S)
 SUBTARGETS:=saturn
-FEATURES:=squashfs nand no-mips16
+FEATURES:=erofs squashfs nand no-mips16
 
 KERNEL_PATCHVER:=6.18
 

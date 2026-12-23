@@ -7,16 +7,17 @@ Nokia XS-010S-Q / Cortina Saturn CA8271S 首次安装 OpenWrt
 NAND 布局，擦除块 128 KiB，两个槽各为 1 MiB DTB、6 MiB 内核、40 MiB 根。
 只支持原厂 ubi.mtd=rootfs0、root=/dev/mtdblock12 和 squashfs_ubi。
 不适用于 10+35 MiB、28 MiB Userdata 的另一种布局。已运行 OpenWrt 的设备
-使用内置 sysupgrade。脚本通过离线模拟测试，尚未在原厂真机上执行刷写。
+使用内置 sysupgrade。只支持 SquashFS 的旧 OpenWrt 须先升级到配套的
+SquashFS 过渡版，启动该版本后再升级到 EROFS。脚本通过离线模拟测试，尚未在原厂真机上执行刷写。
 
 准备
 
 1. 备份原机所有分区、启动环境和配置到其他设备，确认远端串口可中断
    U-Boot。保持稳定供电，关闭原厂自动升级。写入会覆盖备用槽原来的系统。
 2. 在电脑解压安装包，核对 SHA256SUMS。仅上传 saturn_upgrade.sh 和
-   *-squashfs-sysupgrade.bin 到光棒 /tmp。镜像已含 kernelA、kernelB、root
+   *-erofs-sysupgrade.bin 到光棒 /tmp。镜像已含 kernelA、kernelB、root
    和 CONTROL。适配新内核的 DTB 已嵌入脚本，不需要另找 DTB 或解包固件。
-   以本次构建为例，上传后 /tmp 还需约 13 MiB 可用空间。
+   以本次构建为例，上传后 /tmp 还需约 16 MiB 可用空间。
 3. 保留一份原厂有线管理连接。OpenWrt 首次启动的管理地址为
    192.168.11.33/24。脚本不会导入原厂 PPPoE 口令或修改光模块身份信息。
 
@@ -26,9 +27,9 @@ NAND 布局，擦除块 128 KiB，两个槽各为 1 MiB DTB、6 MiB 内核、40 
 发布，后续版本请换成该版本可信来源提供的摘要。
 
     cd /tmp
-    set -- *-squashfs-sysupgrade.bin
+    set -- *-erofs-sysupgrade.bin
     IMG=$1
-    SUM=9e98f19580ac03b751d7b1b2863262ab3793a820862f26ce8cea439887e994e7
+    SUM=44d71ff2e4dc6b548e6bde41f2a4a6394c19f93a21a98434f2563f73be866503
     sh saturn_upgrade.sh --dry-run --sha256 "$SUM" "$IMG"
 
 核对输出中的 stock 和 OpenWrt 目标槽。ubi0 底层 mtd4 表示当前为 A，
@@ -48,7 +49,7 @@ NAND 布局，擦除块 128 KiB，两个槽各为 1 MiB DTB、6 MiB 内核、40 
 默认不切换、不重启。看到三个 Verified 和成功提示后，保存脚本最后
 打印的 UART 命令。执行 reboot，在 U-Boot 倒计时中断自启，逐行执行。
 两次 spi_nand read 必须成功。fdt print 应只含一个 root 参数，A 为
-mtdblock4，B 为 mtdblock7。确认后才执行 bootm。不要执行 saveenv。
+mtdblock4，B 为 mtdblock7，根文件系统类型为 erofs。确认后才执行 bootm。不要执行 saveenv。
 这种方式只试启动一次，重启仍按原有环境选槽。
 
 首次登录后验证

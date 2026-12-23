@@ -10,3 +10,11 @@ start() {
 	[ ! -x "/rom$helper" ] || helper="/rom$helper"
 	"$helper"
 }
+
+boot() {
+	start || return 1
+	# Warm the selected executable in parallel with S10..S21 so cold
+	# NAND reads do not compete with the first OLT requests after O5.
+	[ -x /usr/sbin/omcid ] || return 0
+	cat /usr/sbin/omcid </dev/null >/dev/null 2>&1 &
+}
