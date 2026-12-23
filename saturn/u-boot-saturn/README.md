@@ -1,8 +1,18 @@
 # Saturn U-Boot RAM 双槽启动与网络救援版
 
 面向 Nokia XS-010S-Q / CA8271S，基于 U-Boot 2024.01。必须由已经初始化
-DDR 和 UART 的原厂引导器调用。仅离线验证，不具备冷启动封装。禁止把
+DDR 和 UART 的原厂引导器调用。已验证串口 RAM 启动，不具备冷启动封装。禁止把
 u-boot.bin 作为 mtd0、NAND、sysupgrade 或 Linux 内核镜像刷入。
+
+## Nokia XS-010S-Q 串口实测
+
+原厂 U-Boot 2015.04（Jul 24 2020，Saturn-ASIC），串口 115200 8N1。本次只用 RAM，未执行 saveenv、擦写 NAND 或启动 Linux。原厂 bdinfo 报告的 memsize 为零，不能用它判断实际容量。
+
+1. 在原厂 SATURN# 执行 `loady a3100000`，用 YMODEM 发送下文 SHA-256 对应的 out/u-boot.bin。接收长度为 0x2d360（185184 字节）。
+2. 原厂执行 `crc32 a3100000 2d360` 得到 91ed098c。长度和 CRC 只适用于这次构建。仅当板端与本地镜像一致时才执行 `go a3100000`。
+3. 进入 Saturn-RAM> 后，version 显示 U-Boot 2024.01。bdinfo 显示工作区 0xa3000000、大小 4 MiB、重定位 0xa3390000。4 MiB 是测试预留区。nistat 全零，未初始化网络时 xfi 显示 10GBASE-R link=down，未测试实际收发。
+4. nandinfo 识别 MX35LF1GE4AB 128 MiB，2048+64，ECC on。两份环境一致，下一槽 B。本次读取环境页的纠错计数为 0，未扫描全片。
+5. back 返回原厂 SATURN#，rc=0，原厂 version 可用。保存的 SP 为 0x86f92ce0，RA 为 0x87fb9770。CRC 复核不变，直接再次 go 成功，nandinfo 结果一致。
 
 ## 构建和验证
 
@@ -41,7 +51,7 @@ DMA 和以太网对端。模拟时钟不反映实机吞吐或 SerDes 锁相时�
   帧。所有 128 个接收缓冲均已归还。
 - 验证了 CRC 错误后重试、链路断开、表忙超时、非法 FIFO 初值、
   目标地址越界、24 MiB 加 1 字节的超限传输，以及正常和缺失父调用现场。
-  模拟验证了返回地址和被调用者保存寄存器，尚未在原厂 U-Boot 实测。
+  模拟验证了返回地址和被调用者保存寄存器。实机已验证未启用 NI 时的 back。
 
 ## 从 NAND 启动当前 OpenWrt
 
@@ -98,7 +108,7 @@ uImage、8 字节对齐的 DTB、4 KiB 对齐的未压缩 newc 格式 initramfs�
 内容、UHI 寄存器、DTB 的 bootargs、initrd 首尾及内核入口 0x805d89c0。
 测试在执行 Linux 第一条指令前停止。通用 QEMU 不支持 Taroko 专用 TLS
 指令，仅用临时标准 MIPS TLS 副本检查了 BusyBox shell 与 /init 语法。
-实机 ECC、缓存、串口 shell、冷启动和业务均尚未验证。
+实机尚未验证 ECC 纠错、内核缓存交接、Linux 救援 shell、冷启动和业务。
 
 ## RAM 布局和交接
 
@@ -114,7 +124,7 @@ uImage、8 字节对齐的 DTB、4 KiB 对齐的未压缩 newc 格式 initramfs�
 
 旧测试版 0xa5100000 落在本板 DTB 的 ddr_cache_buffer 保留区
 （物理 0x03c48000 至 0x05c47fff），停用该地址。新窗口避开此范围。
-实机前仍须核对原厂 bdinfo、内存占用、缓存别名、UART 传输方式、看门狗、
+其他板首次测试前仍须核对原厂 bdinfo、内存占用、缓存别名、UART 传输方式、看门狗、
 NE 时钟和父程序栈。RAM 版不接管异常向量，依赖父程序已关闭中断。
 下载区与原厂 initrd_addr_r 的物理地址可能重叠，不能同时放置 initrd。
 
@@ -144,8 +154,8 @@ CRC 用于核对传输完整性。只有出现 RAM verified 才表示下载校�
 back 仅用于由父 U-Boot 的 go 调用、父栈和返回地址位于 0x86000000
 至 0x87ffffff 且 NI 无故障的情况。它停用本驱动的收发并恢复保存的寄存器，
 不会恢复父程序所有外设状态。返回后仍需在原厂端独立核对下载数据和
-启动参数。不要使用原厂 upd 或 spinand_upd 测试网络。没有验证实板
-返回、bootm、DTB 传递、Linux 启动或拔电恢复。
+启动参数。不要使用原厂 upd 或 spinand_upd 测试网络。未验证网络初始化后返回、
+bootm、DTB 传递、Linux 启动或拔电恢复。
 
 ## PRX126 原厂源码核查
 
