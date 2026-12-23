@@ -5,8 +5,8 @@ from unicorn import (Uc, UC_ARCH_MIPS, UC_MODE_MIPS32, UC_MODE_LITTLE_ENDIAN,
                      UC_MEM_WRITE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE)
 from unicorn.mips_const import UC_MIPS_REG_PC
 m = Uc(UC_ARCH_MIPS, UC_MODE_MIPS32 | UC_MODE_LITTLE_ENDIAN)
-m.mem_map(0x5000000, 0x400000)
-m.mem_write(0x5100000, Path(sys.argv[1]).read_bytes())
+m.mem_map(0x3000000, 0x400000)
+m.mem_write(0x3100000, Path(sys.argv[1]).read_bytes())
 m.mem_map(0x12224000, 4096)
 output = bytearray()
 keys = bytearray(b'version\rbdinfo\rxfi\rxfi\rxfi\rxfi\r')
@@ -45,11 +45,11 @@ def pcs(m, access, addr, size, value, data):
 m.mem_map(0x14005000, 4096)
 m.hook_add(UC_HOOK_MEM_READ, pcs, begin=0x14005000, end=0x14005fff)
 m.mem_protect(0x14005000, 4096, 1)
-m.emu_start(0xa5100000, 0, count=2000000)
+m.emu_start(0xa3100000, 0, count=20000000)
 print(output.decode(errors='replace'))
 assert output.count(prompt) == 7 and not reads
 assert output.count(b'U-Boot 2024.01') == 2
-assert 0xa5300000 <= m.reg_read(UC_MIPS_REG_PC) < 0xa5400000
+assert 0xa3300000 <= m.reg_read(UC_MIPS_REG_PC) < 0xa3400000
 for mode, _, status in cases:
     name = "SGMII/HSGMII" if mode else "10GBASE-R"
     link = "up" if status else "down"

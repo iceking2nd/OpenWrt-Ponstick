@@ -38,13 +38,30 @@
  arch-$(CONFIG_CPU_MIPS32_R6) += -march=mips32r6 -Wa,-mips32r6
 --- a/arch/mips/cpu/start.S
 +++ b/arch/mips/cpu/start.S
-@@ -125,4 +125,5 @@
+@@ -125,4 +125,22 @@
  
  reset:
-+#ifndef CONFIG_TARGET_SATURN_RAM
++#ifdef CONFIG_TARGET_SATURN_RAM
++	/* Caller context just below the RAM image, outside the stack. */
++	lui	t0, 0xa310
++	sw	s0, -64(t0)
++	sw	s1, -60(t0)
++	sw	s2, -56(t0)
++	sw	s3, -52(t0)
++	sw	s4, -48(t0)
++	sw	s5, -44(t0)
++	sw	s6, -40(t0)
++	sw	s7, -36(t0)
++	sw	k0, -32(t0)
++	sw	k1, -28(t0)
++	sw	gp, -24(t0)
++	sw	sp, -20(t0)
++	sw	fp, -16(t0)
++	sw	ra, -12(t0)
++#else
  	mtc0	zero, CP0_COUNT	# clear cp0 count for most accurate boot timing
  #if __mips_isa_rev >= 6
-@@ -260,4 +261,5 @@
+@@ -260,4 +278,5 @@
  #endif
  
 +#endif /* Loader already initialized DDR, CP0 and caches. */
@@ -92,3 +109,30 @@
 +#endif
  	atmel_serial_initialize();
  	mcf_serial_initialize();
+--- a/net/tftp.c
++++ b/net/tftp.c
+@@ -162,4 +162,12 @@
+ 	void *ptr;
+ 
++#ifdef CONFIG_TARGET_SATURN_RAM
++	/* A contiguous stream only. Check before copying or acknowledging. */
++	if (offset != net_boot_file_size || offset > SATURN_RESCUE_SIZE ||
++	    len > SATURN_RESCUE_SIZE - offset || len > tftp_block_size) {
++		puts("Saturn: TFTP range error\n");
++		return -1;
++	}
++#endif
+ #ifdef CONFIG_LMB
+ 	ulong end_addr = tftp_load_addr + tftp_load_size;
+@@ -714,5 +722,11 @@
+ static int tftp_init_load_addr(void)
+ {
++#ifdef CONFIG_TARGET_SATURN_RAM
++	if (image_load_addr != CONFIG_SYS_LOAD_ADDR)
++		return -1;
+ #ifdef CONFIG_LMB
++	tftp_load_size = SATURN_RESCUE_SIZE;
++#endif
++#elif defined(CONFIG_LMB)
+ 	struct lmb lmb;
+ 	phys_size_t max_size;

@@ -23,7 +23,9 @@ make saturn_ram_defconfig
 make -j"${JOBS:-8}" HOSTCFLAGS="-O2 -std=gnu17" u-boot.bin
 test "$(stat -c %s u-boot.bin)" -le 1048576
 grep -q '^CONFIG_ENV_IS_NOWHERE=y' .config
-if grep -Eq '^CONFIG_(NET|MTD|CMD_SAVEENV|CMD_FLASH|CMD_NAND)=y' .config; then exit 1; fi
+grep -q "^CONFIG_DM_ETH=y" .config
+grep -q "^CONFIG_CMD_TFTPBOOT=y" .config
+if grep -Eq '^CONFIG_(MTD|CMD_SAVEENV|CMD_FLASH|CMD_NAND)=y' .config; then exit 1; fi
 mkdir -p "$base/out"
 cp u-boot u-boot.bin .config "$base/out/"
 cd "$base/out"
