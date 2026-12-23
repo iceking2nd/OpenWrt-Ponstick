@@ -19,6 +19,8 @@
 #define OMNG_SBIN "/usr/sbin/"                         /* administrator commands: omng's applets, omcid, the donor tools */
 #define OMNG_LIBEXEC "/usr/libexec/omci-ng/"          /* internal programs: run by procd, omcid, the monitor, rpcd only */
 
+/* mod_onu's own switch of the PON line, "on" / "off" */
+#define OMNG_PON_LINE_PARAM "/sys/module/mod_onu/parameters/pon_line"
 #define OMNG_BIN_CONFIG_ONU OMNG_SBIN "config_onu"
 #define OMNG_BIN_OMCI_TRACE OMNG_SBIN "omci_trace"
 #define OMNG_BIN_OMCID OMNG_SBIN "omcid"
@@ -26,10 +28,9 @@
 #define OMNG_BIN_OPTIC OMNG_SBIN "optic"
 #define OMNG_BIN_SFP_I2C OMNG_SBIN "sfp_i2c"
 #define OMNG_BIN_STICK_ID OMNG_SBIN "stick_id"
-#define OMNG_BIN_GPIO_SETUP OMNG_SBIN "gpio_setup.sh"   /* a donor tool (gpon-stack-config); only the sandbox builds run it */
-#define OMNG_BIN_MONITOR OMNG_LIBEXEC "monitor"         /*@ the GPON watchdog; it runs ITSELF for its env writes (--env-write, W1363) */
-#define OMNG_BIN_DEBUG OMNG_LIBEXEC "debug"             /* the donor's "one click" collector the monitor runs (gpon-stack-bin) */
-#define OMNG_BIN_OMCI_HOOK OMNG_LIBEXEC "omci_hook"
+#define OMNG_BIN_GPIO_SETUP OMNG_SBIN "gpio_setup.sh"
+#define OMNG_BIN_MONITOR OMNG_LIBEXEC "monitor"
+#define OMNG_BIN_DEBUG OMNG_LIBEXEC "debug"
 #define OMNG_BIN_OMCI_ASSIST "/usr/bin/omci_assist"  /* the Connection assistant (ucode, package omci-utils-ng-assist — optional) */
 #define OMNG_BIN_FW_PRINTENV OMNG_SBIN "fw_printenv"   /* uboot-envtools: the boot loader's settings, read */
 #define OMNG_BIN_UCODE "/usr/bin/ucode"

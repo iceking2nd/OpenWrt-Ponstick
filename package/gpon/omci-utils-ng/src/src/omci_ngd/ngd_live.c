@@ -1,6 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ ngd_live.c — the "live" sampler's PURE tier (contract: ngd_live.h; TASKS #498 phase 1). No system call here: the
- * host tests (test/ngd_live_test.c, ASan/UBSan) run all of it. */
 #include "ngd_live.h"
 #include "omng_status.h"
 #include "str/str.h"
@@ -9,11 +7,6 @@
 #include <string.h>
 #include <stdio.h>
 
-/*@ ============================================================================================ the registry
- * DESIGN_LIVE_PAGES_498.md §12 (phase 1) + §16 / §16b (phase 1b). Scales: util per mille, load x 100, rates per second
- * (`_ps` = milli-events per second: x 1000), memory in KiB, power in nW, currents in uA, temperatures °C x 100.
- * Every CLI verb below is classed NONE / IND / MBX from the ORACLE in LIVE_SOURCES_498.md §1 (never a verb of the never-list:
- * ngd_live_verb_forbidden, gated by ngd_live_test); the only reset-mask-taking verbs are not used at all. */
 #define R(id, kind, src, w, per, op, fl, mul, div, key, cli) { id, kind, src, w, per, op, fl, { 0, 0 }, mul, div, key, cli }
 #define G NGD_LK_GAUGE
 #define RT NGD_LK_RATE
@@ -25,9 +18,6 @@
 #define W64 NGD_LIVE_W64
 #define W32 NGD_LIVE_W32
 
-/*@ the CLI commands (DESIGN §15 allowed list; LIVE_SOURCES_498.md §1.1 classes in the comments). Cadence measured on the unit
- * (r593, 2026-09-30, verb_timer in-process, 200 calls): lantcg 196 µs, gtctcg 81, gpeigsg 45, gpetgsg 64, the typed getters 8-25,
- * /proc/stat 272, /proc/interrupts 525 ⇒ the UNI rows and the IQT4 rows (from pe_live, read every FAST tick anyway) are FAST. */
 static const struct ngd_live_cli c_lanpsg = { NGD_LIVE_DEV_ONU, 1, -1, 0, "lanpsg", { 0, 0, 0, 0 }, "link_status" };  /* NONE */
 static const struct ngd_live_cli c_lantcg = { NGD_LIVE_DEV_ONU, 1, -1, 0, "lantcg", { 0, 0, 0, 0 }, "rx_bytes" };     /* MBX, no reset */
 static const struct ngd_live_cli c_gtctcg = { NGD_LIVE_DEV_ONU, 0, -1, 0, "gtctcg", { 0, 0, 0, 0 }, "bip" };          /* NONE */
@@ -43,9 +33,9 @@ const struct ngd_live_cli ngd_live_cli_opticvg = { NGD_LIVE_DEV_OPTIC, 0, -1, 0,
 /* the template of sce.discard_ps's nine calls (args[1] = the ingress queue, 0..8) */
 const struct ngd_live_cli ngd_live_cli_sce_discard = { NGD_LIVE_DEV_ONU, 2, -1, 0, "gpe_sce_counter_get", { 3, 0, 0, 0 },
 						       "counter" };
-/*@ phase 5 (DESIGN §17.2): `gpegtcg <i>` = gpe_gem_total_counter_get of GEM port INDEX i, class NONE (LIVE_SOURCES_498.md §1.1:
- * ictrlg/octrlg reads, 0 writes; 64-bit totals, never reset by a read). rx = the ingress side (ictrlg: from the PON, downstream),
- * tx = the egress side (octrlg: to the PON, upstream) — the direction is INFERENCE from the counter blocks' names. */
+/* the template of the queue discard reads: `gpetcg 0 <q>` = gpe_tmu_counter_get, counter type 0 (an egress queue), IND (QMTC
+ * 0x270 written, QDCT read; no reset argument, and a read does not clear the count). args[1] = the queue */
+const struct ngd_live_cli ngd_live_cli_qdrop = { NGD_LIVE_DEV_ONU, 2, -1, 0, "gpetcg", { 0, 0, 0, 0 }, "dropped_frames" };
 #define GEMC(i) { NGD_LIVE_DEV_ONU, 1, -1, 0, "gpegtcg", { i, 0, 0, 0 }, "rx_bytes" }
 const struct ngd_live_cli ngd_live_cli_gpegtcg[NGD_LIVE_GEMS] = { GEMC(0), GEMC(1), GEMC(2), GEMC(3), GEMC(4), GEMC(5), GEMC(6),
 								  GEMC(7), GEMC(8), GEMC(9), GEMC(10), GEMC(11), GEMC(12),
@@ -53,10 +43,8 @@ const struct ngd_live_cli ngd_live_cli_gpegtcg[NGD_LIVE_GEMS] = { GEMC(0), GEMC(
 #undef GEMC
 
 const struct ngd_live_row ngd_live_rows[] = {
-	/* phase 1: every row kept in the SLOW ring */ /*@ §12 */
+	/* phase 1: every row kept in the SLOW ring */
 	R("cpu.util_pm",    NGD_LK_RATIO, NGD_LS_CPU,        W64, F, 0, K, 1, 1, NULL, NULL),
-	/*@ per CPU (TASKS #535 SMP, user 2026-10-07: "show cpu utilization per core"): the cpuN lines of /proc/stat; a CPU the
-	 * kernel does not have (one-CPU kernel, `nosmp`) reads null */
 	R("cpu.util0_pm",   NGD_LK_RATIO, NGD_LS_CPU,        W64, F, 0, K, 1, 1, "cpu0", NULL),
 	R("cpu.util1_pm",   NGD_LK_RATIO, NGD_LS_CPU,        W64, F, 0, K, 1, 1, "cpu1", NULL),
 	R("cpu.load1_x100", G,  NGD_LS_LOAD1,      0, F, 0, K, 1, 1, NULL, NULL),
@@ -70,7 +58,6 @@ const struct ngd_live_row ngd_live_rows[] = {
 	R("pon.state",      ST, NGD_LS_PLOAM_CUR,  0, F, 0, K, 1, 1, NULL, NULL),
 	R("pon.prev_state", ST, NGD_LS_PLOAM_PREV, 0, F, 0, K, 1, 1, NULL, NULL),
 	R("live.sample_us", G,  NGD_LS_SELF,       0, F, 0, K, 1, 1, NULL, NULL),
-	/*@ §16 FAST: the optics (typed getters, NONE/IND, already read at 1 Hz by monitor and sfp_i2c) */
 	R("pon.los",          ST, NGD_LS_BOSA_RX, 0, F, NGD_OP_LOS, K, 1, 1, NULL, NULL),
 	R("pon.lol",          ST, NGD_LS_BOSA_RX, 0, F, NGD_OP_LOL, 0, 1, 1, NULL, NULL),
 	R("optic.rx_nw",      G,  NGD_LS_BOSA_RX, 0, F, NGD_OP_RX_NW, K, 1, 1, NULL, NULL),
@@ -82,7 +69,6 @@ const struct ngd_live_row ngd_live_rows[] = {
 	R("soc.die_c100",     G,  NGD_LS_DIE_T,   0, F, 0, K, 1, 1, NULL, NULL),
 	R("soc.die1_c100",    G,  NGD_LS_DIE1_T,  0, F, 0, K, 1, 1, NULL, NULL),
 	R("optic.vcc_mv",     G,  NGD_LS_VCC,     0, F, 0, K, 1, 1, NULL, NULL),
-	/*@ §16 FAST: the UNI (lanpsg NONE at 1 s; lantcg MBX every 5 s — no timing of it on the unit yet, DESIGN §15) */
 	R("uni.link",    ST, NGD_LS_CLI, 0, F, NGD_OP_INT, K, 1, 1, "link_status", &c_lanpsg),
 	R("uni.duplex",  ST, NGD_LS_CLI, 0, F, NGD_OP_INT, 0, 1, 1, "phy_duplex", &c_lanpsg),
 	/* bytes: 64-bit hardware counters (ictrll rxbcntl/h, octrll txbcntl/h — DATA, our driver's ictrll/octrll_counter_get);
@@ -91,7 +77,6 @@ const struct ngd_live_row ngd_live_rows[] = {
 	R("uni.tx_kbps", RT, NGD_LS_CLI, W64, F, NGD_OP_INT, K, 8, 1000, "tx_bytes", &c_lantcg),
 	R("uni.rx_pps",  RT, NGD_LS_CLI, W32, F, NGD_OP_INT, K, 1, 1, "rx_frames", &c_lantcg),
 	R("uni.tx_pps",  RT, NGD_LS_CLI, W32, F, NGD_OP_INT, K, 1, 1, "tx_frames", &c_lantcg),
-	/*@ §16 FAST: interrupts by name (/proc/interrupts prints a 32-bit count per CPU) */
 	R("irq.gtc_ds_hz", RT, NGD_LS_IRQ, W32, F, 0, 0, 1, 1, "gtc_ds", NULL),
 	R("irq.gtc_us_hz", RT, NGD_LS_IRQ, W32, F, 0, 0, 1, 1, "gtc_us", NULL),
 	R("irq.fsqm_hz",   RT, NGD_LS_IRQ, W32, F, 0, 0, 1, 1, "fsqm", NULL),
@@ -101,8 +86,6 @@ const struct ngd_live_row ngd_live_rows[] = {
 	R("irq.pma_rx_hz", RT, NGD_LS_IRQ, W32, F, 0, 0, 1, 1, "pma_rx", NULL),
 	R("irq.pma_tx_hz", RT, NGD_LS_IRQ, W32, F, 0, 0, 1, 1, "pma_tx", NULL),
 	R("irq.timer_hz",  RT, NGD_LS_IRQ, W32, F, 0, 0, 1, 1, "timer", NULL),
-	/*@ §16 SLOW / every 5 s: gtctcg totals (NONE), milli-events per second; W32 is safe for a 64-bit counter too as long
-	 * as a 5 s delta stays below 2^31 */
 	R("gtc.hec_corr_ps",   RT, NGD_LS_CLI, W32, M, NGD_OP_INT, K, 1000, 1, "hec_error_corr", &c_gtctcg),
 	R("gtc.hec_uncorr_ps", RT, NGD_LS_CLI, W32, M, NGD_OP_INT, K, 1000, 1, "hec_error_uncorr", &c_gtctcg),
 	R("gtc.bip_ps",        RT, NGD_LS_CLI, W32, M, NGD_OP_INT, K, 1000, 1, "bip", &c_gtctcg),
@@ -111,15 +94,13 @@ const struct ngd_live_row ngd_live_rows[] = {
 	R("gtc.drop_ps",       RT, NGD_LS_CLI, W32, M, NGD_OP_INT, K, 1000, 1, "rx_gem_frames_dropped", &c_gtctcg),
 	R("gtc.eqd",           G,  NGD_LS_CLI, 0, S, NGD_OP_INT, K, 1, 1, "ranged_delay", &c_gtcrg),
 	R("psm.state",         ST, NGD_LS_PSM, 0, S, 0, 0, 1, 1, NULL, NULL),
-	/*@ §16b: the packet engine (pe_live = DEVIATIONS B35, read-only, no lock; gpeigsg / gpetgsg NONE; scesg NONE;
-	 * gpe_sce_counter_get MBX, 32-bit COP words) */
 	R("pe.busy_pm",   G, NGD_LS_PE, 0, F, NGD_OP_PE_BUSY, K, 1, 1, NULL, NULL),
 	R("pe.0.busy_pm", G, NGD_LS_PE, 0, F, NGD_OP_PE_BUSY_P, 0, 1, 1, "0", NULL),
 	R("pe.1.busy_pm", G, NGD_LS_PE, 0, F, NGD_OP_PE_BUSY_P, 0, 1, 1, "1", NULL),
 	R("pe.2.busy_pm", G, NGD_LS_PE, 0, F, NGD_OP_PE_BUSY_P, 0, 1, 1, "2", NULL),
 	R("pe.3.busy_pm", G, NGD_LS_PE, 0, F, NGD_OP_PE_BUSY_P, 0, 1, 1, "3", NULL),
 	R("pe.4.busy_pm", G, NGD_LS_PE, 0, F, NGD_OP_PE_BUSY_P, 0, 1, 1, "4", NULL),   /* PEs 4 and 5: null unless they run */
-	R("pe.5.busy_pm", G, NGD_LS_PE, 0, F, NGD_OP_PE_BUSY_P, 0, 1, 1, "5", NULL),   /*@ (num_pe 6, TASKS #540) */
+	R("pe.5.busy_pm", G, NGD_LS_PE, 0, F, NGD_OP_PE_BUSY_P, 0, 1, 1, "5", NULL),
 	R("pe.pool_free", G, NGD_LS_PE, 0, F, NGD_OP_PE_FREE, K, 1, 1, NULL, NULL),
 	R("pe.view_us",   G, NGD_LS_PE, 0, F, NGD_OP_PE_VIEW_US, 0, 1, 1, NULL, NULL),
 	R("iqm.q0_pps", RT, NGD_LS_PE, W32, F, NGD_OP_PE_IQT, 0, 1, 1, "0", NULL),
@@ -139,49 +120,31 @@ const struct ngd_live_row ngd_live_rows[] = {
 	R("pe.health",    ST, NGD_LS_CLI, 0, S, NGD_OP_HEALTH, K, 1, 1, NULL, &ngd_live_cli_scesg),
 	R("sce.exc_lost_ps", RT, NGD_LS_CLI, W32, S, NGD_OP_INT, K, 1000, 1, "counter", &c_sce_exc),
 	R("sce.discard_ps",  RT, NGD_LS_SCE_DISCARD, W64, S, 0, K, 1000, 1, NULL, &ngd_live_cli_sce_discard),
-	/*@ §17.2 (phase 5): per GEM port index, kbit/s like uni.* (bytes x 8 / 1000), 64-bit totals; read only while the index is in
-	 * the inventory's gem_in_use (NGD_LIVE_F_GEM), null otherwise. Kept in the 24 h ring (orchestrator 2026-09-30): a SLOW sample is
-	 * the minute's average rate, null for a minute in which the index was never read (not in use). W629: each keeps its
-	 * since-boot PEAK (NGD_LIVE_F_PEAK), a 1 s rate whether a page watched or not (NGD_LIVE_PEAK_MS) */
 #define GEM(i, k) R("gem." #i ".rx_kbps", RT, NGD_LS_CLI, W64, F, NGD_OP_INT, k | NGD_LIVE_F_GEM | NGD_LIVE_F_PEAK, 8, 1000, \
 		 "rx_bytes", &ngd_live_cli_gpegtcg[i]), \
 	       R("gem." #i ".tx_kbps", RT, NGD_LS_CLI, W64, F, NGD_OP_INT, k | NGD_LIVE_F_GEM | NGD_LIVE_F_PEAK, 8, 1000, \
 		 "tx_bytes", &ngd_live_cli_gpegtcg[i])
 	GEM(0, K), GEM(1, K), GEM(2, K), GEM(3, K), GEM(4, K), GEM(5, K), GEM(6, K), GEM(7, K),
-	/*@ TASKS #672 F8: indices 8-15 (a line with more than 8 GEM ports — MEO's 10): FAST and their peak, not the 24 h ring
-	 * (ngd_live.h NGD_LIVE_GEMS) */
 	GEM(8, 0), GEM(9, 0), GEM(10, 0), GEM(11, 0), GEM(12, 0), GEM(13, 0), GEM(14, 0), GEM(15, 0),
 #undef GEM
 	/* numbers that had been filed as "not measurable" and are
 	 * already readable with no driver change.
-	 * the irq + softirq share of the CPU (/proc/stat, tick-sampled: CONFIG_IRQ_TIME_ACCOUNTING is off) */ /*@ W638 (port_scoping/a4_specs/W638_measurable_gaps.md, TASKS #531); §2 */
+	 * the irq + softirq share of the CPU (/proc/stat, tick-sampled: CONFIG_IRQ_TIME_ACCOUNTING is off) */
 	R("cpu.irq_pm",        NGD_LK_RATIO, NGD_LS_CPU, W64, F, NGD_OP_CPU_IRQ, 0, 1, 1, NULL, NULL),
-	/*@ §8: lanpsg's link_status IS the resolved lane rate (7.5.1 lan_port_status_get @0x450a0 maps the GMAC data-rate select
-	 * to 2/3/4/5 = 10/100/1000/2500 Mbit/s); uni.link keeps the raw code */
 	R("uni.speed_mbps",    ST, NGD_LS_CLI, 0, F, NGD_OP_SPEED, K, 1, 1, "link_status", &c_lanpsg),
-	/*@ §6: gtctcg tx_gem_bytes_total = OCTRLG TXTCNT 0x9810 (oracle octrlg_counter_get @0x5ad84 -> reply +0x58): EVERY byte sent
-	 * in the OLT's upstream allocations — DBRu, GEM header + payload, idle fill — i.e. the upstream rate the OLT GRANTS (less
-	 * the per-burst PLOu). 32-bit, wraps in 27.6 s at line rate: FAST, and a since-boot PEAK (read every 1 s with no page
-	 * open, W629) = the provider's upload ceiling. allocations_total = GTC ALL_TC 0x2F4: allocations per second (x 1000). */
 	R("pon.us_grant_kbps", RT, NGD_LS_CLI, W32, F, NGD_OP_INT, K | NGD_LIVE_F_PEAK, 8, 1000, "tx_gem_bytes_total", &c_gtctcg),
 	R("pon.us_alloc_ps",   RT, NGD_LS_CLI, W32, M, NGD_OP_INT, 0, 1000, 1, "allocations_total", &c_gtctcg),
 	/* per GPON ISR thread — the driver's since-load worst run (µs, /proc/driver/onu/status, no read effect) and the thread's
-	 * CPU share (per mille; /proc/<pid>/stat utime + stime in USER_HZ = 100 ticks: x 10 x 1000 / ms) */ /*@ §2 */
+	 * CPU share (per mille; /proc/<pid>/stat utime + stime in USER_HZ = 100 ticks: x 10 x 1000 / ms) */
 #define IRQS(n) R("irq." n ".max_us", G, NGD_LS_ONU_STATUS, 0, S, 0, 0, 1, 1, n, NULL), \
 		R("irq." n ".cpu_pm", RT, NGD_LS_IRQ_THREAD, W64, M, 0, 0, 10, 1, n, NULL)
 	IRQS("gtc_ds"), IRQS("gtc_us"), IRQS("tmu"), IRQS("link"), IRQS("config"),
 #undef IRQS
-	/*@ W659 (TASKS #546): the three read-only driver views of W653 (port_scoping/a4_specs/W653_546_driver_views.md — §1.1, §3.1
-	 * and §2.1 are the formats). All FAST: pe_live is read every FAST tick anyway (the pe.* rows), and gtc_alarm is one ~1.8 KB
-	 * seq_file of four register loads — the alarm board's "now" is worth a 1 s refresh. A missing file or line (stock, an older
-	 * image) is null, never 0.
-	 * §1.1 (B38): per TSE, the share of the 1024 TSESTAT reads of the window that read RUN — the experiment that settles whether
-	 * TSESTAT is a busy signal at all (W653 §1.4: 1000 on every window = a run ENABLE, not activity) */
 #define TSE(n) R("tse." n ".busy_pm", G, NGD_LS_PE, 0, F, NGD_OP_PE_TSE, 0, 1, 1, n, NULL)
 	TSE("0"), TSE("1"), TSE("2"), TSE("3"), TSE("4"), TSE("5"),
 #undef TSE
 	/* the FSQM pool's peak occupancy since the ratchet was armed (segments of 64 bytes). STATE, not GAUGE: a ratchet
-	 * value whose SLOW sample must be the value at the minute's end (a mean would understate a peak reached mid-minute) */ /*@ §3.1 (B40) */
+	 * value whose SLOW sample must be the value at the minute's end (a mean would understate a peak reached mid-minute) */
 	R("fsqm.peak_used",  ST, NGD_LS_PE, 0, F, NGD_OP_PE_FSQM_USED, K, 1, 1, NULL, NULL),
 	R("fsqm.min_free",   ST, NGD_LS_PE, 0, F, NGD_OP_PE_FSQM_MIN, 0, 1, 1, NULL, NULL),
 	R("fsqm.pool",       ST, NGD_LS_PE, 0, F, NGD_OP_PE_FSQM_POOL, 0, 1, 1, NULL, NULL),
@@ -191,12 +154,8 @@ const struct ngd_live_row ngd_live_rows[] = {
 	 * (mod 2^31), a since-GTC-init count of the times f was set — the page's "set since T" is alarm.<f>.sets(now) >
 	 * alarm.<f>.sets(T) (exact unless alarm.latch_resets moved in between); counts, not per-interval deltas, so the
 	 * answer is the difference of two samples of ANY ring (a SLOW STATE sample = the minute's last value) and survives a page
-	 * that was closed in between. alarm.any and alarm.sets are kept 24 h */ /*@ §2.1 (B39) */
+	 * that was closed in between. alarm.any and alarm.sets are kept 24 h */
 	R("alarm.any", ST, NGD_LS_GTC_ALARM, 0, F, NGD_OP_GA_ANY, K, 1, 1, NULL, NULL),
-/* the id is the gtcag field's name, except the four that carry "frame" — a word the status checker refuses in any key (a
- * frame may carry payload: status_check.py FORBIDDEN_KEY) — named by their DSISTAT_1 latch bit instead: loss_of_gem_frame =
- * gem_lof (GEMLOF), gem_frame_starvation = gem_stv (GEMSTV), loss_of_gtc_frame = gtc_lof (GTCLOF), loss_of_gtc_superframe =
- * gtc_lsf (GTCLSF). row.key is always the file's field name. */
 #define GAL(id, f) R("alarm." id, ST, NGD_LS_GTC_ALARM, 0, F, NGD_OP_GA_LVL, 0, 1, 1, f, NULL)
 #define GAS(id, f) R("alarm." id ".sets", ST, NGD_LS_GTC_ALARM, 0, F, NGD_OP_GA_SETS, 0, 1, 1, f, NULL)
 #define GA2(X) X("sig_fail", "sig_fail"), X("sig_degrade", "sig_degrade"), X("loss_of_signal", "loss_of_signal"), \
@@ -214,27 +173,19 @@ const struct ngd_live_row ngd_live_rows[] = {
 #undef GAS
 	R("alarm.sets",         ST, NGD_LS_GTC_ALARM, 0, F, NGD_OP_GA_SETS_ALL, K, 1, 1, NULL, NULL),
 	R("alarm.latch_resets", ST, NGD_LS_GTC_ALARM, 0, F, NGD_OP_GA_RESETS, 0, 1, 1, NULL, NULL),
-	/*@ W1269 (TASKS #771, port_scoping/a4_specs/W1269_pon_tree_load_concept.md): the PON tree's upstream ALLOCATION extent from GTC
-	 * FRM_RANGE as the driver latches it (W1282, DEVIATIONS B55; ngd_live.h struct ngd_tree), read from gtc_alarm with the
-	 * alarm rows. The rolling highest and the class are kept 24 h; the per-period extent is not (the minute's highest is the
-	 * figure of record) */
 	R("pon.tree_us_pm",     G,  NGD_LS_TREE, 0, F, NGD_OP_TREE_NOW, 0, 1, 1, NULL, NULL),
 	R("pon.tree_us_max_pm", ST, NGD_LS_TREE, 0, F, NGD_OP_TREE_MAX, K, 1, 1, NULL, NULL),
 	R("pon.tree_us_class",  ST, NGD_LS_TREE, 0, F, NGD_OP_TREE_CLASS, K, 1, 1, NULL, NULL),
 	/* /proc/driver/onu/pon_load's raw cumulative counters, differenced between two samples (ngd_live.h
 	 * struct ngd_pl_state, one pure function per row), read in the same sample as the three rows above (the class gates the
 	 * upstream mean). The B55 rows above keep their meaning. Kept 24 h: the upstream mean, the module's own downstream and the
-	 * whole fibre's downstream (a SLOW sample = the minute's mean of them while a page watches, else the minute's own figure) */ /*@ W1436 (the shared fibre) */
+	 * whole fibre's downstream (a SLOW sample = the minute's mean of them while a page watches, else the minute's own figure) */
 	R("pon.tree_us_mean_pm",  G,  NGD_LS_TREE, 0, F, NGD_OP_PL_US_MEAN, K, 1, 1, NULL, NULL),
 	R("pon.own_ds_kbps",      G,  NGD_LS_TREE, 0, F, NGD_OP_PL_OWN_DS, K, 1, 1, NULL, NULL),
 	R("pon.mc_ds_kbps",       G,  NGD_LS_TREE, 0, F, NGD_OP_PL_MC_DS, 0, 1, 1, NULL, NULL),
 	R("pon.tree_ds_pm",       G,  NGD_LS_TREE, 0, F, NGD_OP_PL_TREE_DS, K, 1, 1, NULL, NULL),
 	R("pon.tree_ds_max_pm",   ST, NGD_LS_TREE, 0, F, NGD_OP_PL_TREE_DS_MAX, 0, 1, 1, NULL, NULL),
 	R("pon.sweep_state",      ST, NGD_LS_TREE, 0, F, NGD_OP_PL_SWEEP, 0, 1, 1, NULL, NULL),
-	/* four readings the owner asked for under the fibre bars, none kept
-	 * 24 h (the two counts and the lane's sums are since the driver loaded: any one sample says the whole).
-	 * The module's own downstream data ports and how many of them the OLT encrypts: 7.5.1's gpe_gem_port view, counted (no Port-ID
-	 * leaves the parser). A 4096-entry walk in the driver: SLOW (once a minute, carried between), STATE */ /*@ W1437 (part YL, port_scoping/a4_specs/W1437_parts/YL.md) */
 	R("pon.ds_ports",       ST, NGD_LS_GEM_PORTS, 0, S, NGD_OP_GP_DS, 0, 1, 1, NULL, NULL),
 	R("pon.ds_ports_enc",   ST, NGD_LS_GEM_PORTS, 0, S, NGD_OP_GP_DS_ENC, 0, 1, 1, NULL, NULL),
 	/* upstream allocations the module's GTC rejected (gtctcg allocations_lost = GTC REJ_TC 0x2F8, 32-bit): the SAME reply as
@@ -245,6 +196,18 @@ const struct ngd_live_row ngd_live_rows[] = {
 	R("lane.rx_err_ps",     RT, NGD_LS_HOST_LANE, W32, F, NGD_OP_HL_RX_ERR, 0, 1000, 1, NULL, NULL),
 	R("lane.loss_absorbed", ST, NGD_LS_HOST_LANE, 0, F, NGD_OP_HL_ABSORBED, 0, 1, 1, NULL, NULL),
 	R("lane.loss_down",     ST, NGD_LS_HOST_LANE, 0, F, NGD_OP_HL_DOWN, 0, 1, 1, NULL, NULL),
+	/* the upstream pause (/proc/driver/onu/us_pause): off, accepted, sent unasked, declined, not at this speed, waiting, refused
+	 * marks — ngd_up_state */
+	R("lane.pause",         ST, NGD_LS_US_PAUSE, 0, F, NGD_OP_UP_STATE, 0, 1, 1, NULL, NULL),
+	/* the egress queues' own discards per direction (milli-frames per second, as every _ps): what tmu.drop_ps does not see — that
+	 * row sums the GLOBAL-threshold discards, which stay 0 while one queue tail-drops. MID, not FAST: one `gpetcg` per queue
+	 * (~50-95 µs each, like the other indirect TMU reads), and a line with two T-CONTs has 16 upstream queues + 8 downstream,
+	 * over a millisecond per read. Kept 24 h. Never a drop-recorder column: a saturated upload drops by design */
+	R("tmu.us_drop_ps",     RT, NGD_LS_QDROP, W64, M, NGD_OP_QD_UP, K, 1000, 1, NULL, &ngd_live_cli_qdrop),
+	R("tmu.ds_drop_ps",     RT, NGD_LS_QDROP, W64, M, NGD_OP_QD_DOWN, K, 1000, 1, NULL, &ngd_live_cli_qdrop),
+	/* the downstream capacity pon.tree_ds_pm is a share of (FEC on / off as the same read of pon_load says): the fibre bars
+	 * divide this module's own downstream and the TV by it, so the three parts are shares of one capacity. Not kept 24 h */
+	R("pon.ds_cap_kbps",    ST, NGD_LS_TREE, 0, F, NGD_OP_PL_DS_CAP, 0, 1, 1, NULL, NULL),
 };
 _Static_assert(sizeof ngd_live_rows / sizeof ngd_live_rows[0] == NGD_LIVE_N, "NGD_LIVE_N = the registry's rows");
 #undef R
@@ -258,9 +221,6 @@ _Static_assert(sizeof ngd_live_rows / sizeof ngd_live_rows[0] == NGD_LIVE_N, "NG
 #undef W64
 #undef W32
 
-/*@ DESIGN §15 "Never" (LIVE_SOURCES_498.md §1: ACK, ACC, reset, COR outside B27's cover, ACTIVE, CRED) — by verb, short and long
- * names. `onurg` (a raw register read with no address whitelist, LIVE_SOURCES_498.md §1) is never sent: the FSQM free count
- * comes from pe_live and the PON tree's FRM_RANGE from the driver's own latch in gtc_alarm (W1282, DEVIATIONS B55) */
 static const char *const never_verbs[] = {
 	"gtcag", "gtc_alarm_get", "gtc_counter_get", "gpegcg", "gpe_gem_counter_get", "lan_counter_get", "psm_counter_get",
 	"gpe_bridge_counter_get", "gpe_bridge_port_counter_get", "gtctcr", "gtc_total_counter_reset", "lanplsg",
@@ -279,7 +239,7 @@ bool ngd_live_verb_forbidden(const char *verb)
 	return false;
 }
 
-/* ============================================================================================ the PON tree */ /*@ W1269 */
+/* ============================================================================================ the PON tree */
 s32 ngd_tree_extent_pm(u32 word)
 {
 	u32 mn = word >> 16, mx = word & 0xffffu;
@@ -330,7 +290,7 @@ s32 ngd_tree_class(const struct ngd_tree *T)
 	return NGD_TREE_UNKNOWN;
 }
 
-/* ============================================================================================ the shared fibre */ /*@ W1436 */
+/* ============================================================================================ the shared fibre */
 const char *const ngd_pl_keys[NGD_PL_N] = {
 	[NGD_PL_PLOAM] = "ploam_state", [NGD_PL_FEC] = "ds_fec", [NGD_PL_US_SAMPLES] = "us_samples",
 	[NGD_PL_US_EXT_SUM] = "us_extent_pm_sum", [NGD_PL_US_SKIPPED] = "us_skipped", [NGD_PL_FRM_RESETS] = "frm_resets",
@@ -396,7 +356,8 @@ void ngd_pl_parse(const char *s, u32 n, u64 t_ms, struct ngd_pl *p)
 void ngd_pl_init(struct ngd_pl_state *S)
 {
 	memset(S, 0, sizeof *S);
-	S->us_mean_pm = S->own_ds_kbps = S->mc_ds_kbps = S->tree_ds_pm = S->tree_ds_max_pm = S->sweep_state = NGD_LIVE_NULL;
+	S->us_mean_pm = S->own_ds_kbps = S->mc_ds_kbps = S->tree_ds_pm = S->tree_ds_max_pm = S->sweep_state = S->ds_cap_kbps =
+		NGD_LIVE_NULL;
 	S->tree_v = NGD_LIVE_NULL;
 }
 
@@ -520,22 +481,28 @@ s32 ngd_pl_mc_ds_kbps(const struct ngd_pl *a, const struct ngd_pl *b)
 	return (s32)k;
 }
 
-/*@ pon.tree_ds_pm: the whole fibre's downstream over the figures the driver made between a and b (`sweeps` counts them: since
- * W1437 PL2 one per counted slice, the eight slices' latest foreign rates summed) — this module's own rate in the closed
- * intervals + the mean foreign rate of those figures, over the capacity (FEC on / off as b reads), at most 1000; null when
- * there was none (ngd_pl_sample holds the last one a while: pl_tree_held) */
 s32 ngd_pl_tree_ds_pm(const struct ngd_pl *a, const struct ngd_pl *b)
 {
 	const u32 need = PLB(NGD_PL_FEC) | PLB(NGD_PL_SWEEPS) | PLB(NGD_PL_FOREIGN_SUM) | PLB(NGD_PL_CLOSED_BYTES) |
 			 PLB(NGD_PL_CLOSED_NS);
 	u64 sw, fs, cb, cn, kb, pm;
-	if (!pl_pair(a, b, need) || !pl_d(a, b, NGD_PL_SWEEPS, &sw) || !sw || !pl_d(a, b, NGD_PL_FOREIGN_SUM, &fs) ||
-	    !pl_d(a, b, NGD_PL_CLOSED_BYTES, &cb) || !pl_d(a, b, NGD_PL_CLOSED_NS, &cn) || !cn || cb > ((u64)1 << 40))
+	if (!pl_pair(a, b, need) || a->v[NGD_PL_FEC] != b->v[NGD_PL_FEC] || !pl_d(a, b, NGD_PL_SWEEPS, &sw) || !sw ||
+	    !pl_d(a, b, NGD_PL_FOREIGN_SUM, &fs) || !pl_d(a, b, NGD_PL_CLOSED_BYTES, &cb) || !pl_d(a, b, NGD_PL_CLOSED_NS, &cn) ||
+	    !cn || cb > ((u64)1 << 40))
 		return NGD_LIVE_NULL;
 	kb = cb * 8000000u / cn + fs / sw / 1000u;       /* kbit/s: bytes x 8 x 1e9 / ns / 1000 + bit/s / 1000 */
 	if (kb > NGD_PL_RATE_MAX_KBPS) return NGD_LIVE_NULL;
-	pm = kb * 1000u / (b->v[NGD_PL_FEC] ? NGD_PL_CAP_FEC_KBPS : NGD_PL_CAP_NOFEC_KBPS);
+	pm = kb * 1000u / (u32)ngd_pl_ds_cap_kbps(b);
 	return (s32)(pm > 1000u ? 1000u : pm);
+}
+
+/* pon.ds_cap_kbps: the downstream capacity at b — FEC on 2,329,728 kbit/s, off 2,486,400 (the contract's figures); null without
+ * the FEC state. The ONE home of the choice: pon.tree_ds_pm divides by it, and the fibre bars divide this module's own
+ * downstream and the TV by the published row */
+s32 ngd_pl_ds_cap_kbps(const struct ngd_pl *b)
+{
+	if (!b || !b->ok || !(b->have & PLB(NGD_PL_FEC))) return NGD_LIVE_NULL;
+	return (s32)(b->v[NGD_PL_FEC] ? NGD_PL_CAP_FEC_KBPS : NGD_PL_CAP_NOFEC_KBPS);
 }
 
 /* pon.sweep_state: 0 off · 1 measuring · 2 switched off by a safety check (latched until the owner switches it on again) */
@@ -562,13 +529,27 @@ s32 ngd_pl_tree_ds_max_pm(const struct ngd_pl_state *S, u64 now_ms)
 /* pon.tree_ds_pm HELD: the figure is computed over the reads since the one the last figure was computed to,
  * when this read brings new ones (`sweeps` moved); a read that brings none keeps the last figure until it is
  * NGD_PL_TREE_HOLD_MS old, then null — a one-second read used to find no complete sweep in ~7 % of seconds and showed null.
- * True in *fresh when this read computed it. */ /*@ W1437 part PL2 */
+ * A read out of O5 or with the sweep not measuring shows nothing and holds nothing for later: the figure is null there (what it
+ * held never comes back) and the next one is computed from that read on; a held figure also ends when FEC switched (it is a
+ * share of the other capacity). True in *fresh when this read computed it. */
+static bool pl_measuring(const struct ngd_pl *p)
+{
+	return p->ok && (p->have & PLB(NGD_PL_PLOAM)) && p->v[NGD_PL_PLOAM] == 5u && ngd_pl_sweep_state(p) == 1;
+}
+
 static s32 pl_tree_held(struct ngd_pl_state *S, const struct ngd_pl *p, bool *fresh)
 {
 	*fresh = false;
+	if (!pl_measuring(p)) {
+		S->tree_v = NGD_LIVE_NULL;
+		S->tree_a = *p;
+		S->have_tree_a = p->ok;
+		return NGD_LIVE_NULL;
+	}
 	if (S->have_tree_a && pl_pair(&S->tree_a, p, PLB(NGD_PL_SWEEPS)) &&
 	    p->v[NGD_PL_SWEEPS] == S->tree_a.v[NGD_PL_SWEEPS])
-		return S->tree_v != NGD_LIVE_NULL && p->t_ms - S->tree_t <= NGD_PL_TREE_HOLD_MS ? S->tree_v : NGD_LIVE_NULL;
+		return S->tree_v != NGD_LIVE_NULL && p->t_ms - S->tree_t <= NGD_PL_TREE_HOLD_MS &&
+		       ngd_pl_ds_cap_kbps(p) == ngd_pl_ds_cap_kbps(&S->tree_a) ? S->tree_v : NGD_LIVE_NULL;
 	S->tree_v = ngd_pl_tree_ds_pm(S->have_tree_a ? &S->tree_a : NULL, p);
 	S->tree_t = p->t_ms;
 	S->tree_a = *p;
@@ -587,6 +568,7 @@ void ngd_pl_sample(struct ngd_pl_state *S, struct ngd_pl *p, s32 tree_class)
 	S->mc_ds_kbps = ngd_pl_mc_ds_kbps(a, p);
 	S->tree_ds_pm = pl_tree_held(S, p, &fresh);
 	S->sweep_state = ngd_pl_sweep_state(p);
+	S->ds_cap_kbps = ngd_pl_ds_cap_kbps(p);
 	if (fresh) {
 		S->t[S->head] = p->t_ms;
 		S->pm[S->head] = (u16)S->tree_ds_pm;
@@ -752,8 +734,6 @@ u32 ngd_live_push(struct ngd_live_ring *R, u64 t_ms, const s32 v[NGD_LIVE_MAX])
 {
 	u32 i = R->head;
 	s32 *d = R->v + (size_t)i * R->ncol;
-	/* r626 (P7): the time LAST, a torn marker first — the SLOW ring is a shared file mapping, and a daemon killed in the middle
-	 * must not leave a record whose time says "complete" (ngd_live.h, version 2) */
 	R->t[i] = NGD_LIVE_T_TORN;
 	__atomic_signal_fence(__ATOMIC_SEQ_CST);
 	for (u32 c = 0; c < R->ncol; c++) d[c] = v[R->col[c]];
@@ -789,8 +769,6 @@ int ngd_live_want(struct ngd_live *L, u64 now_ms)
 	return NGD_LIVE_NONE;
 }
 
-/*@ W895 (TASKS #657 C1, W886 R3): a `live` call IS the heartbeat — ngd_live_want starts / extends / stops FAST from it at the
- * tick (W900: the only one; the live.want file is retired) */
 void ngd_live_touch(struct ngd_live *L, u64 now_ms)
 {
 	L->want_ms = now_ms ? now_ms : 1u;
@@ -816,7 +794,7 @@ u64 ngd_live_due(const struct ngd_live *L)
 	u64 d = L->slow_due;
 	if (L->fast_on && L->fast_due < d) d = L->fast_due;
 	if (L->fast_on && L->want_ms + NGD_LIVE_WANT_MS < d) d = L->want_ms + NGD_LIVE_WANT_MS;   /* the stop, on time */
-	if (!L->fast_on && L->peak_watch && L->peak_due < d) d = L->peak_due;                     /* the peak-only read */ /*@ W629 */
+	if (!L->fast_on && L->peak_watch && L->peak_due < d) d = L->peak_due;                     /* the peak-only read */
 	return d;
 }
 
@@ -837,9 +815,6 @@ void ngd_live_room(struct ngd_live_out *o, u32 need)
 	}
 }
 
-/*@ Decimal digits straight into the buffer (no formatter): a full SLOW ring is ~19,000 numbers, and sb_printf's %llu
- * divides in 64 bits (libgcc __udivdi3 per digit on MIPS32). u32 digits use GCC's multiply-by-reciprocal; a u64 above 2^32
- * costs ONE 64-bit division. Measured: IMPL_OMCI_NGD.md "§ live sampler". */
 static const char dig2[201] = "00010203040506070809101112131415161718192021222324252627282930313233343536373839"
 			       "40414243444546474849505152535455565758596061626364656667686970717273747576777879"
 			       "8081828384858687888990919293949596979899";
@@ -959,7 +934,7 @@ static void put_col(struct ngd_live_out *o, const struct ngd_live_ring *R, u32 c
 
 /* the body over a WINDOW of the ring — `last` samples ending `skip` samples before the newest (skip 0:
  * the files' bodies, byte for byte: the same code); "seq" is the newest sample IN the document, so a reader's
- * seq - len(t) + 1 stays the first one's number (rpcd live_pick, pp_live.js) */ /*@ W895 (TASKS #657 C1) */
+ * seq - len(t) + 1 stays the first one's number (rpcd live_pick, pp_live.js) */
 void ngd_live_body_win(struct ngd_live_out *o, const struct ngd_live *L, int ring, u32 last, u32 skip, bool tier_fast,
 		       u32 period_ms)
 {
@@ -986,7 +961,7 @@ void ngd_live_body_win(struct ngd_live_out *o, const struct ngd_live *L, int rin
 		put_col(o, R, c, k0, n);
 		sb_putc(&o->sb, ']');
 	}
-	/* "peak" — columnar like "m", only the F_PEAK rows that hold one (an unused GEM index costs nothing) */ /*@ W629 */
+	/* "peak" — columnar like "m", only the F_PEAK rows that hold one (an unused GEM index costs nothing) */
 	ngd_live_room(o, 32);
 	sb_puts(&o->sb, "},\"peak\":{\"id\":[");
 	for (int pass = 0; pass < 4; pass++) {
@@ -1012,16 +987,16 @@ void ngd_live_body_win(struct ngd_live_out *o, const struct ngd_live *L, int rin
 	}
 	ngd_live_room(o, 24);
 	sb_puts(&o->sb, "]}");
-	if (ring == NGD_LIVE_RING_SLOW) {               /* the upload shapers' state, sampled at the SLOW tick */ /*@ W650 */
+	if (ring == NGD_LIVE_RING_SLOW) {               /* the upload shapers' state, sampled at the SLOW tick */
 		sb_puts(&o->sb, ",\"shaper_state\":");
 		if (L->slow_extra) L->slow_extra(o, L->slow_extra_arg);
 		else sb_puts(&o->sb, "null");
 		ngd_live_room(o, 24);
-		sb_puts(&o->sb, ",\"tcont_grant\":");      /* the grant per Alloc-ID, read just before the SLOW tick */ /*@ W659 §6 */
+		sb_puts(&o->sb, ",\"tcont_grant\":");      /* the grant per Alloc-ID, read just before the SLOW tick */
 		if (L->slow_tcg) L->slow_tcg(o, L->slow_tcg_arg);
 		else sb_puts(&o->sb, "null");
 		ngd_live_room(o, 24);
-		sb_puts(&o->sb, ",\"gtc_totals\":");       /* the GTC error counters since boot, as of the newest read */ /*@ W1184 */
+		sb_puts(&o->sb, ",\"gtc_totals\":");       /* the GTC error counters since boot, as of the newest read */
 		if (L->slow_gtot) L->slow_gtot(o, L->slow_gtot_arg);
 		else sb_puts(&o->sb, "null");
 		ngd_live_room(o, 4);
@@ -1029,7 +1004,7 @@ void ngd_live_body_win(struct ngd_live_out *o, const struct ngd_live *L, int rin
 	sb_putc(&o->sb, '}');
 }
 
-/* ============================================================================================ live_peak.bin */ /*@ W629 */
+/* ============================================================================================ live_peak.bin */
 static u32 peak_ids_crc(const struct ngd_live *L)
 {
 	u32 c = 0;
@@ -1240,7 +1215,7 @@ bool ngd_live_stat_u64(const char *s, u32 n, const char *key, u64 *v)
 	return p && next_u64(&p, e, v);
 }
 
-/* irq (field 6) + softirq (field 7) of the "cpu " line, and its total; a kernel without those columns: false */ /*@ W638 §2 */
+/* irq (field 6) + softirq (field 7) of the "cpu " line, and its total; a kernel without those columns: false */
 bool ngd_live_stat_cpu_irq(const char *s, u32 n, u64 *irq, u64 *total)
 {
 	const char *e, *p = line_at(s, n, "cpu", &e);
@@ -1259,16 +1234,15 @@ bool ngd_live_stat_cpu_irq(const char *s, u32 n, u64 *irq, u64 *total)
 	return true;
 }
 
-/* LAN_PHY_STATUS_* (drv_onu_types.h) -> Mbit/s */ /*@ W638 §8 */
+/* LAN_PHY_STATUS_* (drv_onu_types.h) -> Mbit/s */
 bool ngd_live_link_mbps(s64 link_status, s64 *mbps)
 {
-	static const s32 m[8] = { 0, 0, 10, 100, 1000, 2500, 10000, 5000 }; /* OFF, DOWN, 10..2500, 10G, 5G */
-	if (link_status < 0 || link_status > 7) return false;
+	static const s32 m[6] = { 0, 0, 10, 100, 1000, 2500 };   /* OFF, DOWN, 10_UP, 100_UP, 1000_UP, 2500_UP */
+	if (link_status < 0 || link_status > 5) return false;
 	*mbps = m[link_status];
 	return true;
 }
 
-/* "%7s-isr max duration = %8u ticks (%5u usec)" (drv_onu_linux.c, the oracle's row 14) */ /*@ W638 §2 */
 bool ngd_live_isr_max_us(const char *s, u32 n, const char *name, u64 *us)
 {
 	static const char tag[] = "-isr max duration =";
@@ -1297,7 +1271,7 @@ bool ngd_live_isr_max_us(const char *s, u32 n, const char *name, u64 *us)
 	return false;
 }
 
-/* "<pid> (<comm>) <state> <ppid> … <utime> <stime> …" — utime/stime are the 12th/13th fields after the ')' */ /*@ W638 §2 */
+/* "<pid> (<comm>) <state> <ppid> … <utime> <stime> …" — utime/stime are the 12th/13th fields after the ')' */
 bool ngd_live_pid_stat(const char *s, u32 n, char *comm, u32 cap, u64 *ticks)
 {
 	u32 a = 0, z = n, k = 0;
@@ -1557,8 +1531,6 @@ bool ngd_live_irq(const char *s, u32 n, const char *name, u64 *v)
 				u64 c, sum = 0;
 				bool any = false;
 				p++;
-				/*@ one count per CPU (#535: two since the SMP kernel) — the line's total is their sum; the chip name
-				   ("icu", "MIPS", "gpio_mux") ends the columns */
 				while (next_u64(&p, s + e, &c)) {
 					sum += c;
 					any = true;
@@ -1583,7 +1555,7 @@ void ngd_live_pe_parse(const char *s, u32 n, struct ngd_live_pe *pe)
 		const char *e;
 		u64 x;
 		while (j < n && s[j] != '\n') j++;
-		if (j >= n) break;                            /* a last line without its '\n' was cut by the read: not parsed */ /*@ W659 */
+		if (j >= n) break;                            /* a last line without its '\n' was cut by the read: not parsed */
 		while (i < j && k + 1 < sizeof line) line[k++] = s[i++];
 		line[k] = 0;
 		i = j + 1u;
@@ -1607,11 +1579,11 @@ void ngd_live_pe_parse(const char *s, u32 n, struct ngd_live_pe *pe)
 			pe->vm_have |= 1u << b;
 		} else if (kl == 11 && !memcmp(line, "tse_samples", 11)) { pe->tse_samples = val; pe->have_tse = true; }
 		else if (kl == 9 && !memcmp(line, "tse", 3) && line[3] >= '0' && line[3] <= '5' && !memcmp(line + 4, "_idle", 5)) {
-			u32 t = (u32)(line[3] - '0');                               /*@ "tse<n>_idle", W653 §1.1 */
+			u32 t = (u32)(line[3] - '0');
 			pe->tse_idle[t] = val;
 			pe->tse_have |= 1u << t;
 		} else {
-			static const struct { const char *k; u8 n, i; } fq[] = {   /*@ W653 §3.1 */
+			static const struct { const char *k; u8 n, i; } fq[] = {
 				{ "fsqm_peak_state", 15, NGD_LIVE_FQ_STATE }, { "fsqm_pool", 9, NGD_LIVE_FQ_POOL },
 				{ "fsqm_min_free", 13, NGD_LIVE_FQ_MIN }, { "fsqm_peak_used", 14, NGD_LIVE_FQ_USED },
 				{ "fsqm_t4u_irqs", 13, NGD_LIVE_FQ_IRQS } };
@@ -1624,16 +1596,71 @@ void ngd_live_pe_parse(const char *s, u32 n, struct ngd_live_pe *pe)
 	}
 }
 
+void ngd_live_pe_keep(struct ngd_live_pe_ring *r, struct ngd_live_pe *pe, u64 t_ms)
+{
+	struct ngd_live_pe_win *w = &r->w[r->next];
+	memset(w, 0, sizeof *w);
+	w->t_ms = t_ms;
+	if (pe->have_samples) w->samples = pe->samples;
+	w->vm_have = pe->vm_have;
+	memcpy(w->vm, pe->vm, sizeof w->vm);
+	if (pe->have_tse) w->tse_samples = pe->tse_samples;
+	w->tse_have = pe->tse_have;
+	memcpy(w->tse_idle, pe->tse_idle, sizeof w->tse_idle);
+	r->next = (r->next + 1u) % NGD_LIVE_PE_WINS;
+	if (r->n < NGD_LIVE_PE_WINS) r->n++;
+	pe->ring = r;
+}
+
+/* the i-th newest window of r when it counts for a mean (parsed at most NGD_LIVE_PE_WIN_MS before the newest), else NULL */
+static const struct ngd_live_pe_win *pe_win(const struct ngd_live_pe_ring *r, u32 i)
+{
+	const struct ngd_live_pe_win *nw = &r->w[(r->next + NGD_LIVE_PE_WINS - 1u) % NGD_LIVE_PE_WINS], *w;
+	if (i >= r->n) return NULL;
+	w = &r->w[(r->next + 2u * NGD_LIVE_PE_WINS - 1u - i) % NGD_LIVE_PE_WINS];
+	if (w->t_ms > nw->t_ms || nw->t_ms - w->t_ms > NGD_LIVE_PE_WIN_MS) return NULL;
+	return w;
+}
+
+/* VM bit b's busy per mille: this window alone, or (pe->ring) the mean over the ring's counted windows that have its line */
+static u64 pe_vm_pm(const struct ngd_live_pe *pe, u32 b)
+{
+	u64 c = pe->vm[b], n = pe->samples;
+	if (pe->ring) {
+		const struct ngd_live_pe_win *w;
+		c = n = 0;
+		for (u32 i = 0; (w = pe_win(pe->ring, i)); i++)
+			if (w->samples && (w->vm_have & (1u << b))) { c += w->vm[b]; n += w->samples; }
+	}
+	return n ? (c * 1000u + n / 2u) / n : 0;
+}
+
+/* TSE t's busy per mille, the same way; an older window with idle > samples (malformed) is not counted */
+static u64 pe_tse_pm(const struct ngd_live_pe *pe, u32 t)
+{
+	u64 c = pe->tse_samples - pe->tse_idle[t], n = pe->tse_samples;
+	if (pe->ring) {
+		const struct ngd_live_pe_win *w;
+		c = n = 0;
+		for (u32 i = 0; (w = pe_win(pe->ring, i)); i++)
+			if (w->tse_samples && (w->tse_have & (1u << t)) && w->tse_idle[t] <= w->tse_samples) {
+				c += w->tse_samples - w->tse_idle[t];
+				n += w->tse_samples;
+			}
+	}
+	return n ? (c * 1000u + n / 2u) / n : 0;
+}
+
 bool ngd_live_pe_value(const struct ngd_live_pe *pe, int op, const char *key, s64 *v)
 {
 	switch (op) {
 	case NGD_OP_PE_FREE:
 		if (!pe->have_free) return false;
-		*v = pe->fsqm_free & 0x7fffu;                     /*@ OFSC.FSC (PE_INSIGHT §6.2: & 0x7fff) */
+		*v = pe->fsqm_free & 0x7fffu;
 		return true;
 	case NGD_OP_PE_VIEW_US:
 		if (!pe->have_window || !pe->samples) return false;
-		*v = (s64)((pe->window_ticks + 100u) / 200u);      /*@ CP0 Count at 200 MHz = CPU / 2 (INFERENCE, W361) */
+		*v = (s64)((pe->window_ticks + 100u) / 200u);
 		return true;
 	case NGD_OP_PE_IQT: {
 		u32 q = key ? (u32)(key[0] - '0') : 99u;
@@ -1642,10 +1669,10 @@ bool ngd_live_pe_value(const struct ngd_live_pe *pe, int op, const char *key, s6
 		return true;
 	}
 	case NGD_OP_PE_TSE: {
-		/* absent (no tse* line) = the PCTRL loop did not run; an idle count above the samples is malformed */ /*@ W653 §1.1 */
+		/* absent (no tse* line) = the PCTRL loop did not run; an idle count above the samples is malformed */
 		u32 t = key ? (u32)(key[0] - '0') : 99u, ns = pe->tse_samples;
 		if (t >= NGD_LIVE_PES || !pe->have_tse || !ns || !(pe->tse_have & (1u << t)) || pe->tse_idle[t] > ns) return false;
-		*v = (s64)(((u64)(ns - pe->tse_idle[t]) * 1000u + ns / 2u) / ns);
+		*v = (s64)pe_tse_pm(pe, t);
 		return true;
 	}
 	case NGD_OP_PE_FSQM_STATE:
@@ -1653,7 +1680,7 @@ bool ngd_live_pe_value(const struct ngd_live_pe *pe, int op, const char *key, s6
 		*v = pe->fsqm[NGD_LIVE_FQ_STATE];
 		return true;
 	case NGD_OP_PE_FSQM_POOL: case NGD_OP_PE_FSQM_MIN: case NGD_OP_PE_FSQM_USED: case NGD_OP_PE_FSQM_IRQS: {
-		/* fsqm_pool 0 = never armed (state OFF): then no reading exists — null, not 0 */ /*@ W653 §3.1 */
+		/* fsqm_pool 0 = never armed (state OFF): then no reading exists — null, not 0 */
 		u32 i = op == NGD_OP_PE_FSQM_POOL ? NGD_LIVE_FQ_POOL : op == NGD_OP_PE_FSQM_MIN ? NGD_LIVE_FQ_MIN :
 			op == NGD_OP_PE_FSQM_USED ? NGD_LIVE_FQ_USED : NGD_LIVE_FQ_IRQS;
 		u32 need = 1u << NGD_LIVE_FQ_STATE | 1u << NGD_LIVE_FQ_POOL | 1u << i;
@@ -1664,9 +1691,6 @@ bool ngd_live_pe_value(const struct ngd_live_pe *pe, int op, const char *key, s6
 		return true;
 	}
 	case NGD_OP_PE_BUSY: case NGD_OP_PE_BUSY_P: {
-		/*@ a PE's busy = its busiest TCTRL0-enabled VM; pe_live prints a pe<p>_vm<v> line only for an enabled VM
-		 * (ONU_PE_LIVE_VM_MASK 0x00777777: 6 PEs x VM 0..2), so a PE with no line is not running: null. The whole
-		 * complex (NGD_OP_PE_BUSY) = the mean over the RUNNING PEs (4 or 6: gpon.gpe.num_pe, TASKS #540). */
 		u32 p = op == NGD_OP_PE_BUSY_P && key ? (u32)(key[0] - '0') : 99u, npe = 0;
 		u64 sum = 0;
 		if (!pe->have_samples || !pe->samples) return false;
@@ -1676,7 +1700,7 @@ bool ngd_live_pe_value(const struct ngd_live_pe *pe, int op, const char *key, s6
 			if (op == NGD_OP_PE_BUSY_P && q != p) continue;
 			for (u32 b = 4u * q; b < 4u * q + 4u; b++) {
 				if (!(pe->vm_have & (1u << b))) continue;
-				u64 pm = ((u64)pe->vm[b] * 1000u + pe->samples / 2u) / pe->samples;
+				u64 pm = pe_vm_pm(pe, b);
 				if (pm > mx) mx = pm;
 				run = true;
 			}
@@ -1693,7 +1717,7 @@ bool ngd_live_pe_value(const struct ngd_live_pe *pe, int op, const char *key, s6
 }
 
 /* /proc/driver/onu/gtc_alarm. The field names are gtcag's, in its order; the first NGD_LIVE_GA_LATCHED have
- * a `_latch` / `_acks` pair. */ /*@ W659; W653 §2.1 */
+ * a `_latch` / `_acks` pair. */
 const char *const ngd_live_ga_names[NGD_LIVE_GA_FIELDS] = {
 	"sig_fail", "sig_degrade", "loss_of_signal", "loss_of_gem_frame", "gem_frame_starvation", "loss_of_gtc_frame",
 	"loss_of_gtc_superframe", "ploam_rx_error", "ploam_rx_buffer_error", "ploam_tx_buffer_error", "counter_overflow",
@@ -1710,7 +1734,7 @@ static int ga_index(const char *k, u32 kl)
 	return -1;
 }
 
-/* the frm_range_<name> lines, index NGD_LIVE_GA_FRM_* */ /*@ W1282 (DEVIATIONS B55) */
+/* the frm_range_<name> lines, index NGD_LIVE_GA_FRM_* */
 static int ga_frm_index(const char *k, u32 kl)
 {
 	static const char *const names[NGD_LIVE_GA_FRM_N] = { "last", "last_age_ms", "resets", "now" };
@@ -1806,7 +1830,7 @@ bool ngd_live_ga_value(const struct ngd_live_ga *ga, int op, const char *key, s6
 
 /* /proc/driver/onu/gpe_gem_port (ngd_live.h). The view is 7.5.1's gpe_gem_port_dump (the driver's
  * drv_onu_gpe_tables.c): every Port-ID whose ICTRLG GPT entry is valid, its GPIX, the OMCI / multicast flags of that GPIX, the
- * Port-ID filter's decryption bit (gtc_port_id_get, RXPID_RD CR) and the GPIX direction. Counts only. */ /*@ W1437 (part YL) */
+ * Port-ID filter's decryption bit (gtc_port_id_get, RXPID_RD CR) and the GPIX direction. Counts only. */
 void ngd_gp_parse(const char *s, u32 n, u32 cap, struct ngd_gp *g)
 {
 	static const char head[] = "GEM PORT ID";
@@ -1840,7 +1864,7 @@ void ngd_gp_parse(const char *s, u32 n, u32 cap, struct ngd_gp *g)
 	g->have = true;
 }
 
-/* /proc/driver/onu/host_lane (ngd_live.h) */ /*@ W1437 (part YL) */
+/* /proc/driver/onu/host_lane (ngd_live.h) */
 void ngd_hl_parse(const char *s, u32 n, struct ngd_hl *h)
 {
 	static const char *const down[3] = { "loss_down_1s", "loss_down_10s", "loss_down_longer" };
@@ -1889,12 +1913,61 @@ bool ngd_hl_value(const struct ngd_hl *h, int op, s64 *v)
 	return false;
 }
 
-/*@ ---- W659 §6: /proc/driver/onu/tcont_grant (W653 §6.1) ---- */
+/* /proc/driver/onu/us_pause (ngd_live.h) */
+int ngd_up_state(const char *s, u32 n)
+{
+	char line[64], mode[8] = "", why[16] = "", link[20] = "", flow[8] = "";
+	int ver = -1, in_force = -1;
+	if (!s) return -1;
+	for (u32 i = 0; kv_view_line(s, n, &i, line, sizeof line);) {
+		const char *eq = strchr(line, '=');
+		char *dst = NULL;
+		u32 cap = 0, kl;
+		if (!eq) continue;
+		kl = (u32)(eq - line);
+		if (kl == 16 && !memcmp(line, "us_pause_version", 16)) { ver = !strcmp(eq + 1, "1") ? 1 : 0; continue; }
+		if (kl == 8 && !memcmp(line, "in_force", 8)) { in_force = !strcmp(eq + 1, "1") ? 1 : !strcmp(eq + 1, "0") ? 0 : -1; continue; }
+		if (kl == 4 && !memcmp(line, "mode", 4)) { dst = mode; cap = sizeof mode; }
+		else if (kl == 3 && !memcmp(line, "why", 3)) { dst = why; cap = sizeof why; }
+		else if (kl == 4 && !memcmp(line, "link", 4)) { dst = link; cap = sizeof link; }
+		else if (kl == 8 && !memcmp(line, "flow_mac", 8)) { dst = flow; cap = sizeof flow; }
+		if (dst && strlen(eq + 1) < cap) strcpy(dst, eq + 1);
+	}
+	if (ver != 1 || !mode[0] || in_force < 0) return -1;
+	if (!strcmp(mode, "off")) return 0;
+	if (in_force == 0) return !strcmp(why, "1g") ? 4 : !strcmp(why, "marks") ? 6 : -1;
+	if (!strcmp(link, "negotiated")) return !strcmp(flow, "tx") ? 1 : -1;
+	if (!strcmp(link, "not_negotiated")) return !strcmp(flow, "tx") ? 2 : -1;
+	if (!strcmp(link, "router_declined")) return 3;
+	if (!strcmp(link, "none")) return 5;
+	return -1;
+}
+
+/* ---- the egress queues' discards (contract: ngd_live.h struct ngd_qd) ---- */
+bool ngd_qd_feed(struct ngd_qd *A, const u8 *dir, u8 want, const u8 *ok, const u64 *cnt)
+{
+	u32 n = 0, failed = 0;
+	for (u32 q = 0; q < NGD_QD_QUEUES; q++) {
+		if (dir[q] != want) {
+			A->have[q] = 0;                       /* not (or no longer) of this direction: a later return starts from its count */
+			continue;
+		}
+		n++;
+		if (!ok[q]) {
+			failed++;                             /* its base stays: the next read's increase spans the gap */
+			continue;
+		}
+		if (A->have[q] && cnt[q] >= A->last[q]) A->total += cnt[q] - A->last[q];
+		A->last[q] = cnt[q];                          /* the first read, or a count that went back: a new base */
+		A->have[q] = 1;
+	}
+	return n > 0 && failed == 0;
+}
+
 enum { TCG_SAMPLES, TCG_WINDOW, TCG_NONZERO, TCG_TORN, TCG_INVALID, TCG_REPEAT, TCG_DROPPED, TCG_USED, TCG_CHANGED, TCG_IDS,
        TCG_NHDR };
 static const char *const tcg_hdr[TCG_NHDR] = { "samples", "window_ns", "entries_nonzero", "entries_torn", "entries_invalid",
 					      "entries_repeat", "ids_dropped", "tcont_used", "tcont_changed", "ids" };
-/*@ TCR_N required keys, then the optional SStart / SStop range (W1179: all four or none) */
 enum { TCR_ALLOC, TCR_SLOT, TCR_OMCC, TCR_HITS, TCR_BYTES, TCR_BPS, TCR_IDX, TCR_FLAGS, TCR_N,
        TCR_SS0 = TCR_N, TCR_SS1, TCR_SP0, TCR_SP1, TCR_ALL };
 static const char *const tcg_rec[TCR_ALL] = { "alloc", "slot", "omcc", "hits", "bytes", "bytes_per_s", "idx_mask", "flags_or",
@@ -2014,7 +2087,7 @@ void ngd_tcg_body(struct ngd_live_out *o, const struct ngd_tcg *g, u64 t_ms, u32
 			     (unsigned long long)(g->samples ? ((u64)r->hits * 1000u + g->samples / 2u) / g->samples : 0u),
 			     (unsigned long long)kb,
 			     (unsigned long long)r->bytes, r->idx_mask, r->flags_or);
-		if (r->have_range)                            /* the driver's SStart / SStop range over the hits */ /*@ W1179 */
+		if (r->have_range)                            /* the driver's SStart / SStop range over the hits */
 			sb_printf(&o->sb, ",\"sstart_min\":%u,\"sstart_max\":%u,\"sstop_min\":%u,\"sstop_max\":%u}", r->sstart_min,
 				  r->sstart_max, r->sstop_min, r->sstop_max);
 		else
@@ -2038,11 +2111,10 @@ int ngd_live_cli_cmd(const struct ngd_live_cli *c, char *buf, u32 cap)
 {
 	strbuf sb;
 	if (!c->verb || !c->verb[0] || c->nargs > 4 || !c->field || !c->field[0]) return -1;
-	if (ngd_live_verb_forbidden(c->verb)) return -1;          /*@ ⛔ the never-list (DESIGN §15), whatever the registry says */
+	if (ngd_live_verb_forbidden(c->verb)) return -1;
 	for (const char *p = c->verb; *p; p++)
 		if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '_')) return -1;
 	if (c->reset_arg >= (s8)c->nargs) return -1;
-	/*@ ⛔ a counter-reset mask is never non-zero: refuse the row rather than send it (DESIGN §8 "No reset masks") */
 	if (c->reset_arg >= 0 && c->args[(u8)c->reset_arg] != 0) return -1;
 	sb_init(&sb, buf, cap);
 	sb_puts(&sb, c->verb);
@@ -2159,7 +2231,7 @@ void ngd_live_inv_body(strbuf *sb, const struct ngd_live_inv *inv, u32 inv_seq)
 	str_or_null(sb, inv->kernel, inv->kernel[0] != 0);
 	sb_puts(sb, ",\"cmdline\":");
 	str_or_null(sb, inv->cmdline, inv->have_cmdline);
-	sb_puts(sb, ",\"cmdline_credentials\":");        /* class secret: the tokens `cmdline` replaced */ /*@ TASKS #521 */
+	sb_puts(sb, ",\"cmdline_credentials\":");        /* class secret: the tokens `cmdline` replaced */
 	if (inv->have_cmdline && inv->cmdline_credentials[0]) {
 		sb_puts(sb, "{\"secret\":true,\"text\":");
 		omng_json_str(sb, inv->cmdline_credentials);
@@ -2173,7 +2245,6 @@ void ngd_live_inv_body(strbuf *sb, const struct ngd_live_inv *inv, u32 inv_seq)
 	str_or_null(sb, inv->cpu_model, inv->cpu_model[0] != 0);
 	sb_puts(sb, ",\"bogomips_x100\":");
 	int_or_null(sb, inv->bogomips_x100);
-	/*@ phase 1b (DESIGN §16 INVENTORY, §16b) */
 	sb_puts(sb, ",\"onu_version\":");
 	str_or_null(sb, inv->onu_version, inv->onu_version[0] != 0);
 	sb_puts(sb, ",\"pe_fw_version\":");
@@ -2202,10 +2273,6 @@ void ngd_live_inv_body(strbuf *sb, const struct ngd_live_inv *inv, u32 inv_seq)
 	sb_puts(sb, "]}");
 }
 
-/*@ ============================================================================================ the GTC error totals (W1184)
- * ngd_live.h has the contract. Field widths: drv_onu_reg_gtc.h masks (GEM_HERR_1/2 and GTC_FRCBCNT 32 bits, GTC_FCERRCNT /
- * GTC_FUERRCNT 24); the register each gtctcg field reads: 7.5.1 gtc_cnt_get @0x57180 (0x80 HERR_1, 0x84 HERR_2, 0xa4 FRCBCNT,
- * 0x98 FCERRCNT, 0x9c FUERRCNT) and gtc_total_counter_get @0x3da0c (bip = the 64-bit software total at buf+0). */
 const struct ngd_gtot_field ngd_gtot_fields[NGD_GTOT_N] = {
 	{ "bip", "bip", 64 },                                         /* BIP-8 errors in the downstream frames */
 	{ "hec_corrected", "hec_error_corr", 32 },                    /* GEM headers whose HEC error was corrected */

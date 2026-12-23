@@ -29,8 +29,8 @@
    "src": "OMCI_me_onu2_g_create 0x5f6f4 — DATA: the V9 start-up run (omci_init @0x62bbc, OMCI_me_init_create @0x62ae4, OMCI_me_rebuilt_create @0x630c4) reaches OMCI_me_onu2_g_create; its Sub_SNDBAddMe call(s) 0x5f8c0"
   },
   "257.2": {
-   "not_known": "the decode does not read the OMCC version this build presents (OMCI_me_onu2_g_create's store): a recording of this build's upload, or that store read, settles it",
-   "src": "W1361 §11.7 (the F6600P decode reads no value at this coordinate)"
+   "v": 178,
+   "src": "the model's own firmware"
   },
   "7.0.1": {
    "per_unit": "the version of the image in that slot",

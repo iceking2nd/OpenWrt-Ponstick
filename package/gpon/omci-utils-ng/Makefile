@@ -109,9 +109,9 @@ define Package/omci-utils-ng-assist
 endef
 
 define Package/omci-utils-ng/description
-  One static musl program, /usr/sbin/omng, whose applets replace the stock2 GPON helpers at their paths: config_onu,
-  monitor, omci_pipe (omcid's command line, through its ubus method cli), ocal_pipe, omci_simulate, sfp_i2c, omci_hook,
-  omci_trace, omci_ngd (libubus / libubox linked in: the driver events and the live sampler, following omcid's ubus
+  One static musl program, /usr/sbin/omng, whose applets replace the original firmware's GPON helpers: config_onu,
+  monitor, omci_pipe (omcid's command line, through its ubus method cli), ocal_pipe, omci_simulate, sfp_i2c, omci_trace,
+  omci_ngd (libubus / libubox linked in: the driver events and the live sampler, following omcid's ubus
   events; it also runs the SFP EEPROM monitor and the optical calibration server); OUR OMCI daemon omcid (musl, linking
   libuci / libubus / libubox; the OMCI trace and stats inside, and the Service Map of the services the OLT set up);
   the procd services for omci_ngd and monitor.
@@ -168,7 +168,7 @@ OMNG_OUT:=$(PKG_BUILD_DIR)/build/mips
 # it was its own dynamic program)
 # vlan_injector and omci_rules left with the recipe executor and the rules engine (TASKS #672 Part 2, W975/W976)
 OMNG_SBIN_APPLETS:=config_onu omci_pipe ocal_pipe sfp_i2c omci_trace onu optic otop gtop omci_simulate gexdump ocal omci_ngd
-OMNG_LIBEXEC_APPLETS:=monitor omci_hook
+OMNG_LIBEXEC_APPLETS:=monitor
 define Build/Compile
 	$(MAKE) -C $(PKG_BUILD_DIR) release \
 		CROSS=$(TOOLCHAIN_DIR)/bin/mips-openwrt-linux- \

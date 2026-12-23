@@ -959,6 +959,9 @@ return view.extend({
 		/* W1451 EE: the module's own chip answers A0h (eeprom_addr[0] 0xFF: the emulated bank is off and was never loaded) — its
 		 * identity is what stick_id read from the chip (vendor and part number only, TASKS #783), never the emulated `identity` */
 		const byChip = Array.isArray(d.eeprom_addr) && d.eeprom_addr[0] === 0xFF;
+		/* A0h LISTENING (0x80 | its address): the census of the router's bus did not decide, and the router has not read since —
+		 * the emulated identity below is only what the module answers if nothing else does */
+		const listening = Array.isArray(d.eeprom_addr) && !byChip && (d.eeprom_addr[0] & 0x80) !== 0;
 		const sid = this.sid || {}, chip = sid.eeprom || {}, cu = sid.user_set || {};
 		const noDdm = byChip && typeof chip.chip_diag === 'number' && ((chip.chip_diag & 0x40) === 0 || chip.chip_sff8472 === 0);
 		const cmds = (d.host_commands || []).slice(0, 8);
@@ -975,7 +978,9 @@ return view.extend({
 				[ _('Vendor'), String(cu.chip_vendor || '').trim() || null ], [ _('Part number'), String(cu.chip_pn || '').trim() || null ]
 			]), E('p', { 'class': 'ppg-note' }, [ (chip.chip_valid === false) ? _('The module\'s own EEPROM chip answers the router, but it holds no identity a router can use.')
 				: _('Read from the module\'s own EEPROM chip, which answers the router.') ]) ])
-			: ppg.box(_('What the EEPROM says it is'), [ ppg.kv([
+			: ppg.box(listening ? E('span', {}, [ _('Identity reported by the EEPROM'), ' ', gpon.tipBadge(
+				_('The router has not read the module yet. If the board has its own EEPROM chip, the router gets that chip\'s identity, not this one.')) ])
+				: _('Identity reported by the EEPROM'), [ ppg.kv([
 				[ _('Vendor'), id.vendor || null ], [ _('Part number'), id.part_number || null ], [ _('Revision', 'hardware revision'), id.revision || null ],
 				[ _('Serial number'), id.vendor_sn || null ], [ _('Date code'), id.date_code || null ]
 			]) ])
@@ -1388,7 +1393,8 @@ return view.extend({
 			[ _('Built'), b.built || null ],
 			[ _('Board'), [ u.board, u.build ].filter(function(x) { return x; }).join(' · ') || null ],
 			[ _('Size'), typeof u.used_bytes === 'number' && typeof u.dev_bytes === 'number' ? _('%s used of %s').format(mib(u.used_bytes), mib(u.dev_bytes)) : null ],
-			[ _('Known build'), known || (this.isPrx ? _('PRX126 SPI-NAND') : _('unrecognised')), _('Recognised by the fingerprint of its bytes.') ],
+			[ _('Known build'), known === true ? _('yes') : known || (this.isPrx ? _('PRX126 SPI-NAND') : (known === false ? _('not in the list') : _('unknown'))),
+				_('Recognised by the fingerprint of its bytes. A boot loader that is not in the list works as well: it started this module.') ],
 			[ 'MD5', used ? E('code', { 'class': 'pph-code-i' }, [ short(used.md5) ]) : null, _('Of the bytes U-Boot uses (the rest of the partition is empty).') ],
 			[ 'SHA-256', used ? E('code', { 'class': 'pph-code-i' }, [ short(used.sha256) ]) : null ],
 			[ _('Compiler'), u.compiler || null ],

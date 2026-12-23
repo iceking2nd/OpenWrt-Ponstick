@@ -231,6 +231,9 @@ static bool uc_sig_eq(const struct uc_sig *a, const struct uc_sig *b)
 	       a->mtn == b->mtn && a->ct == b->ct && a->ctn == b->ctn;
 }
 
+/* the last load that failed to PARSE: the package, its 1-based line and ucf's reason (a static string) */
+static struct { char pkg[32]; int line; const char *why; } g_uc_bad;
+
 /* the parsed package `pk`, loaded if it is not kept or its files changed; NULL + *err on a load failure */
 static const ucf_pkg *uc_get(const char *pk, int *err)
 {
@@ -271,7 +274,13 @@ static const ucf_pkg *uc_get(const char *pk, int *err)
 			if (!uc_grow(&g_uf, &g_uf_cap, g_uci_file, want, UCI_FILE_MAX)) { *err = r; return NULL; }
 			continue;
 		}
-		if (!oom) { *err = r; return NULL; }
+		if (!oom) {
+			strlcpy(g_uc_bad.pkg, pk, sizeof g_uc_bad.pkg);
+			g_uc_bad.line = r == -EBADMSG ? slot->p.err_line : 0;
+			g_uc_bad.why = r == -EBADMSG ? slot->p.err : NULL;
+			*err = r;
+			return NULL;
+		}
 		bool others = false;
 		for (u32 i = 0; i < UC_N; i++) others |= g_uc[i].on;
 		if (!others && !uc_grow(&g_ua, &g_ua_cap, g_uci_arena, 0, UCI_ARENA_MAX)) { *err = -ENOMEM; return NULL; }
@@ -406,10 +415,45 @@ int co_uci_load_own(const char *pkg, ucf_pkg *p, struct arena *a, struct ucf_big
 	return ucf_load_grow(p, a, pkg, g_uc_dirs, b);
 }
 
+/* a gpon package without the section 'onu', which holds the module's identity, is no configuration: an empty file, the zeros a write
+ * leaves that a full flash or a power cut ended (both parsers stop at a zero byte), or one of these that got another section since.
+ * Every image ships the section; an original firmware's file, which has none, gets it from gpon_config_migrate before the first start. */
+static int pkg_usable(const char *pkg, const ucf_pkg *p)
+{
+	return str_eq(pkg, "gpon") && !ucf_find_sec(p, "onu") ? -ENODATA : 0;
+}
+
 int co_uci_pkg_err(const char *pkg)
 {
 	int err = 0;
-	return uc_get(pkg, &err) ? 0 : (err ? err : -EIO);
+	const ucf_pkg *p = uc_get(pkg, &err);
+	return p ? pkg_usable(pkg, p) : (err ? err : -EIO);
+}
+
+int co_uci_pkg_err_at(const char *pkg, int *line, const char **why)
+{
+	int err = 0;
+	*line = 0;
+	*why = NULL;
+	g_uc_bad.pkg[0] = 0;
+	const ucf_pkg *p = uc_get(pkg, &err);
+	if (p) {
+		err = pkg_usable(pkg, p);
+		if (err && p->secs) *why = "it has no section 'onu'";
+		return err;
+	}
+	if (str_eq(g_uc_bad.pkg, pkg)) {
+		*line = g_uc_bad.line;
+		*why = g_uc_bad.why;
+	}
+	return err ? err : -EIO;
+}
+
+static bool g_gpon_unread_said;
+void co_uci_unread_said(void) { g_gpon_unread_said = true; }
+bool co_uci_unread_quiet(const char *pkg)
+{
+	return g_gpon_unread_said && pkg && str_eq(pkg, "gpon") && co_uci_pkg_err("gpon") != 0;
 }
 
 /*@ one ucf transaction on the cache's arena; #493: an arena that runs out (the parse latches `failed`, the export
@@ -447,7 +491,8 @@ int co_uci_commit_edit(const char *pkg, ucf_edit_fn edit, void *ctx, bool *chang
 	if (changed) *changed = r >= 0 && ch;
 	if (r < 0) {
 		co_dbg_fail(1, "/sbin/uci -q commit %s", pkg);
-		co_log("uci commit %s failed (error %d): the change was not saved.", pkg, -r);
+		if (!co_uci_unread_quiet(pkg))   /* the bring-up said the file cannot be read (its one line) */
+			co_log("uci commit %s failed (error %d): the change was not saved.", pkg, -r);
 	}
 	return r;
 }
@@ -497,8 +542,9 @@ int co_uci_commit(const char *arg)
 	uc_drop();                                     /* the commit re-used the arena, and changed the package */ /*@ D2 */
 	if (r < 0) {
 		co_dbg_fail(1, "/sbin/uci -q commit %s", arg);
-		/* never silent — a caller that goes on from here must not act on what it queued */ /*@ #493 */
-		co_log("uci commit %s failed (error %d): the change was not saved.", pkg, -r);
+		/* never silent — a caller that goes on from here must not act on what it queued */
+		if (!co_uci_unread_quiet(pkg))   /* the bring-up said the file cannot be read (its one line) */
+			co_log("uci commit %s failed (error %d): the change was not saved.", pkg, -r);
 	}
 	return r;
 }

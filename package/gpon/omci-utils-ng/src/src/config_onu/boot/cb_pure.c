@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* cb_pure.c — see cb_pure.h. Every function names the shell construct it reproduces. */
 #include "cb_pure.h"
-#include "../../common/omng_host_lane.h"   /* THE host lane (D-34) */
+#include "../../common/omng_host_lane.h"   /* THE host lane */
 #include "str/str.h"
 #include <string.h>
 #include <stdio.h>
@@ -235,29 +235,6 @@ bool cb_board_is_sfp(const char *name)
 	return str_eq(name, "SFP") || (str_startswith(name, "easy98035") && !str_eq(name, "easy98035synce1588"));
 }
 
-int cb_sgmii_mode(const char *v)
-{
-	static const char *const names[6] = { NULL, "sgmii", "sgmii_fast", "serdes", "serdes_noaneg", "sgmii_fast_auto" };
-	for (int i = 1; i <= 5; i++) {
-		char d[2] = { (char)('0' + i), 0 };
-		if (str_eq(v, d) || str_eq(v, names[i])) return i;
-	}
-	return 0;
-}
-
-void cb_sgmii_decode(int mode, struct cb_sgmii *o)
-{
-	/* lan.sh: SGMII=3 TBI_SERDES=14 TBI_AUTODETECT=15; gpon_lan_phy_sgmii's speed mode defaults to "0 0 0" */
-	switch (mode) {
-	case 1: o->mux = "4 3"; o->mode = "0 0 0"; o->aneg = "1"; break;     /* SGMII_MAC_ANEG */
-	case 2: o->mux = "4 3"; o->mode = "1 0 5"; o->aneg = "0"; break;     /* SGMII_NO_ANEG, 2500 */
-	case 3: o->mux = "4 14"; o->mode = "1 0 4"; o->aneg = "3"; break;    /* SGMII_SERDES_ANEG, 1000 */
-	case 4: o->mux = "4 14"; o->mode = "1 0 4"; o->aneg = "0"; break;    /* SGMII_NO_ANEG, 1000 */
-	case 5: o->mux = "4 15"; o->mode = "1 0 5"; o->aneg = "3"; break;    /* TBI_AUTODETECT, 2500 */
-	default: o->mux = "4 15"; o->mode = "0 0 0"; o->aneg = "3"; break;   /* auto */
-	}
-}
-
 const char *cb_estop(const char *v)
 {
 	return str_eq(v, "1") ? "1" : "0";
@@ -365,19 +342,10 @@ void cb_lanpcs(struct cb_cmd *c, const char *port, const char *lanpe, const char
 	cb_word(c, "0");                        /* $invtx */
 	cb_word(c, "0");                        /* $invrx */
 }
-/*@ #CLONE-DELTA(native bring-up) D-34 (TASKS #868, W1441 LP): lan.sh's auto decode ("4 15", "0 0 0", aneg 3: speed AUTO, which
- * mod_onu runs as a 1G lane it never hunts — sgmii_bringup) is replaced by THE host lane; an explicit sgmii_mode keeps lan.sh's */
-void cb_lanpcs_host(struct cb_cmd *c, int sgmii_mode, const char *clk)
+void cb_lanpcs_host(struct cb_cmd *c, int host_link, bool us_pause, const char *clk)
 {
-	struct cb_sgmii m;
-	if (sgmii_mode == 0) {
-		m.mux = OMNG_HOST_LANE_MUX_WORDS;
-		m.mode = OMNG_HOST_LANE_MODE_WORDS;
-		m.aneg = OMNG_HOST_LANE_ANEG_WORDS;
-	} else {
-		cb_sgmii_decode(sgmii_mode, &m);
-	}
-	cb_lanpcs(c, "0", "0", "-1", m.mux, m.mode, clk, m.aneg);
+	const struct omng_host_lane *l = omng_host_lane(host_link, us_pause);
+	cb_lanpcs(c, "0", "0", "-1", l->mux_words, l->mode_words, clk, l->aneg_words);
 }
 
 /* ------------------------------------------------------------------------------------------------- the wrappers' rules */
@@ -453,34 +421,31 @@ void cb_ip4(const char *v, u32 lim, char *out, size_t cap)
 }
 
 /* ------------------------------------------------------------------------------------------------- the plan */
-/*@ bounds (s): a step's own children have theirs (sfp_i2c 120, a tool 120, a network child 60 — cb.h); a step's bound covers the
- * children it runs in sequence (O: config_apply, the goi normaliser in process since W908; N: up to five `sfp_i2c -g` + the env write + the PON verbs;
- W1291: E1 is gone, E0 sets the EEPROM up once) with room. W898 F4: N runs only when O was not skipped or stopped — what the scripts gave in practice
- * (optic.sh's spin on /dev/optic0 and a hung `optic config_apply` never let onu.sh start); a crash of O does not (the script
- * went on and onu.sh ran). */
 const struct cb_step CB_PLAN[] = {
-	/*@ TASKS #669 (W947 §4.2): FIRST — an agent experiment a crash or an unannounced reboot left open is reverted before anything
-	 * reads the settings it changed (omcid starts at S21+); a journal of another module (a restored backup) is never applied */
 	{ "A", CB_EARLY, "agent", "agent journal", 0, 0, NULL, 120 },
 	{ "U", CB_EARLY, "unaligned", "unaligned_action.sh", 0, 0, NULL, 30 },
 	{ "E0", CB_EARLY, "eeprom_early", "sfp_eeprom_early", 0, 0, NULL, 300 },
 	{ "M", CB_EARLY, "model", "stick_id --write-model", 0, 0, NULL, 60 },
-	{ "R", CB_CHAIN, "recover_goi", "recover_goi.sh", 0, 0, NULL, 300 },
+	/* The laser before everything that does not feed it: its calibration in the driver takes over three seconds from step O on
+	 * and the PON line waits for its end, so what else the start-up does runs beside it. T right behind O: the driver reads
+	 * the host's TX_DISABLE pin when that calibration ends and it switches the laser on. */
+	{ "R", CB_OPTIC, "recover_goi", "recover_goi.sh", 0, 0, NULL, 300 },
+	{ "O", CB_OPTIC, "optic", "optic.sh", CB_NEED_OPTIC, 0, NULL, 600 },
+	{ "T", CB_OPTIC, "tx_pins", "pin_cfg.sh (the TX pins)", 0, 0, NULL, 120 },
 	{ "I", CB_CHAIN, "init", "config_onu (start)", 0, CB_NEED_ONU, NULL, 600 },
-	{ "O", CB_CHAIN, "optic", "optic.sh", CB_NEED_OPTIC, 0, NULL, 600 },
 	{ "N", CB_CHAIN, "onu", "onu.sh", 0, 0, "O", 1200 },
-	{ "P", CB_LAN, "pins", "pin_cfg.sh", 0, 0, NULL, 120 },
+	{ "P", CB_LAN, "pins", "pin_cfg.sh (the LOS pin)", 0, 0, NULL, 120 },
 	{ "L", CB_LAN, "lan", "lan.sh", 0, 0, NULL, 300 },
-	{ "C", CB_LAN, "lct", "lct.sh", 0, 0, NULL, 600 },
+	{ "C", CB_LAN, "lct", "lct.sh", 0, 0, NULL, 120 },
 	{ "H", CB_LAN, "host_pin", "lan_link_mode", 0, 0, NULL, 60 },
+	/* after omcid's start: nothing here reaches a driver, and netifd runs by then */
+	{ "D", CB_LCT, "lct_addr", "lct.sh (the address)", 0, 0, NULL, 600 },
 	{ "B", CB_OCAL, "ocal_env", "load_ocal.sh (service_started)", 0, 0, NULL, 120 },
-	/*@ (W1036, R2 #6: step K — `config_onu boot stop`, config_onu's stop — is deleted: nothing called it; /etc/init.d/config_onu's
-	 * stop_service runs `config_onu init` and `update` itself, the ONE implementation of the stop) */
 };
 const u32 CB_NPLAN = sizeof CB_PLAN / sizeof CB_PLAN[0];
 _Static_assert(sizeof CB_PLAN / sizeof CB_PLAN[0] <= CB_NPLAN_MAX, "CB_NPLAN_MAX");
 
-static const char *const STAGE[CB_NSTAGE] = { "early", "chain", "lan", "ocal" };
+static const char *const STAGE[CB_NSTAGE] = { "early", "optic", "chain", "lan", "lct", "ocal" };
 static const char *const RES[CB_R_N] = { "ok", "failed", "crashed", "timeout", "skipped" };
 
 const char *cb_res_name(int r)
@@ -540,10 +505,11 @@ u32 cb_stage_run(enum cb_stage st, const struct cb_ops *ops, void *ctx, int *res
 			if ((s->needs & b) && !(met & b)) miss |= b;
 		}
 		const char *dep = NULL;
-		for (u32 j = 0; s->after && j < i; j++)
-			if (str_eq(CB_PLAN[j].id, s->after) && CB_PLAN[j].stage == st &&
-			    (r[j] == CB_R_SKIPPED || r[j] == CB_R_TIMEOUT))
-				dep = CB_PLAN[j].id;
+		for (u32 j = 0; s->after && j < i; j++) {
+			if (!str_eq(CB_PLAN[j].id, s->after)) continue;
+			int was = CB_PLAN[j].stage == st ? r[j] : ops->earlier(s->after, ctx);
+			if (was == CB_R_SKIPPED || was == CB_R_TIMEOUT) dep = CB_PLAN[j].id;
+		}
 		if (miss || dep) {
 			ops->skipped(s, miss, dep, ctx);
 			r[i] = CB_R_SKIPPED;

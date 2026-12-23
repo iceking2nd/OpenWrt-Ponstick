@@ -342,6 +342,8 @@ function validate(O, N, F) {
 	UB.SCRIPTS.forEach(function(name, i) {
 		if (shape[i]) return;
 		if (!same(N[name], O[name])) add('error', 'script_template', name);
+		/* a value the board itself ships with (config_onu's board table, sent as facts.stock_scripts) is not a hand change */
+		else if (Array.isArray(F.stock_scripts) && F.stock_scripts.indexOf(name) >= 0) add('info', 'stock_script', name);
 		else add('info', 'custom_script', name);
 	});
 	/* kernelN_from_sf / kernelN_from_sf_std (W735): only a CHANGE is judged; the retry half needs the stock script */
@@ -545,6 +547,8 @@ const CATALOGUE = {
 	sfp_i2c_addr_eeprom_0: C('firmware', 'firmware', 'nothing on this image (stock2: /etc/init.d/sfp_eeprom.sh, commented out)'),
 	sfp_i2c_addr_eeprom_1: C('firmware', 'firmware', 'nothing on this image (stock2: /etc/init.d/sfp_eeprom.sh, commented out)'),
 	nDyingGaspEnable: C('firmware', 'firmware', 'config_onu boot writes 0 at boot (/etc/init.d/gpon) · sfp_i2c (the EEPROM daemon)'),
+	nOntVersion: C('firmware', 'firmware', 'config_onu init (into gpon.onu.ont_version while that is not set)'),
+	nOmcidVersion: C('firmware', 'firmware', 'config_onu init (into gpon.onu.omcid_version while that is not set)'),
 	image0_version: C('firmware', 'firmware', 'omcid'),
 	image1_version: C('firmware', 'firmware', 'omcid'),
 	image_name: C('maint', 'maint', 'U-Boot load_kernel / update_image0 / update_image1'),

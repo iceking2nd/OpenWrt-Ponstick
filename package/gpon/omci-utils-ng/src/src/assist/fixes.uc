@@ -172,15 +172,37 @@ function mkdir_p(path) {
 	return fs.stat(path) != null;
 }
 
-// one assistant action at a time (the page and the CLI can both call): an atomic mkdir, taken over after 60 s
+// one assistant action at a time (the page and the CLI can both call): an atomic mkdir, taken over 60 s after its stamp — the file
+// `up` in it, the kernel's uptime in s when it was taken (agent.uc lock_keeper renews it while a long command runs). Never the wall
+// clock: the first clock set after a start jumps by years, and a lock held then would look abandoned
+function lock_up() {
+	return int(split(fs.readfile('/proc/uptime') ?? '0', '.')[0]);
+}
+
+function unlock(P) {
+	// (once more when the keeper's stamp fell between the two)
+	for (let i = 0; i < 3; i++) {
+		fs.unlink(P.lock + '/up');
+		if (fs.rmdir(P.lock))
+			return;
+	}
+}
+
 function lock(P) {
 	mkdir_p(P.run);
+	let bare = 0;                                   // (looks in a row that found no stamp: its holder died before writing it)
 	for (let i = 0; i < 50; i++) {
-		if (fs.mkdir(P.lock, 0700))
-			return true;
-		const st = fs.stat(P.lock);
-		if (st && time() - st.mtime > 60) {
-			fs.rmdir(P.lock);
+		if (fs.mkdir(P.lock, 0700)) {
+			if (fs.writefile(P.lock + '/up', '' + lock_up()) != null)
+				return true;
+			unlock(P);
+			return false;
+		}
+		const t = trim(fs.readfile(P.lock + '/up') ?? '');
+		bare = (t == '') ? bare + 1 : 0;
+		if (bare > 20 || (t != '' && lock_up() - int(t) > 60)) {
+			unlock(P);
+			bare = 0;
 			continue;
 		}
 		sleep(100);
@@ -188,19 +210,16 @@ function lock(P) {
 	return false;
 }
 
-function unlock(P) {
-	fs.rmdir(P.lock);
-}
-
+// path replaced by text WHOLE, or left as it was (false: the caller's to say). The close is part of the write: a short text is
+// still in the stream's buffer, so on a full flash f.write answers its length and the close is what fails
 function write_atomic(path, text, mode) {
 	const tmp = sprintf('%s.tmp.%d', path, time());
 	const f = fs.open(tmp, 'w');
 	if (!f)
 		return false;
 	fs.chmod(tmp, mode);
-	const n = f.write(text);
-	f.close();
-	if (n != length(text) || !fs.rename(tmp, path)) {
+	const n = f.write(text), closed = f.close();
+	if (n != length(text) || !closed || !fs.rename(tmp, path)) {
 		fs.unlink(tmp);
 		return false;
 	}
@@ -735,7 +754,14 @@ function journal_refusal(id, j) {
 		(type(j.error) == 'string' && j.error != '') ? j.error : 'the trial did not start', extra);
 }
 
-// an identity fix's ONE write, on trial
+// what a change of the journal's changed, as this file's answers name it: an option or a U-Boot variable by its name alone,
+// anything else (profile:NAME) by the journal's whole target
+function changed(c) {
+	return replace('' + c.target, /^(uci|env):/, '');
+}
+
+// an identity fix's ONE write, on trial — kept if the line holds; a fix with keep_if_held false (the link to the router: the
+// option table's judge `host`) only by the owner's Keep, made over the new link, else reverted at its deadline
 function apply_trial(P, id, f, fix, pairs, warning) {
 	const words = map(pairs, (p) => sprintf('uci:%s.%s.%s=%s', p[0], p[1], p[2], p[3]));
 	// (--i-understand: the attempt rule passed in apply_locked a moment ago — with the owner's confirmation where it asked for one)
@@ -744,7 +770,7 @@ function apply_trial(P, id, f, fix, pairs, warning) {
 		return refuse(id, 'no-trials', NO_TRIALS + ': nothing was changed');
 	if (j.ok !== true)
 		return journal_refusal(id, j);
-	const changes = map(j.changes ?? [], (c) => ({ option: substr('' + c.target, 4), from: c.from, to: c.to }));
+	const changes = map(j.changes ?? [], (c) => ({ option: changed(c), from: c.from, to: c.to }));
 	if (j.code == 'unchanged')
 		return { ok: true, id: id, code: 'unchanged', mode: 'trial', effect: null, changes: [], tier: fix.tier,
 			attempts_24h: j.attempts_24h ?? 0 };
@@ -766,8 +792,8 @@ function undo_trial(P, id, t, opts) {
 		return journal_refusal(id, j);
 	logline(P, sprintf('fix %s undone: the trial %s reverted', id, t.experiment));
 	return { ok: true, id: id, code: 'undone', experiment: t.experiment,
-		changes: map(j.restored ?? [], (c) => ({ option: substr('' + c.target, 4), from: c.from, to: c.to })),
-		kept: map(j.kept ?? [], (c) => ({ option: substr('' + c.target, 4), why: c.why })) };
+		changes: map(j.restored ?? [], (c) => ({ option: changed(c), from: c.from, to: c.to })),
+		kept: map(j.kept ?? [], (c) => ({ option: changed(c), why: c.why })) };
 }
 
 function apply_locked(P, id, opts) {
@@ -935,7 +961,7 @@ function auto_give_back(P, rec, why) {
 	if (j.ok !== true)
 		return journal_refusal(D.AUTO_ID, j);
 	logline(P, sprintf('the module gave back its OMCC version %s (%s)', rec.to, why));
-	return { ok: true, id: D.AUTO_ID, code: 'undone', changes: map(j.changes ?? [], (c) => ({ option: substr('' + c.target, 4), from: c.from, to: c.to })) };
+	return { ok: true, id: D.AUTO_ID, code: 'undone', changes: map(j.changes ?? [], (c) => ({ option: changed(c), from: c.from, to: c.to })) };
 }
 
 function auto_save(P, code, rec) {
@@ -1303,7 +1329,7 @@ function iop_undo(P, bit, opts) {
 		return journal_refusal(id, j);
 	logline(P, sprintf('setting %s undone: the trial %s of the custom profile %s reverted', sprintf('iop:0x%02x', bit), t.experiment, t.name));
 	return { ok: true, id: id, code: 'undone', experiment: t.experiment, profile: t.name,
-		changes: map(j.restored ?? [], (c) => ({ option: substr('' + c.target, 4), from: c.from, to: c.to })) };
+		changes: map(j.restored ?? [], (c) => ({ option: changed(c), from: c.from, to: c.to })) };
 }
 
 function rescue_try(key, value, opts) {

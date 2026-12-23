@@ -1,9 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ co_knobs.c — see co_knobs.h. #CLONE-DELTA(one Save & Apply transaction) TASKS #621 Step 4 (W798; DEVIATIONS §G "ONE Save &
- * Apply transaction"): the driver knobs' ONE owner, at boot (the verbs `knobs` / `pins` / `lct_vlan`, called by the boot
- * scripts at their old places) and in every Save & Apply's knob phase. Every function names the shell (or stock2 C) function
- * it replaces; the comments there are the record of WHY each knob exists (DEVIATIONS §G rows "lan-link-mode", "o1 watchdog
- * option", "lan watchdog option", "LAN exception policer", "gpio base"), kept here where the code now is. */
+#include "co_hold.h"
 #include "co_knobs.h"
 #include "co_pure.h"
 #include "base/base.h"
@@ -23,6 +19,7 @@
 #include "../common/gpon_keys.h"   /* gk_lct_device, the LCT device rule omcid shares */ /*@ W1035 */
 #include "../common/omng_board.h"  /* the board's own pins (sticks.json bringup) */ /*@ W1178 */
 #include "../common/omng_soe.h"    /* the upstream grant scheme's starting point */ /*@ W1447 part USO */
+#include "../common/omng_host_lane.h"
 
 #define ONU_BIN OMNG_BIN_ONU
 #define RX_LOS_PARAM "/sys/module/mod_optic/parameters/rx_los_host_disable"
@@ -33,6 +30,9 @@
 #define PL_SWEEP_PARAM "/sys/module/mod_onu/parameters/pon_load_sweep"
 #define PL_VIEW "/proc/driver/onu/pon_load"
 #define SOE_PARAM "/sys/module/mod_onu/parameters/start_offset_mode"
+#define USP_PARAM "/sys/module/mod_onu/parameters/us_pause"
+#define PWL_PARAM "/sys/module/mod_onu/parameters/power_level"
+#define PWL_KEY "gpon.onu.power_level"
 
 static char g_kr[GPON_CLI_BUF];
 /* RECONCILE (a Save & Apply, co_knobs_apply): a knob whose target can be read — the driver's getter, the module parameter —
@@ -476,8 +476,10 @@ static void pins_los(const struct pins *P, const char *tag)
 		snprintf(cmd, sizeof cmd, "onu_los_pin_cfg_set %s ", pin);
 		co_dbg_exec("%s", dbg);
 		co_dbg_fail(co_onu_cli(cmd, g_kr, sizeof g_kr) ? 1 : 0, "%s", dbg);
-		co_uci_delete("gpon.onu.disable_rx_los_status");
-		co_uci_commit("gpon.onu");
+		if (!co_uci_pkg_err("gpon")) {
+			co_uci_delete("gpon.onu.disable_rx_los_status");
+			co_uci_commit("gpon.onu");
+		}
 	}
 }
 
@@ -772,7 +774,71 @@ void co_knob_pon_load_sweep(void)
 	co_logt("[onu]", "Whole-fibre measurement %s: gpon.onu.pon_load_sweep is '%s'", on ? "on" : "off", shown);
 }
 
-/* the boot step's I/O (common/omng_soe.h omng_soe_apply_start) */ /*@ W1447 part USO */
+void co_knob_us_pause(void)
+{
+	char opt[CO_V], have[16] = "";
+	uget(OMNG_HOST_US_PAUSE_KEY, opt, sizeof opt);
+	const char *want = omng_us_pause_word(omng_us_pause_parse(opt));
+	if (!exists(USP_PARAM))
+		return;
+	if (g_reconcile && cat_file(USP_PARAM, have, sizeof have) && str_eq(have, want)) return;
+	if (!echo_to(USP_PARAM, want)) {
+		co_logt("[onu]", "Upstream pause: mod_onu refused '%s' (dmesg has the reason)", want);
+		return;
+	}
+	if (!cat_file(USP_PARAM, have, sizeof have) || !str_eq(have, want)) {
+		co_logt("[onu]", "Upstream pause: wrote %s to %s but it reads '%s'", want, USP_PARAM, have);
+		return;
+	}
+	co_logt("[onu]", "Upstream pause %s: gpon.onu.us_pause is '%s'", want, opt[0] ? opt : "absent");
+}
+
+#define LINE_PARAM OMNG_PON_LINE_PARAM
+#define LINE_KEY "gpon.onu.line"
+void co_knob_line(void)
+{
+	const struct gpon_key *row = gk_row(LINE_KEY);
+	char opt[CO_V], want[16] = "", have[32], why[160];
+	const bool held = co_line_held();               /* down whatever the settings say (co_hold.h) */
+	uget(LINE_KEY, opt, sizeof opt);
+	if (held) strlcpy(opt, "off", sizeof opt);
+	if (opt[0] && !gk_enum_word(LINE_KEY, opt, want, sizeof want)) {
+		gk_refused_words(LINE_KEY, why, sizeof why);
+		co_logt("[onu]", "PON line: gpon.onu.line is refused (%s); the default is used", why);
+		want[0] = 0;
+	}
+	if (!want[0] && (!row || !gk_def_value(row, want, sizeof want))) {
+		co_logt("[onu]", "PON line: the option table has no default for gpon.onu.line; left alone");
+		return;
+	}
+	if (!exists(LINE_PARAM)) {
+		if (str_eq(want, "off"))
+			co_logt("[onu]", "PON line: %s absent (a driver without this setting); the line is not taken down", LINE_PARAM);
+		return;
+	}
+	if (g_reconcile && cat_file(LINE_PARAM, have, sizeof have) && str_eq(have, want)) return;
+	if (!g_reconcile && str_eq(want, "on") && cat_file(LINE_PARAM, have, sizeof have) && str_eq(have, "on"))
+		return;                                 /* the boot with the default: nothing to write, nothing to say */
+	if (!echo_to(LINE_PARAM, want)) {
+		co_logt_err("[onu]", "PON line: mod_onu refused '%s' (dmesg has the reason)", want);
+		return;
+	}
+	if (!cat_file(LINE_PARAM, have, sizeof have) || !str_eq(have, want)) {
+		co_logt_err("[onu]", "PON line: wrote '%s' to %s but it reads '%s'", want, LINE_PARAM, have);
+		return;
+	}
+	if (held) {
+		co_logt("[onu]", "PON line held down: %s", co_hold_get(NULL) ? "the GPON settings are not in force" :
+			"the delay before registering runs");
+		if (!co_line_held()) co_knob_line();    /* let go since it was asked above */
+		return;
+	}
+	co_logt("[onu]", "PON line %s: gpon.onu.line is '%s'",
+		str_eq(want, "off") ? "taken down (as if the fibre were unplugged; no service until it is on again)" : "on",
+		opt[0] ? opt : "absent");
+}
+
+/* the boot step's I/O (common/omng_soe.h omng_soe_apply_start) */
 static bool soe_write(void *u, const char *path, const char *v) { (void)u; return echo_to(path, v); }
 static bool soe_read(void *u, const char *path, char *out, u32 cap) { (void)u; return cat_file(path, out, cap); }
 static void soe_sleep(void *u, u32 ms) { (void)u; usleep(ms * 1000u); }
@@ -843,15 +909,125 @@ void co_knob_start_offset(void)
 	co_logt("[onu]", "Start offset %s: gpon.onu.start_offset is '%s'", want, opt[0] ? opt : "absent");
 }
 
+void co_knob_power_level(void)
+{
+	const struct gpon_key *row = gk_row(PWL_KEY);
+	char opt[CO_V], want[16] = "", have[32], why[160];
+	uget(PWL_KEY, opt, sizeof opt);
+	if (opt[0] && !gk_enum_word(PWL_KEY, opt, want, sizeof want)) {
+		gk_refused_words(PWL_KEY, why, sizeof why);
+		co_logt("[onu]", "Transmit power level: gpon.onu.power_level is refused (%s); the default is used", why);
+		want[0] = 0;
+	}
+	if (!want[0] && (!row || !gk_def_value(row, want, sizeof want))) {
+		co_logt("[onu]", "Transmit power level: the option table has no default for gpon.onu.power_level; left alone");
+		return;
+	}
+	if (!exists(PWL_PARAM))
+		return;
+	if (g_reconcile && cat_file(PWL_PARAM, have, sizeof have) && str_eq(have, want)) return;
+	if (!echo_to(PWL_PARAM, want)) {
+		co_logt("[onu]", "Transmit power level: mod_onu refused '%s' (dmesg has the reason)", want);
+		return;
+	}
+	if (!cat_file(PWL_PARAM, have, sizeof have) || !str_eq(have, want)) {
+		co_logt("[onu]", "Transmit power level: wrote '%s' to %s but it reads '%s'", want, PWL_PARAM, have);
+		return;
+	}
+	co_logt("[onu]", "Transmit power level %s: gpon.onu.power_level is '%s'",
+		str_eq(want, "normal") ? "normal (the OLT's power-level requests are not applied)" : "as the OLT requests",
+		opt[0] ? opt : "absent");
+}
+
+/* THE LINK TO THE ROUTER: LAN port 0's lane = the lane of the owner's choice gpon.onu.host_link (src/common/omng_host_lane.h,
+ * its one home). The boot's lan step programs it (boot/cb_steps.c cb_step_lan); a Save & Apply programs it again here when the
+ * port holds another lane — every other field of the port's record as the driver holds it (its enable bit, the frame size omcid
+ * set, the clock delays, the polarity), so only the lane changes. The driver takes the port down and brings the new lane up at
+ * once (lan_port_cfg_set: the set-up of an enabled port). A port not configured yet (mode 0: before the boot's lan step) is left
+ * to that step. Then the EEPROM monitor reads the choice again (`ubus call omci_ngd sfp_reload`, the reload an sfp_eeprom
+ * commit runs), so the nominal bit rate the router reads follows the same choice. A change of this option is a trial of the
+ * settings journal (the option table's judge `host`): if the owner does not keep it, it reverts by itself, and the revert's
+ * commit runs this knob again, which programs the lane back. */
+/* the value after " KEY=" in a CLI reply (a leading '-' allowed), or false */
+static bool reply_s32(const char *reply, const char *key, s32 *v)
+{
+	char k[40];
+	snprintf(k, sizeof k, " %s=", key);
+	const char *p = strstr(reply, k);
+	if (!p) return false;
+	p += strlen(k);
+	bool neg = *p == '-';
+	if (neg) p++;
+	u32 x = 0, i = 0;
+	for (; p[i] >= '0' && p[i] <= '9' && i < 10; i++) x = x * 10u + (u32)(p[i] - '0');
+	if (!i) return false;
+	*v = neg ? -(s32)x : (s32)x;
+	return true;
+}
+
+void co_knob_host_link(void)
+{
+	static const char *const F[] = { "enable", "mdio_dev_addr", "gmux_mode", "mode", "duplex_mode", "flow_control_mode",
+		"speed_mode", "tx_clk_dly", "rx_clk_dly", "max_frame_size", "lpi_enable", "autoneg_mode", "invtx", "invrx" };
+	enum { EN, MDIO, GMUX, MODE, DUPLEX, FLOW, SPEED, TXD, RXD, MFS, LPI, ANEG, INVTX, INVRX, NF };
+	char opt[CO_V], cmd[192];
+	s32 f[NF];
+	uget(OMNG_HOST_LINK_KEY, opt, sizeof opt);
+	int ch = omng_host_link_parse(opt);
+	if (ch < 0) {
+		co_logt("[lan]", "The link speed to the router is set to '%s', which is not auto, 1g or 2g5: the module uses automatic.",
+			opt);
+		ch = OMNG_HL_AUTO;
+	}
+	char usp[CO_V];
+	uget(OMNG_HOST_US_PAUSE_KEY, usp, sizeof usp);
+	const struct omng_host_lane *l = omng_host_lane(ch, omng_us_pause_parse(usp) != OMNG_USP_OFF);   /* its flow word: us_pause's */
+	co_dbg_exec(ONU_BIN " lanpcg 0 2>/dev/null");
+	int st = co_onu_cli("lanpcg 0 ", g_kr, sizeof g_kr);
+	co_dbg_fail(st ? 1 : 0, ONU_BIN " lanpcg 0 2>/dev/null");
+	if (st) return;                                 /* the driver did not answer (said above in debug): nothing to compare */
+	bool ok = true;
+	for (u32 i = 0; ok && i < NF; i++) ok = reply_s32(g_kr, F[i], &f[i]);
+	if (!ok) {                                      /* a driver without the record's fields: left as it is */
+		co_dbg_fail(1, ONU_BIN " lanpcg 0: no port configuration in '%s'", g_kr);
+		return;
+	}
+	if (f[MODE] == 0) return;                       /* not configured yet: the boot's lan step programs it */
+	if ((u32)f[GMUX] == l->gmux && (u32)f[MODE] == l->mode && (u32)f[DUPLEX] == l->duplex && (u32)f[FLOW] == l->flow &&
+	    (u32)f[SPEED] == l->speed && (u32)f[ANEG] == l->aneg)
+		return;
+	snprintf(cmd, sizeof cmd, "lanpcs 0 %d %d %u %u %u %u %u %d %d %d %d %u %d %d ", (int)f[EN], (int)f[MDIO], l->gmux, l->mode,
+		 l->duplex, l->flow, l->speed, (int)f[TXD], (int)f[RXD], (int)f[MFS], (int)f[LPI], l->aneg, (int)f[INVTX],
+		 (int)f[INVRX]);
+	co_dbg_exec(ONU_BIN " %s>/dev/null 2>&1", cmd);
+	st = co_onu_cli(cmd, g_kr, sizeof g_kr);
+	co_dbg_fail(st ? 1 : 0, ONU_BIN " %s>/dev/null 2>&1", cmd);
+	if (st) {
+		co_logt_err("[lan]", "The link to the router could not be set to %s: the driver answered %s", omng_host_link_word(ch),
+			    g_kr);
+		return;
+	}
+	co_logt("[lan]", "The link to the router is set to %s (gpon.onu.host_link is '%s'): LAN port 0 now runs gmux / mode %s, "
+		"duplex / flow / speed %s, autoneg %s.", omng_host_link_word(ch), opt[0] ? opt : "absent", l->mux_words, l->mode_words,
+		l->aneg_words);
+	static const char *const ub[] = { CO_UBUS_BIN, "call", "omci_ngd", "sfp_reload", NULL };
+	static char out[256];
+	co_dbg_exec(CO_UBUS_BIN " call omci_ngd sfp_reload");
+	co_dbg_fail(co_run_capture(ub, out, sizeof out, 10000), CO_UBUS_BIN " call omci_ngd sfp_reload");
+}
+
 void co_knobs_onu_boot(void)
 {
 	co_knob_o1_watchdog();
 	co_knob_lan_watchdog();
 	co_knob_lan_policer();
 	co_knob_sn_power_cycling();
+	co_knob_power_level();
 	co_knob_host_shaper();
 	co_knob_pon_load_sweep();
 	co_knob_start_offset();
+	co_knob_us_pause();
+	co_knob_line();
 }
 
 /* ------------------------------------------------------------------------------------------------- the LCT port */
@@ -971,12 +1147,8 @@ void co_lct_device(char *dev, size_t cap, bool at_boot)
 	dev[0] = 0;
 	if (co_uci_get("network.lct", sec, sizeof sec) != 0) return;     /* no LCT interface configured: nothing to ask */
 	const char *st[] = { "/bin/ubus", "-t", "5", "call", "network.interface.lct", "status", NULL };
-	if (at_boot) {
-		const char *wf[] = { "/bin/ubus", "-t", "10", "wait_for", "network.interface.lct", NULL };
-		(void)co_run_capture(wf, out, sizeof out, 15000);
-	}
 	char nd[64] = "", cd[64] = "", ci[64] = "";
-	if (co_run_capture(st, out, sizeof out, 10000) == 0) {
+	if (!at_boot && co_run_capture(st, out, sizeof out, 10000) == 0) {
 		const char *p = strstr(out, "\"device\": \"");
 		if (p) {
 			p += 11;
@@ -1014,9 +1186,21 @@ bool co_lct_mac_target(struct co_lct_mac_target *t, bool at_boot)
 	return true;
 }
 
+/* the netdev's MAC: lct.sh's `[ "$(cat /sys/class/net/<dev>/address)" = "$raw" ] || ip link set dev <dev> address <raw>` */
+static bool netdev_mac_set(const char *dev, const char *raw)
+{
+	char path[96], cur[32];
+	snprintf(path, sizeof path, "/sys/class/net/%s/address", dev);
+	if (cat_file(path, cur, sizeof cur) && str_eq(cur, raw)) return true;
+	const char *argv[] = { "/sbin/ip", "link", "set", "dev", dev, "address", raw, NULL };
+	if (co_run(argv, 10000) == 0) return true;
+	co_logt_err("[onu]", "could not set the MAC address of %s", dev);
+	return false;
+}
+
 bool co_lct_mac_apply(const struct co_lct_mac_target *t, bool announce)
 {
-	char args[160], cur_s[32];
+	char args[160];
 	u8 cur[6];
 	bool ok = true;
 	snprintf(args, sizeof args, "lanpmcg %s ", t->port);
@@ -1027,17 +1211,20 @@ bool co_lct_mac_apply(const struct co_lct_mac_target *t, bool announce)
 		ok = onu_sh(args);
 		if (announce) co_log("LCT MAC filter (LAN port %s) set to the LCT MAC %s.", t->port, t->raw);
 	}
-	/* the netdev: lct.sh's `[ "$(cat /sys/class/net/<dev>/address)" = "$raw" ] || ip link set dev <dev> address <raw>` */
-	char path[96];
-	snprintf(path, sizeof path, "/sys/class/net/%s/address", t->dev);
-	if (!cat_file(path, cur_s, sizeof cur_s) || !str_eq(cur_s, t->raw)) {
-		const char *argv[] = { "/sbin/ip", "link", "set", "dev", t->dev, "address", t->raw, NULL };
-		if (co_run(argv, 10000) != 0) {
-			co_logt_err("[onu]", "lct_mac_cfg_set: could not set the MAC of %s", t->dev);
-			ok = false;
-		}
-	}
-	return ok;
+	return netdev_mac_set(t->dev, t->raw) && ok;
+}
+
+/* The host netdev (the PON side's IP host) gets its configured MAC before omcid starts: the driver gives a netdev none, omcid
+ * reports this one to the OLT (IP host config data) and filters on it, and netifd, which sets the same one, starts after omcid.
+ * Only a configured MAC, as netifd: with none configured the netdev stays as it is. */
+bool co_host_mac_boot(void)
+{
+	struct omng_mac_pick r;
+	char dev[64], raw[18];
+	co_mac_pick("host", 0, NULL, dev, sizeof dev, &r, false);
+	if (!omng_mac_configured(&r)) return true;
+	omng_mac_fmt(r.mac, raw, false);
+	return netdev_mac_set(dev, raw);
 }
 
 void co_knob_lct_mac(void)

@@ -244,7 +244,7 @@ bool jv_str(struct jv v, char *out, u32 cap)
 			case 'u': {
 				char b[4];
 				u32 used = 0, nb = jv_esc_utf8(v.p + i + 1, v.p + v.n - 1, b, &used);
-				if (!nb || o + nb >= cap) return false;
+				if (!nb || o + nb >= cap) goto cut;
 				memcpy(out + o, b, nb);
 				o += nb;
 				i += used;
@@ -253,11 +253,14 @@ bool jv_str(struct jv v, char *out, u32 cap)
 			default: c = e; break;
 			}
 		}
-		if (o + 1 >= cap) return false;
+		if (o + 1 >= cap) goto cut;
 		out[o++] = c;
 	}
 	out[o] = 0;
 	return true;
+cut:
+	out[o] = 0;   /* what fit, terminated: a caller that ignores false never reads past the buffer */
+	return false;
 }
 
 /*@ BYTES CARRIED AS CHARACTERS — the inverse of a writer that puts each byte of a byte field into a JSON string as the character of

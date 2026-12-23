@@ -54,13 +54,12 @@ const LOGIN_USER = 'omci-agent';
 const TMP = '/tmp';
 const SECS = 28;
 const REPLY_MAX = 512 * 1024;
-const READ = [ 'help', 'status', 'state', 'events', 'trace', 'live', 'get', 'history', 'report', 'issue', 'inspect', 'wait', 'telemetry', 'model_report' ];
-// the monitoring object's methods: read verbs that answer while the API is off, taking no caller words (agent_ref_check.py V)
+const READ = [ 'help', 'status', 'state', 'events', 'trace', 'live', 'get', 'history', 'report', 'inspect', 'wait', 'telemetry', 'model_report' ];
 const MONITOR = [ 'telemetry' ];
 const MON_TOKEN = (getenv('OMNG_AGENT_ROOT') ?? '') + '/etc/omci_monitor.token';
 const MON_USER = 'omci-monitor';
-const WRITE = [ 'try', 'confirm', 'revert', 'extend', 'do', 'run' ];
-// the methods that take a `stdin` text (W1264): try (profile:-) — nothing else reads standard input
+const WRITE = [ 'try', 'confirm', 'revert', 'extend', 'do', 'run', 'issue' ];
+// the methods that take a `stdin` text: try (profile:-) — nothing else reads standard input
 const STDIN_VERBS = { try: true };
 
 function refusal(code, error) {
@@ -195,21 +194,41 @@ function mon_token_of(st) {
 	return match(t, /^[0-9a-f]{32}$/) ? t : null;
 }
 
-// the page's answer from `omng agent status --json`
-function page_of(st, addr, last) {
+// the open experiment as the pages read it: status's summary (its time left and verdict, read now) and, when the journal's status
+// document describes the same experiment, who opened it, its note and its changes (a credential's value hidden there) — what
+// the pages tell their own trials by (the ONT Profile page's note, an imported profile's) and list
+function open_of(st) {
+	const o = st.open;
+	if (type(o) != 'object')
+		return null;
+	let d = null;
+	try { d = json(readfile(AGENT_DOC) ?? ''); } catch (e) { d = null; }
+	const v = (type(d) == 'object' && type(d.agent) == 'object') ? d.agent.open : null;
+	if (type(v) != 'object' || v.id != o.id)
+		return o;
+	return { ...o, by: v.by ?? null, note: v.note ?? null, started_s: v.started_s ?? null, changes: v.changes ?? null };
+}
+
+// the pages' answer from `omng agent status --json`. keys: the caller may have the two logins' keys (page_keys, in the write half
+// of the ACLs) — the copy-paste prompt with the agent's own login, and the monitoring key. Without keys (page, in the read half)
+// the answer holds no prompt and no key: a login that may only read must never obtain one that may write
+function page_of(st, addr, last, keys) {
 	const hist = (type(st.history) == 'array') ? slice(st.history, -last) : [];
-	const tok = token_of(st);
-	const prompt = sprintf(PROMPT_HEAD, addr) + (tok ? sprintf(PROMPT_LOGIN, addr, LOGIN_USER, tok, addr) : sprintf(PROMPT_NOLOGIN, addr, addr)) +
-		PROMPT_TAIL;
-	return { ok: st.ok === true, enabled: st.enabled === true, http: st.http === true, prompt: prompt, login: st.login ?? null,
+	let prompt = null;
+	if (keys) {
+		const tok = token_of(st);
+		prompt = sprintf(PROMPT_HEAD, addr) + (tok ? sprintf(PROMPT_LOGIN, addr, LOGIN_USER, tok, addr) : sprintf(PROMPT_NOLOGIN, addr, addr)) +
+			PROMPT_TAIL;
+	}
+	return { ok: st.ok === true, enabled: st.enabled === true, http: st.http === true, keys: keys, prompt: prompt, login: st.login ?? null,
 		guide_path: st.guide_path ?? '/usr/share/omci-ng/agent/GUIDE.md', guide_method: 'omci.agent help {"args":["--all"]}',
-		open: st.open ?? null, attempts_24h: st.attempts_24h ?? null, timer: st.timer ?? null,
-		monitor: { enabled: st.monitor?.enabled === true, ready: st.monitor?.ready === true, user: MON_USER, token: mon_token_of(st),
-			url: sprintf('http://%s/ubus', addr), object: 'omci.monitor', method: 'telemetry' },
+		open: open_of(st), attempts_24h: st.attempts_24h ?? null, timer: st.timer ?? null,
+		monitor: { enabled: st.monitor?.enabled === true, ready: st.monitor?.ready === true, user: MON_USER,
+			token: keys ? mon_token_of(st) : null, url: sprintf('http://%s/ubus', addr), object: 'omci.monitor', method: 'telemetry' },
 		history: hist, error: (st.ok === true) ? null : (st.error ?? 'no status') };
 }
 
-function page(req, a) {
+function page(req, a, keys) {
 	let addr = (type(a.address) == 'string' && match(a.address, /^[A-Za-z0-9.:\[\]-]{1,64}$/)) ? a.address : null;
 	if (!addr) {
 		const c = cursor();
@@ -218,7 +237,7 @@ function page(req, a) {
 		addr = split('' + addr, '/')[0];
 	}
 	const last = (type(a.last) == 'int' && a.last > 0 && a.last <= 10) ? a.last : 10;
-	return deferred(req, 'status', [], null, (st) => page_of(st, addr, last));
+	return deferred(req, 'status', [], null, (st) => page_of(st, addr, last, keys));
 }
 
 
@@ -230,7 +249,8 @@ function mon_method(verb) {
 const methods = {};
 for (let v in [ ...READ, ...WRITE ])
 	methods[v] = method(v);
-methods.page = { args: { address: 'address', last: 10 }, call: function(req) { return page(req, req.args ?? {}); } };
+methods.page = { args: { address: 'address', last: 10 }, call: function(req) { return page(req, req.args ?? {}, false); } };
+methods.page_keys = { args: { address: 'address', last: 10 }, call: function(req) { return page(req, req.args ?? {}, true); } };
 const monitor = {};
 for (let v in MONITOR)
 	monitor[v] = mon_method(v);

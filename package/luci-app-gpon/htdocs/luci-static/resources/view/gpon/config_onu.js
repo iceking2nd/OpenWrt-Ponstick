@@ -169,6 +169,7 @@ const ONU_MODE = {
 	"start_offset_learn": {},
 	"olt_fw_guard": { "def": [ null, "1" ] },
 	"power_saving": {},
+	"power_level": {},
 	"disable_rx_los_status": { "def": [ "1" ] },
 	"ignore_rx_loss": { "def": [ null, "0" ] },
 	"sn_power_cycling": { "def": [ null, "0" ] },
@@ -191,6 +192,7 @@ const ONU_MODE = {
 	"a0_date_code": { "uci": "sfp_eeprom.default" },
 	"write_protect": { "uci": "sfp_eeprom.default" },
 	"failsafe_delay": {},
+	"line": {},
 	"totalrebootwait": {},
 	"totalreboottry": {},
 	"total_lct_try": {},
@@ -263,8 +265,8 @@ return view.extend({
 	load: function() {
 		const sfpJson = L.resolveDefault(fs.read('/var/run/omci-ng/sfp_i2c.json').then(JSON.parse), null);
 		return Promise.all([
-			uci.load('gpon'),
-			L.resolveDefault(gpon.callIdentityNotice(), null),         /* W1345: the one-time notice of the identity settings an update reset */
+			gpon.loadSettings(),
+			L.resolveDefault(gpon.callIpHost(), null),
 			L.resolveDefault(gpon.callApplyCaps(), {}),
 			sfpJson,                                                    /* IO4: what the router reads */
 			L.resolveDefault(network.getNetwork('mgmt'), null),   /* #604: the managed mgmt interface, to show its live address */
@@ -282,11 +284,13 @@ return view.extend({
 			L.resolveDefault(gpon.callMibTemplates(), {}),
 			L.resolveDefault(network.getNetwork('lct_vlan'), null),
 			L.resolveDefault(network.getNetwork('lan'), null),
-			L.resolveDefault(gpon.callIpHost(), null)
+			L.resolveDefault(fs.read('/var/run/omci-ng/monitor.json').then(JSON.parse), null)
 		]);
 	},
 
 	render: function(data) {
+		if (!data[0])
+			return gpon.settingsNotice(this);
 		const caps = data[2] || {};
 		const eff = function(key, trigger) { return gpon.applyEffect(caps, key, trigger); };
 		const restarts = function(key) { return eff(key) === 'reregister'; };   /* TASKS #620: omcid re-registers in-process */
@@ -626,7 +630,7 @@ return view.extend({
 		 * an empty one presents the base's own sample — R3); Expert mode adds the changes to the profile and its sharing. Under each
 		 * label field: what omcid presents NOW (luci.gpon identity, from omcid.json). No o.default on a label field: an absent value
 		 * is shown empty (it means the base's or omcid's own), never as a value that is not stored. */
-		const idr = data[1] || {};
+		const idr = {};
 		const idOmcid = idr.omcid || {};
 		const idLib = idr.library || {};
 		const ID_DEFAULT = { vendor_id: 'SPGA', equipment_id: 'SPGMAC' };   /* omcid's own over an empty EEPROM field */
@@ -865,7 +869,7 @@ return view.extend({
 		 * its home); "hidden from the OLT" while the MIB shows the OLT no IP host, "not known now" without omcid's answer. Its name
 		 * is the tables' row (key_forms), its help the option's (K): without the tables the row is not drawn (no text of its own) */
 		const ipRow = rowOfUci('network.host_dev.macaddr');
-		const ipNow = data[16] || {};
+		const ipNow = data[1] || {};
 		o = s.taboption('ident', form.DummyValue, '_ident_iphost', ipRow ? ipRow.name : null);
 		if (!ipRow)
 			o.render = function() { return E('div', { 'hidden': '', 'data-name': '_ident_iphost' }); };
@@ -1426,8 +1430,15 @@ return view.extend({
 		o.default = 'never';
 		o.rmempty = true;
 
-		/* (W1234, W1231 C1: the compatibility switches — gpon.onu.omci_iop_mask — are on GPON › ONT Profile, the one editor of what
-		 * the OLT sees beyond the label values; failsafe_delay, the other hidden setting of TASKS #486 P6 here, stays below) */
+		/* what the module does with the OLT's transmit power-level requests: mod_onu's power_level, applied live by config_onu's
+		 * knob (co_knob_power_level). Stored absent = olt (follow the OLT, the original firmware's), 'normal' =
+		 * the laser stays at full power. The help is the option's own text (the module's table) */
+		o = s.taboption('advanced', form.Flag, 'power_level', _('Ignore the OLT\'s transmit power level'), K('gpon.onu.power_level'));
+		o.enabled = 'normal';
+		o.disabled = 'olt';
+		o.default = 'olt';
+		o.rmempty = true;
+
 
 		o = s.taboption('advanced', form.Flag, 'disable_rx_los_status', _('LAN Always Enabled'), _('Keep the LAN link up whatever the fibre state. Applied immediately, no reboot.'));
 		T(o, isPrx300
@@ -1832,13 +1843,16 @@ return view.extend({
 			return gpon.omcidRestartNow();
 		};
 
-		/* gpon.onu.failsafe_delay (TASKS #486 P6, K48): omcid.sh sleeps this long before the boot's FIRST omcid only (no
-		 * /var/run/omci-ng/omcid.json yet, TASKS #620) — a later start (the monitor's process restart) does not wait; declared
-		 * next_boot */
-		o = s.taboption('advanced', form.Value, 'failsafe_delay', _('Delay Before Registering'), _('Seconds the module waits at boot before it starts communicating with the OLT. Empty or 0 = no wait.'));
+		o = s.taboption('advanced', form.Value, 'failsafe_delay', _('Delay Before Registering'), _('Seconds the PON line stays down after a start, while the network port, SSH and this web interface already work: time to undo a setting. At least 5. Empty or 0 = no delay.'));
 		o.placeholder = '0';
 		o.validate = gpon.vKey('gpon.onu.failsafe_delay');
 		T(o, K('gpon.onu.failsafe_delay'));
+
+		o = s.taboption('advanced', form.Flag, 'line', _('Take the PON line down'), K('gpon.onu.line'));
+		o.enabled = 'off';
+		o.disabled = 'on';
+		o.default = 'on';
+		o.rmempty = true;
 
 		/* ---------------------------------------------------------------- automatic maintenance */
 		/* gpon.onu.vlandebug: the monitor logs each command it runs (its first few runs after start-up), stock2's switch */
@@ -1874,8 +1888,12 @@ return view.extend({
 		o = s.taboption('maint', form.Flag, 'disable_sigstatus', _('Fibre Loss Check Off'), _('Switches off the fibre-loss check, and with it "Restore Defaults After 5 Signal Losses".'));
 		T(o, K('gpon.onu.disable_sigstatus'));
 
-		/* DECISIONS.md D1; only '1' switches it on */
-		o = s.taboption('maint', form.Flag, 'los_restore', _('Restore Defaults After 5 Signal Losses'), _('After 5 fibre losses within the window below, restore the default settings and reboot: the address returns to 192.168.1.10 and the root password is removed. Off by default.'));
+		const monLos = (data[16] && data[16].monitor && data[16].monitor.los) || null;
+		const rsAddr = (monLos && typeof monLos.restore_address === 'string' && monLos.restore_address !== '') ? monLos.restore_address : null;
+		const rsMask = (monLos && typeof monLos.restore_netmask === 'string' && monLos.restore_netmask !== '') ? monLos.restore_netmask : null;
+		o = s.taboption('maint', form.Flag, 'los_restore', _('Restore Defaults After 5 Signal Losses'), (rsAddr && rsMask)
+			? _('After 5 fibre losses within the window below, restore the default settings and reboot: the module then answers on %s (netmask %s, no gateway) and the root password is removed. Off by default.').format(rsAddr, rsMask)
+			: _('After 5 fibre losses within the window below, restore the default settings and reboot: the address returns to the default and the root password is removed. Off by default.'));
 		T(o, K('gpon.onu.los_restore'));
 
 		o = s.taboption('maint', form.Value, 'los_restore_window', _('Signal-Loss Window'), _('Seconds, 10-86400; default 600.'));

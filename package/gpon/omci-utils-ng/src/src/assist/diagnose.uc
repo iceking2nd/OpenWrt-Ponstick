@@ -159,10 +159,11 @@ function paths(root) {
 		root: r,
 		run: r + '/var/run/omci-ng',
 		ngd: r + '/var/run/omci-ng/ngd.json',
-		omcid_doc: r + '/var/run/omci-ng/omcid.json',      // TASKS #619: our omcid's configuration as applied (STATUS_SCHEMA §24)
-		persona_doc: r + '/var/run/omci-ng/persona.json',  // W1408: our omcid's identity in force, `persona` (STATUS_SCHEMA §24.1)
-		oltreq: r + '/var/run/omci-ng/olt_requests.json',   // TASKS #622: omcid's record of the OLT's ME 158 / ME 7 requests
-		omci_stats: r + '/var/run/omci-ng/omci_stats.json', // TASKS #632 N2.7: omcid's OMCI counters (ngd.json `omci` until then)
+		omcid_doc: r + '/var/run/omci-ng/omcid.json',      // our omcid's configuration as applied
+		persona_doc: r + '/var/run/omci-ng/persona.json',  // our omcid's identity in force, `persona`
+		oltreq: r + '/var/run/omci-ng/olt_requests.json',   // omcid's record of the OLT's ME 158 / ME 7 requests
+		uboot_env: r + '/var/run/omci-ng/uboot_env.json',   // the boot loader settings' two copies and this start's writes of them
+		omci_stats: r + '/var/run/omci-ng/omci_stats.json',
 		events: r + '/var/run/omci-ng/events.json',
 		monitor: r + '/var/run/omci-ng/monitor.json',
 		sfp: r + '/var/run/omci-ng/sfp_i2c.json',
@@ -788,7 +789,9 @@ function collect(opts) {
 			d.alive = alive(P, d.pid);
 		inp.oltreq = d;
 	}
-	// TASKS #632 N2.7: omcid's omci_stats.json — the OMCI message counters, the newest refusals and the set-up's refusal tally
+	// uboot_env.json: `state` ok | write_failed | copy_bad | unreadable; its writers are one-shot programs, so
+	// it has no `alive`, and its absence is no missing input
+	inp.uboot_env = doc(P.uboot_env, 'uboot_env', rd);
 	{
 		const d = doc(P.omci_stats, 'omci_stats', rd);
 		if (d != null) {
@@ -863,6 +866,90 @@ function collect(opts) {
 	// the wall clock the guard log's times are in (date +%s); a test pins it (OMCI_ASSIST_WALL_S) so documents compare
 	inp.wall_s = opts.wall_s ?? (match(getenv('OMCI_ASSIST_WALL_S') ?? '', /^[0-9]+$/) ? int(getenv('OMCI_ASSIST_WALL_S')) : time());
 	return inp;
+}
+
+// THE KEY OF events.json (omci_ngd's driver events): what this file reads of that document, as text — the PLOAM state (current,
+// since_ms), the ONU-ID the GTC reports, every timeline entry (mono_ms, state, previous, source) and the PLOAM entries (the ring,
+// then the kept entries: ploam_facts' order) of the types some reader here uses, with the members it uses. On a line in service
+// omci_ngd rewrites the document every few seconds — its counters, its clock, the periodic PLOAM types merging into their
+// entries — and an OLT re-sends Upstream_Overhead and Extended_Burst_Length every 10-20 s as new entries: none of that changes
+// this text, so a kept diagnosis outlives those writes. ⚠ Every reader of events.json in this file is marked "named by
+// events_key": a member read but not named here is served stale until the caller's age bound ends. Serial_Number_ONU's ident
+// (this unit's serial) is never part of the key: its run's last_ms and count move with it.
+// type -> 'all' (every entry: dir, mono_ms, onu_id, info), 'run' (and its last_ms, count: password_refused's answers, the serial
+// sent), 'self' (as 'all', the entries addressed to this module alone: target=self — the readers take no other), 'last' (the last
+// entry of the type in that order, its dir and info: find_header_clip's values)
+const TARGET_SELF_RE = /target=self/;       // a PLOAM entry addressed to this module (omci_ngd's decode)
+const EVENTS_KEY_PLOAM = { 'Serial_Number_ONU': 'run', 'Password': 'run', 'Assign_ONU-ID': 'self', 'Deactivate_ONU-ID': 'all',
+	'Disable_Serial_Number': 'all', 'Assign_Alloc-ID': 'all', 'Upstream_Overhead': 'last', 'Extended_Burst_Length': 'last' };
+function events_key(s) {
+	if (type(s) != 'object')
+		return 'none';
+	const tl = [], pl = [], last = {};
+	for (let t in (type(s.timeline) == 'array') ? s.timeline : [])
+		if (type(t) == 'object')
+			push(tl, [ t.mono_ms, t.state, t.previous, t.source ]);
+	for (let r in [ 'ploam', 'ploam_kept' ])
+		for (let e in (type(s[r]) == 'array') ? s[r] : []) {
+			const how = (type(e) == 'object') ? EVENTS_KEY_PLOAM[e.name] : null;
+			if (how == 'last')
+				last[e.name] = [ e.dir, e.info ];
+			else if (how == 'self' && !match(e.info ?? '', TARGET_SELF_RE))
+				continue;
+			else if (how != null)
+				push(pl, (how == 'run') ? [ e.dir, e.name, e.mono_ms, e.onu_id, e.info, e.last_ms, e.count ]
+				                        : [ e.dir, e.name, e.mono_ms, e.onu_id, e.info ]);
+		}
+	return sprintf('%J', [ dig(s, 'ploam_state', 'current'), dig(s, 'ploam_state', 'since_ms'), dig(s, 'gtc', 'onu_id'), tl, pl,
+		last['Upstream_Overhead'], last['Extended_Burst_Length'] ]);
+}
+
+// THE IDENTITY OF collect()'s INPUTS that are files: every file it reads (its path, inode, size and mtime; "-" when absent) and,
+// for each status document, whether the process it names still runs — the same diagnosis is due while this text is unchanged
+// and the time-dependent inputs (the clock, omci_ngd's live samples, the two ticking documents below, the GEM map in opts) are
+// the same. A caller that keeps a
+// diagnosis keys it on this and bounds its age itself. No value of a file is read but a document's pid (from its envelope's head)
+// and, of events.json, what events_key names
+const FP_PID_RE = /"pid": *([0-9]+)/;
+function fingerprint(opts) {
+	opts = opts ?? {};
+	const P = paths(opts.root ?? getenv('OMCI_ASSIST_ROOT') ?? '');
+	const id = function(f) {
+		const st = fs.stat(f);
+		return st ? sprintf('%s %d/%d/%d', f, st.inode, st.size, st.mtime) : f + ' -';
+	};
+	// the two documents their writers rewrite every few seconds (the monitor's and the EEPROM daemon's samples) are
+	// time-dependent inputs like the clock: keyed by their presence and their writer alone, their content bounded by the
+	// caller's age limit — keyed by their stats they would end every kept diagnosis within seconds
+	const ticking = {};
+	ticking[P.monitor] = true;
+	ticking[P.sfp] = true;
+	let k = '';
+	for (let f in [ P.ngd, P.events, P.monitor, P.sfp, P.oltreq, P.omci_stats, P.omcid_doc, P.persona_doc ]) {
+		let head = null, what = null;
+		if (f == P.events) {
+			// (read whole: the members events_key names; a text that is no document keys as such)
+			const t = fs.readfile(f);
+			let d = null;
+			try { d = (type(t) == 'string') ? json(t) : null; } catch (e) { d = null; }
+			head = t;
+			what = (t == null) ? f + ' -' : f + ' ' + events_key((type(d) == 'object') ? d.ngd_events : null);
+		} else {
+			const h = fs.open(f, 'r');
+			head = h ? h.read(256) : null;
+			if (h)
+				h.close();
+			what = ticking[f] ? f + (h ? ' +' : ' -') : id(f);
+		}
+		const m = match(substr(head ?? '', 0, 256), FP_PID_RE), pid = m ? int(m[1]) : null;
+		k += what + ((pid != null && alive(P, pid)) ? sprintf(' %d;', pid) : ' -;');
+	}
+	for (let f in [ opts.service_map ?? P.service_map, P.uboot_env, P.live_inv, P.library, P.trace_ring, P.trace_cli, P.guard_log,
+			P.uci_dir + '/gpon', '/tmp/.uci/gpon', P.tmp + '/.omci_assist_uci/gpon', P.state, P.agent_open, P.config_onu,
+			P.root + '/etc/mibs', opts.trace ])
+		if (f != null)
+			k += id(f) + ';';
+	return k;
 }
 
 // ======================================================================================================== the stages
@@ -3784,6 +3871,29 @@ function find_refused(inp, out) {
 		{ tier: 0, kind: 'none', label_code: 'fix.none', label: null }));
 }
 
+// THE BOOT LOADER SETTINGS' COPIES (uboot_env.json `state`; `ok` says nothing): of no connection stage, so
+// `stage` is null, and no fix — nothing the assistant could set repairs a flash block. A board that keeps ONE copy (a single entry
+// in `copies`) must not be restarted once a write failed: what is there may not start it again
+const BOOT_SETTINGS = {
+	copy_bad: { severity: 'warn', text: 'Only one good copy of the boot settings is left',
+		detail: 'The second copy is damaged and could not be written again. Nothing is lost: the module uses the good one. Make a backup now (System > Backup / Flash Firmware), keep it on a PC, and do not switch or resize the boot slots.' },
+	write_failed: { severity: 'warn', text: 'A change could not be stored in the boot settings',
+		detail: 'The flash did not take the last write; the module keeps running on the copy it has. Make a backup now (System > Backup / Flash Firmware) and keep it on a PC. Then restart the module once. If this message comes back, do not switch or resize the boot slots, and send us a PON Logger report.' },
+	write_failed_one: { severity: 'err', text: 'A change could not be stored in the boot settings',
+		detail: 'This module keeps its boot settings only once, and the flash did not take the last write. Do not restart or unplug it. Make a backup now (System > Backup / Flash Firmware), keep it on a PC, then send us a PON Logger report.' },
+	unreadable: { severity: 'err', text: 'The boot settings cannot be read',
+		detail: 'Do not restart or unplug the module: it may not start again. Make a backup now (System > Backup / Flash Firmware), then send us a PON Logger report.' }
+};
+function find_boot_settings(inp, out) {
+	const u = inp.uboot_env ? inp.uboot_env.s : null, state = dig(u, 'state');
+	const copies = (type(dig(u, 'copies')) == 'array') ? length(u.copies) : null;
+	if (type(state) != 'string')
+		return;
+	const w = BOOT_SETTINGS[(state == 'write_failed' && copies == 1) ? 'write_failed_one' : state];
+	if (w)
+		push(out, finding('fw.boot_settings', w.severity, null, 'fw.boot_settings', { state: state, copies: copies }, w.text, w.detail));
+}
+
 function find_guard(inp, out) {
 	const g = inp.gpon;
 	const log = inp.guard_log;
@@ -3929,12 +4039,19 @@ function rescue_stuck(stages) {
 const SOURCE_BY = { uci: 'you', unit: 'you', profile: 'you', persona: 'model', model: 'model', family: 'model', auto: 'module',
 	module: 'module', line: 'auto' };   // (W1462 AO2: `line` = learned on this line by the module's own repair)
 
+function omcc_presented(om) {
+	const p = dig(om, 's', 'omcc_version', 'presented');
+	return (type(p) == 'int') ? p : dig(om, 's', 'omcc_version', 'value');
+}
+
 // the value in force of an option omcid resolves, and whose it is: { value, from } | null (the stored option only)
 function rescue_in_force(inp, key) {
 	const opt = split(key, '.')[2];
 	if (key == 'gpon.onu.omcc_version') {
-		const o = dig(live(inp, 'omcid'), 's', 'omcc_version');
-		return (type(o) == 'object' && type(o.value) == 'int') ? { value: '' + o.value, from: o.source } : null;
+		const om = live(inp, 'omcid'), v = omcc_presented(om), o = dig(om, 's', 'omcc_version');
+		// (`module`: no layer states a version, the OLT reads the one omcid runs — whose that is, `source` says)
+		const from = (o?.presented_from && o.presented_from != 'module') ? o.presented_from : o?.source;
+		return (type(v) == 'int') ? { value: '' + v, from: from } : null;
 	}
 	const f = (substr(key, 0, 9) == 'gpon.onu.') ? in_force(inp, 'shape.' + opt) : null;
 	return f ? { value: (f.value == null) ? null : '' + f.value, from: f.from } : null;
@@ -4139,13 +4256,6 @@ function mark_untested(inp, findings) {
 // and a MIB upload of this boot no later than the newest deactivation (omcid.json mib_state). Its fix: the OMCC version 128,
 // on trial (gpon.onu.omcc_version is part of what the OLT sees)
 const DEACT_OMCC_WANT = 128;
-// W1462 AO4: THE OMCC VERSION THE OLT READS — omcid.json omcc_version.presented (omcid's one statement: the identity's cell in
-// force, else the version run); an omcid before it: the option's value, as before
-function omcc_presented(om) {
-	const p = dig(om, 's', 'omcc_version', 'presented');
-	return (type(p) == 'int') ? p : dig(om, 's', 'omcc_version', 'value');
-}
-// W1462 AO: the module's own try of 128 on this line that did not hold (its record: reverted / failed) — one evidence line
 function auto_tried(inp) {
 	const r = auto_rec(inp);
 	if (!r || (r.outcome != 'reverted' && r.outcome != 'failed'))
@@ -4284,20 +4394,21 @@ function diagnose(inp) {
 		find_services(inp, findings);                  // TASKS #672: the Service Map's delivery verdicts and conflicts
 		find_mgmt(inp, findings);
 	}
-	find_reset_loop(inp, findings, rl, olt_vendor);    // W943
-	const dl = deact_loop(inp);                        // TASKS #697 (W1096): the deactivation loop (assist.json `loops`)
-	find_deact_omcc(inp, findings, dl);                // W1461 LR1: that loop on a Huawei OLT, at another OMCC version than 0x80
-	find_deact_loop(inp, findings, dl);                // W1462 AO (B): any other deactivation loop, said as the OLT's decision
-	find_host_serial(inp, findings);                   // #597 FD3 / IO5 (W771)
-	find_ranging_loop(inp, findings);                  // #599 FD5 (W774): a repeated O4->O2 ranging loop
-	find_header_clip(inp, findings);                   // #599 W773 §4.8: the upstream burst-preamble budget over 1024 bits
-	find_alloc_reorder(inp, findings);                 // #599 W773 §5: a re-ranging whose Assign_Alloc-ID order changed
-	find_omcid(inp, findings);                         // TASKS #583
-	find_persona(inp, findings);                       // TASKS #687: answering the OLT as an OEM device
-	find_accepted(inp, findings);                      // TASKS #689: the default policy's requests answered done, not carried out
-	find_refused(inp, findings);                       // W1079: the writes the module drives and could not fit
-	find_persona_table(inp, findings);                 // W1303: the device in force could not be used (its OEM table)
-	find_router_advice(inp, findings, omci.state == 'ok' || omci.state == 'warn');   // the router plan (W1279): shown, never applied
+	find_reset_loop(inp, findings, rl, olt_vendor);
+	const dl = deact_loop(inp);                        // the deactivation loop (assist.json `loops`)
+	find_deact_omcc(inp, findings, dl);
+	find_deact_loop(inp, findings, dl);
+	find_host_serial(inp, findings);
+	find_ranging_loop(inp, findings);
+	find_header_clip(inp, findings);
+	find_alloc_reorder(inp, findings);
+	find_omcid(inp, findings);
+	find_persona(inp, findings);                       // answering the OLT as an OEM device
+	find_accepted(inp, findings);                      // the default policy's requests answered done, not carried out
+	find_refused(inp, findings);                       // the writes the module drives and could not fit
+	find_persona_table(inp, findings);                 // the device in force could not be used (its OEM table)
+	find_router_advice(inp, findings, omci.state == 'ok' || omci.state == 'warn');   // the router plan: shown, never applied
+	find_boot_settings(inp, findings);
 	find_guard(inp, findings);
 	find_loid(inp, findings);                     // TASKS #656: the OLT rejected the LOID (its own verdict)
 	find_remote_control(inp, findings);           // TASKS #600: an OLT tried a remote-control ME

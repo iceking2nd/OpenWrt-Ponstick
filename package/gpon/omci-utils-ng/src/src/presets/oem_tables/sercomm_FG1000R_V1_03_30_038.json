@@ -6,7 +6,7 @@
  "sha256": "b9f506614d2d99fb17468b55ba5b14e8d034cd296b6c8f4ccdb9addc03ce7a21",
  "src": "DATA: port_scoping/scripts/realtek_oem_tables.py --oem-tables (each plugin's mibTable_init read statically: TableInfo / AttrInfo / DefRow; the gates; omci_app's rules with their addresses) — W1323. The sha256 is the PLUGIN SET's (the tool's KEY); image firmware_stash/incoming/sercomm_fg1000r_ubi/ubi_r0.tgz",
  "attrs_whole": true,
- "classes_whole": false,
+ "classes_whole": true,
  "std_types": {
   "0": "every table a plugin registers: Realtek's omci_app keeps one table per class and no OLT mode"
  },

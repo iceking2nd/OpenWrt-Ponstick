@@ -141,7 +141,7 @@ function injectStyle() {
 
 return view.extend({
 	load: function() {
-		return Promise.all([ L.resolveDefault(callMap(), null), gpon.loadMode() ]);
+		return Promise.all([ L.resolveDefault(callMap(), null), gpon.loadMode(), L.resolveDefault(gpon.callStatus(), null) ]);
 	},
 
 	slotLabel: function(s) {
@@ -231,8 +231,10 @@ return view.extend({
 					P(_('Redundant U-Boot boot settings stored across ubootconfigA and ubootconfigB. Factory optical calibration lives separately on mtd4.')));
 			}
 			else {
-				kids.push(E('h3', {}, [ _('env — the boot settings') ]),
-					this.expert ? this.ft.envArea() : P(_('The boot settings, this module\'s optical calibration and its identity. Download a copy and keep it.')));
+				kids.push(E('h3', {}, [ _('env — the boot settings') ]));
+				if (this.boot)
+					kids.push(E('p', { 'data-boot-settings': this.boot.level }, [ E('strong', {}, [ this.boot.title ]), E('br'), this.boot.text ]));
+				kids.push(this.expert ? this.ft.envArea() : P(_('The boot settings, this module\'s optical calibration and its identity. Download a copy and keep it.')));
 			}
 			const row = [ dl ];
 			if (this.expert)
@@ -557,10 +559,8 @@ return view.extend({
 		this.ft = ppf.tools({ running: running, isPrx: this.isPrx, slotText: function(s) { return self.slotLabel(s); },
 			onAttention: function(a) { self.select(a === 'env' ? 'uboot_env' : a); } });
 		const other = (part(m, 'image1') && !part(m, 'image1').alias_of) ? ((running === 0) ? 'image1' : 'image0') : 'image0';
-		this.sel = (running == null) ? null : other;
-		/* the boot settings area is read at once (Expert mode, where its panel has the area), so onAttention above can select env
-		   when it needs attention (a damaged copy, a run or its result, the backup steps started) — W952: built only on a click,
-		   the area never asked before the user had already opened it */
+		this.boot = gpon.bootSettings((data[2] || {}).boot_settings);
+		this.sel = (!this.isPrx && this.boot && part(m, 'uboot_env')) ? 'uboot_env' : (running == null) ? null : other;
 		if (this.expert && this.map && !this.isPrx)
 			this.ft.envArea();
 

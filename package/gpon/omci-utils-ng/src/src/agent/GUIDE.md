@@ -2,31 +2,30 @@ omng agent: API for an AI agent on this GPON ONT SFP module (a Lantiq FALC ON st
 RULE: change the module ONLY via `omng agent try` (a trial: reverts by itself unless `omng agent confirm`). A refusal that needs the owner's consent (rc 3: a one-way door, a re-registration limit) says what to ask the owner, the sentence to tell them, then the flag: pass it only after the owner agrees.
 Read topics: omng agent help TOPIC[,TOPIC...] (--all = all; --json). HTTP: omci.agent help {"args":["TOPIC"]}. Index (L: topic bytes scope):
 start 2662 the first calls and the last ones (workflow)
-actions 9015 every LuCI button and the agent's call that does the same: route, door, undo
-about 6451 what the module is: two sides, five stages, who does what
-inspect 5807 read-only programs (beyond get): what each shows, its arguments; run with omng agent inspect
-verbs 27598 every verb: arguments, options, exit codes, reply codes, side effects
+actions 9251 every LuCI button and the agent's call that does the same: route, door, undo
+about 6635 what the module is: two sides, five stages, who does what
+inspect 5898 read-only programs (beyond get): what each shows, its arguments; run with omng agent inspect
+verbs 27815 every verb: arguments, options, exit codes, reply codes, side effects
 exit 1655 exit codes and the reply envelope
-profile 21735 the module's identity to the OLT (the profile): base, family, changes, whose value, row grammar, fields
-reset 4270 identity settings an upgrade or restore reset or kept: names, where each is set now
-targets 4466 what get reads and try writes (TARGET grammar)
-safety 24016 the trial: what reverts it, verdicts, doors, attempt limit, privacy
-keys 11360 every option of the module's registry: effect of a change, owner, format
-keys.meaning 21042 what each option of the registry means (and its default)
-keys.guide 45487 when to change an option, what to read after, what a wrong value costs; every bit of a bit option
-keys.rescue 7231 the last-resort settings: the ladder step, the two sentences, the findings that propose each
-docs 10267 every status document: what it holds, source, writer, cadence (fields: doc.NAME)
+profile 20957 the module's identity to the OLT (the profile): base, family, changes, whose value, row grammar, fields
+targets 4661 what get reads and try writes (TARGET grammar)
+safety 24520 the trial: what reverts it, verdicts, doors, attempt limit, privacy
+keys 11410 every option of the module's registry: effect of a change, owner, format
+keys.meaning 21588 what each option of the registry means (and its default)
+keys.guide 47103 when to change an option, what to read after, what a wrong value costs; every bit of a bit option
+keys.rescue 8075 the last-resort settings: the ladder step, the two sentences, the findings that propose each
+docs 10836 every status document: what it holds, source, writer, cadence (fields: doc.NAME)
 events 4095 omng agent events: every kind and its fields
-assist 19385 the Connection assistant's codes: stages, findings, evidence, fixes, results
-diagnose 18274 symptom -> what to read -> what it means (analysis order: light, registration, OMCI, services, traffic)
-issue 3145 drafting a GitHub issue for the firmware's maintainers (omng agent issue)
-http 3522 the same API over HTTP (no ssh): login, call, methods, the error codes you meet
+assist 19452 the Connection assistant's codes: stages, findings, evidence, fixes, results
+diagnose 19467 symptom -> what to read -> what it means (analysis order: light, registration, OMCI, services, traffic)
+issue 3434 drafting a GitHub issue for the firmware's maintainers (omng agent issue)
+http 3552 the same API over HTTP (no ssh): login, call, methods, the error codes you meet
 monitor 5557 the read-only monitoring key (Home Assistant, Prometheus): switch, login, the one call, examples
 model 3909 how well the module knows the ONT model in force (its fidelity), what it gathers by itself, and how the owner improves it
-files 2991 where things are on the module
-terms 2295 GPON / G.988 terms: O-states, PLOAM messages, OMCI actions and results, optic states
-me 3724 OMCI managed-entity class names (G.988) the recording decoder knows
-doc.NAME (bytes): doc.cred_change(695) doc.monitor(1248) doc.sfp_i2c(4492) doc.omci_ngd(927) doc.ngd_events(4228) doc.live(6818) doc.live_slow(5200) doc.live_inv(663) doc.qos_hw(1357) doc.vlan_hw(3164) doc.slot_inspect(775) doc.uboot_inspect(867) doc.mib(2783) doc.qos_prov(2041) doc.us_grant(1510) doc.mgmt_probe(1111) doc.flash_health(3528) doc.flash_test(1565) doc.flash_map(3230) doc.service_map(21997) doc.tv(6566) doc.slot_verify(1087) doc.omcid(8211) doc.persona(12822) doc.owner(941) doc.omci_stats(1868) doc.olt_requests(5905) doc.model_report(1698) doc.olt_asked(2367) doc.library(2517) doc.unit_env(754) doc.unit_env_vars(411) doc.unit_env_reset(754) doc.unit_env_envtest(776) doc.unit_env_calgate(395) doc.stick_id(4469) doc.boot(672) doc.assist(2696) doc.agent(2772) doc.drops(2816) doc.defs(7599)
+files 3680 where things are on the module
+terms 2346 GPON / G.988 terms: O-states, PLOAM messages, OMCI actions and results, optic states
+me 8275 OMCI managed-entity class names (G.988) the recording decoder knows
+doc.NAME (bytes): doc.uboot_env(679) doc.cred_change(672) doc.monitor(1409) doc.sfp_i2c(5221) doc.omci_ngd(904) doc.ngd_events(4205) doc.live(8054) doc.live_slow(5357) doc.live_inv(640) doc.qos_hw(2722) doc.vlan_hw(3134) doc.slot_inspect(752) doc.uboot_inspect(844) doc.mib(2755) doc.qos_prov(2018) doc.us_grant(1487) doc.mgmt_probe(1088) doc.flash_health(3505) doc.flash_test(1542) doc.flash_map(3207) doc.service_map(22984) doc.tv(6543) doc.slot_verify(1074) doc.omcid(8188) doc.persona(12799) doc.owner(918) doc.omci_stats(1845) doc.olt_requests(5882) doc.model_report(1675) doc.olt_asked(2344) doc.library(2494) doc.unit_env(731) doc.unit_env_vars(388) doc.unit_env_reset(731) doc.unit_env_envtest(753) doc.unit_env_calgate(372) doc.stick_id(4874) doc.boot(1142) doc.assist(2675) doc.agent(2749) doc.drops(2793) doc.defs(7583)
 
 [start] the first calls and the last ones (workflow)
 L: n step cmd why
@@ -62,6 +61,8 @@ luci.gpon.rescue_undo | Connection > Last-resort settings > Undo | run -- omci_a
 luci.gpon.guard_set | Connection > the firmware guard on / off | try uci:gpon.onu.olt_fw_guard=1|0 | trial | revert EID
 luci.gpon.uboot_apply | Boot loader > Apply | try env:NAME=V; a slot / wipe variable: run --accept-one-way=slot|wipe -- fw_setenv NAME V | trial; accept:slot / accept:wipe | revert EID (a run's fw_setenv too: run.save.env)
 luci.gpon.uboot_undo | Boot loader > Undo last change | revert EID (the agent's own change); LuCI's own undo: run --accept-one-way=slot -- config_onu uboot_undo | trial; accept:slot | -
+luci.gpon.uboot_value | Boot loader > Not known to this page > Show | get env:NAME | read | -
+omci.agent.page_keys | PON Logger > the text for the agent, the monitoring key | the owner's (help monitor: key) | owner | -
 luci.gpon.ui_mode_set | Simple / Expert switch | the owner's: LuCI's switch also swaps the menu (try uci:gpon.ui.expert=0|1 changes only the option) | owner | -
 luci.gpon.mib_refresh | MIB > Refresh | inspect -- omci_mib --json | read | -
 luci.gpon.clock_sync | Overview > set the module's clock from the browser | run -- date -u -s 'YYYY-MM-DD hh:mm:ss' (when a reply's clock.synced is false) | run | - (time moves on; NTP corrects it)
@@ -156,7 +157,7 @@ also omng agent get me:CLASS[.INST[.ATTR]] (one ME), get driver:onu VERB (a driv
 also omng gtop / omng otop are live screens (a tty): ssh only
 
 [verbs] every verb: arguments, options, exit codes, reply codes, side effects
-L: "v NAME KIND IMPL ARGS": KIND r=read w=write(API on; recorded) s=system-only (never call) o=the owner's (ssh only, never over HTTP); IMPL c=C program u=ucode. Indented: do=what; o=OPTION TYPE DEFAULT MEANING (TYPE f=flag, u:LO-HI=integer in that range (cfg:OPT = /etc/config/omci_agent main.OPT), s=text, s:N=text <= N chars, e:A|B=one of); rc=exit codes (help exit); c=reply `code` values; out=JSON reply members beside ok,code,error,rc ({} nested, [] list); fx=side effects. Every verb also takes --json (one JSON object on stdout) and --help.
+L: "v NAME KIND IMPL ARGS": KIND r=read w=write(API on; changes the module or sends from it; IMPL u: recorded) s=system-only (never call) o=the owner's (ssh only, never over HTTP); IMPL c=C program u=ucode. Indented: do=what; o=OPTION TYPE DEFAULT MEANING (TYPE f=flag, u:LO-HI=integer in that range (cfg:OPT = /etc/config/omci_agent main.OPT), s=text, s:N=text <= N chars, e:A|B=one of); rc=exit codes (help exit); c=reply `code` values; out=JSON reply members beside ok,code,error,rc ({} nested, [] list); fx=side effects. Every verb also takes --json (one JSON object on stdout) and --help.
 v help r c [TOPIC[,TOPIC...]]
  do no topic: the index (preamble + one line per topic); TOPIC: that topic; unknown topic: rc 2 naming the topics
  o --all f - every topic
@@ -215,12 +216,11 @@ v live r c -
  out source newest_seq samples seq[] t_ms[] wall[] m next_seq more
  fx none (it never starts the 1-s sampling a page starts). Sample i = seq[i] t_ms[i] wall[i] m[NAME][i], oldest first (null: not measured). more: --since next_seq. no-sampler: omci_ngd not running
 v get r c TARGET...
- do one row per target (help targets); credentials read in clear
- o --read-clears f - allow a read that changes the driver's state (a clear-on-read latch, a queue pop); without it such a read is rc 3 and the row says why
- rc 0 2 3 5 6
- c get usage needs-ack refused off internal
- out values[]{target,ok,exists,value,error,needs,known,secret,key,note,age_s,writer_running,sample_age_s,rc,reader}
- fx none unless --read-clears; worst row wins: usage > needs-ack > refused
+ do one row per target (help targets); credentials read in clear. A read that changes the driver's state (a clear-on-read latch, a queue pop) is refused, the row says why: it is a change, made with run (recorded)
+ rc 0 2 5 6
+ c get usage refused off internal
+ out values[]{target,ok,exists,value,error,known,secret,key,note,age_s,writer_running,sample_age_s,rc,reader}
+ fx none; worst row wins: usage > refused
 v history r c -
  do the experiment log, oldest first; the open experiment last, marked OPEN
  o --last u:1-1000 20 the newest N entries
@@ -236,7 +236,7 @@ v report r c -
  c packed stale usage off logger-off failed internal
  out path bytes age_s fresh personal_data agent_entries experiments experiments_in_report
  fx the logger (pon_watch) packs its report (path = its pon_watch.json pack_file, /tmp/pon_report.tgz when it names none). personal_data: masked|included|unknown — the running logger's mode, unknown when none runs (take it as included: share only privately); never the setting. experiments: in-report|not-in-report|none-recorded. stale = the previous pack (it did not repack within --wait). logger-off rc 7: start it (/etc/init.d/pon_watch start)
-v issue r c -
+v issue w c -
  do drafts a bug report / feature request for the firmware's maintainers from what the module knows (help issue): gh_issue's dry run (what a post sends) + the agent's section; writes nothing. With --submit (a one-way door: --accept-one-way=github) the module posts it to GitHub
  o --symptom s:2000 - required: the user's own words (what goes wrong, or the feature wanted)
  o --kind e:bug|feature bug bug: + the assistant, the services, what is still wrong and the stripped report; feature: the request, the module, the experiments
@@ -248,10 +248,10 @@ v issue r c -
  o --isp s:96 - --submit: the operator, as the owner said it (the gist only)
  o --ont s:96 - --submit: the operator's own ONT model the module replaces (the gist only)
  o --olt-maker s:64 - --submit: the OLT's maker (the gist only; get doc:omcid olt.vendor_id)
- rc 0 2 3 5 6
- c issue posted already-posted needs-ack not-logged-in login-expired unreachable consent-missing gist-refused issue-refused not-configured bad-input busy usage off failed internal
- out kind repo title labels[] body gist{public,bytes,files[],readme,details} report{bytes,sha256,fresh,parts,path,personal} report_note fallback{new_issue_url,url_bytes,body_cut,how} section; --submit: issue{url,number} gist{url,public} report{bytes,sha256,fresh,parts,path,personal}
- fx runs /usr/libexec/omci-ng/gh_issue (the draft: submit --dry-run, no network; --submit: submit, which asks the logger for a fresh no-consent pack and posts to github.com / api.github.com only; the refusal without the door: consent) and omci_assist --json (bug); one send at a time on the module (LuCI's form included: busy); posting twice the same words within 10 min answers already-posted with the first issue
+ rc 0 2 3 5 6 8
+ c issue posted already-posted needs-ack not-logged-in login-expired unreachable consent-missing gist-refused issue-refused not-configured bad-input busy running usage off failed internal
+ out kind repo title labels[] body gist{public,bytes,files[],readme,details} report{bytes,sha256,fresh,parts,path,personal} report_note fallback{new_issue_url,url_bytes,paste,how} section; --submit: issue{url,number} gist{url,public,reused} report{bytes,sha256,fresh,parts,path,personal}
+ fx runs /usr/libexec/omci-ng/gh_issue (the draft: submit --dry-run, no network; --submit: submit, which asks the logger for a fresh no-consent pack and posts to github.com / api.github.com only; the refusal without the door: consent) and omci_assist --json (bug); one send at a time on the module (LuCI's form included: busy); posting twice the same words within 10 min answers already-posted with the first issue; over HTTP --submit runs as gh_issue's detached job: not ended within the call's 25 s = rc 8 running (it goes on: never repeat it; its result: get file:/var/run/omci_github.job)
 v inspect r c -- PROGRAM ARGS...
  do runs one read-only program of help inspect with the arguments it accepts (no experiment, no door, nothing recorded); anything else is rc 2
  o --timeout u:1-25 20 seconds before the program is stopped
@@ -563,7 +563,7 @@ env:NAME get,try one U-Boot variable (fw_printenv); env:* = all
 me:CLASS[.INST[.ATTR]] get omcid's MIB: one ME (me.get) or every instance of a class with values (mib.dump); numbers; ATTR 1-16
 service:NAME get,try a procd service: init_script, state (running|stopped|crash-loop or stopped), instances, running, procd
 driver:onu|optic VERB [ARGS] get a driver CLI GETTER (its name ends in g); the words after it up to the next option or target
-file:PATH get an absolute path, up to 64 KiB; a status document of omcid whole, up to its own bound (/var/run/omci-ng/omcid.json 16383 bytes, /var/run/omci-ng/persona.json 98303 bytes, /var/run/omci-ng/owner.json 65535 bytes, /var/run/omci-ng/library.json 131071 bytes): one larger is refused; /proc/driver/onu/{gtc,gtc_clear,merge} need --read-clears
+file:PATH get an absolute path, up to 64 KiB; a status document of omcid whole, up to its own bound (/var/run/omci-ng/omcid.json 16383 bytes, /var/run/omci-ng/persona.json 98303 bytes, /var/run/omci-ng/owner.json 65535 bytes, /var/run/omci-ng/library.json 131071 bytes): one larger is refused; /proc/driver/onu/{gtc,gtc_clear,merge} are refused (a read of them changes the driver: run reads them, recorded)
 proc:[NAME] get the processes, from /proc (none started): value {processes, kernel_threads (counted, not listed), cut, list[]{pid, ppid, name, state (the kernel's letter: R running, S sleeping, D waiting on I/O, Z ended and not reaped, T stopped), threads, rss_kb, vsz_kb (memory held / mapped), cpu_ms (CPU time since it started), age_s (since it started; small beside the uptime = restarted), cmd}}, largest rss_kb first; proc:NAME = only those named NAME (exists false: none)
 profile: get,try the module's identity to the OLT: get = doc:persona persona + writer_running; try: help profile
 doc:NAME get a status document by its name in help docs (the first word: doc:ngd_events is events.json) + age_s (seconds since written, monotonic; null for a bare document: help docs age=no) + writer_running; a name that is not a file says where it comes from; doc:live adds sample_age_s (its newest sample's age: help docs)
@@ -650,6 +650,7 @@ ask.refused the operator has already refused this module more than once today, a
 ask.cooldown the operator has not finished with the last re-registration yet, and coming back before it has can make it hold the line for several more minutes
 credentials (value never in history / agent.json; shown (hidden); a change counts as an attempt, but env:goi_config / env:sfp_a2_info's — no registration reads them at once): env:goi_config env:nPassword env:nSerial env:omci_loid env:omci_lpwd env:sfp_a2_info uci:gpon.onu.nSerial uci:gpon.onu.omci_loid uci:gpon.onu.omci_lpwd uci:gpon.onu.omci_psk uci:gpon.onu.ploam_password uci:gpon.onu.pon_mac
 trial.one one experiment at a time: another try while one is open = rc 6 experiment-open (use --join EID); the module's own trial (the Connection assistant's, a profile import) takes no --join from the API: rc 6 refused
+trial.full a flash too full for the experiment's record: try = rc 6 failed, its changes undone; confirm = rc 6 failed, the trial goes on and reverts at its deadline; extend = rc 6 failed, the deadline it had stands. Free room first (run -- df -h /overlay), then again
 trial.order changes applied in order; a failure undoes this call's changes (reverse) and says which one
 trial.changed_since a value someone changed after the trial wrote it is kept at the revert (outcome partly, kept[]), unless revert --force
 trial.boot a reboot not announced (omng agent do reboot with --across-reboot) reverts the trial before omcid starts, once the journal is proven this module's (its flash unique ID or its calibration matches the fingerprint taken at the apply; neither readable: moved aside, not applied — try's warning says so); an announced one keeps it for that one boot (deadline restarts)
@@ -676,9 +677,9 @@ by_close person | timer | boot | switch (who closed it)
 door.how a door is an EFFECT on the module (the door lines above), held on EVERY route to it — a U-Boot variable, a value the boot loader checker finds one-way, an option whose owner writes it, a list item, a command: needs --accept-one-way=DOOR (rc 3 needs-ack, needs[] names it); the error says, in this order: ask the owner, the sentence to tell them (ask.DOOR), the flag — pass it only after the owner agreed, every time. A trial door (door.*.trial yes) is never refused once acknowledged; a door that is not a trial is refused by try and passed by run only (the agent API has no slot features: only when the user asks, and is near the module). Every other change is a trial whose old value is saved
 attempts re-registrations (effect reregister, a credential change, do reregister/reboot/restart:omcid, and the undo of such a change) are judged by the OLT's verdict on each and counted together with the Connection assistant's fixes (the attempts.* lines; the list: omci_assist --json attempts[])
 attempts.dark a re-registration the OLT cannot see is not counted: in O1 (no downstream sync, no light) the module sends nothing upstream. A trial applied in O1 counts its apply at the close if the line came back meanwhile; dry-run's costs say what a change will cost and whether it can get a verdict at all
-privacy everything you read goes to the company that runs you, credentials included: read a credential only when needed. Before anything leaves the module (forum, chat) use omci_mib --share, omng omci_trace --mask; the logger report strips credentials (help docs: class s)
+privacy everything you read goes to the company that runs you, credentials included: read a credential only when needed. Before anything leaves the module (forum, chat) use the logger's report as it is made by default, or run -- pon_watch --scrub-omci /var/run/omci-ng/omci.log (the OMCI recording as text; --pcap: for Wireshark): neither holds the serial, LOID, passwords, MAC or IP addresses. omci_mib --share = the MIB without credentials and identity values. omng omci_trace --mask leaves out the credentials alone: not for sharing
 never copy goi_config, a serial number or a MAC address from one module to another
-never read clear-on-read registers / files without a reason (get --read-clears names why each one is)
+never read clear-on-read registers / files without a reason (get refuses them and names why; run reads one, recorded)
 
 [keys] every option of the module's registry: effect of a change, owner, format
 L: target effect owner flags form side [also=TEXT]. target = the option as try takes it: omng agent try TARGET=VALUE (e.g. try uci:gpon.onu.uvlan=11). effect: reregister = omcid re-registers with the OLT in process when what it presents changes: the OLT sees it; counts as an attempt; live = its owner applies it at once; next_boot = read at boot only: try --across-reboot, then omng agent do reboot; uboot = read by the boot loader: next boot; action = the option is an action (a reboot setting); ui = LuCI's own state; no backend reader; none = no row in a covered package (gpon.*, sfp_eeprom.default.*): nothing reads it, the change changes nothing; unknown = outside the registry (network, firewall, ...): its effect is not known here. owner = the program that applies a change. flags: D declared to LuCI (its page says the effect), S secret (a credential: counts as an attempt; never in history or a report), L written by a LuCI page, P part of what the OLT sees (a field of the profile: help profile), O the owner's only (try refuses it: the agent's own access and the personal-data consent, set on the LuCI PON Logger page), - none. form = the values the option takes (every writer's validator refuses others; try's dry run asks it): u:LO-HI a number, e:A|B one of, text<=N / safe<=N / file<=N / ident<=N at most N characters, row:K<=N a list of at most N rows of grammar K (help profile), any other word = a grammar of its own (get key:KEY says it in words). side = where a change shows: olt (the OLT reads it or meets its effect), router (the router meets it: delivery, the EEPROM it reads, the host lane, the LCT), module (the module's own behaviour). What each option means: help keys.meaning; when to change it, what to read after, what a wrong value costs, and every bit of a bit option: help keys.guide. get key:NAME = these facts + the text LuCI shows for it, NAME = the target without uci:.
@@ -756,9 +757,12 @@ uci:gpon.onu.lan_policer live config_onu L e:0|1 router
 uci:gpon.onu.lan_policer_cir live config_onu L u:3-312500000 router
 uci:gpon.onu.lan_policer_cbs live config_onu L u:1-1048575 router
 uci:gpon.onu.sn_power_cycling live config_onu L e:0|1 olt
+uci:gpon.onu.power_level live config_onu L e:olt|normal olt
 uci:gpon.onu.start_offset live config_onu L e:off|auto|header|zero olt
 uci:gpon.onu.start_offset_learn next_boot config_onu L e:0|1 olt
 uci:gpon.onu.pon_load_sweep live config_onu L e:0|1 olt
+uci:gpon.onu.us_pause live config_onu L e:auto|on|off router also=the router lane's flow word (co_knobs.c co_knob_host_link): the link to the router goes down and up once
+uci:gpon.onu.line live config_onu L e:on|off olt
 uci:gpon.onu.host_shaper live config_onu L e:0|1 olt
 uci:gpon.onu.host_shaper_rate live config_onu L u:20-2500000 olt
 uci:gpon.onu.host_shaper_burst live config_onu L u:1-16777215 olt
@@ -869,7 +873,7 @@ uci:gpon.onu.omci_lpwd The LOID password: up to 12 letters, digits or . _ @ : + 
 uci:gpon.onu.omci_psk The G.988 ME 332 pre-shared key: auto, printable ASCII, or 32 hexadecimal digits; empty disables enhanced security control
 uci:gpon.onu.omci_log_level omcid's log level: 0 everything, 1 details, 2 warnings and errors, 3 errors only (the default), 4 off default=3
 uci:gpon.onu.omci_log_to_console 1 = omcid's log also goes to the serial console default=0
-uci:gpon.onu.failsafe_delay Seconds the boot waits before it starts omcid the first time (a recovery window) default=0
+uci:gpon.onu.failsafe_delay Seconds the PON line stays down after a start while the LAN, SSH and the web interface work (a recovery window; at least 5) default=0
 uci:gpon.onu.omci_record Keep the recent OMCI messages in memory (on by default); 0, no, off, false or disabled = off default=1
 uci:gpon.onu.mgmt_vlan The management VLAN the module terminates itself (1-4094, an interface with a DHCP client); empty = none
 uci:gpon.onu.mgmt_mac MAC address for the module's management interface (pon_mgmt / TR-069, six hex pairs); empty = follows a cloned LCT MAC or derived from the module's base MAC
@@ -910,9 +914,12 @@ uci:gpon.onu.lan_policer 1 = police what the LAN sends to the module itself at l
 uci:gpon.onu.lan_policer_cir The LAN policer's committed rate in the meter's units; empty = 8000000
 uci:gpon.onu.lan_policer_cbs The LAN policer's burst size in the meter's units; empty = 240000
 uci:gpon.onu.sn_power_cycling 1 = until the OLT assigns an ONU-ID, step the launch power full, -3 dB, -6 dB (discovery power stepping) default=0
+uci:gpon.onu.power_level olt or empty (the default): the OLT's power-level requests (Upstream_Overhead power bits, Change_Power_Level) set the launch power, as in the original firmware; normal: not applied, the laser stays at full power (and no discovery power stepping) default=olt
 uci:gpon.onu.start_offset the upstream start offset (the OLT's BW-map scheme): auto = also changed in service when the OLT's grants are refused for 3 s; off = only when the OLT deactivates the module (the original firmware); header / zero = forced; empty = auto default=auto
 uci:gpon.onu.start_offset_learn 1 (the default) = start each boot with the upstream timing that worked last with this OLT (else its maker's usual one), then automatic; 0 = always start automatic from the original firmware's own starting point. Only while gpon.onu.start_offset is not set default=1
 uci:gpon.onu.pon_load_sweep 1 = measure how busy the whole fibre's downstream is, all homes on it together; empty or 0 = off default=0
+uci:gpon.onu.us_pause auto or empty (the default): the chip sends the router PAUSE frames while more than 6,144 of its 18,432 packet-memory segments are in use, only while the link to the router runs at 2.5 Gbit/s; on: at any speed; off: never. auto and on also ask for PAUSE in the link page (flow word 2: both pause bits offered, PAUSE sent when the router's page has the PAUSE bit, never obeyed; off: 4) and send it unasked on a link with no page default=auto
+uci:gpon.onu.line on or empty (the default): the module is on the PON line; off: the line is taken down as if the fibre were unplugged (PLOAM O0, no upstream, no service) and stays down, across restarts, until it is on again default=on
 uci:gpon.onu.host_shaper 1 = limit what the OLT sends the module's own IP host (its management VLAN, DHCP, TR-069) to host_shaper_rate / host_shaper_burst; empty or 0 = no limit default=0
 uci:gpon.onu.host_shaper_rate The host path limit's rate in kbit/s; empty = 512
 uci:gpon.onu.host_shaper_burst The host path limit's burst size in bytes; empty = 2048
@@ -1108,7 +1115,7 @@ uci:gpon.onu.total_lct_wait | lct_restart_try is on and the port restarts on sho
 uci:gpon.onu.trackip1 | lct_restart_try is on: an address that always answers on the LAN (the router's) | get doc:monitor lct_restarts stays while the router answers | a wrong or silent address, with trackip2 silent too, restarts the router link; one with leading zeros is skipped
 uci:gpon.onu.trackip2 | lct_restart_try is on: a second address that always answers; restarts need both silent | get doc:monitor lct_restarts stays while the router answers | a wrong or silent address, with trackip1 silent too, restarts the router link
 uci:gpon.onu.disable_sigstatus | the owner wants no fibre-loss check and no los_restore; no other symptom calls for it | get doc:monitor checks.sigstatus reads false | 1 switches the check off (0 or no option switches it on); it cancels a pending los_restore
-uci:gpon.onu.los_restore | never for a test: an owner's switch for a module that must return to defaults after repeated fibre losses | get uci:gpon.onu.los_restore | the restore resets the U-Boot address variables (ipaddr, netmask, gateway) and removes the root password, then reboots; kept after a trial, it can fire long after the trial ended
+uci:gpon.onu.los_restore | never for a test: an owner's switch for a module that must return to defaults after repeated fibre losses | get uci:gpon.onu.los_restore | the restore resets the LCT address (network.lct and the U-Boot ipaddr, netmask, gatewayip: doc:monitor los.restore_address) and removes the root password, then reboots; kept after a trial, it can fire long after the trial ended
 uci:gpon.onu.los_restore_window | los_restore is on and the owner's gesture (5 fibre losses) needs a longer or shorter window | get doc:monitor los.window_s | only with los_restore on; a long window lets ordinary losses add up to a restore (addresses and root password reset, then a reboot)
 uci:gpon.onu.cop_reboot | the packet engine's self-check keeps reporting an error (doc:monitor cop_errorcode below -4000) and only a reboot clears it | get doc:monitor checks.cop_reboot; inspect -- logread -e copreboot | an error that persists reboots the module again after every boot; each reboot is an outage
 uci:gpon.onu.fifo_overflow_action | the kernel log shows 'FIFO[device] overflow' (inspect -- logread) | inspect -- logread -e omcid | restart = omcid restarts and the line re-registers (an attempt)
@@ -1161,13 +1168,14 @@ policy:iop_mask bit=0x10 rate_x125 traffic | A service runs at a small fraction 
 
 [docs] every status document: what it holds, source, writer, cadence (fields: doc.NAME)
 L: doc fields age=yes|no src | writer | cadence | what it holds. NAME (the first word) is the one name of a document: omng agent get doc:NAME reads it when src is a file under /var/run/omci-ng, and help doc.NAME lists its fields (legend below); another src = where it comes from (a command: omng agent inspect -- PROGRAM; the minute history: omng agent live). age=yes: the document carries updated_s (monotonic s when written) and pid (its envelope's, or a bare document's own), so get doc: answers age_s (seconds since written) and writer_running; age=no: both null.
+uboot_env 16 age=yes /var/run/omci-ng/uboot_env.json | omng (every applet that writes the environment) | at the start's check, then after each write | the boot loader settings: the state of their two copies, this start's writes
 cred_change 16 age=yes /var/run/omci-ng/cred_change.json | config_onu | once per boot (omcid's first start) | did a GPON credential change since the previous boot (booleans only, no value)
-monitor 34 age=yes /var/run/omci-ng/monitor.json | monitor | 1 s tick, written on change; raw analog words at most every 5 s | the line watchdog: PLOAM state, LOS, laser TX check, reboot policy counters
-sfp_i2c 159 age=yes /var/run/omci-ng/sfp_i2c.json | omci_ngd (its EEPROM module) | on host writes, saves, alarm changes; DDM at most every 5 s | the SFP EEPROM the router reads (SFF-8472 A0h/A2h): identity, DDM, thresholds, host reads/writes
+monitor 36 age=yes /var/run/omci-ng/monitor.json | monitor | 1 s tick, written on change; raw analog words at most every 5 s | the line watchdog: PLOAM state, LOS, laser TX check, reboot policy counters
+sfp_i2c 163 age=yes /var/run/omci-ng/sfp_i2c.json | omci_ngd (its EEPROM module) | on host writes, saves, alarm changes; DDM at most every 5 s | the SFP EEPROM the router reads (SFF-8472 A0h/A2h): identity, DDM, thresholds, host reads/writes
 omci_ngd 24 age=yes /var/run/omci-ng/ngd.json | omci_ngd | at most every 5 s, on change; also ubus call omci_ngd status | the status daemon's own view: the omcid it follows, the OLT's identity, the OMCI recording, its link to omcid's events
 ngd_events 137 age=yes /var/run/omci-ng/events.json | omci_ngd | on a new ring entry at most every 5 s; counters within 60 s; also ubus call omci_ngd events | PLOAM / alarm / link / optic / Rx-dip event rings of this boot (omng agent events reads them)
-live 194 age=yes /var/run/omci-ng/live_now.json | omci_ngd (live sampler) | every second while a LuCI page polls; with none, the last such sample stays (its age: get doc:live sample_age_s) and the minute history is omng agent live | live samples: m["GROUP.METRIC"][] = a series, newest last
-live_slow 154 age=yes omng agent live (ubus call omci_ngd live, watch false) | omci_ngd | one sample a minute, always; the newest 1440 (24 h) kept | the minute history of the live sampler (not a file): traffic, light, PON state, errors, alarms; omng agent live reads it
+live 198 age=yes /var/run/omci-ng/live_now.json | omci_ngd (live sampler) | every second while a LuCI page polls; with none, the last such sample stays (its age: get doc:live sample_age_s) and the minute history is omng agent live | live samples: m["GROUP.METRIC"][] = a series, newest last
+live_slow 156 age=yes omng agent live (ubus call omci_ngd live, watch false) | omci_ngd | one sample a minute, always; the newest 1440 (24 h) kept | the minute history of the live sampler (not a file): traffic, light, PON state, errors, alarms; omng agent live reads it
 live_inv 22 age=yes /var/run/omci-ng/live_inv.json | omci_ngd | at start, then when it changed | what the live sampler can read (inventory)
 qos_hw 91 age=yes omng qos_hw --json | omng qos_hw | on demand | queues, T-CONTs, GEM ports as programmed in the chip
 vlan_hw 113 age=yes omng vlan_hw --json | omng vlan_hw | on demand | what the packet engine does to VLAN tags
@@ -1182,7 +1190,7 @@ flash_test 54 age=yes /var/run/omci-ng/flash_test.json | omng flash_test | while
 flash_map 72 age=yes /var/run/omci-ng/flash_map.json | omng flash_map | while a job runs; omng flash_map show --json for the map | the flash layout and a running copy/backup job
 service_map 206 age=yes /var/run/omci-ng/service_map.json | omcid | every compile: 1 s after an OLT write burst, on a uvlan/tvlan/mgmt_vlan/mc_vlan change; a service's traffic (multicast, or placed nowhere): its state at once, its counts at most once a minute (read every 10 s); also ubus call omcid services | the OLT's services decoded: GEM ports, T-CONTs, VLAN steps, whether each reaches the router
 tv 152 age=yes /var/run/omci-ng/tv.json | omcid | on a compile or a join / leave (at most 1/s); counters every 60 s, every 10 s while read over ubus; none without multicast | the TV service: the OLT's set-up (source olt), the router's channels (router), the multicast core's counts (module), traffic (measured)
-slot_verify 57 age=yes /var/run/omci-ng/slot_verify.SLOT.json | omng slot_verify | on demand (read with file:, the name has a dot) | a slot's image verified against its checksums
+slot_verify 58 age=yes /var/run/omci-ng/slot_verify.SLOT.json | omng slot_verify | on demand (read with file:, the name has a dot) | a slot's image verified against its checksums
 omcid 144 age=yes /var/run/omci-ng/omcid.json | omcid | at each start and after every MIB template load (start, OLT MIB reset) | omcid's configuration, MIB template and edits, identity presented, OLT identity, MIB state, re-registrations (the identity in force: persona.json)
 persona 159 age=yes /var/run/omci-ng/persona.json | omcid | with omcid.json, at the same writes: each start, every MIB template load, every change of omcid's facts; and when the OLT first reads one of the model's unknown values (fidelity.asked_unknown), a count alone at most every 300 s | the identity omcid shows the OLT: the model in force and its layers, every value the OLT reads and who gives it (the owner's settings as read are owner.json's), the answer rule, the Dying Gasp decision, what was answered without being carried out
 owner 8 age=yes /var/run/omci-ng/owner.json | omcid | with omcid.json and persona.json, at the same writes | the owner's settings as read: every option of the owner's that is part of what the OLT sees, and every item of the custom profile in use, with what became of each; a text the option's validator refuses is named by its option and place, never shown
@@ -1196,8 +1204,8 @@ unit_env_vars 6 age=yes omng unit_env plan --json | omng unit_env | on demand | 
 unit_env_reset 32 age=yes /var/run/omci-ng/unit_env_reset.json | omng unit_env reset | while a reset is planned or runs | a U-Boot env reset (one-way door uboot)
 unit_env_envtest 32 age=yes /var/run/omci-ng/unit_env_envtest.json | omng unit_env envtest | while a test runs | a U-Boot env write test
 unit_env_calgate 6 age=yes omng unit_env calgate --json | omng unit_env | on demand | the calibration gate
-stick_id 63 age=yes omng stick_id --json | omng stick_id | on demand | which stick: board, flash, firmware images, boot loader
-boot 15 age=yes /var/run/omci-ng/boot.json | config_onu boot | after every step of a start-up stage | the start-up's steps and results
+stick_id 65 age=yes omng stick_id --json | omng stick_id | on demand | which stick: board, flash, firmware images, boot loader
+boot 21 age=yes /var/run/omci-ng/boot.json | config_onu boot | after every step of a start-up stage | the start-up's steps and results
 assist 82 age=no omci_assist --json | omci_assist | computed on demand | the Connection assistant's diagnosis (codes: help assist)
 agent 66 age=yes /var/run/omci-ng/agent.json | omng agent (write verbs) | after every journal change and at a boot with a journal | the agent API's experiment log
 drops 94 age=yes /var/run/omci-ng/drops.json | omci_ngd | when a drop record changes, at most every 5 s (not while memory is low); a record closes 120 s after its last trigger | one frozen record per exit from O5 / host-link drop, 60 s before to 120 s after: PLOAM both ways, alarms, link, OMCI headers, 5-s and minute samples; the newest 4, kept apart from every ring
@@ -1297,6 +1305,7 @@ finding omcid.accepted info omci | The module keeps %d setting(s) of the OLT as 
 finding omcid.refused warn omci | The module could not carry out %d request(s) from the OLT. | none
 finding id.persona_unusable warn omci | The module cannot answer as a %s. | none
 finding router.advice info service | The router needs settings of its own on this line. | none
+finding fw.boot_settings warn/err - | copy_bad (warn): Only one good copy of the boot settings is left | none
 finding fw.push_blocked info omci | The operator tried to install its own software on this module. | none
 finding fw.guard_off warn omci | Firmware protection is switched off. | uci olt_fw_guard=1 · 0 · safe · fix.guard_on · live
 finding olt.remote_control warn omci | The OLT tried to take remote control of this module. | none
@@ -1414,12 +1423,13 @@ sym the router shows no link to the module until it is re-seated (often after th
 sym the whole-fibre downstream figure is empty, or pon.sweep_state 2 | live (pon.sweep_state, pon.tree_ds_pm); get file:/proc/driver/onu/pon_load (totals since load; read twice, a minute apart) | sweep_mode 0 = off (uci:gpon.onu.pon_load_sweep); sweep_latched 1 = a safety check switched it off: sweep_last_trip 0x001 the line left O5 or changed state while it measured · 0x004 the GEM receiver's faults · 0x008 packet buffers · 0x010 receive errors · 0x040 this module's own traffic fell · 0x080 open too long · 0x100 / 0x400 the Port-ID filter did not answer / read back wrong · 0x200 changed from an interrupt; the kernel log says it in one line; sweep_trip_clauses, sweep_trip_before / _after / _limit (the first counted check's numbers), sweep_trip_bits, sweep_trip_foreign_frames / _bytes, sweep_own_trip_* = its evidence. Re-arm: switch the option off and on (or a restart) — only when the line is fine. While it runs: sweep_own_short / sweep_own_judged and each sweep_err_<x>_against / _judged near 0.5 = no harm (each judged slice compares its open window with a closed one just before; a trip needs 58 of the last 64). Held off, never a fault: sweep_line_changes (60 s each, sweep_hold_rejoin), sweep_hold_signal, sweep_drop_signal / sweep_drop_fec (bad signal, uncorrectable FEC), sweep_deferred, sweep_aborts, sweep_fsqm_not_ours, sweep_budget_ends (looks ended early because they let in enough: a busy neighbour; sweep_intake_max = the most one look let in, in buffer segments — the 0x008 check needs more than max(256, free / 8))
 sym operator pushed firmware: its version unknown, its copy not kept, how to receive it | get doc:olt_requests (sw_download: outcome, image_format + first_bytes, version_source / version_why, kept_as, capture / capture_reason, path, stream, sink) | answered as the original ONT would and never installed (the firmware guard, gpon.onu.olt_fw_guard); outcome rejected = a push shorter than 64 bytes (version_why too_short), not firmware. Version unknown (version_source null; version_why says why): set uci:gpon.onu.olt_fw_version to the version the operator's own ONT reports. The RAM copy: kept_as ram|ram_and_stream = at sw_download.path until a reboot or the next push (copy it off: scp -O root@MODULE:PATH .); not kept = capture_reason (memory_admission: the image + 11,152 kB was more than the free memory at the push's start). Any size, as it arrives: the owner over ssh, ssh root@MODULE omng olt_image follow --wait > image.bin (rc 0 = whole, its own CRC = the OLT's; it waits for the next push, so never through inspect), or uci:gpon.onu.olt_image_sink (tcp / tftp / ftp: the module sends each push itself); a copy exists only of a push that starts after the reader; fw.*
 sym the router still reads the board chip's old vendor fields, or a chip write failed | get doc:sfp_i2c (chip_write: supported / why_not, armed, state, reason, journal); get file:/proc/driver/sfp_i2c/stats (chip_wp, chip_write); inspect -- stick_id --json (eeprom.chip_valid, chip_cc_ok, user_set.chip_*: what the chip holds now); inspect -- logread -e 'EEPROM chip' | armed false = the switch is off: try uci:sfp_eeprom.default.chip_write=1 with the a0_* values (written at the commit; help keys.guide: what a revert does to the chip); reason wp_control = the write protect does not follow its pin: read the pads (io34, below); nak / unchanged = protected in a way the module cannot lift (no fix); bus_busy = tried again at the next start; journal pending = a write cut short, completed at the next start while armed; chip_cc_ok false with chip_valid true = a write cut short, still the chip. The write path's check: run -- sfp_i2c --chip-test (needs chip_write 1; one unused byte written, read back, put back; four steps and the stats lines)
-sym a board's pin does not do its job (RX_LOS to the router, the chip's write protect, module-present, tx_fault) | get file:/sys/kernel/debug/pinctrl/pinctrl/pinconf-pins, .../pinmux-pins; get file:/sys/kernel/debug/gpio (help files) | a GPIO request switches its pad to GPIO (from r703; before, a pad kept its reset function): io5 = RX_LOS (mux 1 once its line is taken); io34 = the board chip's write protect (mux 0 = still SPI: chip_write wp_control); io32 = the serial console's TX (mux 0) unless the board takes it (G-010S-A module-present: mux 1); io45 = SLIC (mux 0) unless the board's tx_fault (Zyxel)
-sym which flash chip, is the flash healthy (a chip shown without a name, a slot check's limits read as errors) | inspect -- flash_health --json; inspect -- slot_verify --slot running --no-ecc --json | flash_health part / jedec name the chip (mx25l128xx = a Macronix c22018 part: several models share the id; unknown = the kernel's door does not know it, sysfs_part may); err_latch p_err / e_err true = a program / erase failed; sfdp.quad_enable.set false on a GigaDevice or S25FL129P = the kernel never writes that bit and reads with two lines (not a fault). slot_verify cannot_prove[] (multi_bit_errors, weak_cells) = what the check cannot see, never a finding; errors[] are the findings
+sym a board's pin does not do its job (RX_LOS to the router, the chip's write protect, module-present, tx_fault) | get file:/sys/kernel/debug/pinctrl/pinctrl/pinconf-pins, .../pinmux-pins; get file:/sys/kernel/debug/gpio (help files) | a GPIO request switches its pad to GPIO: io5 = RX_LOS (mux 1 once its line is taken); io34 = the board chip's write protect (mux 0 = still SPI: chip_write wp_control); io32 = the serial console's TX (mux 0) unless the board takes it (G-010S-A module-present: mux 1); io45 = SLIC (mux 0) unless the board's tx_fault (Zyxel)
+sym which flash chip, is the flash healthy (a chip shown without a name, a slot check's limits read as errors) | inspect -- flash_health --json; get doc:uboot_env; inspect -- slot_verify --slot running --no-ecc --json | flash_health part / jedec name the chip (mx25l128xx = a Macronix c22018 part: several models share the id; unknown = the kernel's door does not know it, sysfs_part may); err_latch p_err / e_err true = a program / erase failed; uboot_env state not ok = the flash does not take the boot loader settings: back up, no slot switch or resize; unreadable, or write_failed with one entry in copies[] = no restart either, the module may not start again; sfdp.quad_enable.set false on a GigaDevice or S25FL129P = the kernel never writes that bit and reads with two lines (not a fault). slot_verify cannot_prove[] (multi_bit_errors, weak_cells) = what the check cannot see, never a finding; errors[] are the findings
 sym module rebooted | get doc:boot; inspect -- logread; get env:rebootcause; get file:/sys/fs/pstore/console-ramoops-0 (the previous boot's last kernel lines, kept across a reset; absent after a power cut; dmesg-ramoops-N after a crash) | monitor policy (gpon.onu.tryreboot ...) or watchdog
+sym the web pages get slower over hours or answer 502 | run -- sh -c 'for p in rpcd ubusd; do ls /proc/$(pidof $p)/fd | wc -l; done' twice, ten minutes apart | both rising together = a page leaves bus connections open (at about 1000 every page stops): run -- /etc/init.d/rpcd restart frees them: the line is not touched, web logins end, and over HTTP this call's own answer is lost; steady = look at memory (next line)
 sym memory short, a program missing or restarting | state memory.avail_kb; get proc: (every process: rss_kb, age_s, cmd); live --metrics mem. (the day by the minute); get service:NAME | a small age_s beside the uptime = it restarted (why: inspect -- logread -e NAME); the largest rss_kb holds the memory; avail_kb under 16416 = the logger deletes its history to give memory back; under 9104 = where a burst of work (LuCI pages, big reads at once) has ended in a watchdog reset: read less at a time
 sym omcid down / crash loop | get service:omcid (procd's view); get proc:omcid (age_s); state omcid; inspect -- logread -e omcid | revert the last change; omcid.not_answering
-rule reads that change the driver (alarm latches, queues) need --read-clears: they steal an alarm from omcid. Avoid.
+rule reads that change the driver (alarm latches, queues) are changes, get refuses them: they steal an alarm from omcid. Avoid.
 rule a report reader's guide (patterns seen on real lines): /usr/share/pon_watch/README.md sections 7 (order), 9 (patterns), 10 (assistant)
 
 [issue] drafting a GitHub issue for the firmware's maintainers (omng agent issue)
@@ -1451,8 +1461,8 @@ off | API off: every method but help and status answers rc 5 code off
 list | the JSON-RPC "list" method answers {} for this login (it is not granted object listing): the methods are the ones below
 codes JSON-RPC error (no result): -32700 parse error (malformed JSON, or params not [TOKEN,OBJECT,METHOD,{ARGS}] — a missing TOKEN is this) · -32600 invalid request · -32601 method not found (the jsonrpc method: call / list only) · -32602 invalid parameters (the 4th param not an object) · -32000 object not found · -32002 access denied (a wrong or expired TOKEN, a method this login may not call, or a method that does not exist) · -32003 timed out
 codes result [N] with no object (ubus status, before the API saw the call): 2 invalid argument (args not a list of strings, stdin not a string, stdin to a method other than try, or another parameter) · 3 method not found · 4 not found · 6 permission denied (login) · 7 timeout. result [0, {...}] = the API answered: read its ok / code / rc (help exit)
-methods read (this login): help status state events trace live get history report issue inspect wait telemetry model_report
-methods write (this login; recorded): try confirm revert extend do run
+methods read (this login): help status state events trace live get history report inspect wait telemetry model_report
+methods write (this login; they change the module or send from it): try confirm revert extend do run issue
 method VERB params {args:[WORD...] (<= 64 strings)} (try also stdin?:TEXT: profile:-): runs omng agent VERB --json WORD... ; reply = its --json object + rc
 
 [monitor] the read-only monitoring key (Home Assistant, Prometheus): switch, login, the one call, examples
@@ -1501,16 +1511,17 @@ L: path what
 /etc/omci_agent.token the HTTP login's token (0600; line 1): only while the API is on; never in a report, a log or a backup
 /etc/omci_monitor.token the monitoring key (0600; line 1): only while main.monitor is 1 (help monitor)
 /etc/config/rpcd section omci_agent: the HTTP login (user omci-agent, the token's crypt hash, ACL group omci-agent-token); section omci_monitor: the monitoring login (user omci-monitor, ACL group omci-monitor-token: read omci.monitor telemetry, nothing else)
-/etc/config/gpon the GPON settings (help keys)
+/etc/config/gpon the GPON settings (help keys); not usable at a start = the PON line held down (doc:boot settings_held)
 /etc/config/sfp_eeprom the EEPROM identity the router reads
-/proc/driver/sfp_i2c/stats the EEPROM engine's counters, what answered the router's bus at start (host_a0, host_a2; host_a0_read = the module holds a copy of the board chip's A0h) and the chip write's lines chip_wp (the write protect as its pad reads) and chip_write (the driver's last write: state reason pages polls retries lost away at_us): get file:
+/proc/driver/sfp_i2c/stats the EEPROM engine's counters, what answered the router's bus at start (host_a0, host_a2; host_hold = how often and how long a device held its clock then; host_a0_read = the module holds a copy of the board chip's A0h) and the chip write's lines chip_wp (the write protect as its pad reads) and chip_write (the driver's last write: state reason pages polls retries lost away at_us): get file:
 /proc/driver/sfp_i2c/chip_a0 the driver's copy of the board chip's A0h (256 bytes, binary, its vendor serial included); /etc/omci-ng/chip_a0.original = that chip's first content, kept before its first write and never overwritten (what restores it); /etc/omci-ng/chip_a0.journal = only while a chip write is unfinished (completed at the next start while chip_write is 1). A report never holds any of the three
 /sys/kernel/debug/pinctrl/pinctrl/ the SoC pads: pinconf-pins (pin N (ioN): mux M = its function; GPIO is mux 1, on io1-io3 also 0), pinmux-pins (who holds each), gpio-ranges; /sys/kernel/debug/gpio = every GPIO line in use (name, direction, level); a report's BUILD.txt holds all four
 /var/run/omci-ng/ status documents (help docs) + omci.log (the OMCI recording: omng omci_trace)
 /var/run/pon_watch.json the logger's state (pid, pack_seq, pack_up, pack_agent)
 /tmp/pon_report.tgz the logger's report (omng agent report)
 /usr/share/omci-ng/status_schema_v1.json the documents' schema (types, privacy classes)
-/etc/mibs/ MIB templates omcid loads (gpon.onu.mib_file)
+/etc/mibs/ MIB templates omcid loads (gpon.onu.mib_file); a file added here is kept by an upgrade and a backup, an edit of a shipped one is not: give it a name of its own. A mib_file with no such file costs the template only: the automatic one runs, every other setting applies (doc:owner changes[] state refused)
+/etc/omci-ng/unit_env.snapshot the boot loader settings as a backup carries them (private: credentials and calibration in clear). Keeps the last good calibration (goi_config) when the boot settings lost it, a replaced one as `# kept goi_config VALUE`; none is installed by itself. In no report
 
 [terms] GPON / G.988 terms: O-states, PLOAM messages, OMCI actions and results, optic states
 L: kind id name [meaning]
@@ -1653,8 +1664,22 @@ L: class name
 65530 CTC LOID authentication (vendor-specific)
 65531 Extended multicast operations profile (vendor-specific)
 
+[doc.uboot_env] fields
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
+src /var/run/omci-ng/uboot_env.json | key uboot_env
+state s v=ok|write_failed|copy_bad|unreadable m=write_failed = a setting was not stored; copy_bad = none lost
+copies[].<crc_ok|active> b
+identical b m=false after a write: no fault
+held b m=automatic writes wait for the next start
+<writes|failed> i
+last o?
+last.written b
+last.resync b m=no value changed, a copy renewed
+last.<error|copy|tries|erase_ms|at_s> i
+last.by s
+
 [doc.cred_change] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/cred_change.json | key cred_change
 state s v=compared|no_previous|previous_unreadable|env_unreadable|no_salt m=no_previous = first boot, factory reset or an upgrade without kept settings: nothing to compare
 saved b
@@ -1664,7 +1689,7 @@ ploam.vendor_default b? m=the PLOAM password is the factory default
 <logical_id|logical_id_auth>.<set|was_set|changed> b?
 
 [doc.monitor] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/monitor.json | key monitor
 tick i m=tick phase 0-59
 ploam.state i? v=0-7 m=PLOAM O-state now (5 = O5 working)
@@ -1676,6 +1701,8 @@ optic.<tx_bias_raw|tx_mod_raw> i?
 checks.<sigstatus|txstatus|cop_reboot> b
 los.<edges|edges_window|window_s> i
 los.restore s v=off|idle|armed|confirm
+los.restore_address s m=the LCT address a restore of the defaults (gpon.onu.los_restore) leaves, in the env and network.lct
+los.restore_netmask s m=the LCT netmask that restore leaves
 tx_reenables i
 tx_guard s v=off|tx_on|tx_unknown|hold_start|hold_deliberate|hold_unknown|wait_o7|wait_psm|wait_state|reenabling m=the TX check's last decision
 kmsg o?
@@ -1692,7 +1719,7 @@ spawns i
 last_action s m=name@second
 
 [doc.sfp_i2c] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/sfp_i2c.json | key sfp_i2c
 a2_110 o?
 a2_110.raw i
@@ -1774,7 +1801,7 @@ engine.<tc|vpe> i
 engine.shared b
 
 [doc.omci_ngd] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/ngd.json | key omci_ngd
 state.<last_pid|instances|olts|last_reset_s> i
 state.resets i m=MIB resets seen (olts: OLT identity writes; instances: omcid starts; last_pid: the omcid followed)
@@ -1790,7 +1817,7 @@ ubus.<connects|lost|timeouts|objects|removed|bad> i
 ubus.events.<mib_reset|olt_identity> i
 
 [doc.ngd_events] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/events.json | key ngd_events
 onu.subscribed b
 onu.<error|since_ms|mask|fifo_bytes> i?
@@ -1859,7 +1886,7 @@ rx_dips[].samples i m=the minute samples in mean_nw (30 at least)
 lost.<timeline|ploam|alarms|link|optic_states|ploam_kept|gaps|rx_dips> i
 
 [doc.live] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/live_now.json | key live
 seq i
 <ring|tier> s
@@ -1912,7 +1939,7 @@ m["pon.tree_us_class"][] i? v=0-2 m=what the figure can say on this OLT: 0 = not
 m["pon.tree_us_mean_pm"][] i? u=permille m=the mean of the driver's short upstream samples since the previous sample (about 8 a second; in live_slow: the minute's mean): how far into the 125-us upstream frame the OLT's allocations to ALL ONUs on this fibre reached - the typical figure beside pon.tree_us_max_pm's busiest one; what the OLT hands out, not traffic (idle-filled grants count); null while pon.tree_us_class is 2, when no sample was taken (out of O5, power saving), or with a driver that has no shared-fibre view
 m["pon.own_ds_kbps"][] i? m=this module's own downstream: every GEM frame the OLT sent it (payload + its 5-byte header) less the shared multicast (pon.mc_ds_kbps) - about, the two are counted at two places; null for the first read, after a counter reset, or with a driver that has no shared-fibre view
 m["pon.mc_ds_kbps"][] i? m=the shared TV multicast this module receives: everything the OLT sends on its multicast port, i.e. every channel any home on this fibre is watching there, not only this home's; null for one sample after the set of multicast ports changed
-m["pon.tree_ds_pm"][] i? u=permille m=the whole fibre's downstream, all homes together, as a share of the downstream capacity (2,329,728 kbit/s with FEC, 2,486,400 without): this module's own rate plus the other homes' traffic the measurement sweep counted (the chip counts it and discards it; it is never read); only while the sweep runs (gpon.onu.pon_load_sweep, pon.sweep_state 1); a sample with no new figure repeats the last one for up to 5 s, then null
+m["pon.tree_ds_pm"][] i? u=permille m=the whole fibre's downstream, all homes together, as a share of the downstream capacity (2,329,728 kbit/s with FEC, 2,486,400 without): this module's own rate plus the other homes' traffic the measurement sweep counted (the chip counts it and discards it; it is never read); only while the sweep runs (gpon.onu.pon_load_sweep, pon.sweep_state 1); a sample with no new figure repeats the last one for up to 5 s, then null; null out of O5 or while the sweep is not measuring (nothing held comes back) and for the one sample whose interval FEC switched in
 m["pon.tree_ds_max_pm"][] i? u=permille m=the highest pon.tree_ds_pm of the last 60 s
 m["pon.sweep_state"][] i? v=0-2 m=the whole-fibre downstream measurement (gpon.onu.pon_load_sweep): 0 = off, 1 = measuring, 2 = switched off by its safety check - it stays off until the owner switches the option off and on again
 m["pon.ds_ports"][] i? m=this module's own downstream data ports (GEM ports, the OMCI channel and the multicast TV port excluded), read once a minute; 0 before the OLT set up the service
@@ -1921,11 +1948,15 @@ m["pon.us_refused_ps"][] i? u=0.001/s m=upstream allocations the module's GTC re
 m["lane.rx_err_ps"][] i? u=0.001/s m=8b/10b receive errors on the lane from the router (host_lane rx_code_errors); above 0 = a poor lane (contacts, cage, the router's port)
 m["lane.loss_absorbed"][] i? m=router-lane sync losses over before the link was taken down (host_lane loss_gone_*), since the driver loaded
 m["lane.loss_down"][] i? m=router-lane sync losses that took the link down (host_lane loss_down_*), since the driver loaded, counted when the sync returned
+m["lane.pause"][] i? m=the upstream pause (us_pause): 0 off · 1 on, the router accepts PAUSE · 2 on, sent unasked (no link page) · 3 the router declined · 4 not used at 1 Gbit/s · 5 waiting for the link · 6 its marks refused; null = no view
+m["tmu.us_drop_ps"][] i? u=0.001/s m=frames the upstream egress queues (those of the T-CONTs) discarded because they were full, all colours; read every 5 s (once a minute with no page); a few hundred during a saturated upload = the bottleneck doing its work, a steady rate while idle is not; tmu.drop_ps counts only the shared buffer's discards. Per queue: inspect -- qos_hw (queues[].dropped). null before the first queue scan (the first minute)
+m["tmu.ds_drop_ps"][] i? u=0.001/s m=frames the queues toward the router discarded because they were full, all colours; read as tmu.us_drop_ps
+m["pon.ds_cap_kbps"][] i? m=the downstream capacity pon.tree_ds_pm is a share of, as the same read's FEC state says: 2,329,728 kbit/s with FEC, 2,486,400 without; a share of this module's own downstream or the TV is that rate over this one; null with a driver that has no shared-fibre view
 peak.id[] s
 peak.<v|t_ms|win_ms>[] i
 
 [doc.live_slow] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src omng agent live (ubus call omci_ngd live, watch false) | key live_slow
 seq i
 <ring|tier> s
@@ -1961,7 +1992,8 @@ m["pon.tree_us_max_pm"][] i? u=permille m=the highest pon.tree_us_pm of the last
 m["pon.tree_us_class"][] i? v=0-2 m=what the figure can say on this OLT: 0 = not known yet (fewer than 2 values over 30 s), 1 = varies (the OLT allocates on demand: the figure follows the tree's upstream demand), 2 = pinned (this OLT hands out the whole upstream frame every second whatever the load: no load figure exists here - never report it as a full or busy tree); one value below 990 permille makes it 1 for the rest of the O5 session; null out of O5
 m["pon.tree_us_mean_pm"][] i? u=permille m=the mean of the driver's short upstream samples since the previous sample (about 8 a second; in live_slow: the minute's mean): how far into the 125-us upstream frame the OLT's allocations to ALL ONUs on this fibre reached - the typical figure beside pon.tree_us_max_pm's busiest one; what the OLT hands out, not traffic (idle-filled grants count); null while pon.tree_us_class is 2, when no sample was taken (out of O5, power saving), or with a driver that has no shared-fibre view
 m["pon.own_ds_kbps"][] i? m=this module's own downstream: every GEM frame the OLT sent it (payload + its 5-byte header) less the shared multicast (pon.mc_ds_kbps) - about, the two are counted at two places; null for the first read, after a counter reset, or with a driver that has no shared-fibre view
-m["pon.tree_ds_pm"][] i? u=permille m=the whole fibre's downstream, all homes together, as a share of the downstream capacity (2,329,728 kbit/s with FEC, 2,486,400 without): this module's own rate plus the other homes' traffic the measurement sweep counted (the chip counts it and discards it; it is never read); only while the sweep runs (gpon.onu.pon_load_sweep, pon.sweep_state 1); a sample with no new figure repeats the last one for up to 5 s, then null
+m["pon.tree_ds_pm"][] i? u=permille m=the whole fibre's downstream, all homes together, as a share of the downstream capacity (2,329,728 kbit/s with FEC, 2,486,400 without): this module's own rate plus the other homes' traffic the measurement sweep counted (the chip counts it and discards it; it is never read); only while the sweep runs (gpon.onu.pon_load_sweep, pon.sweep_state 1); a sample with no new figure repeats the last one for up to 5 s, then null; null out of O5 or while the sweep is not measuring (nothing held comes back) and for the one sample whose interval FEC switched in
+m["tmu.<us_drop_ps|ds_drop_ps>"][] i? u=0.001/s
 peak.id[] s
 peak.<v|t_ms|win_ms>[] i
 shaper_state.<t_ms|scan_t_ms> i?
@@ -1993,7 +2025,7 @@ gtc_totals.fec_corrected_codewords i m=FEC codewords that had errors, all correc
 gtc_totals.fec_uncorrectable_codewords i m=FEC codewords with errors the FEC could not correct (lost data)
 
 [doc.live_inv] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/live_inv.json | key live_inv
 inv_seq i
 kernel s?
@@ -2012,8 +2044,8 @@ onu_id i?
 gem_in_use[] i
 
 [doc.qos_hw] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
-src omng qos_hw --json | key qos_hw
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
+src omng qos_hw | key qos_hw
 tconts[].<idx|alloc_id> i
 tconts[].<egress_port|preempt_port> i?
 gem_ports[].<id|idx|is_omci|is_mc|direction|enable|encryption> i
@@ -2036,8 +2068,8 @@ errors[] s
 cost_ms i
 
 [doc.vlan_hw] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
-src omng vlan_hw --json | key vlan_hw
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
+src omng vlan_hw | key vlan_hw
 gem_ports[].<id|idx|is_omci|is_mc> i
 gem_ports[].direction i m=1 up, 2 down, 3 both; us / ds = the port's upstream / downstream table row (null: void or not read)
 gem_ports[].<us|ds> o?
@@ -2090,7 +2122,7 @@ errors[] s m=a table it could not read
 cost_ms i
 
 [doc.slot_inspect] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src omng slot_inspect /dev/mtdN --json | key slot_inspect
 slot i?
 dev s
@@ -2112,7 +2144,7 @@ rss_peak_kb i?
 errors[] s
 
 [doc.uboot_inspect] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src omng uboot_inspect --json | key uboot_inspect
 dev s
 <dev_bytes|used_bytes> i
@@ -2136,7 +2168,7 @@ rss_peak_kb i?
 errors[] s
 
 [doc.mib] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/mib.json | key mib
 version i
 <complete|cached|stale|busy|settling> b
@@ -2216,7 +2248,7 @@ errors[].<class|inst> i?
 errors[].text s?
 
 [doc.qos_prov] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src omci_qos_prov --json | key qos_prov
 version i
 complete b
@@ -2265,7 +2297,7 @@ counts.<descriptors|uses|applied|objects|from_omci> i
 errors[] s
 
 [doc.us_grant] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src omng us_grant --json | key us_grant
 <version|window_ms|elapsed_ms|measured_ms> i
 intervals.<valid|full|stalled|implausible> i
@@ -2294,7 +2326,7 @@ errors[] s
 cost_ms i
 
 [doc.mgmt_probe] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src omng mgmt_probe --json | key mgmt_probe
 version s
 configured b
@@ -2317,7 +2349,7 @@ errors[] s
 cost_ms i
 
 [doc.flash_health] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src omng flash_health --json | key flash_health
 version i
 available b
@@ -2369,7 +2401,7 @@ errors[] s
 <busy_retries|cost_ms> i
 
 [doc.flash_test] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/flash_test.json | key flash_test
 version i
 <mode|state|verdict> s
@@ -2396,7 +2428,7 @@ errors[] s
 ms i
 
 [doc.flash_map] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/flash_map.json | key flash_map
 map o?
 map.<flash_size|erase_size> i
@@ -2437,7 +2469,7 @@ sums[].size i
 sums[].sha256 s p
 
 [doc.service_map] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/service_map.json | bare
 tool s
 v i
@@ -2606,7 +2638,7 @@ unknown[].field s
 updated_s i? m=monotonic s of the compile that made the map (the age: /proc/uptime minus it; get doc: answers age_s)
 
 [doc.tv] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/tv.json | bare
 tool s
 v i
@@ -2708,7 +2740,7 @@ igmp.failed_last.<rc|at_s> i
 updated_s i? m=monotonic s of the last write
 
 [doc.slot_verify] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/slot_verify.SLOT.json | key slot_verify
 version i
 verdict s
@@ -2733,7 +2765,7 @@ overlay o?
 overlay.<offset|bytes> i
 overlay.kind s?
 ecc.part s?
-ecc.<supported|scanned|complete> b
+ecc.<supported|requested|scanned|complete> b
 ecc.regions[3].region s
 ecc.regions[3].<units|eccdi|eeccd|eecc|unreadable> i
 ecc.first_event i?
@@ -2746,7 +2778,7 @@ compare.first_difference i?
 <read_bytes|cost_ms> i
 
 [doc.omcid] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/omcid.json | key omcid
 version i
 config s
@@ -2858,7 +2890,7 @@ detect.<signatures|provisioned|refused|refused_fresh|stalls_routine|o5_silences>
 detect.stalls i m=detect.provisioned / refused (refused_fresh: first of its kind) / stalls (the OLT went silent in a set-up; stalls_routine: after one) / o5_silences = events omcid sent since its start
 
 [doc.persona] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/persona.json | key persona
 v i
 key s p m=what the OLT sees, resolved (values, shape, answer facts): equal keys = the same profile; model_key = the same without the label values; base.key = the device entry's own content
@@ -2993,7 +3025,7 @@ not_run[].why s v=refused|stored|shown_only|carried|nowhere
 not_run_more i m=entries past the record's bound (96), not listed
 
 [doc.owner] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/owner.json | key owner
 changes[] o m=one row per option set (but gpon.onu.persona: persona.json base.option) and per item of each list of the custom profile, in the list's order, and one more per list naming the items past its most: uci (the option or the list), n (the item's place in its list from 0; null for an option), value (the text only where the validator takes it, else null), field (the row of the identity it changes; null where it names none), state, why; changes_n = the applied ones
 changes[].<uci|class> s
@@ -3004,7 +3036,7 @@ changes[].state s v=applied|same|refused|unused
 changes_n i
 
 [doc.omci_stats] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/omci_stats.json | key omci_stats
 page.created_s i
 page.attaches i m=omcid processes that counted in this boot (2 = one restart); page.created_s = when counting began
@@ -3029,7 +3061,7 @@ refused.<lost|dropped|cycle_s> i
 refused.items[].<class|instance|action|result|n|first_s|last_s> i
 
 [doc.olt_requests] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/olt_requests.json | key olt_requests
 counts.<requests|remote_debug_sets|remote_debug_commands|sw_download_starts|sw_download_ends|sw_activates|sw_commits|sw_kept|sw_failed> i
 remote_debug.executed b
@@ -3090,7 +3122,7 @@ logical_id_check.n i
 logical_id_check.<first_s|last_s> i?
 
 [doc.model_report] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src omng agent model_report --json | bare
 ok b
 code s
@@ -3127,7 +3159,7 @@ requests_cut b
 original_is_model s v=yes|no|unknown
 
 [doc.olt_asked] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/olt_asked.json | key olt_asked
 since_s i m=the record began (omcid's start)
 rule s v=default|strict|promiscuous m=the answer rule in force, in this document's own words (doc:persona: the persona.cells[] row unsupported, in_force: default | refuse | success)
@@ -3162,7 +3194,7 @@ expects[].test_select[] i
 expects[].test_select_more b
 
 [doc.library] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/library.json | bare
 v i
 devices[].name s m=what gpon.onu.persona and try profile:NAME take (besides auto and generic)
@@ -3198,7 +3230,7 @@ fidelity_asks{}.cmds[] s authored
 fidelity_asks{}.private b
 
 [doc.unit_env] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src omng unit_env plan --json | key unit_env
 version i
 verb s
@@ -3220,14 +3252,14 @@ env_write.why s?
 <ui_menu|eeprom|result> s
 
 [doc.unit_env_vars] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src omng unit_env plan --json | key unit_env_vars
 version i
 vars[].<name|class|same_module|other_module> s
 vars[].in_snapshot b
 
 [doc.unit_env_reset] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/unit_env_reset.json | key unit_env_reset
 version i
 <verb|boot> s
@@ -3250,7 +3282,7 @@ refused s?
 result s
 
 [doc.unit_env_envtest] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/unit_env_envtest.json | key unit_env_envtest
 version i
 <verb|mode> s
@@ -3275,7 +3307,7 @@ refused s?
 result s
 
 [doc.unit_env_calgate] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src omng unit_env calgate --json | key unit_env_calgate
 version i
 <verb|state> s
@@ -3284,7 +3316,7 @@ refused s?
 result s
 
 [doc.stick_id] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src omng stick_id --json | key stick_id
 version i
 board.verdict s v=certain|converted_layout|likely|conflicting|unknown m=certain = U-Boot and the flash map name one row (or U-Boot with its row's converted map and that conversion's boot settings: board.converted); converted_layout = the row's U-Boot with exactly its converted map (this firmware's layout) but other boot settings: the board by its U-Boot; likely = one of the two matches; conflicting = they name two rows; unknown = neither
@@ -3328,19 +3360,25 @@ errors[] s
 cost_ms i
 
 [doc.boot] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/boot.json | key boot
 complete b
 incomplete s?
-steps[].stage s v=early|chain|lan|ocal|stop
+steps[].stage s v=early|optic|chain|lan|lct|ocal
 steps[].<id|name|replaces|result> s
 steps[].start_ms i m=monotonic ms at the step's start
 steps[].<ms|rc> i
 refused[].<stage|value|used|why> s
 refused[].key s m=a driver option of the start-up the option registry refused; refused[].used is the value the start-up gave the driver instead
+settings_held o?
+settings_held.state s v=unread|restart m=/etc/config/gpon could not be used at the start: the PON line is held down (null: not held); unread = still so, the module runs on defaults; restart = corrected, a restart applies it (why: the options)
+settings_held.line i? m=the file's line that is wrong; null: none (missing, empty, no section onu)
+settings_held.why s
+failsafe_held o?
+failsafe_held.until_ms i m=the uptime at which gpon.onu.failsafe_delay lets the PON line go
 
 [doc.assist] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src omci_assist --json | bare
 version i
 time_s i?
@@ -3357,11 +3395,11 @@ olt.<raw|alu> o?
 olt.raw.vendor_id s?
 olt.raw.<equipment_id|version> s? p
 olt.alu.<platform|release|bytes> s? p
-findings[].<id|code|stage> s
+findings[].<id|code> s
 findings[].severity s v=err|warn|info
+findings[].<stage|applied_mode> s?
 findings[].<text|detail> s p
 findings[].applied b m=its fix is applied now (applied_mode: how)
-findings[].applied_mode s?
 findings[].quiet b? m=present and true = it only explains how the module answers the OLT: not a fault
 findings[].facts ->assist_facts
 findings[].evidence[].code s
@@ -3405,7 +3443,7 @@ refusals[].maker_too b
 refusals[].text s p
 
 [doc.agent] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/agent.json | key agent
 enabled b
 open o?
@@ -3457,7 +3495,7 @@ history[].olt.after.<mib_resets|mib_uploads|writes|answers|refused|ploam|interne
 kept i
 
 [doc.drops] fields
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
 src /var/run/omci-ng/drops.json | key drops
 <kept|recorded|replaced|before_ms|after_ms|max_ms|now_ms> i
 wall_now s?
@@ -3498,8 +3536,8 @@ records[].<samples_5s|samples_min> ->drop_samples
 records[].lost.<timeline|ploam|alarms|link|optic_states|omci|omci_unreadable|samples_5s|samples_min> i
 
 [doc.defs] shared objects the doc.* topics point at (->NAME)
-L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
-assist_facts.<deactivations|refused_writes|delivered|not_delivered|unclear|omcc|want|forwarded|arrived|channels|accepted|stored|stored_writes|unlisted|age_s|ago_s|answers|before_resets|bits|class|conflicts|count|current|cycles|cycling_s|delay_s|down_kbps|down_kbps_as_kbit|down_pps|dropped|errors|failed|failed_requests|first_s|first_time_s|gem_index|gem_port|guard|high_dbm|instance|iop_mask|last_s|last_time_s|loops|low_dbm|mask|max_instance|messages_down|mgmt_vlan|mib_resets|mib_uploads|multicast|multicast_services|o5_leaves_10min|offer|on_our_port|onu_id|paths|ploam_timeout_1_ms|pointer|devices|unknown|pbit|previous_alloc|quick|raise_ms|reads|refused|refused_shown|resets|result|samples|secs|sends|seq|silence_s|since_o5_s|since_s|slot|status|t1|t2|t3|tcont|time_s|uni|uni_class|unicast|untagged_services|up_kbps|up_kbps_as_kbit|up_pps|veip|verdicts|vid|vlan|window_s|write_errors|writes|written> i?
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). What it holds, who writes it, when: help docs
+assist_facts.<copies|deactivations|refused_writes|delivered|not_delivered|unclear|omcc|want|forwarded|arrived|channels|accepted|stored|stored_writes|unlisted|age_s|ago_s|answers|before_resets|bits|class|conflicts|count|current|cycles|cycling_s|delay_s|down_kbps|down_kbps_as_kbit|down_pps|dropped|errors|failed|failed_requests|first_s|first_time_s|gem_index|gem_port|guard|high_dbm|instance|iop_mask|last_s|last_time_s|loops|low_dbm|mask|max_instance|messages_down|mgmt_vlan|mib_resets|mib_uploads|multicast|multicast_services|o5_leaves_10min|offer|on_our_port|onu_id|paths|ploam_timeout_1_ms|pointer|devices|unknown|pbit|previous_alloc|quick|raise_ms|reads|refused|refused_shown|resets|result|samples|secs|sends|seq|silence_s|since_o5_s|since_s|slot|status|t1|t2|t3|tcont|time_s|uni|uni_class|unicast|untagged_services|up_kbps|up_kbps_as_kbit|up_pps|veip|verdicts|vid|vlan|window_s|write_errors|writes|written> i?
 assist_facts.<key|presented_vendor|id|role|name|label|unsupported|answer|basis|case|decided_by|error|fallback|fix_applied_as|g988_name|group|has|how|in_effect|iop_source|iopmask|kind|los_source|mode|olt_fw_guard|olt_vendor|outcome|outranked|owner|rule|text|device|prio|reason|rx_source|source|split|stop|upstream|upstream_reason|virtual|wants|what|why> s?
 assist_facts.router_point o?
 assist_facts.router_point.<class|inst> i

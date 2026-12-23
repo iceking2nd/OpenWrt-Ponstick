@@ -168,6 +168,7 @@ static struct {
 	int vlan_logflag, rebootwaitnum, reboottrynum, offline_log_count;
 	u32 totalizerflag;                         /* stock's counter, never read (N4: unsigned, no overflow UB) */
 	bool retry_unknown_logged;
+	bool line_off_logged;                      /* "the line is down by gpon.onu.line" said once per off period */
 	int collectflag, olt_retry, olt_logflag;
 	char olt_type[64], olt_45[64];
 	bool olt_busy;
@@ -263,21 +264,7 @@ static void fsig_get(const char *path, struct fsig *s)
 }
 static bool fsig_eq(const struct fsig *a, const struct fsig *b) { return memcmp(a, b, sizeof *a) == 0; }
 
-/*@ TASKS #574 (W727): the gpon file is read into buffers that GROW (ucf_load_grow: the bounds config_onu's own reads use,
- * TASKS #493), mapped for the read and returned. Before, a fixed 64 KiB file buffer made any gpon file of 64 KiB or more
- * unreadable (a pasted goi_config): the monitor logged a warning and ran on its DEFAULTS, the user's watchdog options
- * ignored (DATA: sbx big_gpon / a size probe on the r627 C1 build: a 65,283-byte file read, 67,283 refused with -27).
- * A file that still cannot be read (a parse error, past UCF_FILE_MAX, absent, a lock that never came) is an ERROR line
- * — once per failure, not per tick — and:
- *   · never read yet (start): the built-in defaults, i.e. stock's behaviour when every `uci get` fails (mon_cfg_defaults =
- *     the values mon_cfg_from_uci gives absent options): nothing better is known;
- *   · read before: the options last read STAY IN FORCE. A file broken by a hand edit or a failed write is not the user
- *     switching every watchdog option back to its default; keeping them is the one choice that changes nothing the user
- *     did not ask for (falling back would silently switch off e.g. tryreboot or the TX re-enable, or switch on the default
- *     FIFO action), and the next good write is read at once.
- * A lock time-out (another writer held /etc/config/gpon for 5 s) is retried at the next tick; any other failure waits for the
- * file to change (cfg_maybe_reload's signature). */
-#define CONF_ARENA (128 * 1024)                  /* the first arena of a commit (restore_macs) */
+#define CONF_ARENA (128 * 1024)                  /* the first arena of a commit (restore_network) */
 static int cfg_load(void)
 {
 	struct ucf_big b = { 0 };
@@ -301,7 +288,9 @@ static int cfg_load(void)
 	return r;
 }
 
-static void cfg_maybe_reload(bool force)
+static int spawn_wait(const char *const argv[], u32 timeout_s);
+/* force: whatever the file's signature says · applied: config_onu's reload is behind it (SIGHUP) */
+static void cfg_maybe_reload(bool force, bool applied)
 {
 	struct fsig a, b;
 	fsig_get(P_GPON_CONF, &a);
@@ -312,8 +301,15 @@ static void cfg_maybe_reload(bool force)
 	bool tx_was = M.cfg.txstatus;
 	int r = cfg_load();
 	M.cfg_retry = r == -ETIMEDOUT || r == -EINTR;
-	if (r != 0 && M.cfg_read) return;                 /* nothing changed: the options in force stay as they are */ /*@ #574 */
-	if (M.cfg.txstatus && !tx_was) {                  /* F11: TX not watched until now: its history is unknown */
+	/* the PON line is held down because the settings could not be used at the start, and the file changed: config_onu applies it as a
+	 * saved change once it can be used (an editor announces nothing). Not when such an
+	 * apply is behind this reload: each would then ask for the next one, without end */
+	if (!applied && access(OMNG_LINE_HOLD_SETTINGS, F_OK) == 0) {
+		static const char *const argv[] = { OMNG_BIN_CONFIG_ONU, "settings_again", NULL };
+		(void)spawn_wait(argv, 20);
+	}
+	if (r != 0 && M.cfg_read) return;                 /* nothing changed: the options in force stay as they are */
+	if (M.cfg.txstatus && !tx_was) {                  /* TX not watched until now: its history is unknown */
 		u32 att = M.tx.attempts;
 		mon_tx_init(&M.tx);
 		M.tx.attempts = att;
@@ -1165,10 +1161,26 @@ static void cop_reboot(s32 err)
  * gave falcon_mac_get nothing to derive) the LCT's MAC is left as it is (N11: never deleted because no MAC was derived). */
 struct rm_job { const char *eth; bool hgu; };
 
-static int restore_macs_edit(ucf_pkg *p, void *ctx)
+static const char *const RESTORE_LCT[2] = { OMNG_LCT_DEFAULT_ADDR, OMNG_LCT_DEFAULT_MASK };
+
+static int restore_net_edit(ucf_pkg *p, void *ctx)
 {
 	struct rm_job *j = ctx;
 	int n = 0;
+	if (!j->hgu && ucf_find_sec(p, "lct")) {
+		int r = ucf_set(p, "lct", "ipaddr", RESTORE_LCT[0]);
+		if (r < 0)
+			return r;
+		n += r;
+		r = ucf_set(p, "lct", "netmask", RESTORE_LCT[1]);
+		if (r < 0)
+			return r;
+		n += r;
+		r = ucf_delete(p, "lct", "gateway");
+		if (r < 0 && r != -ENOENT)
+			return r;
+		n += r > 0 ? r : 0;
+	}
 	for (u32 k = 0; k < OMNG_MAC_IFACES_N; k++) {
 		const struct omng_mac_iface *f = &OMNG_MAC_IFACES[k];
 		char nd[64], sec[24], mac[18];
@@ -1193,7 +1205,7 @@ static int restore_macs_edit(ucf_pkg *p, void *ctx)
 	return n;
 }
 
-static void restore_macs(const char *cmdline_eth, bool hgu)
+static void restore_network(const char *cmdline_eth, bool hgu)
 {
 	/* the commit's arena grows like the reads' (a commit holds ~4 copies of the package's largest value: ucf.h);
 	 * ucf_commit_edit writes nothing before its export succeeded, so a retry starts from the same file */ /*@ #574 */
@@ -1204,10 +1216,10 @@ static void restore_macs(const char *cmdline_eth, bool hgu)
 	while (ucf_grow(&b.arena, &b.arena_cap, NULL, CONF_ARENA, UCF_ARENA_MAX)) {
 		struct arena a;
 		arena_init(&a, b.arena, b.arena_cap);
-		r = ucf_commit_edit("network", restore_macs_edit, &j, NULL, &a, &ch);
+		r = ucf_commit_edit("network", restore_net_edit, &j, NULL, &a, &ch);
 		if (r >= 0 || !(a.failed || r == -ENOMEM || r == -ENOBUFS)) break;
 	}
-	if (r) LOG(LOG_WARNING, "[monit_optic] the restore's MAC addresses not saved (%d)", r);
+	if (r) LOG(LOG_WARNING, "[monit_optic] the restore's LCT address and MAC addresses not saved (%d)", r);
 	if (hgu) LOG(LOG_WARNING, "[monit_optic] no LCT on this unit (HGU): its MAC left unchanged");
 	ucf_big_free(&b);
 }
@@ -1221,7 +1233,7 @@ static void restore_macs(const char *cmdline_eth, bool hgu)
 static int restore_env(void)
 {
 	static const u8 ev[] = { EV_IPADDR, EV_NETMASK, EV_GATEWAYIP, EV_ETHADDR };
-	const char *vals[] = { OMNG_LCT_DEFAULT_ADDR, OMNG_LCT_DEFAULT_MASK, "", MON_ENV[EV_ETHADDR].only };
+	const char *vals[] = { RESTORE_LCT[0], RESTORE_LCT[1], "", MON_ENV[EV_ETHADDR].only };
 	u32 kept = 0;
 	int r = env_set(ev, vals, ARRAY_LEN(ev), &kept);
 	if (kept & (1u << 3))
@@ -1237,7 +1249,7 @@ static void do_restore(void)
 	char eth[64];
 	if (io_read_file("/proc/cmdline", cl, sizeof cl) < 0) cl[0] = 0;
 	(void)omng_cmdline_get(cl, "ethaddr", eth, sizeof eth);
-	restore_macs(eth, access("/etc/config/.hgu", F_OK) == 0);
+	restore_network(eth, access("/etc/config/.hgu", F_OK) == 0);
 	explicit_bzero(eth, sizeof eth);
 	const char *pw[] = { "passwd", "-d", "root", NULL };
 	spawn_wait(pw, 15);
@@ -1455,6 +1467,17 @@ static void reboottry_reset(void)
 	if (r != 1) reboottry_result(r);
 }
 
+/* the owner's PON line switch as mod_onu holds it (its module parameter pon_line): true only when it reads "off" —
+ * absent (an older driver) or unreadable is "on", the reboot rule's own behaviour */
+static bool line_off_now(void)
+{
+	char b[8];
+	long n = io_read_file("/sys/module/mod_onu/parameters/pon_line", b, sizeof b - 1);
+	if (n <= 0) return false;
+	b[n] = 0;
+	return str_startswith(b, "off");
+}
+
 static void o5_block(void)
 {
 	char state = ploam_read() ? (char)('0' + M.ploam.curr_state) : 0;
@@ -1477,6 +1500,14 @@ static void o5_block(void)
 			return;
 		}
 		M.retry_unknown_logged = false;
+		if (line_off_now()) {
+			if (!M.line_off_logged && M.cfg.tryreboot)
+				LOG(LOG_NOTICE, "[vlanexec_monitor] the PON line is taken down by the setting gpon.onu.line: not counted toward "
+				    "a reboot");
+			M.line_off_logged = true;
+			return;
+		}
+		M.line_off_logged = false;
 		s32 total_wait = M.cfg.totalrebootwait, total_try = M.cfg.totalreboottry;
 		bool en = M.cfg.tryreboot;
 		if (en && total_wait > 0 && total_try > 0 && sigstate != '1' && M.reboottrynum < total_try) {
@@ -2024,8 +2055,10 @@ static u32 status_render(strbuf *sb, u32 t, u32 span[6])
 	} else sb_puts(sb, ",\"tx_enable\":null,\"tx_bias_raw\":null,\"tx_mod_raw\":null}");
 	sb_printf(sb, ",\"checks\":{\"sigstatus\":%s,\"txstatus\":%s,\"cop_reboot\":%s}",
 		     M.cfg.sigstatus ? "true" : "false", M.cfg.txstatus ? "true" : "false", M.cfg.cop_reboot ? "true" : "false");
-	sb_printf(sb, ",\"los\":{\"edges\":%u,\"edges_window\":%u,\"restore\":\"%s\",\"window_s\":%u}",
-		     M.los.total, mon_los_in_window(&M.los, t, M.cfg.los_window_s), los_restore_name(), M.cfg.los_window_s);
+	sb_printf(sb, ",\"los\":{\"edges\":%u,\"edges_window\":%u,\"restore\":\"%s\",\"window_s\":%u,"
+		     "\"restore_address\":\"%s\",\"restore_netmask\":\"%s\"}",
+		     M.los.total, mon_los_in_window(&M.los, t, M.cfg.los_window_s), los_restore_name(), M.cfg.los_window_s,
+		     RESTORE_LCT[0], RESTORE_LCT[1]);
 	sb_printf(sb, ",\"tx_reenables\":%u,\"tx_guard\":\"%s\",\"kmsg\":", M.tx.attempts, tx_guard());
 	if (M.kc_ok) sb_printf(sb, "{\"fsm_o5\":%u,\"ploam_lost\":%u,\"fifo_overflow\":%u}", M.kc.fsm_o5,
 				  M.kc.ploam_lost, M.kc.fifo_overflow);
@@ -2135,7 +2168,7 @@ static void finish_tick(void)
 
 static void on_second(void)
 {
-	cfg_maybe_reload(false);
+	cfg_maybe_reload(false, false);
 	M.los_now = rx_read() ? (M.rx.loss_of_signal ? 1 : 0) : -1;
 	if (M.cfg.sigstatus) los_handle();
 	else los_off();                                       /* F1: switched off = cancelled, never paused */
@@ -2161,7 +2194,7 @@ static void timer_cb(void *ctx, int id) { (void)ctx; (void)id; on_second(); }
 static void sig_cb(void *ctx, int sig)
 {
 	(void)ctx;
-	if (sig == SIGHUP) { LOG(LOG_NOTICE, "[unified_monitor] SIGHUP: reloading gpon config"); cfg_maybe_reload(true); return; }
+	if (sig == SIGHUP) { LOG(LOG_NOTICE, "[unified_monitor] SIGHUP: reloading gpon config"); cfg_maybe_reload(true, true); return; }
 	LOG(LOG_NOTICE, "[unified_monitor] stopping (signal %d)", sig);
 	/*@ F4: the host lane FIRST (one ioctl), as reboot_now does: jobs_kill_all waits for an env write in flight (up to its 30-s
 	 * deadline), longer than procd's 5-s term_timeout, and a SIGKILL inside that wait left LAN port 0 disabled until the next
@@ -2225,7 +2258,7 @@ int main(int argc, char **argv, char **envp)
 	evloop_init(&M.loop);
 	evloop_on_signal(&M.loop, sig_cb, NULL);
 
-	cfg_maybe_reload(true);
+	cfg_maybe_reload(true, false);
 	status_resume();
 	lct_port_enable("left disabled by the previous monitor");   /* F4: a SIGKILLed or crashed instance's window */
 	char b[128];

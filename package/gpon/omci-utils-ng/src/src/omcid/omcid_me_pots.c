@@ -40,23 +40,27 @@
 static struct pots_sd { bool used; u16 inst; } g_sd_base[OMCID_MIB_POOL];
 static struct omcid_pool g_sd = OMCID_POOL_OVER(g_sd_base, struct pots_sd, used, "ME 53: a shutting-down step");
 static struct pots_sd *sd_at(u32 i) { return omcid_pool_at(&g_sd, i); }
+static u32 g_sd_n;   /* the steps pending: 0, as nearly always, and no pass of the daemon's loop reads the pool */
 
 static struct pots_sd *sd_find(u16 inst)
 {
-	for (u32 i = 0; i < omcid_pool_cap(&g_sd); i++)
+	for (u32 i = 0; g_sd_n && i < omcid_pool_cap(&g_sd); i++)
 		if (sd_at(i)->used && sd_at(i)->inst == inst)
 			return sd_at(i);
 	return NULL;
 }
 
-/*@ 0x422384(internal) — the thread stop: a valid thread control (`lw v0,56(s0)` == 1 @0x42238e) is deleted with a 2000-ms
- * wait (IFXOS_ThreadDelete 0x448790 @0x42239a, its result returned), then the context / ME words cleared (@0x4223a6). Ours: the
- * pending step dropped (the step is synchronous here, so there is nothing to wait for). */
+static void sd_drop(struct pots_sd *s)
+{
+	memset(s, 0, sizeof *s);
+	g_sd_n--;
+}
+
 static void sd_stop(u16 inst)
 {
 	struct pots_sd *s = sd_find(inst);
 	if (s)
-		memset(s, 0, sizeof *s);
+		sd_drop(s);
 }
 
 /*@ the update's start arm (@0x42242a-0x422452): a still-valid thread control -> -1 (@0x422454; INFERENCE: unreachable — the
@@ -71,6 +75,7 @@ static enum omci_result sd_start(u16 inst)
 	if (!free_slot)
 		return OMCI_MR_PROC_ERR;   /* stock2's thread create failing (the memory floor refused a chunk) */
 	free_slot->used = true;
+	g_sd_n++;
 	free_slot->inst = inst;
 	return OMCI_MR_OK;
 }
@@ -175,13 +180,13 @@ void omcid_pots_tick(struct omci_ctx *ctx, u64 now_ms)
 	(void)now_ms;
 	if (!mib)
 		return;
-	for (u32 i = 0; i < omcid_pool_cap(&g_sd); i++) {
+	for (u32 i = 0; g_sd_n && i < omcid_pool_cap(&g_sd); i++) {   /* (in the pool's order, until none is left) */
 		struct me *me;
 		u16 inst;
 		if (!sd_at(i)->used)
 			continue;
 		inst = sd_at(i)->inst;
-		memset(sd_at(i), 0, sizeof *sd_at(i));   /* the thread ends ("CoreThread - Bye") */
+		sd_drop(sd_at(i));   /* the thread ends ("CoreThread - Bye") */
 		me = mib_me_find(mib, OMCID_POTS_CLASS, inst);
 		if (!me)
 			continue;
@@ -193,10 +198,7 @@ void omcid_pots_tick(struct omci_ctx *ctx, u64 now_ms)
 
 u64 omcid_pots_next_deadline(void)
 {
-	for (u32 i = 0; i < omcid_pool_cap(&g_sd); i++)
-		if (sd_at(i)->used)
-			return 1;   /* due at once */
-	return 0;
+	return g_sd_n ? 1 : 0;   /* due at once */
 }
 
 /* ================================================================================================ the class == */
@@ -239,7 +241,8 @@ static void pots_reset(struct omci_ctx *ctx)
 {
 	(void)ctx;
 	memset(g_sd_base, 0, sizeof g_sd_base);
-	omcid_pool_release(&g_sd);   /* the grown steps given back */ /*@ W874 */
+	g_sd_n = 0;
+	omcid_pool_release(&g_sd);   /* the grown steps given back */
 }
 
 static const struct omcid_group pots_group = {

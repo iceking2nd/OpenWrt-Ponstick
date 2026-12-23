@@ -6,7 +6,7 @@
  "sha256": "222f5400c913b2f47c57b44426a28c6a88fb1d378edd9fdc0ba62ea97cfae6d6",
  "src": "DATA: port_scoping/scripts/realtek_oem_tables.py --oem-tables (each plugin's mibTable_init read statically: TableInfo / AttrInfo / DefRow; the gates; omci_app's rules with their addresses) — W1323. The sha256 is the PLUGIN SET's (the tool's KEY); image firmware_stash/incoming_simone_2026-11-15/raw/ma.zip (firmware/afm0003/; the NAND dump in raw/hsgmiibar (2).zip carves to the same plugin set)",
  "attrs_whole": true,
- "classes_whole": false,
+ "classes_whole": true,
  "std_types": {
   "0": "every table a plugin registers: Realtek's omci_app keeps one table per class and no OLT mode"
  },

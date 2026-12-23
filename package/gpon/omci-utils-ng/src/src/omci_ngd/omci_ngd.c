@@ -1355,14 +1355,6 @@ static void ub_tick(u64 now)
 }
 
 /* ================================================================================== main */
-static int prepare(void)
-{
-	int r = ensure_dir(P_dir);
-	if (r) { ngd_log(LOG_ERR, "mkdir %s: %d", P_dir, r); return 1; }
-	(void)gpon_check(true);
-	return 0;
-}
-
 static int run(void)
 {
 	static const int sigs[] = { SIGTERM, SIGINT, SIGQUIT, SIGHUP, SIGCHLD, SIGUSR1, SIGUSR2 };
@@ -1373,7 +1365,9 @@ static int run(void)
 
 	r = selfpipe_install(sigs, ARRAY_LEN(sigs));
 	if (r) { ngd_log(LOG_ERR, "signals: %d", r); return 1; }
-	if (prepare()) return 1;
+	r = ensure_dir(P_dir);
+	if (r) { ngd_log(LOG_ERR, "mkdir %s: %d", P_dir, r); return 1; }
+	(void)gpon_check(true);
 	lock_fd = open(P_lock, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0644);
 	if (lock_fd < 0 || flock(lock_fd, LOCK_EX | LOCK_NB)) {
 		ngd_log(LOG_ERR, "another omci_ngd holds %s; exiting", P_lock);
@@ -1580,9 +1574,6 @@ int main(int argc, char **argv, char **envp)
 #endif
 	log_refill_ms = mono_ms();
 	if (argc == 1) return run();
-	if (argc == 2 && str_eq(argv[1], "--prepare")) return prepare();
-	/*@ TASKS #663 (W938): an omng applet again, so omng's command-line convention (W855, tools/cli_convention.py): --help / -h
-	 * on stdout with rc 0; anything else is a usage error, named on stderr, rc 2 */
 	bool help = argc == 2 && (str_eq(argv[1], "--help") || str_eq(argv[1], "-h"));
 	int fd = help ? 1 : 2;
 	if (!help) {
@@ -1590,9 +1581,8 @@ int main(int argc, char **argv, char **envp)
 		io_write_str(2, argv[1]);
 		io_write_str(2, argc > 2 ? "' (or too many arguments)\n" : "'\n");
 	}
-	io_write_str(fd, "usage: omci_ngd [--prepare]\n"
+	io_write_str(fd, "usage: omci_ngd\n"
 			 "  (no argument)  run in the foreground: ngd.json and events.json (omcid's events, the driver events),\n"
-			 "                 the live samples, the EEPROM monitor and the calibration server\n"
-			 "  --prepare      create the omci-ng document directory, exit (run before omcid starts)\n");
+			 "                 the live samples, the EEPROM monitor and the calibration server\n");
 	return help ? 0 : 2;
 }

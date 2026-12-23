@@ -20,15 +20,7 @@
 .DEFAULT_GOAL := all
 
 OMNG_DIR     := src/omng
-# (TASKS #632 N2.7, W828: omci_ngd left the applets as its own dynamic program linking libubus; TASKS #663 (W938) brought it back:
-#  libubus / libubox are linked STATICALLY into omng — below, OMNG_UB_LIBS — so one program carries the daemon, the EEPROM
-#  monitor and ocal's server it hosts (TASKS #657 C6) and every command, the code they share once)
-# (W908, #658 one way: `omci_simulate_sh` left the applets — `omci_simulate` is the one log replayer, its PLOAM injection
-#  moved there)
-# (W908, #658 one way: `omng_strip` left the applets — the logger's report is the one way a document is stripped on the unit;
-#  pon_watch links libomng_strip.a, the same source; build/mips/omng_strip is its standalone TEST build, src/common/tool.mk)
-# (TASKS #672, W975: vlan_injector and omci_rules left the applets with the recipe executor and the rules engine)
-OMNG_APPLETS := config_onu monitor sfp_i2c omci_pipe ocal_pipe omci_hook omci_trace
+OMNG_APPLETS := config_onu monitor sfp_i2c omci_pipe ocal_pipe omci_trace
 OMNG_INC     := -Isrc/common -Isrc/pipes -Isrc/config_onu -Isrc/monitor -Isrc/sfp_i2c -Isrc/trace \
                 -Isrc/omci_ngd -Isrc/top
 # the goi engine (W845): `optic config_apply` and ocal's ocal_optic_drv_init run the same calibration engine — optic_cal.c
@@ -57,11 +49,7 @@ OMNG_SEALED_TO_SHARED := src/config_onu/co_uboot.c src/qos_hw/qh.c src/qos_hw/qh
 OMNG_FLASH_READERS := $(addprefix src/slot_inspect/,si_core.c si_sqfs.c si_erofs.c si_pkg.c si_xz.c si_zstd.c) \
                       src/flash_health/fh_core.c src/flash_test/ft_core.c \
                       src/uboot_inspect/ui_core.c src/uboot_inspect/ui_hash.c
-# (W867: ngd_ev.c, the driver-event model, left with the omci_ngd applet — TASKS #632 N2.7; no applet references it, the
-#  link kept 0 bytes of it)
-# (TASKS #647, W870: omng linked no rules engine since; TASKS #672, W975: the engine, the recipe executor and their front ends
-#  omci_rules / vlan_injector are deleted — rules_parse.c, kept here for vlan_injector's --replace name check, went with them)
-OMNG_SHARED  := src/common/omng_soe.c src/common/omng_gpio.c src/common/gpon_keys.c src/common/gpon_keys_table.c src/common/gpon_keys_tsv.c src/common/gpon_keys_facts.c src/common/omng_service.c src/common/omng_prof_rows.c src/common/omng_draft.c src/common/omng_intent.c src/common/omng_status.c src/common/omng_reboot.c src/common/omng_line.c src/common/omng_env.c src/common/omng_unitsnap.c src/common/omng_release.c src/common/omng_cmdline.c src/pipes/pipe_client.c src/pipes/pipe_cli.c src/pipes/omci_cli_call.c src/sfp_i2c/sfp_img.c \
+OMNG_SHARED  := src/common/omng_soe.c src/common/omng_gpio.c src/common/gpon_keys.c src/common/gpon_keys_table.c src/common/gpon_keys_tsv.c src/common/gpon_keys_facts.c src/common/omng_service.c src/common/omng_prof_rows.c src/common/omng_draft.c src/common/omng_intent.c src/common/omng_status.c src/common/omng_reboot.c src/common/omng_line.c src/common/omng_env.c src/common/omng_envdoc.c src/common/omng_unitsnap.c src/common/omng_release.c src/common/omng_cmdline.c src/pipes/pipe_client.c src/pipes/pipe_cli.c src/pipes/omci_cli_call.c src/sfp_i2c/sfp_img.c \
                 src/common/omng_ubus.c src/common/omng_fwzone.c src/common/omng_fwzone_sys.c \
                 src/top/top_core.c \
                 $(OMNG_GOI_ENGINE) $(OMNG_FLASH_READERS) $(OMNG_SEALED_TO_SHARED) $(SFP_OMNG_SHARED) $(SID_OMNG_SHARED)

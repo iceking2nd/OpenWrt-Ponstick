@@ -973,6 +973,10 @@ u32 omcid_svc_doc(char *buf, u32 cap)
 	return sb.overflow ? 0u : sb.len;
 }
 
+/* the document's last write failed (the file holds an older state): the tick writes it again, at most once a second */
+static bool g_doc_due;
+static u32 g_doc_try_s;                 /* the second of the last write (omcid_oltreq_mono) */
+
 void omcid_svc_doc_at(const char *path) { g_doc = path; }
 
 /*@ the document after a compile. One larger than the buffer (OMCID_SVC_DOC_CAP holds the model's every bound filled: test
@@ -985,9 +989,11 @@ static void doc_write(void)
 	u32 n;
 	if (!g_doc)
 		return;
-	n = omcid_svc_doc(buf, sizeof buf);
+	n = omcid_svc_doc(buf, OMCID_SVC_DOC_CAP);
+	g_doc_try_s = omcid_oltreq_mono();
+	g_doc_due = false;
 	if (n) {
-		(void)omng_status_write(g_doc, buf, n);
+		g_doc_due = omng_status_write(g_doc, buf, n) != 0;
 	} else {
 		(void)unlink(g_doc);
 		slog(LOG_ERR, "[omcid] the Service Map is larger than %u bytes: not written, %s removed", (unsigned)sizeof buf, g_doc);
@@ -1499,6 +1505,8 @@ void omcid_svc_tick(struct omci_ctx *ctx, u32 now_ms)
 	/*@ TASKS #727 (W1136): the multicast services' frames (not while a compile is due: the map is about to change); W1180: and
 	 * the frames on the GEM ports of the services placed nowhere (both polls run: `|`, not `||`) */
 	if (!g_dirty && (mc_poll(ctx, now_ms) | un_poll(ctx, now_ms)))
+		doc_write();
+	if (g_doc_due && !g_dirty && omcid_oltreq_mono() != g_doc_try_s)   /* (while a compile is due, it writes) */
 		doc_write();
 #if defined(__mips__)
 	{

@@ -27,6 +27,10 @@
 
 #define OMNG_SCHEMA     "omci-ng/1"
 #define OMNG_STATUS_DIR "/var/run/omci-ng"
+/* there while the PON line is held down because the settings could not be used (config_onu/co_hold.h, its one writer) */
+#define OMNG_LINE_HOLD_SETTINGS OMNG_STATUS_DIR "/line_hold.settings"
+/* there while it is held down for gpon.onu.failsafe_delay: the uptime in ms at which that ends */
+#define OMNG_LINE_HOLD_FAILSAFE OMNG_STATUS_DIR "/line_hold.failsafe"
 
 /*@ omcid's three status documents (W1334 §5.6 THE STATUS DOCUMENTS, W1408 ruling 8, W1419 P1): ONE subject a document, ONE
  * bound each. The bound is the size of the buffer omcid renders the document into and every bounded reader reads it with — so a

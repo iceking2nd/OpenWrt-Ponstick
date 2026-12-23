@@ -1,29 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ cb_main.c — `config_onu boot early|chain|lan|ocal --at-boot|--force`, `config_onu boot --plan` (TASKS #657 step B,
- * W884 §4.1-§4.4, W888; the W898 review's fixes).
- *
- * The native bring-up: ONE process per stage runs the steps of the boot scripts it replaces, in their order (cb_pure.c CB_PLAN =
- * W884 §4.2's table; `--plan` prints it). Callers: /etc/init.d/gpon_early (S11: early) and /etc/init.d/gpon (S21: chain in
- * boot(), the `eeprom` instance, lan in service_started), load_ocal.sh's service_started (ocal). (config_onu's stop is its init
- * script's own `config_onu init` + `update`: the stage `stop`, a second copy of it nothing called, went with W1036.)
- * - Each step runs in a FORKED child of the stage (fork, no exec — W898 F3): a crash in one step ends that step only, as a
- *   crash ended one script before; the next steps run. Every step is isolated, not only init and optic: the price is one fork
- *   (no exec) per step, and the LAN steps that make the module reachable are as exposed as the PON ones. A child that outlives
- *   its step's bound (CB_PLAN bound_s) is stopped (TERM, then KILL).
- * - #CLONE-DELTA(native bring-up) D-2 (DEVIATIONS §G): /dev/optic0 is waited for with a deadline (optic.sh spun on it for ever);
- *   missing, the optic step is skipped with one err line. /dev/onu0 gets the same wait before the first step that talks to the
- *   ONU driver (W898 F6) and the step runs either way. W898 F4 (D-10): when the optic step was skipped or stopped at its bound,
- *   the onu step (onu.sh's PLOAM / GTC set-up and gpei) does NOT run — the scripts never got there either (optic.sh's spin, a
- *   hung `optic config_apply`) — the rest of the stage and the lan stage run, and /var/run/omci-ng/boot_incomplete says why:
- *   omcid.sh does not start omcid while it exists. A crash of the optic step is not that: onu.sh ran after a crashed optic.
- *   (W908, #658 F-B: the goi normaliser runs in the optic step's own process — no bind mount is left behind, so the
- *   `omng goi_normalise --unbind` after a crashed or stopped step, W898 N4, is gone.)
- * - A stage backstop (the stage's step bounds + 60 s) catches the stage process itself: it stops the running step's child,
- *   leaves boot_incomplete and exits.
- * - D-11 (W898 N9): /var/run/omci-ng/boot.json (STATUS_SCHEMA "boot") records every step: stage, name, start and duration (ms,
- *   CLOCK_MONOTONIC = uptime), result, exit code; the stage's exit code is 1 when a step did not end ok.
- * - W898 F8: the stages that drive the hardware refuse to run without --at-boot (the init scripts) or --force (by hand). */
 #include "cb.h"
+#include "co_hold.h"
 #include "str/str.h"
 #include "io/io.h"
 #include "mono/mono.h"
@@ -41,13 +18,14 @@
 #define CB_INCOMPLETE OMNG_STATUS_DIR "/boot_incomplete"
 #define CB_DOC        OMNG_STATUS_DIR "/boot.json"
 #define CB_STEPS      OMNG_STATUS_DIR "/boot.steps"      /* internal: one line per step of this boot, the document's source */
-#define CB_REFUSED    OMNG_STATUS_DIR "/boot.refused"    /* internal: one line per refused option, the `refused` source */ /*@ W1023 */
+#define CB_REFUSED    OMNG_STATUS_DIR "/boot.refused"    /* internal: one line per refused option, the `refused` source */
 #define CB_VERSION    "omci-utils-ng config_onu boot 1"
 
 static const struct { const char *id; int (*fn)(void); } STEP_FN[] = {
 	{ "A", cb_step_agent }, { "U", cb_step_unaligned }, { "E0", cb_step_eeprom_early }, { "M", cb_step_model }, { "R", cb_step_recover_goi },
-	{ "I", cb_step_init }, { "O", cb_step_optic }, { "N", cb_step_onu },
+	{ "O", cb_step_optic }, { "T", cb_step_tx_pins }, { "I", cb_step_init }, { "N", cb_step_onu },
 	{ "P", cb_step_pins }, { "L", cb_step_lan }, { "C", cb_step_lct }, { "H", cb_step_host_pin },
+	{ "D", cb_step_lct_addr },
 	{ "B", cb_step_ocal_env },
 };
 
@@ -58,10 +36,6 @@ static enum cb_stage g_stage;
 static u32 g_wait_ms = CB_OPTIC_WAIT_MS;
 
 #ifdef CONFIG_ONU_SANDBOX
-/* TEST BUILDS ONLY (config_onu.sbx / .vie; boot/test/cb_box_test.py): CB_TEST_CRASH=<id> makes that step's child die on SIGSEGV,
- * CB_TEST_HANG=<id> makes it hang, CB_TEST_BOUND=<s> replaces every step's bound, CB_TEST_WAIT_MS the device wait;
- * CB_TEST_ONLY=<id>[,<id>...] runs only those steps of the stage, the others are passed over as done (a tool that drives one
- * part of the bring-up: restore_calibration_check.py runs R + O, reset_sbx.py C) */
 static bool test_selected(const struct cb_step *s)
 {
 	const char *o = getenv("CB_TEST_ONLY");
@@ -122,7 +96,7 @@ static void backstop(int sig)
 	n[i] = 0;
 	do { n[--i] = (char)('0' + v % 10); v /= 10; } while (v && i > 0);
 	if (g_child > 0) kill(g_child, SIGKILL);
-	if (g_stage == CB_CHAIN)                         /* the PON set-up is what omcid needs complete */
+	if (g_stage == CB_CHAIN || g_stage == CB_OPTIC)  /* the PON set-up is what omcid needs complete */
 		mark_raw(s ? s->replaces : "the start-up", ": did not end within the stage's ", "bound");
 	put("config_onu boot: step ");
 	put(s ? s->id : "-");
@@ -134,7 +108,7 @@ static void backstop(int sig)
 	_exit(1);
 }
 
-/* ---------------------------------------------------------------------------------------------- boot.json (D-11) */
+/* ---------------------------------------------------------------------------------------------- boot.json */
 /* the lines of one stage dropped from an internal record (a re-run of a stage replaces that stage's lines) */
 static void drop_stage_lines(const char *path, enum cb_stage st)
 {
@@ -163,7 +137,7 @@ static void steps_drop_stage(enum cb_stage st)
 	drop_stage_lines(CB_REFUSED, st);
 }
 
-/* "<stage>\t<key>\t<value>\t<used>\t<why>\n" (a tab or newline inside a field becomes a space) */ /*@ W1023 */
+/* "<stage>\t<key>\t<value>\t<used>\t<why>\n" (a tab or newline inside a field becomes a space) */
 void cb_refused(const char *key, const char *value, const char *used, const char *why)
 {
 	char line[640];
@@ -221,7 +195,7 @@ static void refused_json(strbuf *sb)
 	sb_putc(sb, ']');
 }
 
-static void doc_write(void)
+void cb_doc_write(void)
 {
 	static char text[8192], doc[16384], reason[256];
 	strbuf sb;
@@ -270,6 +244,21 @@ static void doc_write(void)
 	}
 	sb_putc(&sb, ']');
 	refused_json(&sb);
+	struct co_hold h;
+	sb_puts(&sb, ",\"settings_held\":");
+	if (co_hold_get(&h)) {
+		sb_puts(&sb, "{\"state\":");
+		omng_json_str(&sb, h.state);
+		sb_puts(&sb, ",\"line\":");
+		if (h.line > 0) sb_printf(&sb, "%d", h.line);
+		else sb_puts(&sb, "null");
+		sb_puts(&sb, ",\"why\":");
+		omng_json_str(&sb, h.why);
+		sb_putc(&sb, '}');
+	} else sb_puts(&sb, "null");
+	u64 until = co_failsafe_until();
+	if (until) sb_printf(&sb, ",\"failsafe_held\":{\"until_ms\":%llu}", (unsigned long long)until);
+	else sb_puts(&sb, ",\"failsafe_held\":null");
 	sb_putc(&sb, '}');
 	u32 now = (u32)(mono_ms() / 1000u);
 	omng_env_close(&sb, 0, now);
@@ -287,7 +276,7 @@ static void record(const struct cb_step *s, int res, u64 t0, u64 t1, int rc)
 		if (l > 0) io_write_all(fd, line, (size_t)MIN((size_t)l, sizeof line - 1));
 		close(fd);
 	}
-	doc_write();
+	cb_doc_write();
 }
 
 static void mark(const struct cb_step *s, const char *why)
@@ -351,7 +340,7 @@ static int run(const struct cb_step *s, void *ctx)
 		_exit(fn() & 0xff);
 	}
 	int res, rc;
-	if (p < 0) {                                    /*@ no fork: the step runs in the stage process, as before W898 */
+	if (p < 0) {
 		rc = fn();
 		res = rc ? CB_R_FAILED : CB_R_OK;
 	} else {
@@ -389,11 +378,76 @@ static void skipped(const struct cb_step *s, unsigned need, const char *dep, voi
 	record(s, CB_R_SKIPPED, t, t, 0);
 }
 
+/* the last result recorded for step `id` this boot (CB_STEPS), -1 = none: another process ran its stage */
+static int earlier(const char *id, void *ctx)
+{
+	static char text[8192];
+	int r = -1;
+	(void)ctx;
+	long n = io_read_file(CB_STEPS, text, sizeof text - 1);
+	text[n > 0 ? n : 0] = 0;
+	for (char *l = text; l && *l; l = strchr(l, '\n'), l = l ? l + 1 : NULL) {
+		char is[8], res[16];
+		if (sscanf(l, "%*15s %7s %15s", is, res) != 2 || !str_eq(is, id)) continue;
+		for (int i = 0; i < CB_R_N; i++)
+			if (str_eq(res, cb_res_name(i))) r = i;
+	}
+	return r;
+}
+
+/* /etc/config/gpon that cannot be used (co_hold.h) read as every option absent, without a word: the module would have registered with
+ * the shipped defaults' identity. The start says it ONCE — the reason and the line, never the line's text — and records it; the
+ * steps then run on the defaults, step N holds the PON line down (co_knob_line), and omcid starts for the LAN port's sake. */
+static void settings_check(void)
+{
+	struct co_hold h;
+	char at[256];
+	if (!co_hold_settings_bad(&h)) {
+		co_hold_clear();
+		return;
+	}
+	co_hold_set(h.state, h.line, h.why);
+	co_hold_text(&h, at, sizeof at);
+	/* nothing of a missing or empty file can be corrected. After the shipped one a start stores the serial number back into it from the
+	 * boot settings (id_anchor) and uses the PLOAM password and the LOID pair of the boot settings, which it keeps while the file names
+	 * none (cb_steps.c gtc_config, omng_loid.h) */
+	const bool gone = h.line == 0 && (str_eq(h.why, CO_HOLD_MISSING) || str_eq(h.why, CO_HOLD_EMPTY));
+	co_logt_err("[config_onu]", "/etc/config/gpon cannot be read: %s. The module starts on default settings with the PON line held "
+		    "down: nothing goes out to the operator. %s", at, !gone ?
+		    "Correct the file and save it; its settings then apply." :
+		    "To start again from the shipped file: cp /rom/etc/config/gpon /etc/config/gpon, then restart the module. It then takes "
+		    "the serial number, the PLOAM password and the LOID from the boot settings where they are stored there; every other "
+		    "GPON setting has to be made again.");
+	co_uci_unread_said();                           /* its consequences stay quiet in the steps */
+}
+
+/* one stage, in this process: its number of steps that did not end ok */
+static u32 stage_run(enum cb_stage st)
+{
+	static const struct cb_ops ops = { ready, run, skipped, earlier };
+	g_stage = st;
+	if (st == CB_OPTIC) {                            /* the first of the two that decide it */
+		unlink(CB_INCOMPLETE);
+		settings_check();
+	}
+	if (st != CB_OPTIC && co_hold_get(NULL)) co_uci_unread_said();     /* the optic stage said it */
+	steps_drop_stage(st);
+	struct sigaction sa;
+	memset(&sa, 0, sizeof sa);
+	sa.sa_handler = backstop;
+	sigaction(SIGALRM, &sa, NULL);
+	g_bound = cb_stage_bound(st);
+	alarm(g_bound);
+	u32 bad = cb_stage_run(st, &ops, NULL, NULL);
+	alarm(0);
+	return bad;
+}
+
 static const char cb_usage[] =
-	"usage: config_onu boot early|chain|lan|ocal --at-boot|--force\n"
+	"usage: config_onu boot early|optic|chain|lan|lct|ocal --at-boot|--force\n"
 	"       config_onu boot --plan\n"
-	"Runs one stage of the module's start-up; the init scripts gpon_early and gpon call it with --at-boot.\n"
-	"early, chain, lan and ocal initialise the ONU and optic drivers, the EEPROM and the LAN port: run by hand on a\n"
+	"Runs one stage of the module's start-up; the init scripts gpon_early, gpon and gpon_lct call it with --at-boot.\n"
+	"The stages initialise the ONU and optic drivers, the EEPROM, the LAN port and its address: run by hand on a\n"
 	"working module they restart that initialisation under the running line and can drop the connection, so they\n"
 	"refuse without --force.\n"
 	"  --plan   the steps of every stage, in order\n";
@@ -440,17 +494,10 @@ int co_boot_verb(int argc, char **argv)
 	const char *w = getenv("CB_TEST_WAIT_MS");
 	if (w && co_digits(w)) g_wait_ms = (u32)co_atoi(w);
 #endif
-	g_stage = (enum cb_stage)st;
-	if (g_stage == CB_CHAIN) unlink(CB_INCOMPLETE);   /* this run decides it again */
-	steps_drop_stage(g_stage);
-	struct sigaction sa;
-	memset(&sa, 0, sizeof sa);
-	sa.sa_handler = backstop;
-	sigaction(SIGALRM, &sa, NULL);
-	g_bound = cb_stage_bound(g_stage);
-	alarm(g_bound);
-	static const struct cb_ops ops = { ready, run, skipped };
-	u32 bad = cb_stage_run(g_stage, &ops, NULL, NULL);
-	alarm(0);
+	/* the chain needs the optic stage: gpon_early ran it before; switched off, or by hand (--force), it runs here */
+	bool both = st == CB_CHAIN && (force || earlier("O", NULL) < 0);
+	u32 bad = 0;
+	if (both) bad = stage_run(CB_OPTIC);
+	bad += stage_run((enum cb_stage)st);
 	return bad ? 1 : 0;
 }
