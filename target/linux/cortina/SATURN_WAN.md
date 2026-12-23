@@ -34,7 +34,9 @@ A 升级到 B 后自动进入 EROFS 31:7，挂载 rootfs_data 后停在
 请勿再用。构建时新增 sbin 目录继承了 0700 权限。procd 降权到 ubus
 用户后无法穿过该目录执行 ubusd。构建阶段现显式设置目录为 0755。
 运行 sh tests/saturn/check-rootfs.sh 可检查两种成品的目录和程序权限、
-升级脚本及 LuCI 组件。修正版仅离线验证，尚未刷入 11.33。
+升级脚本及 LuCI 组件。11.33 已从 A 备份 B 后仅更新 mtd7，原 mtd6 内核与修正版一致。
+修正版根镜像回读 SHA-256 为 ddf5366a42f1dd9dbd8ccf517e0f0b53574f30266cc6d91b6c47c30bfa5f91e4。
+经 RAM U-Boot 的 slotboot B 进入 EROFS 31:7，确认 /rom/sbin 为 0755，ubus 正常。
 
 恢复时在远端串口中断自动启动，按下文“串口临时启动 A”操作。
 当前 A 为 SquashFS。先确认 /rom 为 31:4、管理地址和配置正常，

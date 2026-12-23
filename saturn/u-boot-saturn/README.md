@@ -4,11 +4,50 @@
 DDR 和 UART 的原厂引导器调用。已验证串口 RAM 启动，不具备冷启动封装。禁止把
 u-boot.bin 作为 mtd0、NAND、sysupgrade 或 Linux 内核镜像刷入。
 
-## Nokia XS-010S-Q 串口实测
+## 现版 RAM 镜像与实机记录
+
+`CONFIG_TFTP_PORT=y` 允许用临时环境变量 tftpdstp 指定服务器 UDP 端口，省略即使用 69。本次成功传输使用默认端口。YMODEM 传送本目录 out/u-boot.bin，入口 0xa3100000，长度 185368 字节（0x2d418）。原厂控制台执行 `loady a3100000`，发送结束后核对 `crc32 a3100000 2d418` 为 d7eeead0，再执行 `go a3100000`。仅适用于下文列出的现版 SHA-256。
+
+### XFI1 和 TFTP
+
+在 Saturn-RAM> 临时配置管理地址、掩码、网关和跨网段服务器地址。测试文件为当前 EROFS 配套的 kernel-uImage.bin，服务端临时文件名含 CRC。使用其他文件须重新计算校验值。
+
+```sh
+setenv ipaddr 192.168.11.33
+setenv netmask 255.255.255.0
+setenv gatewayip 192.168.11.1
+setenv serverip 192.168.1.2
+setenv xfi_speed 10000
+ping 192.168.1.2
+xfi
+rescue saturn-7e8d00fe.bin 7e8d00fe
+ping 192.168.11.1
+rescue saturn-7e8d00fe.bin 7e8d00fe
+nistat
+```
+
+- 复位修正前，XFI1 Port 6 为 10GBASE-R，status=0000100d，link=up。两端 ping 均收到回应。两次下载至 0xa1000000 均报告 RAM verified，2323657 字节，CRC32 7e8d00fe。板端显示 753.9 和 749 KiB/s，计时器频率未实测，不能据此推算链路吞吐。最终 NI tx=3178 rx=3294 dropped=0 failed=0。
+- 首轮网络测试后 back 成功返回原厂提示符。未重启就重新上传运行另一份 RAM 镜像时，XFI 链路为 up，ARP 却超时。经 OpenWrt 正常重启并重新加载后，以上两次传输均成功。旧版联网后直接引导 B 也出现 eth0 收包停在 1 帧、ARP 超时的现象。
+- 保留原厂启动器及持久选槽。使用 slotboot 直接读板载内核、DTB 和根分区，TFTP 仅验证下载。A 槽从 mtdblock4（31:4）挂载 SquashFS，内核 6.18.68，串口及 ubus system board 可用，共享 ubi0:rootfs_data 挂载为可写 UBIFS。
+
+### 联网后交接 Linux
+
+现版仅在初始化过 NI 时，先关闭 DMA，再对 GLB_BLK_RST 的网络位 0x0401002f 置位 1 ms，恢复原值并等待 1 ms。避免 Linux 使用上一个收包池遗留的队列状态。模拟测试检查复位前 DMA 已关闭、无关位保持不变和未联网时跳过复位。
+
+实机从原厂加载现版后 ping 服务器、下载同一内核一次，CRC32 一致，NI tx=1590 rx=1674 dropped=0 failed=0。直接执行 slotboot B，87.3 秒进入 Linux，113.3 秒到控制台。eth0 收包从 41 增至 203，板端 ping 网关 2/2，本机 ping 板端 10/10，SSH 登录成功。修正后的 back 再 go 连续重入仅做了离线返回路径测试，仍待实机复测。
+
+### 双槽实机排查
+
+- A 槽两次从 NAND 引导到用户态。第二次从发出 slotboot A 到跳转内核约 87 秒。RAM 版在 KSEG1 执行，Checking Linux image 阶段较长，等待期间不要误判为死机。
+- 旧 B 经 slotboot B 约 87 秒进入 0x805d89c0，内核识别 EROFS 31:7，共享卷挂载成功，但停在 procd 的 ubus 阶段。回读 mtd7 并解包确认 /sbin 为 0700，/sbin/ubusd 为 0755。
+- 临时返回 A 后先备份 B。修正版 EROFS 升级包 SHA-256 为 ed3e0e1de25477739d7e3fc733b4164cb994ee275051beef62302e1b894b1dfe。原 mtd6 前 2359296 字节与包内 kernelB 逐字节一致，故没有重写内核。仅在 mtd7 写入修正版 root，回读 99 个 128 KiB 块，SHA-256 与源文件相同，为 ddf5366a42f1dd9dbd8ccf517e0f0b53574f30266cc6d91b6c47c30bfa5f91e4。
+- 修复后 B 进入 OpenWrt r39889+31-3e2f8801cf，/rom 为 EROFS，/overlay 为共享 UBIFS，/rom/sbin 为 0755，ubusd 和 netifd 均运行。写入前后 mtd0 至 mtd6 和 mtd11 保持一致。重新启动 B 后再次核对了 mtd0、mtd1 和 mtd11 的 SHA-256。没有保存环境或修改默认槽。
+
+## 早期串口实测（旧镜像，仅供对照）
 
 原厂 U-Boot 2015.04（Jul 24 2020，Saturn-ASIC），串口 115200 8N1。本次只用 RAM，未执行 saveenv、擦写 NAND 或启动 Linux。原厂 bdinfo 报告的 memsize 为零，不能用它判断实际容量。
 
-1. 在原厂 SATURN# 执行 `loady a3100000`，用 YMODEM 发送下文 SHA-256 对应的 out/u-boot.bin。接收长度为 0x2d360（185184 字节）。
+1. 在原厂 SATURN# 执行 `loady a3100000`，用 YMODEM 发送旧镜像（SHA-256 前缀 9826c34a）。接收长度为 0x2d360（185184 字节）。
 2. 原厂执行 `crc32 a3100000 2d360` 得到 91ed098c。长度和 CRC 只适用于这次构建。仅当板端与本地镜像一致时才执行 `go a3100000`。
 3. 进入 Saturn-RAM> 后，version 显示 U-Boot 2024.01。bdinfo 显示工作区 0xa3000000、大小 4 MiB、重定位 0xa3390000。4 MiB 是测试预留区。nistat 全零，未初始化网络时 xfi 显示 10GBASE-R link=down，未测试实际收发。
 4. nandinfo 识别 MX35LF1GE4AB 128 MiB，2048+64，ECC on。两份环境一致，下一槽 B。本次读取环境页的纠错计数为 0，未扫描全片。
@@ -35,8 +74,8 @@ py=/tmp/saturn-emu/bin/python
 "$py" test-boot.py
 ```
 
-两次干净构建均为 185184 字节，SHA-256 为
-`9826c34a0d1204ad6425becbf234a9c2eaea466b29d1650dd3a7e97b1b1960e7`。
+两次干净构建均为 185368 字节，SHA-256 为
+`0b695dbe473fdc31649937cfe53094c0793e45ce341643c2fe0735c7f5718c5c`。
 测试执行完整 MIPS 二进制，在外部模拟 UART、CP0 Count、寄存器、
 DMA 和以太网对端。模拟时钟不反映实机吞吐或 SerDes 锁相时间。
 
@@ -108,7 +147,7 @@ uImage、8 字节对齐的 DTB、4 KiB 对齐的未压缩 newc 格式 initramfs�
 内容、UHI 寄存器、DTB 的 bootargs、initrd 首尾及内核入口 0x805d89c0。
 测试在执行 Linux 第一条指令前停止。通用 QEMU 不支持 Taroko 专用 TLS
 指令，仅用临时标准 MIPS TLS 副本检查了 BusyBox shell 与 /init 语法。
-实机尚未验证 ECC 纠错、内核缓存交接、Linux 救援 shell、冷启动和业务。
+实机尚未验证 Linux 救援 shell、独立冷启动和光纤业务。
 
 ## RAM 布局和交接
 
@@ -154,8 +193,7 @@ CRC 用于核对传输完整性。只有出现 RAM verified 才表示下载校�
 back 仅用于由父 U-Boot 的 go 调用、父栈和返回地址位于 0x86000000
 至 0x87ffffff 且 NI 无故障的情况。它停用本驱动的收发并恢复保存的寄存器，
 不会恢复父程序所有外设状态。返回后仍需在原厂端独立核对下载数据和
-启动参数。不要使用原厂 upd 或 spinand_upd 测试网络。未验证网络初始化后返回、
-bootm、DTB 传递、Linux 启动或拔电恢复。
+启动参数。不要使用原厂 upd 或 spinand_upd 测试网络。原厂 bootm 和拔电恢复不在本次测试范围内。
 
 ## PRX126 原厂源码核查
 

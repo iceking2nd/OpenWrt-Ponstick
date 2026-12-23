@@ -24,8 +24,32 @@ m.mem_map(0x1000000, 0x1800000)
 m.mem_write(0x3100000, image)
 m.mem_map(0x12224000, 4096)
 m.mem_map(0x14000000, 0x10000)
-m.mem_map(0x1c100000, 4096)
 ne = 0x14000000
+# Preserve unrelated reset bits and only reset a network engine we used.
+glb = 0x1c100000
+rst = 0x28
+unrelated = 0x80000400
+mask = 0x0401002f
+global_regs = {rst: unrelated}
+resets = []
+
+
+def global_read(m, offset, size, data):
+    return global_regs.get(offset, 0)
+
+
+def global_write(m, offset, size, value, data):
+    global_regs[offset] = value
+    if offset != rst:
+        return
+    value &= 0xffffffff
+    assert size == 4 and (value & ~mask) == unrelated
+    if value & mask == mask:
+        assert rd(ne + 0xa100) == rd(ne + 0x7104) == 0
+        assert not (rd(ne + 0xa900) & (1 << 31))
+    resets.append(value)
+
+
 output = bytearray()
 keys = bytearray()
 prompt = b'Saturn-RAM> '
@@ -233,6 +257,7 @@ def engine(m, access, addr, size, v, data):
 
 
 m.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, engine, begin=ne, end=ne+65535)
+m.mmio_map(glb, 4096, global_read, None, global_write, None)
 try:
     if boot:
         m.emu_start(0xa3100000, boot.entry, timeout=180000000)
@@ -241,6 +266,10 @@ try:
 finally:
     print(output.decode(errors='replace')[-800:], hex(m.reg_read(UC_MIPS_REG_PC)),
           len(buffers), len(writes), len(acks))
+if case == 'ok' or (boot and boot.network and m.reg_read(UC_MIPS_REG_PC) == boot.entry):
+    assert resets[-2:] == [unrelated | mask, unrelated]
+else:
+    assert (unrelated | mask) not in resets
 if boot:
     boot.check(m, output)
     print(case, 'passed')

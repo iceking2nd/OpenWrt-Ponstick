@@ -299,10 +299,26 @@ void saturn_quiesce(void)
 {
 	stop(NULL);
 	if (ni.initialized) {
+		volatile u32 *reset = (volatile u32 *)SATURN_GLB_BLK_RST;
+		u32 saved;
+
 		ne_wr(&ni, QM_CFG1, ne_rd(&ni, QM_CFG1) & ~0xffU);
 		ne_wr(&ni, DMA_LSO_GLB_TXDMA_EN,
 		      ne_rd(&ni, DMA_LSO_GLB_TXDMA_EN) & ~BIT(31));
 		(void)ne_rd(&ni, DMA_LSO_GLB_TXDMA_EN);
+		udelay(1000);
+
+		/* Stopping the MAC leaves EQ0 buffers owned by the old image.
+		 * Flush the same NE blocks that init_ni_l2fe released before
+		 * another loader or Linux can install a different RX pool.
+		 * Do not touch DDR, NAND, UART or the system reset register.
+		 */
+		saved = *reset;
+		*reset = saved | GLB_RST_NE_MASK;
+		(void)*reset;
+		udelay(1000);
+		*reset = saved;
+		(void)*reset;
 		udelay(1000);
 	}
 }

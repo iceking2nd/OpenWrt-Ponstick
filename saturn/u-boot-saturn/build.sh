@@ -25,6 +25,7 @@ test "$(stat -c %s u-boot.bin)" -le 1048576
 grep -q '^CONFIG_ENV_IS_NOWHERE=y' .config
 grep -q "^CONFIG_DM_ETH=y" .config
 grep -q "^CONFIG_CMD_TFTPBOOT=y" .config
+grep -q "^CONFIG_TFTP_PORT=y" .config
 if grep -Eq '^CONFIG_(MTD|CMD_SAVEENV|CMD_FLASH|CMD_NAND)=y' .config; then exit 1; fi
 mkdir -p "$base/out"
 cp u-boot u-boot.bin .config "$base/out/"
