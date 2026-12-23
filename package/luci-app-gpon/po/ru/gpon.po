@@ -23209,3 +23209,39 @@ msgid ""
 msgstr ""
 "●●● измерено на оригинальном ONT · ●●○ прочитано из его прошивки или записи "
 "· ●○○ известно частично · ✓ работает на линиях пользователей"
+
+msgid "VoIP Routing Table"
+msgstr "Таблица маршрутизации VoIP"
+
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) holding the VoIP interface address, IMS routes and default route. Leave empty to use the main table."
+msgstr "Необязательная таблица политической маршрутизации (имя из /etc/iproute2/rt_tables или числовой ID) для адреса VoIP-интерфейса, маршрутов IMS и маршрута по умолчанию. Оставьте пустой, чтобы использовать таблицу main."
+
+msgid "TR-069 Routing Table"
+msgstr "Таблица маршрутизации TR-069"
+
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) for the TR-069 management interface. Leave empty to use the main table."
+msgstr "Необязательная таблица политической маршрутизации (имя из /etc/iproute2/rt_tables или числовой ID) для интерфейса управления TR-069. Оставьте пустой, чтобы использовать таблицу main."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:328
+msgid "Extended PM parent classes"
+msgstr "Родительские классы расширенного PM"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:329
+msgid "The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown parent with a parameter error, as this model does."
+msgstr "Расширенный мониторинг производительности OLT принимает в качестве родительских классов PPTP Ethernet, xDSL, мост, порт моста, ANI-G, GEM и VEIP и отвечает на неизвестный родительский класс ошибкой параметра, как и эта модель."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:330
+msgid "VLAN tagging operation modes"
+msgstr "Режимы операции тегирования VLAN"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:331
+msgid "The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity."
+msgstr "Операция тегирования VLAN в OLT принимает все режимы работы, включая native VLAN, и проверяет связь только для UNI PPTP Ethernet и xDSL, как и эта модель. Режим, который модуль не может применить, сохраняется вместе с сущностью."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "IMS SIP Registration"
+msgstr "Регистрация IMS SIP"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "Not registered"
+msgstr "Не зарегистрировано"

@@ -43,6 +43,8 @@ _Static_assert(PROFILE_FACTS_N == OMCID_PF__N, "PROFILE_FACTS: one row per OMCID
 #define OMCID_PQ_DYN_PWR_LATER      (1u << (PP_DYN_PWR_LATER - PP_BEH0))
 #define OMCID_PQ_ANIG_TEST_ANY      (1u << (PP_ANI_G_TEST_ANY_SELECT - PP_BEH0))
 #define OMCID_PQ_ACTIVATE_KEEPS_COMMIT (1u << (PP_ACTIVATE_KEEPS_COMMIT - PP_BEH0))
+#define OMCID_PQ_EXT_PM_ANY_PARENT  (1u << (PP_EXT_PM_ANY_PARENT - PP_BEH0))
+#define OMCID_PQ_VLAN_TAG_ANY_MODE  (1u << (PP_VLAN_TAG_ANY_MODE - PP_BEH0))
 
 
 /* a value a persona class's Get PRESENTS in place of the stored bytes */

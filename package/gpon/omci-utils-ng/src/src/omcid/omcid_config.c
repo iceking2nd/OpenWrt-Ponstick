@@ -979,7 +979,16 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	(void)uget(io, "gpon.onu.mcast_vlan", c->mcast_vlan, sizeof c->mcast_vlan);   /* user 2026-11-11: 19.07's mvlan */
 	(void)uget(io, "gpon.onu.igmp_version", c->igmp_version, sizeof c->igmp_version);
 	(void)uget(io, "gpon.onu.nto1_vlan", c->nto1_vlan, sizeof c->nto1_vlan);
-	c->intent_rc = omcid_svc_intent_parse(c->uvlan, c->tvlan, c->mgmt_vlan, &c->intent);
+	{
+		/* TR-069 off: the management VLAN is not terminated on the module — it
+		 * stays one of the OLT's services and is delivered to the router */
+		char tr069_en[8] = "";
+		const char *mgmt = c->mgmt_vlan;
+		(void)uget(io, "tr069.main.enabled", tr069_en, sizeof tr069_en);
+		if (!str_eq(tr069_en, "1"))
+			mgmt = "";
+		c->intent_rc = omcid_svc_intent_parse(c->uvlan, c->tvlan, mgmt, &c->intent);
+	}
 	if (c->mc_vlan[0]) {
 		if (omcid_svc_intent_parse_mc(c->mc_vlan, &c->intent) < 0)
 			c->intent_rc = -1;

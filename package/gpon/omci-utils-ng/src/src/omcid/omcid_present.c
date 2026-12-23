@@ -1041,6 +1041,39 @@ int omcid_present_in_id(struct mib *mib, u16 cls, u16 shown, u16 *engine)
 	return mib && mib_me_find(mib, cls, shown) ? OMCID_PIN_INTERNAL : OMCID_PIN_PASS;
 }
 
+/* true = the engine backs the instance (cls, inst) as the OLT sees it: either the engine's own instance at that id, or the
+ * engine instance a BOUND entry runs. A SHOWN-only entry and an engine instance the seal made internal are not the OLT's */
+bool omcid_present_held(struct mib *mib, u16 cls, u16 inst)
+{
+	const struct omcid_present_ent *e;
+	u16 eng;
+	int pv;
+	if (!mib)
+		return false;
+	if ((e = omcid_present_find(cls, inst)) != NULL && e->kind == OMCID_PRESENT_SHOWN)
+		return false;
+	pv = omcid_present_in_id(mib, cls, inst, &eng);
+	if (pv == OMCID_PIN_MAPPED)
+		return mib_me_find(mib, cls, eng) != NULL;
+	if (pv == OMCID_PIN_INTERNAL)
+		return false;
+	return mib_me_find(mib, cls, inst) != NULL;
+}
+
+/* true = the OLT sees (cls, inst): a SHOWN entry, a BOUND entry's engine instance, or an engine instance it sees directly */
+bool omcid_present_olt_has(struct mib *mib, u16 cls, u16 inst)
+{
+	const struct omcid_present_ent *e = omcid_present_find(cls, inst);
+	return (e && e->kind == OMCID_PRESENT_SHOWN) || omcid_present_held(mib, cls, inst);
+}
+
+/* true = the OLT sees (cls, inst) through a SHOWN entry alone: nothing on the engine runs it */
+bool omcid_present_shown_only(u16 cls, u16 inst)
+{
+	const struct omcid_present_ent *e = omcid_present_find(cls, inst);
+	return e && e->kind == OMCID_PRESENT_SHOWN;
+}
+
 bool omcid_present_in_content(struct mib *mib, const struct me_class *k, const struct me *me, const struct omci_msg *em, u16 shown,
 			      u8 *buf, u32 cap)
 {

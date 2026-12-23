@@ -22734,3 +22734,39 @@ msgid ""
 msgstr ""
 "●●● مقيس على الـ ONT الأصلي · ●●○ مقروء من برنامجه الثابت أو من تسجيل · ●○○ "
 "معروف جزئيًا · ✓ يعمل على خطوط المستخدمين"
+
+msgid "VoIP Routing Table"
+msgstr "جدول توجيه VoIP"
+
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) holding the VoIP interface address, IMS routes and default route. Leave empty to use the main table."
+msgstr "جدول توجيه سياسي اختياري (اسم من /etc/iproute2/rt_tables أو معرّف رقمي) يحمل عنوان واجهة VoIP ومسارات IMS والمسار الافتراضي. اتركه فارغًا لاستخدام الجدول main."
+
+msgid "TR-069 Routing Table"
+msgstr "جدول توجيه TR-069"
+
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) for the TR-069 management interface. Leave empty to use the main table."
+msgstr "جدول توجيه سياسي اختياري (اسم من /etc/iproute2/rt_tables أو معرّف رقمي) لواجهة إدارة TR-069. اتركه فارغًا لاستخدام الجدول main."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:328
+msgid "Extended PM parent classes"
+msgstr "فئات الأصل لمراقبة الأداء الموسعة"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:329
+msgid "The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown parent with a parameter error, as this model does."
+msgstr "تقبل مراقبة الأداء الموسعة لدى OLT فئات الأصل PPTP Ethernet وxDSL والجسر ومنفذ الجسر وANI-G وGEM وVEIP، وتجيب على فئة أصل غير معروفة بخطأ معامل، كما يفعل هذا الطراز."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:330
+msgid "VLAN tagging operation modes"
+msgstr "أوضاع عملية وسم VLAN"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:331
+msgid "The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity."
+msgstr "تقبل عملية وسم VLAN لدى OLT جميع أوضاع التشغيل، بما في ذلك VLAN الأصلية، وتتحقق من الارتباط فقط لواجهات PPTP Ethernet وxDSL UNI، كما يفعل هذا الطراز. يُحفظ الوضع الذي لا تستطيع الوحدة تشغيله مع الكيان."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "IMS SIP Registration"
+msgstr "تسجيل IMS SIP"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "Not registered"
+msgstr "غير مسجل"

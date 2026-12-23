@@ -10116,9 +10116,15 @@
   "document": "huawei_V5R023C00S120",
   "src": "PROVISIONAL: HN8145X6N V5R023C00S120 OEM table layout (see oem_tables/huawei_V5R023C00S120.json)"
  },
+ "policy": {
+  "behaviours": [
+   "ext_pm_any_parent",
+   "vlan_tag_any_mode"
+  ]
+ },
  "policy_src": "NOT STATED — how the stock ONT answers a class outside its table (no unknown_class, no create_unknown_class; W1433 §1.4, W1434 §2.1): the table document (oem_tables/huawei_V500R020C10SPC195B235.json) states classes_whole false — its front end read the class registrations (OMCI_MIB_RegMe) and the lookup a request's class goes through, not the dispatcher's other routes, so its class set is not the stock ONT's whole dispatch and no word is stated over it. The lookup as read: OMCI_PRO_ProcMsg: GetMeCallBack fails for a class never registered with OMCI_MIB_RegMe -> 4; CheckCallBack: a message type the class registered no handler for (OMCI_PRO_MeReg) -> 2, a Create of an existing instance -> 7, any other message on a missing instance -> 5; CheckValidity: an attribute of the mask the class defines but the message type may not touch -> 9 (defined_src); an attribute past the class's count is not examined (W1289 get_undefined_attr_9_bare). What the module answers under the model (W1435 §1.1, §2.3; parts M32, M33): a class the table document lays out that the module has no layout of is registered from its table entry, whether a row states it or not, so an OLT's Create of it is carried out and kept in that layout; an id a row states that the module does not hold answers every request as a held instance of its class does; a class the module keeps answers as the module's class; every other refusal is the family's answers the model takes (answers_src)",
  "get_undefined_src": "DATA (W1362 §1, W1289 §1.3: this build's own core, the one V5R020 image the inventory holds): OMCI_PRO_CheckValidity (R020 bin/omci 0x21da0) -> OMCI_MIB_GetSupportMask (0x2fd48) examines a Get's attributes 1..count-1 of the class record only, so an attribute past the class's count is never flagged and the answer is the handler's: 9 with every mask 0 (a recorded Huawei HGU answers so)",
- "behaviours_src": "DATA (the family's evidence names this build: V5R020 OMCI_ME_AniGTest, bin/omci 0x69718 — the one V5R020 image the inventory holds; its ANI-G record bin/omci@0x69cb4 is in this table document): the handler reads no content byte of a Test request (loads of request bytes 0-3 / 6 / 7 only), answers 0 and sends the self test's result, whatever the test select (ani_g_test_any_select); a Huawei OLT sends select 0x00 as well as 0x07",
+ "behaviours_src": "DATA (the family's evidence names this build: V5R020 OMCI_ME_AniGTest, bin/omci 0x69718 — the one V5R020 image the inventory holds; its ANI-G record bin/omci@0x69cb4 is in this table document): the handler reads no content byte of a Test request (loads of request bytes 0-3 / 6 / 7 only), answers 0 and sends the self test's result, whatever the test select (ani_g_test_any_select); a Huawei OLT sends select 0x00 as well as 0x07. ext_pm_any_parent — DATA: the HN8145X6N V5R023C00S120 bin/omci OMCI_ME_ExtendEthPMCreate @0x5af10 and OMCI_ME_ExtendEthPMSet @0x5b5fc accept parent classes 11, 46, 47, 98, 162, 263, 266, 281, 329 and 65297, answer an unsupported parent class with result 3 (and classes 46 / 162 on Set with 9), and check no parent instance in the MIB; OMCI_ExtendPM_GetStatFromHardWare @0x5a8b0 calls BLL_GMAC_GetPonStat for ANI-G 263. vlan_tag_any_mode — DATA: HN8145X6N bin/omci's lib/omci_module/libomci_l2_shell.so OMCI_ME_VlanTagCreate @0x22c7c parses attributes 1-5 with no range check on the operation modes (mode 15 reaches OMCI_ME_VlanTagCfgNativeVlan, OMCI_ME_VlanTagAddVlanEntry @0x22ba4), OMCI_ME_VlanTagGetPrototype @0x22154 checks only association types 0 (class 11 at the ME id, class 134 as fallback), 4 (class 98 at attribute 5) and 10 (class 11 at attribute 5), and other association types are stored without AddVlanEntry",
  "ext_lengths": {
   "v": [
    {
@@ -10179,6 +10185,49 @@
   ],
   "src": "DATA (W1163, the family's evidence for this build: OMCI_PRO_SetOutMsgLength, eg8145v5 V5R020 bin/omci 0x21f70, its table @0x7f904, called from OMCI_PRO_ProcMsg @0x2444c; OMCI_PRO_SetFailOutMsgLength 0x21fa8 makes a refused Set's 5): an extended answer's content length is set per message type before the request is checked — the same 30 entries in all 11 Huawei cores read"
  },
+ "fixed_answers": [
+  {
+   "class": 303,
+   "action": "create",
+   "result": 4
+  },
+  {
+   "class": 303,
+   "action": "delete",
+   "result": 4
+  },
+  {
+   "class": 303,
+   "action": "set",
+   "result": 4
+  },
+  {
+   "class": 303,
+   "action": "get",
+   "result": 4
+  },
+  {
+   "class": 303,
+   "action": "get_next",
+   "result": 4
+  },
+  {
+   "class": 303,
+   "action": "get_current_data",
+   "result": 4
+  },
+  {
+   "class": 303,
+   "action": "set_table",
+   "result": 4
+  },
+  {
+   "class": 303,
+   "action": "test",
+   "result": 4
+  }
+ ],
+ "fixed_answers_src": "DATA: the HN8145X6N V5R023C00S120 rootfs ships no lib/omci_module/libomci_ethoam.so (the library that registers Dot1ag MEP Status 303 in the V5R020 table document); its bin/omci OMCI_PRO_ProcMsg answers a class never registered with OMCI_MIB_RegMe with result 4 for every message type — the OLT's two Sets of 303 #0 (mask 0x2000 and 0xc000) are answered 4, never 5 as the module's own class would answer",
  "classes": [
   {
    "class": 256,

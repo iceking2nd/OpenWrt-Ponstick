@@ -8,6 +8,7 @@
 #include "omcid_asked.h"    /* omcid_asked_action_name: the ONE action vocabulary */
 #include "omcid_oltreq.h"   /* the resource refusal's syslog line */
 #include "omcid_olt.h"      /* the mode in force, the OLT-G row */
+#include "omcid_present.h"  /* omcid_present_held: what the OLT sees the module holding */
 #include "../common/omng_ident.h"
 #include "../common/omng_line.h"   /* OMNG_LINE_DYING_GASP_NO_PERSONA */
 #include "../config_onu/co_pure.h"
@@ -771,7 +772,7 @@ bool omcid_persona_row_unheld(struct mib *mib, u16 cls, u16 inst)
 {
 	int l;
 	const struct omcid_inst *in = run_inst(&l);
-	return in && mib && !mib_me_find(mib, cls, inst) &&
+	return in && mib && !omcid_present_held(mib, cls, inst) &&   /* persona-mutant:row_unheld_held */
 	       inst_gives(in, l, mib, cls, inst);
 }
 

@@ -22842,3 +22842,39 @@ msgstr ""
 "●●● orijinal ONT üzerinde ölçüldü · ●●○ sistem yazılımından veya bir "
 "kayıttan okundu · ●○○ kısmen biliniyor · ✓ kullanıcıların hatlarında "
 "çalışıyor"
+
+msgid "VoIP Routing Table"
+msgstr "VoIP Yönlendirme Tablosu"
+
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) holding the VoIP interface address, IMS routes and default route. Leave empty to use the main table."
+msgstr "VoIP arayüz adresini, IMS rotalarını ve varsayılan rotayı tutan isteğe bağlı politika yönlendirme tablosu (/etc/iproute2/rt_tables içindeki bir ad veya sayısal ID). Ana (main) tabloyu kullanmak için boş bırakın."
+
+msgid "TR-069 Routing Table"
+msgstr "TR-069 Yönlendirme Tablosu"
+
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) for the TR-069 management interface. Leave empty to use the main table."
+msgstr "TR-069 yönetim arayüzü için isteğe bağlı politika yönlendirme tablosu (/etc/iproute2/rt_tables içindeki bir ad veya sayısal ID). Ana (main) tabloyu kullanmak için boş bırakın."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:328
+msgid "Extended PM parent classes"
+msgstr "Genişletilmiş PM üst sınıfları"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:329
+msgid "The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown parent with a parameter error, as this model does."
+msgstr "OLT'nin genişletilmiş performans izlemesi PPTP Ethernet, xDSL, köprü, köprü bağlantı noktası, ANI-G, GEM ve VEIP üst sınıflarını kabul eder ve bilinmeyen bir üst sınıfa parametre hatası yanıtı verir; bu modelin yaptığı gibi."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:330
+msgid "VLAN tagging operation modes"
+msgstr "VLAN etiketleme işlemi modları"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:331
+msgid "The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity."
+msgstr "OLT'nin VLAN etiketleme işlemi, yerel VLAN dahil tüm işlem modlarını kabul eder ve yalnızca PPTP Ethernet ve xDSL UNI'leri için bir ilişkilendirmeyi denetler; bu modelin yaptığı gibi. Modülün süremeyeceği bir mod, varlıkla birlikte saklanır."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "IMS SIP Registration"
+msgstr "IMS SIP Kaydı"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "Not registered"
+msgstr "Kayıtlı değil"

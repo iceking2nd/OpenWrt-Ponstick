@@ -168,6 +168,7 @@ void tr069_dm_refresh_system(struct tr069_runtime *rt)
 		       rt->local_mac, sizeof(rt->local_mac));
 	if (!rt->local_ip[0])
 		snprintf(rt->local_ip, sizeof(rt->local_ip), "127.0.0.1");
+	snprintf(rt->cfg.source_ip, sizeof(rt->cfg.source_ip), "%s", rt->local_ip);
 
 	bool is_v6 = (strchr(rt->local_ip, ':') != NULL);
 	const char *slash = (rt->cfg.conn_req_path[0] == '/') ? "" : "/";

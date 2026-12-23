@@ -6,7 +6,8 @@
 #include "omcid_rows.h"     /* each table's rows grown under the memory floor */
 #include "omcid_overlay.h"  /* the overlay's rows */
 #include "omcid_place.h"
-#include "omcid_persona.h"  /* the persona's ME 171 TPID default */
+#include "omcid_persona.h"  /* the persona's ME 171 TPID default, its ME 78 rules */
+#include "omcid_present.h"   /* a parent the OLT sees: shown-only PPTP UNIs */
 #include "base/base.h"
 #include <stdio.h>
 #include <string.h>
@@ -924,6 +925,31 @@ out:
 	return rc;
 }
 
+/*@ HN8145X6N's ME 78 rules (lib/omci_module/libomci_l2_shell.so OMCI_ME_VlanTagCreate @0x22c7c,
+ * OMCI_ME_VlanTagGetPrototype @0x22154, OMCI_ME_VlanTagAddVlanEntry @0x22ba4): the operation mode attributes are not range
+ * checked (mode 15 reaches OMCI_ME_VlanTagCfgNativeVlan); only association types 0, 4 and 10 are checked and programmed, the
+ * others are stored and answered done; a type 0 association at a PPTP UNI the OLT sees as shown-only has no hardware behind
+ * it, and modes this module's ext-VLAN driver has no operation for (native VLAN 15, others) are kept in the entity alone */
+static bool vtocd_any_mode(void) { return omcid_persona_quirk(OMCID_PQ_VLAN_TAG_ANY_MODE); }
+
+static bool vtocd_drive(struct mib *mib, const struct me *me, const u8 *nd)
+{
+	u8 t = nd[4];
+	if (!vtocd_any_mode())
+		return true;
+	if ((nd[0] == 0 && nd[3] == 0) || nd[0] > 2 || nd[3] > 2)
+		return false;
+	if (t == 0)
+		return mib_me_find(mib, 11, me->instance) != NULL;   /* class 134 fallback and shown-only UNIs: nothing driven */
+	if (t == 4)
+		return mib_me_find(mib, 98, get_be16(nd + 5)) != NULL;
+	if (t == 10) {
+		u16 ptr = get_be16(nd + 5);
+		return mib_me_find(mib, 11, ptr) != NULL && ptr == me->instance;
+	}
+	return false;   /* the image programs no association type other than 0, 4, 10 */
+}
+
 static int vtocd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
 {
 	u8 rows[M78_ROWS][16];
@@ -931,11 +957,12 @@ static int vtocd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, co
 	u32 n = 0, lan = 0, ndrop = 0;
 	int rc;
 	bool want = omcid_place_me78_rows(mib, me->instance, rows, M78_ROWS, &n, &lan, drop, &ndrop) && (n || ndrop);
+	bool drive = vtocd_drive(mib, me, nd);
 	(void)mask;
 	m78_unmerge(ctx, me->instance);
-	rc = omci_api_vlan_tagging_operation_conf_data_update(ctx, me->instance, nd[0], get_be16(nd + 1), nd[3], nd[4],
-							      get_be16(nd + 5));
-	if (rc == 0 && want)
+	rc = drive ? omci_api_vlan_tagging_operation_conf_data_update(ctx, me->instance, nd[0], get_be16(nd + 1), nd[3],
+								      nd[4], get_be16(nd + 5)) : 0;
+	if (rc == 0 && want && drive)
 		(void)m78_merge(ctx, me->instance, nd[0], get_be16(nd + 1), nd[3], (const u8 (*)[16])rows, n, drop, ndrop, lan);
 	return rc != 0 ? -13 : 0;
 }
@@ -944,7 +971,20 @@ static enum omci_result vtocd_validate(struct mib *mib, const struct me *me, con
 {
 	static const u16 target[11] = { 134, 130, 47, 98, 266, 281, 162, 91, 286, 11, 329 };
 	u8 t = d[4];
-	(void)me;
+	if (vtocd_any_mode()) {
+		if (t == 0) {
+			if (!omcid_present_olt_has(mib, 11, me->instance) &&
+			    !omcid_present_olt_has(mib, 134, me->instance))
+				*exec |= 0x1800u;
+		} else if (t == 4) {
+			if (!omcid_present_olt_has(mib, 98, get_be16(d + 5)))
+				*exec |= 0x1800u;
+		} else if (t == 10) {
+			if (!omcid_present_olt_has(mib, 11, get_be16(d + 5)))
+				*exec |= 0x1800u;
+		}
+		return OMCI_MR_OK;
+	}
 	range_check(exec, 1, d[0], 2);
 	range_check(exec, 3, d[3], 1);
 	range_check(exec, 4, t, 11);

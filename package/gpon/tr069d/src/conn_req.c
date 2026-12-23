@@ -20,16 +20,23 @@ int tr069_conn_req_open(const char *ifname, uint16_t port)
 		setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
 		setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &zero, sizeof(zero));
 		if (ifname && ifname[0] && strcmp(ifname, "lo") != 0 && strcmp(ifname, "any") != 0) {
-			(void)setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
-					 ifname, (socklen_t)strlen(ifname) + 1);
+			if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
+				       ifname, (socklen_t)strlen(ifname) + 1) < 0) {
+				tr069_log("WARN", "conn_req SO_BINDTODEVICE(%s) failed: %s",
+					  ifname, strerror(errno));
+				close(fd);
+				fd = -1;
+			}
 		}
-		struct sockaddr_in6 sa6 = { 0 };
-		sa6.sin6_family = AF_INET6;
-		sa6.sin6_port = htons(port);
-		sa6.sin6_addr = (ifname && strcmp(ifname, "lo") == 0) ? in6addr_loopback : in6addr_any;
-		if (bind(fd, (struct sockaddr *)&sa6, sizeof(sa6)) == 0 && listen(fd, 4) == 0)
-			return fd;
-		close(fd);
+		if (fd >= 0) {
+			struct sockaddr_in6 sa6 = { 0 };
+			sa6.sin6_family = AF_INET6;
+			sa6.sin6_port = htons(port);
+			sa6.sin6_addr = (ifname && strcmp(ifname, "lo") == 0) ? in6addr_loopback : in6addr_any;
+			if (bind(fd, (struct sockaddr *)&sa6, sizeof(sa6)) == 0 && listen(fd, 4) == 0)
+				return fd;
+			close(fd);
+		}
 	}
 
 	fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -50,6 +57,8 @@ int tr069_conn_req_open(const char *ifname, uint16_t port)
 				       ifname, (socklen_t)strlen(ifname) + 1) < 0) {
 				tr069_log("WARN", "conn_req SO_BINDTODEVICE(%s) failed: %s",
 					  ifname, strerror(errno));
+				close(fd);
+				return -1;
 			}
 		}
 	}
@@ -219,19 +228,28 @@ int tr069_conn_req_handle(int listen_fd, const struct tr069_runtime *rt)
 }
 
 /* Lightweight RFC 5389 STUN client + TR-069 Annex G UDPConnectionRequest */
-int tr069_stun_open(const char *ifname)
+int tr069_stun_open(const char *ifname, const char *source_ip)
 {
 	int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
 	if (fd < 0)
 		return -1;
 	int one = 1;
 	setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-	if (ifname && ifname[0] && strcmp(ifname, "lo") != 0 && strcmp(ifname, "any") != 0)
-		(void)setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
-				 ifname, (socklen_t)strlen(ifname) + 1);
+	if (ifname && ifname[0] && strcmp(ifname, "lo") != 0 && strcmp(ifname, "any") != 0) {
+		if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
+			       ifname, (socklen_t)strlen(ifname) + 1) < 0) {
+			tr069_log("WARN", "stun SO_BINDTODEVICE(%s) failed: %s",
+				  ifname, strerror(errno));
+			close(fd);
+			return -1;
+		}
+	}
 	struct sockaddr_in sa = { 0 };
 	sa.sin_family = AF_INET;
 	sa.sin_addr.s_addr = htonl(INADDR_ANY);
+	if (source_ip && source_ip[0] && strcmp(source_ip, "127.0.0.1") != 0 &&
+	    strchr(source_ip, ':') == NULL)
+		(void)inet_pton(AF_INET, source_ip, &sa.sin_addr);
 	sa.sin_port = htons(0);
 	if (bind(fd, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
 		close(fd);
