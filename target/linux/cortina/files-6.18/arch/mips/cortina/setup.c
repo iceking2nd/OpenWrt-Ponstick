@@ -7,6 +7,7 @@
 #include <linux/export.h>
 #include <linux/init.h>
 #include <linux/io.h>
+#include <linux/libfdt.h>
 #include <linux/of_clk.h>
 #include <linux/of_fdt.h>
 #include <linux/of_platform.h>
@@ -55,6 +56,40 @@ static void saturn_wbflush(void)
 void (*__wbflush)(void) = saturn_wbflush;
 EXPORT_SYMBOL(__wbflush);
 
+/*
+ * The stock loader selects the kernel and DTB independently of more_args.
+ * The image builder stamps only sysupgrade kernels. Leave the generic
+ * recovery uImage (and its bootloader-selected root) unchanged.
+ */
+static volatile char saturn_root[] __initdata = "SATURN_MTDROOT=?";
+
+static void __init saturn_fix_root(void *fdt)
+{
+	char slot = saturn_root[sizeof(saturn_root) - 2];
+	char *args, *p;
+	int chosen, len;
+
+	if (slot == '?')
+		return;
+	if (slot != '4' && slot != '7')
+		panic("Saturn: invalid kernel slot");
+
+	/* MIPS scans /chosen again after plat_mem_setup(). The external
+	 * U-Boot FDT is in RAM. Replace one byte without resizing it.
+	 */
+	chosen = fdt_path_offset(fdt, "/chosen");
+	args = fdt_getprop_w(fdt, chosen, "bootargs", &len);
+	if (!args || len <= 0 || args[len - 1])
+		panic("Saturn: missing bootargs");
+	p = strstr(args, "root=/dev/mtdblock");
+	if (!p || (p != args && p[-1] != ' ') || strstr(p + 1, " root="))
+		panic("Saturn: expected one MTD root");
+	p += strlen("root=/dev/mtdblock");
+	if ((*p != '4' && *p != '7') || (p[1] && p[1] != ' '))
+		panic("Saturn: unexpected MTD root");
+	*p = slot;
+}
+
 void __init plat_mem_setup(void)
 {
 	const void *fdt = saturn_get_fdt();
@@ -62,8 +97,10 @@ void __init plat_mem_setup(void)
 	/* Disarm any boot-time rollback watchdog armed by U-Boot (300s WDT_LD=0x493e0) */
 	writel(0, SATURN_WDT_BASE + 0x00);
 
-	if (fdt)
+	if (fdt) {
+		saturn_fix_root((void *)fdt);
 		__dt_setup_arch((void *)fdt);
+	}
 
 	strscpy(arcs_cmdline, boot_command_line, COMMAND_LINE_SIZE);
 	_machine_restart = saturn_machine_restart;

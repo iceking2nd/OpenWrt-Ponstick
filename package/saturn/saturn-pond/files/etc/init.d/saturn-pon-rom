@@ -1,0 +1,12 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+START=05
+
+start() {
+	# Old A has no ROM helper and still needs the shared copies.
+	[ -x /rom/usr/libexec/saturn-pon-rom ] || grep -qw "root=/dev/mtdblock7" /proc/cmdline || return 0
+	local helper=/usr/libexec/saturn-pon-rom
+	# Prefer the current image over the helper staged on an older B.
+	[ ! -x "/rom$helper" ] || helper="/rom$helper"
+	"$helper"
+}

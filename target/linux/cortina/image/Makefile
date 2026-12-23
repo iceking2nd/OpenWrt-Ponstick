@@ -10,14 +10,19 @@ define Image/Prepare
 	python3 ../scripts/patch-taroko-tls.py $(TARGET_DIR)
 endef
 
+define Build/saturn-slots
+	python3 ../scripts/saturn-slots.py $@ $(STAGING_DIR_HOST)/bin/lzma
+endef
+
 define Device/Default
   PROFILES := Default
   KERNEL_NAME := vmlinux
   KERNEL := kernel-bin | lzma | uImage lzma
   FILESYSTEMS := squashfs
-  IMAGES := rootfs.bin kernel-uImage.bin
+  IMAGES := rootfs.bin kernel-uImage.bin sysupgrade.bin
   IMAGE/rootfs.bin := append-rootfs | pad-to 128k
   IMAGE/kernel-uImage.bin := append-kernel
+  IMAGE/sysupgrade.bin := sysupgrade-tar | saturn-slots | append-metadata
 endef
 
 define Device/nokia_xs-010s-q

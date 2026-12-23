@@ -207,3 +207,15 @@ saturn-pond、原生 oamd、LuCI 配置与目标镜像软件包列表。
 `sh tests/saturn/run.sh` 用于离线回归。完整固件、分区和串口操作见
 [Saturn WAN 记录](target/linux/cortina/SATURN_WAN.md)，EPON、NTT
 授权接口及硬件验证限制见 [Saturn EPON 记录](target/linux/cortina/SATURN_EPON.md)。
+
+### Saturn CA8271S 原始 NAND 双槽和 Userdata
+
+- `target/linux/cortina/image/Makefile`、`scripts/saturn-slots.py` 与
+  `files-6.18/arch/mips/cortina/setup.c` 配套生成带槽位的内核。
+  不要移除根分区标记，也不要根据 U-Boot 动态分区名推断物理槽。
+- `base-files/lib/upgrade/platform.sh` 与 `lib/preinit/79_saturn_overlay`
+  维护共享 overlay。保留卷名 rootfs_data 和旧版 Intelligent 的兼容挂载。
+  `scripts/stage-userdata.sh` 仅用于已备份的旧三卷布局，不随系统启动执行。
+- `package/saturn/saturn-pond` 提供旧 overlay 的 S05 兼容处理。
+  重新合并后运行 `sh tests/saturn/sysupgrade.sh bin/targets/cortina/saturn-glibc/*sysupgrade.bin`、
+  `sh tests/saturn/run.sh` 并检查 SATURN_WAN.md 的引导和读回记录。

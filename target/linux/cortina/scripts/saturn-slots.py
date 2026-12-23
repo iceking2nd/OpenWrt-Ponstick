@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Turn the generic recovery uImage into two slot-bound upgrade kernels."""
+import hashlib
+import io
+import lzma
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zlib
+
+board = "nokia_xs-010s-q"
+prefix = f"sysupgrade-{board}/"
+block = 131072
+marker = b"SATURN_MTDROOT=?"
+image, encoder = sys.argv[1:]
+
+
+def padded(data, limit):
+    if not 0 < len(data) <= limit:
+        raise ValueError("Saturn partition limit exceeded")
+    return data + bytes(-len(data) % block)
+
+
+with tarfile.open(image) as archive:
+    kernel = archive.extractfile(prefix + "kernel").read()
+    root = archive.extractfile(prefix + "root").read()
+header = bytearray(kernel[:64])
+payload = kernel[64:]
+magic, crc, timestamp, size, load, entry, checksum = struct.unpack_from(">7I", header)
+header[4:8] = bytes(4)
+if (magic != 0x27051956 or zlib.crc32(header) != crc or size != len(payload)
+        or zlib.crc32(payload) != checksum or header[28:32] != bytes([5, 5, 2, 3])
+        or load != 0x80010000 or not load <= entry < 0x81000000):
+    raise ValueError("invalid MIPS uImage")
+if root[:4] != b"hsqs" or not 96 <= struct.unpack_from("<Q", root, 40)[0] <= len(root):
+    raise ValueError("invalid SquashFS")
+raw = lzma.decompress(payload)
+if raw.count(marker) != 1:
+    raise ValueError("expected one Saturn root selector")
+
+
+def slot_kernel(slot, digit):
+    stamped = raw.replace(marker, marker[:-1] + digit)
+    with tempfile.TemporaryDirectory() as tmp:
+        src, dst = Path(tmp, "kernel"), Path(tmp, "kernel.lzma")
+        src.write_bytes(stamped)
+        subprocess.run([encoder, "e", src, "-lc1", "-lp2", "-pb2", dst], check=True)
+        data = dst.read_bytes()
+    if lzma.decompress(data) != stamped:
+        raise ValueError("kernel compression failed")
+    h = header.copy()
+    h[32:] = f"Saturn-{slot} mtdblock{digit.decode()}".encode().ljust(32, b"\0")
+    struct.pack_into(">I", h, 12, len(data))
+    struct.pack_into(">I", h, 24, zlib.crc32(data))
+    struct.pack_into(">I", h, 4, zlib.crc32(h))
+    return padded(h + data, 6 << 20)
+
+
+# Preserve the recovery copies stored from +16 MiB onwards in RootfsB.
+members = {"kernelA": slot_kernel("A", b"4"), "kernelB": slot_kernel("B", b"7"),
+           "root": padded(root, 16 << 20)}
+control = f"BOARD={board}\nSATURN_AB=1\n"
+for name, data in members.items():
+    control += f"{name} {len(data)} {hashlib.sha256(data).hexdigest()}\n"
+with tarfile.open(image, "w", format=tarfile.USTAR_FORMAT) as archive:
+    for name, data in {"CONTROL": control.encode(), **members}.items():
+        info = tarfile.TarInfo(prefix + name)
+        info.mtime = timestamp
+        info.size = len(data)
+        archive.addfile(info, io.BytesIO(data))

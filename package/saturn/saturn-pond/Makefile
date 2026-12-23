@@ -4,7 +4,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=saturn-pond
 PKG_VERSION:=1.0
-PKG_RELEASE:=7
+PKG_RELEASE:=8
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -35,6 +35,9 @@ define Package/saturn-pond/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/oamd $(1)/usr/sbin/oamd
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/etc/init.d/saturn-pond $(1)/etc/init.d/saturn-pond
+	$(INSTALL_BIN) ./files/etc/init.d/saturn-pon-rom $(1)/etc/init.d/saturn-pon-rom
+	$(INSTALL_DIR) $(1)/usr/libexec
+	$(INSTALL_BIN) ./files/usr/libexec/saturn-pon-rom $(1)/usr/libexec/saturn-pon-rom
 endef
 
 $(eval $(call BuildPackage,saturn-pond))

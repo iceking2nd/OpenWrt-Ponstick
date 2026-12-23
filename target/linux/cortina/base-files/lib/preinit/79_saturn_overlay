@@ -1,20 +1,75 @@
-# Mount persistent UBIFS overlay on Userdata's unused Intelligent volume
-# without touching stock ConfigurationA/ConfigurationB volumes.
+# Shared across both OpenWrt slots. Legacy systems keep using Intelligent
+# until the operator has migrated Userdata. Never format or delete in preinit.
+
+# Both slots share one upper. Never modify a live overlay from stage2.
+# Each rename can be retried after a power loss on first boot.
+saturn_apply_upgrade() {
+	local stage=/overlay/saturn-pending upper=/overlay/openwrt_upper
+	local work=/overlay/openwrt_work root
+
+	rm -rf "$stage.used" || return 1
+	[ ! -L "$stage" ] || return 1
+	[ -d "$stage" ] || return 0
+	root="$(cat "$stage/root")"
+	case "$root" in 4|7) ;; *) return 1 ;; esac
+	grep -qw "root=/dev/mtdblock$root" /proc/cmdline || return 0
+	if [ -d "$stage/upper" ]; then
+		if [ -d "$work" ]; then
+			mv "$work" "$stage/old-work" || return 1
+		fi
+		if [ -d "$upper" ]; then
+			mv "$upper" "$stage/old-upper" || return 1
+		fi
+		mv "$stage/upper" "$upper" || return 1
+		sync
+	fi
+	[ -d "$upper" ] || return 1
+	mv "$stage" "$stage.used" || return 1
+	rm -rf "$stage.used"
+}
 
 do_saturn_overlay() {
-	local mtd_num
+	local mtd_num name volume=Intelligent free used total
 
 	mtd_num="$(awk -F: '/"Userdata"/ { sub(/^mtd/, "", $1); print $1; exit }' /proc/mtd)"
-	[ -n "$mtd_num" ] || return 0
+	[ "$mtd_num" = 8 ] || return 0
 
 	[ -c /dev/ubi0 ] || /usr/sbin/ubiattach -m "$mtd_num" >/dev/null 2>&1 || return 0
 
-	mkdir -p /overlay
-	/bin/mount -t ubifs -o noatime ubi0:Intelligent /overlay || return 0
+	[ "$(cat /sys/class/ubi/ubi0/mtd_num)" = "$mtd_num" ] || return 0
+	for name in /sys/class/ubi/ubi0_*/name; do
+		[ "$(cat "$name")" = rootfs_data ] || continue
+		volume=rootfs_data
+		# A mounted UBI volume cannot be resized. Finish the staged
+		# migration only after the old volume has been retired.
+		free="$(cat /sys/class/ubi/ubi0/avail_eraseblocks)"
+		used="$(cat "${name%/name}/reserved_ebs")"
+		total=$((used + free))
+		if [ "$free" -gt 0 ] && [ "$total" -le 151 ] &&
+		   [ "$name" = /sys/class/ubi/ubi0_0/name ] &&
+		   [ "$(cat /sys/class/ubi/ubi0/volumes_count)" = 1 ] &&
+		   [ "$(hexdump -s44 -n4 -e '1/4 "%u"' /dev/ubi0_0)" = 151 ]; then
+			/usr/sbin/ubirsvol /dev/ubi0 -n 0 -S "$total" ||
+				echo "Saturn: rootfs_data expansion failed" >/dev/console
+		fi
+		break
+	done
 
+	mkdir -p /overlay
+	if ! /bin/mount -t ubifs -o noatime "ubi0:$volume" /overlay; then
+		[ "$volume" = rootfs_data ] || return 0
+		volume=Intelligent
+		/bin/mount -t ubifs -o noatime "ubi0:$volume" /overlay || return 0
+	fi
+
+	saturn_apply_upgrade || {
+		echo "Saturn: shared overlay restore failed" > /dev/console
+		/bin/umount /overlay
+		return 0
+	}
 	mkdir -p /overlay/openwrt_upper /overlay/openwrt_work
 	if fopivot /overlay/openwrt_upper /overlay/openwrt_work /rom 1; then
-		echo "- saturn persistent overlay (ubi0:Intelligent) mounted -"
+		echo "- saturn persistent overlay (ubi0:$volume) mounted -"
 		boot_run_hook preinit_mount_root
 		PI_RAN_do_mount_root=1
 	else

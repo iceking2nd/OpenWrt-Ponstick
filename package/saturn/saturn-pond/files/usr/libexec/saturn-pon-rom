@@ -1,0 +1,42 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Keep the shared upper intact. Only bypass the four known development
+# copies on supported images. Never unlink a merged path (that would create a whiteout).
+set -eu
+[ -x /rom/usr/libexec/saturn-pon-rom ] || grep -qw "root=/dev/mtdblock7" /proc/cmdline || exit 0
+upper=/overlay/openwrt_upper
+plan=
+while read -r digest path; do
+	[ -f "$upper$path" ] || continue
+	for f in "$upper$path" "$path" "/rom$path"; do
+		if [ ! -f "$f" ] || [ -L "$f" ] || [ ! -x "$f" ]; then
+			echo "saturn-pon-rom: unexpected file $f" >&2
+			exit 1
+		fi
+	done
+	# A later local replacement or an existing bind must win.
+	[ "$(sha256sum "$path" | cut -d' ' -f1)" = "$digest" ] || continue
+	[ "$(sha256sum "$upper$path" | cut -d' ' -f1)" = "$digest" ] || continue
+	cmp -s "$path" "/rom$path" && continue
+	plan="$plan $path"
+done <<'LEGACY'
+708f616381cfa28daa0e3382cfd7a91cecf2c2150992c9dd47d383be48af4b42 /usr/sbin/omcid
+bf8d574c01b8e93d7c5ec48f407350e9fdbdba0e1333206b73e79f55dbe01942 /usr/sbin/saturn-pond
+7b35ba2e9f106471e05d8fc8e1f81a919f52aec423f8c1f2a7d110666157f008 /usr/bin/saturn-pon-ctl
+b2ece3b32b0e65b7e3036646c51cb328f3f3ed60e5dfbe98697399675c8dcd28 /etc/init.d/saturn-pond
+LEGACY
+
+bound=
+rollback() {
+	for path in $bound; do
+		umount "$path" || echo "saturn-pon-rom: cannot unmount $path" >&2
+	done
+}
+trap rollback EXIT
+trap 'exit 1' HUP INT TERM
+for path in $plan; do
+	mount -o bind "/rom$path" "$path"
+	bound="$path $bound"
+	cmp -s "/rom$path" "$path"
+done
+trap - EXIT

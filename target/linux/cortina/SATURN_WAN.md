@@ -911,3 +911,81 @@ released=6、tcp_close=3、idle=3、active=0。硬件活动窗口数不能
 当包数。无新内核告警。回收临时 IPv6 委派和测速路由后 PPPoE 仍在线，
 保留 ppp-test 的临时防火墙关联和 DNS 主机路由，Ping 3/3。
 本次未验证无人干预的冷启动自动拨号，未把临时账号或密码写入固件。
+
+### XS-010S-Q 的 sysupgrade 和共享 Userdata
+
+参考 PRX126 的 sysupgrade-tar 和 fwtool 元数据。Saturn 内核和 SquashFS
+使用裸 NAND，只有 Userdata 用 UBI。按物理位置配对，忽略 U-Boot
+动态交换的 kernel0/1 标签。默认启动项不变，升级前准备远端串口。
+
+| 槽 | DTB | 内核 | 根 | bootargs |
+|---|---|---|---|---|
+| A | mtd2 | mtd3 KernelA | mtd4 RootfsA | root=/dev/mtdblock4 |
+| B | mtd5 | mtd6 KernelB | mtd7 RootfsB | root=/dev/mtdblock7 |
+
+使用 *-squashfs-sysupgrade.bin，先执行 `sysupgrade -T /tmp/update.bin`。
+确认提示的非运行槽后再执行 `sysupgrade /tmp/update.bin`。-n 会在新槽
+首次启动时清空两槽共用的配置。默认保留 sysupgrade 备份列表内的文件。
+不支持通过 -F 绕过布局检查。要求 /rom 的设备号与 cmdline 一致，
+目标 DTB magic、分区偏移、容量、擦除块、坏块数和镜像成员均匹配。
+拒绝没有配对信息的旧镜像。CONTROL 的 SHA-256 用于完整性检查，
+不提供发布者身份证明。只使用可信构建。
+
+升级内核在压缩前写入独立的根分区标记，启动时校正外部 FDT 中
+root=/dev/mtdblock4 或 7 的末位，避免 B 复用 A 的 more_args。
+独立 kernel-uImage.bin 仍按传入参数启动，用于救援。
+升级前清除非运行槽内核，按 128 KiB 块写入并校验 root 和对应内核。
+root 限制为 16 MiB，保留 B 尾部的恢复数据。升级期间断电或校验失败
+需要串口选择原运行槽，不保证自动回滚。没有重写环境、DTB 或引导程序。
+
+两槽共用 mtd8 Userdata 的 /overlay/openwrt_upper 与 openwrt_work。
+升级时先准备 saturn-pending.new，回读成功后改名为 saturn-pending。
+仅目标槽在 fopivot 前接收新配置。另一槽在应用后也会使用更新后的配置。
+不要在旧系统直接删除 merged 路径，否则会留下 whiteout。
+S05saturn-pon-rom 仅对四个已识别的旧文件做 ROM 绑定，保留未知修改。
+
+#### Userdata 一次性迁移记录
+
+11.33 的 mtd8 为 20 MiB，160 个物理块，每个逻辑块 126976 字节。
+迁移前独立备份 mtd8、ubi0_0/1/2、openwrt_upper 并复核摘要。
+已在两槽写入支持旧卷和新卷的内核/根镜像，按槽位在非运行分区
+分别回读校验。在线分段写入复用 saturn_write，保留原有 upper；
+没有执行完整的 sysupgrade stage2 重启流程。
+
+原 Intelligent 的 UBIFS 超级块 max_leb_cnt=67，不能通过单独调整
+UBI 容量扩展。用主机 mkfs.ubifs -m 2048 -e 126976 -c 151 -o empty.ubifs
+准备可扩展空文件系统。scripts/stage-userdata.sh 仅供旧三卷布局手动
+迁移，需把脚本和 empty.ubifs 放到 /tmp，三个参数依次是备份的
+ConfigurationA、ConfigurationB 和 empty.ubifs 的 SHA-256。
+此操作删除两个原厂配置卷，不应重复执行。删除后 UBI 将坏块预留
+从 5 增至 20，原本 84 个块实际可分配 69 个，以 sysfs 为准。
+新卷先用临时名 saturn-stage。复制并验证旧 upper，移除已核实的
+旧程序副本后，卸载并改名为 rootfs_data。保留旧卷直到重启确认
+新卷可读写、管理配置和 PON 程序正确。最后移除已卸载的 Intelligent，
+由兼容动态扩容的内核配套 rootfs 在下次启动挂载前扩展唯一卷。
+
+#### 配对包验证
+
+`openwrt-cortina-saturn-nokia_xs-010s-q-squashfs-sysupgrade.bin`
+本次构建 SHA-256 为
+`159cc975bee5648aee15f145c65efc90bd444a9fa4ea2cb2d952db4025dcf598`。
+两个内核均为 18 个擦除块，根为 82 个擦除块。
+最终包在 B 实机运行 sysupgrade -T 通过，目标正确识别为 KernelA +
+RootfsA。验证过程未改启动项。B 在保存的 more_args 仍为 mtdblock4
+时实际挂载 31:7，四个 PON 文件均来自 ROM。模拟测试覆盖双向升级、
+拒绝不匹配的 cmdline 和挂载、坏块、镜像截断、写后回读错误、
+保留配置、-n 以及共享配置的重复启动。
+
+串口临时启动 A 的命令如下，两次读取都成功且 bootargs 正确后再 bootm。
+不要执行 saveenv。B 的地址见上文，当前两份内核均可用 0x240000 长度。
+
+```sh
+run setparts
+setenv bootargs console=ttyS0,115200 root=/dev/mtdblock4 rootfstype=squashfs ${mtdparts}
+spi_nand read 0x85100000 0x600000 0x240000
+spi_nand read 0x85000000 0x500000 0x20000
+fdt addr 0x85000000 0x4000
+fdt set /chosen bootargs "${bootargs}"
+fdt print /chosen bootargs
+bootm 0x85100000 - 0x85000000
+```
