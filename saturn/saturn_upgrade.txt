@@ -19,7 +19,8 @@ SquashFS 过渡版，启动该版本后再升级到 EROFS。脚本通过离线�
    和 CONTROL。适配新内核的 DTB 已嵌入脚本，不需要另找 DTB 或解包固件。
    以本次构建为例，上传后 /tmp 还需约 16 MiB 可用空间。
 3. 保留一份原厂有线管理连接。OpenWrt 首次启动的管理地址为
-   192.168.11.33/24。脚本不会导入原厂 PPPoE 口令或修改光模块身份信息。
+   192.168.1.1/24。若路由器也使用此地址，请先隔离管理链路，给电脑设置
+   192.168.1.2/24，登录修改光棒管理地址后再接回。脚本不会导入原厂 PPPoE 口令或修改光模块身份信息。
 
 预检和安装
 
@@ -29,7 +30,7 @@ SquashFS 过渡版，启动该版本后再升级到 EROFS。脚本通过离线�
     cd /tmp
     set -- *-erofs-sysupgrade.bin
     IMG=$1
-    SUM=44d71ff2e4dc6b548e6bde41f2a4a6394c19f93a21a98434f2563f73be866503
+    SUM=316afc0bb4d4f2577cc562c75c62d034da975d79077a4c44568c98829d0ddb6b
     sh saturn_upgrade.sh --dry-run --sha256 "$SUM" "$IMG"
 
 核对输出中的 stock 和 OpenWrt 目标槽。ubi0 底层 mtd4 表示当前为 A，
@@ -89,6 +90,6 @@ with --no-activate and confirm with YES. The script detaches only an idle
 standby root UBI and verifies every write. It preserves the running slot
 and userdata. Boot once from UART with the printed commands after success.
 Check both NAND reads and root=/dev/mtdblock4 (A) or mtdblock7 (B) before
-bootm. Management IP is 192.168.11.33/24. No automatic reboot or rollback.
+bootm. Management IP is 192.168.1.1/24. No automatic reboot or rollback.
 Optional --activate persists a direct bootcmd. Use the recovery commands
 above only if the original bootcmd matched and the stock slot remains intact.

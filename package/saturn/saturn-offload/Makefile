@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
 include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=saturn-offload
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_LICENSE:=GPL-2.0-or-later
 SATURN_DRIVER:=$(TOPDIR)/target/linux/cortina/files-6.18/drivers/net/ethernet/cortina
 PKG_FILE_DEPENDS:=$(wildcard $(SATURN_DRIVER)/ca_saturn*.h)

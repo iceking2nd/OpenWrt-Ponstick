@@ -1,5 +1,24 @@
 # XS-010S-Q 本机 PPPoE 测试
 
+## 管理地址与首次启动
+
+Saturn 与 PRX126 共用 OpenWrt 首次生成的静态 LAN 默认地址
+192.168.1.1/24。Saturn 使用 eth0，板级 no_bridge 选项仅跳过单口
+自动建桥。删除 99_saturn_network，不再删除首个 device、覆盖地址、
+网关或 DNS。保留 /etc/config/network 升级会保留原来的设置。
+首次安装或清空配置时若路由器也是 192.168.1.1，请先隔离管理链路。
+下文 192.168.11.33 和 192.168.11.1 是历史实测环境示例。
+
+常驻卸载从 network.wan.saturn_lan_peer、network.saturn_mgmt.gateway、
+network.lan.gateway 依次取首个已配置的下游 IPv4 地址。若管理网关并非
+实际下游路由器，应显式设置 saturn_lan_peer。未配置地址或 eth0 尚无
+对应有效 ARP 时保留软件转发。手动诊断流和现网测试脚本仍使用实验网地址。
+
+tests/saturn/network.sh 在 OpenWrt 的临时 UCI 目录验证首次地址、
+已有配置保留、下游路由器优先级与普通 LAN 默认建桥。已在 11.33
+运行临时测试，未修改运行配置。两种镜像解包均确认旧脚本已移除。
+
+
 本版本为实验固件，默认维持光棒透传。启用后，指定单播 GEM 经 PDC
 进入 L3FE 保留原包，再由 L2FE 按下行 VID 送 CPU0。驱动按 802.1Q VID
 和 PPPoE EtherType 过滤，去掉单层标签后交给
@@ -828,7 +847,7 @@ oamd 和 OMCI。EPON 的实现及离线验证边界见 SATURN_EPON.md，
 
 服务由 procd 在 S98 启动，仅在 ponwan 上恰好一个 PPPoE 会话、VLAN
 111 已配置、pppoe-wan 或 ppp-test 已取得 IPv4、eth0 已解析
-192.168.11.1 的 MAC 时启用。内核另验 GEM 1792 和队列状态。
+下游路由器的 MAC 时启用。内核另验 GEM 1792 和队列状态。
 现有 UCI 配置及 overlay 保留。没有随镜像分发临时拨号凭据。首次创建
 WAN 仅建立默认关闭的配置，不会自行接管路由器的拨号。启动服务不代表
 已经产生硬件命中。设置 network.wan.saturn_offload=0 并提交 network

@@ -4,7 +4,8 @@
 
 board_config_update
 
-ucidef_set_interface_lan 'eth0'
+# Keep the single management port on eth0, using OpenWrt's fresh LAN defaults.
+ucidef_set_interface lan device eth0 protocol static no_bridge 1
 ucidef_set_network_device_mac 'eth0' '10:39:4e:b5:dc:82'
 
 board_config_flush

@@ -108,12 +108,12 @@ generate_static_network() {
 
 addr_offset=2
 generate_network() {
-	local ports device macaddr protocol type ipaddr netmask vlan
+	local ports device macaddr protocol type ipaddr netmask vlan no_bridge
 	local bridge=$2
 
 	json_select network
 		json_select "$1"
-			json_get_vars device macaddr metric protocol ipaddr netmask vlan
+			json_get_vars device macaddr metric protocol ipaddr netmask vlan no_bridge
 			json_get_values ports ports
 		json_select ..
 	json_select ..
@@ -122,7 +122,7 @@ generate_network() {
 
 	# Force bridge for "lan" as it may have other devices (e.g. wireless)
 	# bridged
-	[ "$1" = "lan" -a -z "$ports" ] && {
+	[ "$1" = "lan" -a -z "$ports" -a "$no_bridge" != 1 ] && {
 		ports="$device"
 	}
 

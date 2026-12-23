@@ -3,6 +3,16 @@
 # Never start a dialer. Wait for the single routed VLAN 111 session.
 set -eu
 ctl=/sys/kernel/saturn_live/flow
+# The downstream router may be different from the management gateway.
+lan_peer() {
+	local peer
+	peer=$(uci -q get network.wan.saturn_lan_peer) ||
+		peer=$(uci -q get network.saturn_mgmt.gateway) ||
+		peer=$(uci -q get network.lan.gateway) || return 1
+	case "$peer" in ''|*[!0-9.]*) return 1 ;; esac
+	awk -v peer="$peer" '$1==peer && $3=="0x2" && $6=="eth0" {print $4; exit}' /proc/net/arp
+}
+
 session() {
 	[ -r /proc/net/pppoe ] || return 1
 	set -- $(awk '$3=="ponwan" {print $1, $2}' /proc/net/pppoe)
@@ -18,7 +28,7 @@ session() {
 	index=$(cat "/sys/class/net/$dev/ifindex") || return 1
 	addr=$(ip -4 addr show dev "$dev" | awk '/inet / {print $2; exit}')
 	[ -n "$addr" ] || return 1
-	mac=$(awk '$1=="192.168.11.1" && $3=="0x2" && $6=="eth0" {print $4}' /proc/net/arp)
+	mac=$(lan_peer) || return 1
 	[ "${#mac}" -eq 17 ] || return 1
 	printf '%s %s %s %s %s %s\n' "$1" "$2" "$mac" "$dev" "$index" "$addr"
 }
