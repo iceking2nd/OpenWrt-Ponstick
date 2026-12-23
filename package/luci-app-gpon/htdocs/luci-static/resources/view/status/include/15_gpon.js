@@ -358,6 +358,12 @@ const card = {
 		while (this.det.firstChild) this.det.removeChild(this.det.firstChild);
 		if (S) {
 			if (S.pon_mode) this.det.appendChild(E('span', {}, [ _('PON Mode') + ': ' + String(S.pon_mode).toUpperCase() ]));
+			if (S.saturn && S.saturn.pon && S.saturn.pon.family === 'epon') {
+				const oam = S.saturn.oam;
+				this.det.appendChild(E('span', {}, [ oam
+					? _('OAM %s · RX %d / TX %d · LOID %s').format(oam.oam_state, oam.rx_frames, oam.tx_frames, oam.loid_auth)
+					: _('OAM status unavailable') ]));
+			}
 			this.det.appendChild(E('span', {}, [ _('Automatic Reboots') + ': ' + gpon.rebootText(S) ]));
 			if (S.active_bank) this.det.appendChild(E('span', {}, [ _('Active Partition') + ': ' + S.active_bank ]));
 			if (S.iop_version) this.det.appendChild(E('span', {}, [ _('IOP Version') + ': ' + S.iop_version ]));

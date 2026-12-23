@@ -1,0 +1,65 @@
+# Saturn EPON oamd 离线验证
+
+当前实现面向 CA8271S 原生 Linux 6.18 驱动，覆盖单 LLID 的信息发现和
+CTC 3.0 LOID 认证。开发时所在光路不支持 EPON，未在真实 OLT 上验证。
+不要把生成镜像、MPCP 注册状态或模拟器测试当作运营商接入成功的证据。
+
+## 启动和配置
+
+saturn-pond 软件包同时安装 /usr/sbin/oamd 和 /etc/init.d/saturn-pond。
+procd 在 1g-epon、10g1g-epon、10g-epon 模式下启动独立 oamd，
+GPON 系列沿用 omcid。不要同时运行原厂 ca-app 与原生 oamd。
+原生 EPON 模式需要带 epon_mac 属性的新内核和匹配的根文件系统。
+现有 ponwan PPPoE 自动启动依赖 GPON GEM，启用时启动脚本拒绝切换到 EPON。
+
+配置位于 /etc/config/gpon 的 onu 节，也可以在 LuCI 的 ONU 配置页面设置。
+切换制式会重置 PON 链路，只适合接入对应测试线路后操作。
+
+| UCI 选项 | 用途 |
+|---|---|
+| pon_mode | 1g-epon、10g1g-epon 或 10g-epon |
+| saturn_epon_mode | 2 为 CTC（默认） |
+| pon_mac | 可选单播 MAC，留空使用 eth0 默认地址 |
+| epon_loid | 最多 24 字节，留空不发送认证响应 |
+| epon_password | 最多 12 字节，仅用于 EPON CTC |
+
+oamd 使用 libuci 读取独立配置。不会从 omci_loid、omci_lpwd、
+ploam_password 或 PPPoE 配置取值。认证帧明文承载 LOID 和密码，
+不要在真实接入时记录帧内容。状态文件中不含凭据。
+
+## 状态和限制
+
+只读状态入口如下。
+
+```sh
+cat /sys/class/saturn-pon/pon0/mode
+cat /sys/class/saturn-pon/pon0/llid
+cat /var/run/saturn-pon/daemon.json
+```
+
+只有 reg_mask=0x00000001 才启动发现。其余情况进入 WAIT_LLID，
+清除对端和认证状态。驱动没有给每个接收帧提供独立 LLID 元数据。
+ACTIVE_SEND_LOCAL 周期发送本地信息，SEND_LOCAL_REMOTE 表示已学习
+对端，SEND_LOCAL_REMOTE_OK 等待稳定标志，SEND_ANY 表示收到了
+对本机信息的正确回显和对端稳定标志。认证结果另见 loid_auth。
+五秒未收到有效信息帧会重启发现。rx_frames 统计接受的协议帧，
+tx_frames 仅表示设备写入成功。rejected、tx_errors、timeouts 各自独立。
+
+当前使用既有 /dev/saturn_omci 通道。内核在 ponwan 分流前识别
+来自逻辑端口 7、24、25 的未打标签慢协议 OAM 帧。模式切换清空 FIFO，
+跨 EPON 会话的旧文件描述符失效。仍需真机确认芯片特殊包规则能否在
+硬件桥接时将 OAM 上送 CPU、实际来源端口、上行队列与 LLID 绑定、
+OLT 协商版本及认证互通。如已注册且 tx_frames 增长而 rx_frames 为零，
+应先核对硬件分流和 RX 计数。未实现多 LLID、CTC 扩展管理对象、
+加密协商、业务 VLAN 下发或 DPoE 业务。
+
+## 离线复现
+
+在源码根目录执行。后者需要已编译的 MIPS 工具链、目标 libuci、
+root-cortina 和 qemu-mipsel。脚本通过本地套接字模拟控制帧，使用临时
+目录中的虚构凭据和 LLID，不访问真实设备。
+
+```sh
+sh tests/saturn/run.sh
+python3 tests/saturn/oamd.py
+```

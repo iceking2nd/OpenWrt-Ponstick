@@ -196,3 +196,14 @@ fi
 
 echo "=== ALL CHECKS PASSED ==="
 ```
+
+## Saturn 分支补充记录
+
+本地 `saturn` 分支的 Nokia XS-010S-Q（CA8271S）在 Cortina 6.18
+驱动中加入了 ponwan、VLAN 111 的 PPPoE 收发、L3FE/HashLite 双向
+IPv4 NAT 和 IPv6 路由。常驻服务与模块位于
+`package/saturn/saturn-offload`。合并时还需保留 OMCI 业务映射、
+saturn-pond、原生 oamd、LuCI 配置与目标镜像软件包列表。
+`sh tests/saturn/run.sh` 用于离线回归。完整固件、分区和串口操作见
+[Saturn WAN 记录](target/linux/cortina/SATURN_WAN.md)，EPON、NTT
+授权接口及硬件验证限制见 [Saturn EPON 记录](target/linux/cortina/SATURN_EPON.md)。

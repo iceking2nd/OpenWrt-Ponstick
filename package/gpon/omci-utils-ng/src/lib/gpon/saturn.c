@@ -97,6 +97,7 @@ struct sat_gem_ent {
 
 static int g_sat_checked = -1;
 static int g_sat_native = 0;
+static int g_native_gem_slots = 128;
 static int g_sat_rx_wr = -1;
 static int g_sat_pon_mode = 4;
 static u8  g_sat_sn[8] = { 'Z', 'T', 'E', 'G', 0x23, 0x30, 0x00, 0x03 };
@@ -177,7 +178,7 @@ static int sat_write_sysfs(const char *path, const char *val)
 		return -errno;
 	size_t len = strlen(val);
 	ssize_t n = write(fd, val, len);
-	int err = (n == (ssize_t)len) ? 0 : -EIO;
+	int err = (n == (ssize_t)len) ? 0 : (n < 0 ? -errno : -EIO);
 	close(fd);
 	return err;
 }
@@ -236,7 +237,16 @@ static bool saturn_sdk_init(void)
 	if (g_sat_native) {
 		static bool native_inited;
 		if (!native_inited) {
-			saturn_parse_scfg();
+			char sn[32], mode[32];
+			unsigned int vssn;
+			if (!sat_read_sysfs(SATURN_PON_SYS "/mode", mode, sizeof mode) &&
+			    !strncmp(mode, "gpon ", 5))
+				g_native_gem_slots = 64;
+			if (!sat_read_sysfs(SATURN_PON_SYS "/serial", sn, sizeof sn) &&
+			    strlen(sn) == 12 && sscanf(sn + 4, "%8x", &vssn) == 1) {
+				memcpy(g_sat_sn, sn, 4);
+				set_be32(g_sat_sn + 4, vssn);
+			}
 			native_inited = true;
 		}
 		return true;
@@ -631,12 +641,18 @@ int saturn_lan_status(bool *up, u32 *speed_mbps)
 	return 0;
 }
 
+/* Native slot zero is the OMCC. The legacy SDK has a larger table. */
+static int saturn_gem_limit(void)
+{
+	return g_sat_native ? g_native_gem_slots : 256;
+}
+
 static int saturn_gem_alloc_slot(u32 gid)
 {
-	for (int i = 1; i < 256; i++)
+	for (int i = 1; i < saturn_gem_limit(); i++)
 		if (g_sat_gems[i].used && g_sat_gems[i].gem_id == gid)
 			return i;
-	for (int i = 1; i < 256; i++)
+	for (int i = 1; i < saturn_gem_limit(); i++)
 		if (!g_sat_gems[i].used)
 			return i;
 	return -1;
@@ -687,8 +703,8 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 	case 0x401c0461u: /* OMCID_IOC_GPE_CAPABILITY_GET (28 B) */
 		if (b && size >= 28u) {
 			memset(b, 0, size);
-			sat_set_u32(b + 0, 256u);  /* max_gem_port */
-			sat_set_u32(b + 4, 32u);   /* max_tcont */
+			sat_set_u32(b + 0, saturn_gem_limit());  /* max_gem_port */
+			sat_set_u32(b + 4, g_sat_native ? 15u : 32u); /* PUC data T-CONTs */
 			sat_set_u32(b + 8, 1u);    /* max_eth_uni */
 			sat_set_u32(b + 16, 64u);  /* max_queue */
 			sat_set_u32(b + 20, 2048u);
@@ -799,11 +815,21 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 		if (b && size >= 16u) {
 			u32 idx = sat_get_u32(b + 0);
 			u32 aid = sat_get_u32(b + 4);
+			if (g_sat_native && idx >= 15u && aid && aid != 0xffu && aid < 0x4000u)
+				return -ERANGE;
 			if (idx < 32u) {
 				g_sat_tconts[idx].used = true;
 				g_sat_tconts[idx].alloc_id = aid;
 				g_sat_tconts[idx].reg_ep = sat_get_u32(b + 8);
 				g_sat_tconts[idx].pre_ep = sat_get_u32(b + 12);
+				if (g_sat_native && g_sat_tconts[idx].hw_set &&
+				    (!aid || aid == 0xffu || aid >= 0x4000u)) {
+					char del[32];
+					snprintf(del, sizeof del, "del %u", idx + 1u);
+					int rc = sat_write_sysfs(SATURN_PON_SYS "/tcont", del);
+					if (rc) return rc;
+					g_sat_tconts[idx].hw_set = false;
+				}
 				if (g_sat_native && aid > 0u && aid != 0xffu && aid < 0x4000u) {
 					u32 hw_tcont = idx + 1u;
 					char cmd_buf[64];
@@ -811,6 +837,7 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 					int rc = sat_write_sysfs(SATURN_PON_SYS "/tcont", cmd_buf);
 					g_sat_tconts[idx].hw_set = (rc == 0);
 					sat_dp_log("native tcont_set idx=%u hw_tcont=%u alloc_id=%u rc=%d", idx, hw_tcont, aid, rc);
+					if (rc) return rc;
 				} else if (g_tcont_set && aid > 0u && aid != 0xffu && aid < 0x4000u) {
 					uint32_t sched[12];
 					u32 hw_tcont = idx + 1u; /* T-CONT 0 is reserved for OMCC on Saturn */
@@ -878,6 +905,8 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 				return 0;
 			}
 			int slot = saturn_gem_alloc_slot(gid);
+			if (slot < 0)
+				return -ENOSPC;
 			if (slot > 0) {
 				g_sat_gems[slot].used = true;
 				g_sat_gems[slot].gem_id = gid;
@@ -895,7 +924,7 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 	case 0xc01c0406u: { /* OMCID_IOC_GPE_GEM_PORT_GET */
 		if (b && size >= 28u) {
 			u32 gid = sat_get_u32(b + 0);
-			for (int i = 1; i < 256; i++) {
+			for (int i = 1; i < saturn_gem_limit(); i++) {
 				if (g_sat_gems[i].used && g_sat_gems[i].gem_id == gid) {
 					sat_set_u32(b + 4, (u32)i);
 					sat_set_u32(b + 8, g_sat_gems[i].is_omci);
@@ -913,7 +942,7 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 	case 0x80040405u: { /* OMCID_IOC_GPE_GEM_PORT_DELETE */
 		if (b && size >= 4u) {
 			u32 gid = sat_get_u32(b + 0);
-			for (int i = 1; i < 256; i++) {
+			for (int i = 1; i < saturn_gem_limit(); i++) {
 				if (g_sat_gems[i].used && g_sat_gems[i].gem_id == gid) {
 					if (g_sat_native && g_sat_gems[i].hw_added) {
 						char cmd_buf[32];
@@ -1000,29 +1029,43 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 	}
 }
 
-static u32 saturn_find_active_tcont(void)
+/* Never guess between multiple active upstream grants. Multicast is RX-only. */
+static u32 saturn_find_active_tcont(u16 alloc_id, bool mc)
 {
-	for (u32 i = 0; i < 32u; i++) {
-		if (g_sat_tconts[i].used && g_sat_tconts[i].alloc_id > 0u &&
-		    g_sat_tconts[i].alloc_id != 0xffu && g_sat_tconts[i].alloc_id < 0x4000u)
-			return i + 1u; /* T-CONT 0 is reserved for OMCC on Saturn */
+	u32 found = 0;
+	if (mc)
+		return 1;
+	for (u32 i = 0; i < (g_sat_native ? 15u : 32u); i++) {
+		const struct sat_tcont_ent *tc = &g_sat_tconts[i];
+		if (!tc->used || !tc->hw_set || !tc->alloc_id ||
+		    tc->alloc_id == 0xffu || tc->alloc_id >= 0x4000u)
+			continue;
+		if (alloc_id && tc->alloc_id != alloc_id)
+			continue;
+		if (found)
+			return 0;
+		found = i + 1u;
 	}
-	return 1u;
+	return found;
 }
 
-static int saturn_ensure_gem_hw(u16 gem_id, bool is_mc, u16 *out_gem_index)
+static int saturn_ensure_gem_hw(u16 gem_id, u16 alloc_id, bool is_mc, u16 *out_gem_index)
 {
 	if ((!g_sat_native && !g_gem_add) || gem_id == 0u)
 		return -EINVAL;
 	int slot = saturn_gem_alloc_slot(gem_id);
 	if (slot <= 0)
 		return -ENOSPC;
-	if (g_sat_gems[slot].hw_added) {
+	u32 tcont_id = saturn_find_active_tcont(alloc_id, is_mc);
+	if (!tcont_id) {
+		sat_dp_log("no unique T-CONT gem=%u alloc=%u", gem_id, alloc_id);
+		return -ENOENT;
+	}
+	if (g_sat_gems[slot].hw_added && g_sat_gems[slot].tcont_id == tcont_id) {
 		*out_gem_index = g_sat_gems[slot].hw_gem_index;
 		return 0;
 	}
 
-	u32 tcont_id = saturn_find_active_tcont();
 	if (g_sat_native) {
 		char cmd_buf[64];
 		snprintf(cmd_buf, sizeof cmd_buf, "add %d %u %u %u %u",
@@ -1174,7 +1217,9 @@ void saturn_svc_sync(const struct prx300_svc_rule *rules, u32 nrules)
 	sat_dp_log("svc_sync nrules=%u native=%d", nrules, g_sat_native ? 1 : 0);
 
 	if (g_sat_native) {
-		(void)sat_write_sysfs(SATURN_PON_SYS "/svc_rule", "clear");
+		if (sat_write_sysfs(SATURN_PON_SYS "/svc_rule", "begin") &&
+		    sat_write_sysfs(SATURN_PON_SYS "/svc_rule", "clear"))
+			return;
 	} else if (g_cls_del) {
 		for (u32 i = 0; i < g_sat_cls_cnt; i++)
 			g_cls_del(0, g_sat_cls_ids[i]);
@@ -1191,7 +1236,7 @@ void saturn_svc_sync(const struct prx300_svc_rule *rules, u32 nrules)
 			continue;
 
 		u16 gem_idx = 0;
-		if (saturn_ensure_gem_hw(r->gem_id, r->mc, &gem_idx) != 0)
+		if (saturn_ensure_gem_hw(r->gem_id, r->alloc_id, r->mc, &gem_idx) != 0)
 			continue;
 
 		if (g_sat_native) {
@@ -1227,4 +1272,6 @@ void saturn_svc_sync(const struct prx300_svc_rule *rules, u32 nrules)
 
 		saturn_add_cls_pair(gem_idx, r->router_vid, r->olt_vid);
 	}
+	if (g_sat_native)
+		(void)sat_write_sysfs(SATURN_PON_SYS "/svc_rule", "commit");
 }

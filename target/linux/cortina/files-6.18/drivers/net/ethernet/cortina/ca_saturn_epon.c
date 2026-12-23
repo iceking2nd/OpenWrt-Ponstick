@@ -103,6 +103,7 @@ static int epon_init(struct saturn_pon *p, enum saturn_pon_mode mode)
 	/* 1. Mask EPON IRQs while configuring */
 	pon_wr(p, EPON_TOP_INT_ENABLE, 0);
 	pon_wr(p, EPON_SUB1_INT_ENABLE, 0);
+	pon_wr(p, EPON_SUB2_INT_ENABLE, 0);
 	pon_wr(p, EPON_10G_INT_ENABLE, 0);
 	pon_wr(p, EPON_MPCP_INT_ENABLE, 0);
 
@@ -162,6 +163,7 @@ static void epon_stop(struct saturn_pon *p)
 {
 	pon_wr(p, EPON_TOP_INT_ENABLE, 0);
 	pon_wr(p, EPON_SUB1_INT_ENABLE, 0);
+	pon_wr(p, EPON_SUB2_INT_ENABLE, 0);
 	pon_wr(p, EPON_10G_INT_ENABLE, 0);
 	pon_wr(p, EPON_MPCP_INT_ENABLE, 0);
 	pon_wr(p, EPON_1G_TX_CFG, pon_rd(p, EPON_1G_TX_CFG) & ~BIT(0));
@@ -174,7 +176,7 @@ static void epon_irq(struct saturn_pon *p)
 {
 	u32 top_en = pon_rd(p, EPON_TOP_INT_ENABLE);
 	u32 top_sts = pon_rd(p, EPON_TOP_INT_STATUS) & top_en;
-	u32 mpcp_sts, sub1, sub10g;
+	u32 mpcp_sts, sub1, sub2, sub10g;
 	u32 prev_mask = p->llid_reg_mask;
 
 	if (!top_sts)
@@ -185,6 +187,10 @@ static void epon_irq(struct saturn_pon *p)
 	sub1 = pon_rd(p, EPON_SUB1_INT_STATUS) & pon_rd(p, EPON_SUB1_INT_ENABLE);
 	if (sub1)
 		pon_wr(p, EPON_SUB1_INT_STATUS, sub1);
+
+	sub2 = pon_rd(p, EPON_SUB2_INT_STATUS) & pon_rd(p, EPON_SUB2_INT_ENABLE);
+	if (sub2)
+		pon_wr(p, EPON_SUB2_INT_STATUS, sub2);
 
 	sub10g = pon_rd(p, EPON_10G_INT_STATUS) & pon_rd(p, EPON_10G_INT_ENABLE);
 	if (sub10g)

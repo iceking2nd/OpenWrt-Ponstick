@@ -1,0 +1,14 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0+
+START=98
+STOP=09
+USE_PROCD=1
+
+start_service() {
+	[ "$(uci -q get network.wan.saturn_offload)" != 0 ] || return 0
+	procd_open_instance
+	procd_set_param command /usr/libexec/saturn-offload
+	procd_set_param respawn 60 5 3
+	procd_set_param term_timeout 6
+	procd_close_instance
+}

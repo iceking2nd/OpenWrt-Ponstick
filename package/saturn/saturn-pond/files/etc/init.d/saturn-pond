@@ -11,8 +11,7 @@ mode_str_to_num() {
 		gpon)         echo 3 ;;
 		xgpon|xgpon1) echo 4 ;;
 		xgspon)       echo 5 ;;
-		active-eth)   echo 7 ;;
-		*)            echo 4 ;;
+		*)            return 1 ;;
 	esac
 }
 
@@ -24,46 +23,86 @@ mode_num_to_sysfs() {
 		3) echo "gpon" ;;
 		4) echo "xgpon1" ;;
 		5) echo "xgspon" ;;
-		*) echo "xgpon1" ;;
+		*) return 1 ;;
 	esac
 }
 
 apply_uci_native() {
 	local sys="/sys/class/saturn-pon/pon0"
-	local u_mode m sn vid reg loid pw mname
+	local u_mode m sn vid reg loid pw mname gem wanvid mac profile eap=0
 
 	u_mode=$(uci -q get gpon.onu.pon_mode)
 	[ -n "$u_mode" ] || u_mode="xgpon"
-	m=$(mode_str_to_num "$u_mode")
+	m=$(mode_str_to_num "$u_mode") || {
+		logger -t saturn-pond "Unsupported PON mode: $u_mode"
+		return 1
+	}
 
-	sn=$(uci -q get gpon.onu.nSerial)
-	if [ "${#sn}" -ge 12 ]; then
-		vid=$(printf '%.4s' "$sn")
-		if [ "$(uci -q get gpon.onu.vendor_id)" != "$vid" ] || \
-		   [ "$(uci -q get gpon.onu.serial_number)" != "$sn" ]; then
-			uci -q set gpon.onu.vendor_id="$vid"
-			uci -q set gpon.onu.serial_number="$sn"
-			uci -q commit gpon
-		fi
-	else
-		sn=$(uci -q get gpon.onu.serial_number)
-		[ "${#sn}" -ge 12 ] || sn="HUAW23300003"
+	gem=0
+	wanvid=0
+	if [ "$(uci -q get network.wan.device)" = ponwan ] &&
+	   [ "$(uci -q get network.wan.proto)" = pppoe ] &&
+	   [ "$(uci -q get network.wan.auto)" != 0 ]; then
+		[ "$m" -ge 3 ] || return 1
+		gem=$(uci -q get network.wan.pon_gem)
+		wanvid=$(uci -q get network.wan.pon_vid)
+		case "$gem:$wanvid" in *[!0-9:]*|:*|*:) return 1 ;; esac
+		[ "$gem" -gt 0 ] && [ "$gem" -lt 65535 ] &&
+			[ "$wanvid" -gt 0 ] && [ "$wanvid" -le 4094 ] || return 1
 	fi
 
-	loid=$(uci -q get gpon.onu.omci_loid)
-	[ -n "$loid" ] || loid=$(uci -q get gpon.onu.loid)
-	pw=$(uci -q get gpon.onu.ploam_password)
-	reg="$pw"
-	[ -n "$reg" ] || reg="$loid"
+	if [ "$m" -le 2 ]; then
+		profile=$(uci -q get gpon.onu.saturn_epon_mode)
+		case "${profile:-2}" in
+			2) ;;
+			*) return 1 ;;
+		esac
+		[ -e "$sys/epon_mac" ] && [ -x /usr/sbin/oamd ] || {
+			logger -t saturn-pond "EPON requires native oamd and matching kernel"
+			return 1
+		}
+		mac=$(uci -q get gpon.onu.pon_mac)
+		if [ -n "$mac" ]; then
+			printf '%s\n' "$mac" | grep -Eq '^[[:xdigit:]][02468AaCcEe](:[[:xdigit:]]{2}){5}$' &&
+				[ "$mac" != '00:00:00:00:00:00' ] || return 1
+		fi
+		printf off > "$sys/mode" || return 1
+		printf '%s' "${mac:-default}" > "$sys/epon_mac" || return 1
+	else
+		sn=$(uci -q get gpon.onu.nSerial)
+		if [ "${#sn}" -ge 12 ]; then
+			vid=$(printf '%.4s' "$sn")
+			if [ "$(uci -q get gpon.onu.vendor_id)" != "$vid" ] || \
+			   [ "$(uci -q get gpon.onu.serial_number)" != "$sn" ]; then
+				uci -q set gpon.onu.vendor_id="$vid"
+				uci -q set gpon.onu.serial_number="$sn"
+				uci -q commit gpon
+			fi
+		else
+			sn=$(uci -q get gpon.onu.serial_number)
+			[ "${#sn}" -ge 12 ] || sn="HUAW23300003"
+		fi
 
-	printf '%s' "$sn" > "$sys/serial" 2>/dev/null
-	[ -n "$reg" ] && printf '%s' "$reg" > "$sys/reg_id" 2>/dev/null
+		loid=$(uci -q get gpon.onu.omci_loid)
+		[ -n "$loid" ] || loid=$(uci -q get gpon.onu.loid)
+		pw=$(uci -q get gpon.onu.ploam_password)
+		reg="$pw"
+		[ -n "$reg" ] || reg="$loid"
 
+		printf '%s' "$sn" > "$sys/serial" 2>/dev/null
+		[ -n "$reg" ] && printf '%s' "$reg" > "$sys/reg_id" 2>/dev/null
+	fi
 	mname=$(mode_num_to_sysfs "$m")
-	printf '%s' "$mname" > "$sys/mode" 2>/dev/null
+	printf '%s' "$mname" > "$sys/mode" || return 1
+	if [ -e "$sys/wan_service" ]; then
+		printf '%s %s' "$gem" "$wanvid" > "$sys/wan_service" || return 1
+	elif [ "$gem" != 0 ]; then
+		logger -t saturn-pond "Kernel lacks ponwan support"
+		return 1
+	fi
 	printf '1' > "$sys/laser_enable" 2>/dev/null
 	if [ "$m" -le 2 ]; then
-		printf '1' > "$sys/bridge_enable" 2>/dev/null
+		printf '1' > "$sys/bridge_enable" || return 1
 	fi
 }
 
@@ -74,11 +113,21 @@ start_service() {
 	fi
 	mkdir -p /var/run/saturn-pon
 
-	apply_uci_native
+	apply_uci_native || return 1
 
 	u_mode=$(uci -q get gpon.onu.pon_mode)
 	[ -n "$u_mode" ] || u_mode="xgpon"
 	mode=$(mode_str_to_num "$u_mode")
+
+	if [ "$mode" -le 2 ]; then
+		procd_open_instance oamd
+		procd_set_param command /usr/sbin/oamd
+		procd_set_param respawn 3600 5 5
+		procd_set_param stdout 1
+		procd_set_param stderr 1
+		procd_close_instance
+		return 0
+	fi
 
 	# GPON (3), XG-PON (4), XGS-PON (5): Peter-Pon omcid
 	if [ "$mode" -ge 3 ] && [ "$mode" -le 5 ] && [ -x /usr/sbin/omcid ]; then
@@ -91,7 +140,7 @@ start_service() {
 		return 0
 	fi
 
-	# 1G/10G-EPON (0, 1, 2): native CTC OAM daemon over /dev/saturn_omci
+	# GPON fallback when omcid is absent
 	procd_open_instance saturn-pond
 	procd_set_param command /usr/sbin/saturn-pond
 	procd_set_param respawn 3600 5 5

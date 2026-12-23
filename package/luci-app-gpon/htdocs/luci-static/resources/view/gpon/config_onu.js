@@ -127,6 +127,8 @@ const ONU_MODE = {
 	"pon_mac": { "simple": "basic" },
 	"saturn_phy6": { "simple": "basic", "def": [ null, "8" ] },
 	"saturn_epon_mode": { "simple": "basic", "def": [ null, "2" ] },
+	"epon_loid": { "simple": "basic" },
+	"epon_password": { "simple": "basic" },
 	"saturn_epon_enc": { "simple": "basic", "def": [ null, "5" ] },
 	"saturn_olt_type": { "def": [ null, "ALCL" ] },
 	"saturn_gpon_mode": { "def": [ null, "0" ] },
@@ -462,12 +464,11 @@ return view.extend({
 				o.value('10g-epon', _('10G-EPON Symmetric (10G / 10G)'));
 				o.value('10g1g-epon', _('10G-EPON Asymmetric (10G / 1G)'));
 				o.value('1g-epon', _('1G-EPON (1.25G / 1.25G)'));
-				o.value('active-eth', _('Active Ethernet'));
 			}
 			o.default = isSaturn ? 'xgpon' : 'xgspon';
 			o.rmempty = false;
 			T(o, isSaturn
-				? _('Selects the optical PON standard (XGS-PON / XG-PON1 / GPON / 10G-EPON / 1G-EPON).\nSave & Apply writes /config/scfg.txt and reconfigures PSDS + PON MAC immediately on Linux 6.18.')
+				? _('Selects the optical PON standard (XGS-PON / XG-PON1 / GPON / 10G-EPON / 1G-EPON).\nSave & Apply updates /etc/config/gpon and reconfigures PSDS + PON MAC immediately on Linux 6.18.')
 				: _('Selects the optical PON standard and firmware loaded into the PRX300 PON IP (XGS-PON or XG-PON).\nSave & Apply reloads omcid and resets the PON IP into the selected mode.'));
 
 			o = s.taboption('basic', form.Value, 'pon_mac', _('PON Interface MAC (pon0)'),
@@ -497,6 +498,22 @@ return view.extend({
 			o.value('0', _('0 — SIEPON-A (DPoE)'));
 			o.value('3', _('3 — SIEPON-C (KT)'));
 			o.default = '2';
+
+			for (const field of [
+				['epon_loid', _('EPON LOID'), 24],
+				['epon_password', _('EPON LOID password'), 12]
+			]) {
+				o = s.taboption('basic', form.Value, field[0], field[1],
+					_('CTC OAM only. Up to %d printable ASCII characters. Leave the EPON LOID empty to disable authentication.').format(field[2]));
+				for (const mode of ['10g-epon', '10g1g-epon', '1g-epon'])
+					o.depends({ pon_mode: mode, saturn_epon_mode: '2' });
+				o.retain = true;
+				o.password = field[0] === 'epon_password';
+				o.validate = function(section, value) {
+					return !value || (value.length <= field[2] && /^[ -~]+$/.test(value)) ||
+						_('Use at most %d printable ASCII characters.').format(field[2]);
+				};
+			}
 
 			o = s.taboption('basic', form.ListValue, 'saturn_epon_enc', _('EPON Encryption Mode'),
 				_('5 = HW CTC Triple Churning (default), 1 = AES-CTR (DPoE).'));

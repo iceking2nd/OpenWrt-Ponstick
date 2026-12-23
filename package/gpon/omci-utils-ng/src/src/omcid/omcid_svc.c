@@ -997,7 +997,7 @@ static void doc_write(void)
 
 #if defined(__mips__)
 static void prx300_svc_rule_push(struct prx300_svc_rule *rules, u32 *nr, u32 cap,
-				 u16 gid, s32 rvid, s32 ovid, s8 rpcp, s8 opcp, bool mc)
+				 u16 gid, u16 alloc_id, s32 rvid, s32 ovid, s8 rpcp, s8 opcp, bool mc)
 {
 	if (rvid == OMCID_PL_VID_NULL || ovid == OMCID_PL_VID_NULL)
 		return;
@@ -1015,6 +1015,7 @@ static void prx300_svc_rule_push(struct prx300_svc_rule *rules, u32 *nr, u32 cap
 	}
 	if (*nr < cap) {
 		rules[*nr].gem_id = gid;
+		rules[*nr].alloc_id = alloc_id;
 		rules[*nr].router_vid = rvid;
 		rules[*nr].olt_vid = ovid;
 		rules[*nr].router_pcp = rpcp;
@@ -1091,6 +1092,7 @@ static void prx300_push_service_map(void)
 			continue;
 		for (u32 g = 0; g < s->ngem; g++) {
 			u16 gid = s->gem[g].id;
+			u16 alloc_id = s->gem[g].has_alloc ? s->gem[g].alloc : 0;
 			if (gid == 0u)
 				continue;
 			if (s->nds > 0u) {
@@ -1124,7 +1126,7 @@ static void prx300_push_service_map(void)
 							}
 						}
 					}
-					prx300_svc_rule_push(rules, &nr, 32u, gid,
+					prx300_svc_rule_push(rules, &nr, 32u, gid, alloc_id,
 							     s->ds[j].router_vid, s->ds[j].olt_vid,
 							     rpcp, opcp, s->mc);
 				}
@@ -1137,7 +1139,7 @@ static void prx300_push_service_map(void)
 						mgmt_rvid = s->us[0].router_vid;
 					continue;
 				}
-				prx300_svc_rule_push(rules, &nr, 32u, gid,
+				prx300_svc_rule_push(rules, &nr, 32u, gid, alloc_id,
 						     s->us[0].router_vid, s->us[0].olt_vid,
 						     -1, opcp, s->mc);
 			}
@@ -1193,7 +1195,7 @@ static void prx300_push_service_map(void)
 				if (!rules[r].mc && rules[r].olt_vid == (s32)tm->to_vid) {
 					s8 rp = (tm->from_pcp >= 0 && tm->from_pcp <= 7) ? tm->from_pcp : -1;
 					s8 op = (tm->to_pcp >= 0 && tm->to_pcp <= 7) ? tm->to_pcp : -1;
-					prx300_svc_rule_push(rules, &nr, 32u, rules[r].gem_id,
+					prx300_svc_rule_push(rules, &nr, 32u, rules[r].gem_id, rules[r].alloc_id,
 							     (s32)tm->from_vid, (s32)tm->to_vid,
 							     rp, op, false);
 				}

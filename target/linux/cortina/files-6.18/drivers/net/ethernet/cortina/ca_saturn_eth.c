@@ -16,6 +16,7 @@
 #include <linux/ethtool.h>
 #include <linux/hrtimer.h>
 #include <linux/interrupt.h>
+#include <linux/if_vlan.h>
 #include <linux/io.h>
 #include <linux/module.h>
 #include <linux/netdevice.h>
@@ -27,6 +28,9 @@
 
 #include "ca_saturn_xfi_tbl.h"
 #include "ca_saturn_pon.h"
+#include "ca_saturn_hl_key.h"
+#include "ca_saturn_hl_profile.h"
+#include <linux/iopoll.h>
 
 #define DRV_NAME		"ca-saturn-eth"
 
@@ -193,6 +197,9 @@ static const char *ca_xfi_mode_name(enum ca_xfi_mode mode)
 }
 
 struct ca_saturn_priv {
+	struct net_device *wan;
+	/* Atomic snapshot: GEM slot [7:0], T-CONT [11:8], VID [27:16]. */
+	u32 wan_path;
 	struct net_device *ndev;
 	struct device *dev;
 	void __iomem *ne;
@@ -788,7 +795,7 @@ static void ca_saturn_init_l3fe(struct ca_saturn_priv *priv)
 
 	/*
 	 * Program L3_CLS Default FIB pairs 0x100..0x107 (0x3330, data 0x3334..0x334c):
-	 *   Even slot (fib_lo): 0x3334=0x000003ff (t4/t5_ctrl=0xf), 0x3338=0xffff0000 (keep_orig_pkt=1, t2/t3=0xf)
+	 *   Even slot (fib_lo): 0x3334=0x000003ff (t2/t3_ctrl=0xf), 0x3338=0xffff0000 (keep_orig_pkt=1, t4/t5=0xf)
 	 *   Odd  slot (fib_hi): 0x3334=0x00000800 (fib_mode=1)
 	 */
 	for (i = 0; i < 8; i++) {
@@ -1166,6 +1173,21 @@ static irqreturn_t ca_saturn_rx_irq(int irq, void *dev_id)
 	return IRQ_HANDLED;
 }
 
+/* PDC marks the dedicated WAN GEM with a different source than OMCC.
+ * Only accept single-tagged PPPoE for the provisioned service. Never
+ * fall through to the management interface, even when pppd is stopped.
+ */
+static bool saturn_wan_frame(const u8 *frame, u32 len, u32 path)
+{
+	const struct vlan_ethhdr *vh = (const void *)frame;
+
+	return path && len >= VLAN_ETH_HLEN &&
+	       vh->h_vlan_proto == htons(ETH_P_8021Q) &&
+	       (ntohs(vh->h_vlan_TCI) & VLAN_VID_MASK) == (path >> 16) &&
+	       (vh->h_vlan_encapsulated_proto == htons(ETH_P_PPP_DISC) ||
+		vh->h_vlan_encapsulated_proto == htons(ETH_P_PPP_SES));
+}
+
 static int ca_saturn_rx_poll(struct napi_struct *napi, int budget)
 {
 	struct ca_saturn_priv *priv =
@@ -1226,23 +1248,42 @@ static int ca_saturn_rx_poll(struct napi_struct *napi, int budget)
 				u8 lspid = (hdr1 >> 9) & 0x3fU;
 				u8 cos = hdr1 & 0x7U;
 
-				if (!ca_saturn_pon_rx_pkt(buf + hdr_bytes, copy_len, lspid, cos)) {
-					skb = netdev_alloc_skb_ip_align(ndev, copy_len);
-					if (skb) {
-						memcpy(skb_put(skb, copy_len),
-						       buf + hdr_bytes, copy_len);
-						skb->protocol = eth_type_trans(skb, ndev);
-						ndev->stats.rx_packets++;
-						ndev->stats.rx_bytes += copy_len;
-						napi_gro_receive(napi, skb);
+				struct net_device *rx = ndev;
+				const u8 *frame = buf + hdr_bytes;
+
+				/* Port 24 can also deliver EPON slow protocols while
+				 * ponwan exists without a configured GPON service.
+				 */
+				if (ca_saturn_pon_rx_pkt(frame, copy_len, lspid, cos))
+					goto recycle;
+				if (lspid == SATURN_WAN_LSPID && READ_ONCE(priv->wan)) {
+					rx = priv->wan;
+					if (!netif_running(rx) ||
+					    !saturn_wan_frame(frame, copy_len, READ_ONCE(priv->wan_path)))
+						goto recycle;
+					copy_len -= VLAN_HLEN;
+				}
+				skb = netdev_alloc_skb_ip_align(rx, copy_len);
+				if (skb) {
+					if (rx != ndev) {
+						skb_put_data(skb, frame, 2 * ETH_ALEN);
+						skb_put_data(skb, frame + 2 * ETH_ALEN + VLAN_HLEN,
+							     copy_len - 2 * ETH_ALEN);
 					} else {
-						ndev->stats.rx_dropped++;
+						skb_put_data(skb, frame, copy_len);
 					}
+					skb->protocol = eth_type_trans(skb, rx);
+					rx->stats.rx_packets++;
+					rx->stats.rx_bytes += copy_len;
+					napi_gro_receive(napi, skb);
+				} else {
+					rx->stats.rx_dropped++;
 				}
 			} else {
 				ndev->stats.rx_errors++;
 			}
 
+recycle:
 			/* Return buffer to L3QM EQ0 */
 			ca_saturn_l3qm_push_buf(priv, paddr, eqid);
 			work_done++;
@@ -1459,6 +1500,490 @@ int ca_saturn_eth_tx_pon(struct net_device *ndev, const u8 *data, u32 len,
 	return ca_saturn_eth_tx_pon_dpid(ndev, data, len, 7, cos, pol_id);
 }
 
+/* Direct, non-clearing configuration registers only. A configured profile
+ * is not evidence of a flow hit. Do not touch the indirect table selectors.
+ */
+ssize_t ca_saturn_eth_l3fe_status(struct net_device *ndev, char *buf)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	u32 path = READ_ONCE(priv->wan_path);
+	int len, i;
+
+	if (!READ_ONCE(priv->hw_inited))
+		return -ENODEV;
+	len = sysfs_emit(buf, "ponwan=%s gem_slot=%u tcont=%u vid=%u hw_nat=0\n",
+			 path ? "cpu" : "inactive", path & 0xff, (path >> 8) & 15, path >> 16);
+	len += sysfs_emit_at(buf, len, "stg0=%08x pppoe_cfg=%08x ppp_protocols=%08x\n",
+			     ne_rd(priv, 0x3380), ne_rd(priv, 0x3500), ne_rd(priv, 0x3504));
+	len += sysfs_emit_at(buf, len, "hl_size_mode=%u hl_age=%08x hl_check=%08x hl_ctrl=%08x\n",
+			     ne_rd(priv, 0x3d00) & 1, ne_rd(priv, 0x3e60),
+			     ne_rd(priv, 0x3e84), ne_rd(priv, 0x3e88));
+	/* aal_hashlite_action_group_get: two banks, 14 profiles each. */
+	for (i = 0; i < 14; i++) {
+		u32 lo = ne_rd(priv, 0x3dac + 4 * i) & 0xffffff;
+		u32 hi = ne_rd(priv, 0x3de4 + 4 * i) & 0xffffff;
+
+		if (lo || hi)
+			len += sysfs_emit_at(buf, len, "hashlite[%d]=%06x/%06x\n", i, lo, hi);
+	}
+	return len;
+}
+
+#define HL_ACCESS 0x3e64
+#define HL_DATA(i) (0x3e7c - 4 * (i))
+#define HL_TEST_INDEX 1023
+
+#define L3E_ACCESS 0x3000
+#define L3E_DATA(i) (0x300c - 4 * (i))
+#define L3E_TEST_ID 63
+#define LPB_INDEX_ACCESS 0x33b8
+#define LPB_INDEX_DATA 0x33bc
+
+static int saturn_table_idle(struct ca_saturn_priv *priv, u32 reg)
+{
+	u32 val;
+
+	return readl_poll_timeout(priv->ne + reg, val, !(val & BIT(31)), 1, 1000);
+}
+
+/* Keep indirect reads separate from the regular l3fe status path.
+ * The caller serializes access with reg_rw and the self-tests.
+ */
+ssize_t ca_saturn_eth_ingress_status(struct net_device *ndev, char *buf)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	int i, len = 0, ret;
+	u64 ports[4] = {};
+
+	if (!READ_ONCE(priv->hw_inited))
+		return -ENODEV;
+	/* ca_ni_virtual_instance_alloc gets dma_l3fe from the high byte
+	 * of NI_HV_GLB_INTERNAL_PORT_ID_CFG. Only VP0 has a TX ring here.
+	 */
+	len = sysfs_emit(buf, "dma_l3fe_mask=%02x tx_vp=0 lpb_idx_mode=%u\n",
+			 ne_rd(priv, NI_HV_GLB_INTERNAL_PORT_ID_CFG) >> 24,
+			 ne_rd(priv, 0x3380) & 1);
+	if (!(ne_rd(priv, 0x3380) & 1))
+		return len;
+	ret = saturn_table_idle(priv, LPB_INDEX_ACCESS);
+	if (ret)
+		return ret;
+	for (i = 0; i < 64; i++) {
+		ne_wr(priv, LPB_INDEX_ACCESS, BIT(31) | i);
+		ret = saturn_table_idle(priv, LPB_INDEX_ACCESS);
+		if (ret)
+			return ret;
+		ports[ne_rd(priv, LPB_INDEX_DATA) & 3] |= BIT_ULL(i);
+	}
+	for (i = 0; i < 4; i++) {
+		u32 ctrl = ne_rd(priv, 0x338c + 12 * i);
+		u32 port = ne_rd(priv, 0x3390 + 12 * i);
+
+		len += sysfs_emit_at(buf, len,
+			"lpb[%d] inputs=%016llx lspid=%u default_ldpid=%u t1=%u t5=%u\n",
+			i, ports[i], (port >> 24) & 63, (port >> 4) & 63,
+			(ctrl >> 10) & 15, (ctrl >> 6) & 15);
+	}
+	return len;
+}
+
+static int saturn_l3e_io(struct ca_saturn_priv *priv, struct saturn_l3e_if *ifc,
+			 unsigned int id, bool write)
+{
+	int ret, i;
+
+	ret = saturn_table_idle(priv, L3E_ACCESS);
+	if (ret)
+		return ret;
+	if (write)
+		for (i = 0; i < 3; i++)
+			ne_wr(priv, L3E_DATA(i), ifc->word[i]);
+	ne_wr(priv, L3E_ACCESS, BIT(31) | (write ? BIT(30) : 0) | id);
+	ret = saturn_table_idle(priv, L3E_ACCESS);
+	if (!ret && !write)
+		for (i = 0; i < 3; i++)
+			ifc->word[i] = ne_rd(priv, L3E_DATA(i));
+	return ret;
+}
+
+static int saturn_l3e_verify(struct ca_saturn_priv *priv, struct saturn_l3e_if *ifc,
+			     unsigned int id)
+{
+	struct saturn_l3e_if got;
+	int ret;
+
+	ret = saturn_l3e_io(priv, ifc, id, true);
+	if (!ret)
+		ret = saturn_l3e_io(priv, &got, id, false);
+	if (ret)
+		return ret;
+	return memcmp(&got, ifc, sizeof(got)) ? -EIO : 0;
+}
+
+/* No active classifier or hash action may reference this scratch slot. */
+static int saturn_l3e_test(struct net_device *ndev)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	struct saturn_l3e_if saved, up, down;
+	int ret;
+
+	if (saturn_l3e_pack(&up, 0x1357, 111, 0, 32) ||
+	    saturn_l3e_pack(&down, 0, 0, 0, 6))
+		return -EINVAL;
+	ret = saturn_l3e_io(priv, &saved, L3E_TEST_ID, false);
+	if (ret)
+		return ret;
+	if (memchr_inv(&saved, 0, sizeof(saved)))
+		return -EBUSY;
+	ret = saturn_l3e_verify(priv, &up, L3E_TEST_ID);
+	if (!ret)
+		ret = saturn_l3e_verify(priv, &down, L3E_TEST_ID);
+	if (saturn_l3e_verify(priv, &saved, L3E_TEST_ID)) {
+		netdev_err(ndev, "L3 egress restore failed at slot %u\n", L3E_TEST_ID);
+		return -EIO;
+	}
+	return ret;
+}
+
+/* The caller holds the PON mutex for the entire save/test/restore cycle.
+ * Keep lookup disabled. None of these commands selects a live profile.
+ */
+static int saturn_hl_io(struct ca_saturn_priv *priv, u32 addr, u32 *words,
+			unsigned int count, bool write)
+{
+	int ret;
+	unsigned int i;
+
+	ret = saturn_table_idle(priv, HL_ACCESS);
+	if (ret)
+		return ret;
+	if (write)
+		for (i = 0; i < count; i++)
+			ne_wr(priv, HL_DATA(i), words[i]);
+	ne_wr(priv, HL_ACCESS, BIT(31) | (write ? BIT(30) : 0) | addr);
+	ret = saturn_table_idle(priv, HL_ACCESS);
+	if (ret)
+		return ret;
+	if (!write)
+		for (i = 0; i < count; i++)
+			words[i] = ne_rd(priv, HL_DATA(i));
+	return 0;
+}
+
+static int saturn_hl_verify(struct ca_saturn_priv *priv, u32 addr, u32 *words,
+			    unsigned int count)
+{
+	u32 got[6];
+	int ret;
+
+	if (!count || count > ARRAY_SIZE(got))
+		return -EINVAL;
+	ret = saturn_hl_io(priv, addr, words, count, true);
+	if (!ret)
+		ret = saturn_hl_io(priv, addr, got, count, false);
+	if (ret)
+		return ret;
+	return memcmp(words, got, count * sizeof(*got)) ? -EIO : 0;
+}
+
+/* Saturn ARB layout from ca-ne build 3ee9167d. Only the reserved L2
+ * recirculation port is touched, never the PUC or CPU destination.
+ */
+static int saturn_port_io(struct ca_saturn_priv *priv, unsigned int port, u32 *word,
+			  bool write)
+{
+	u32 access = port ? L2FE_ARB_MAP_ACCESS : L2FE_ELPB_ACCESS;
+	u32 data = port ? L2FE_ARB_MAP_DATA : L2FE_ELPB_DATA;
+	u32 index = 25 | (port == 2 ? BIT(7) : 0);
+	u32 got;
+	int ret;
+
+	ret = saturn_table_idle(priv, access);
+	if (ret)
+		return ret;
+	if (write) {
+		ne_wr(priv, data, *word);
+		ne_wr(priv, access, BIT(31) | BIT(30) | index);
+		ret = saturn_table_idle(priv, access);
+		if (ret)
+			return ret;
+	}
+	ne_wr(priv, access, BIT(31) | index);
+	ret = saturn_table_idle(priv, access);
+	if (ret)
+		return ret;
+	got = ne_rd(priv, data);
+	if (write && got != *word)
+		return -EIO;
+	*word = got;
+	return 0;
+}
+
+static int saturn_pair_io(void *ctx, u32 addr, u32 *words, unsigned int count, int write)
+{
+	if (addr >= SATURN_HL_DIRECT) {
+		struct ca_saturn_priv *priv = ctx;
+		u32 reg = addr - SATURN_HL_DIRECT;
+		u32 got;
+
+		if (count != 1)
+			return -EINVAL;
+		switch (reg) {
+		case SATURN_HL_DEFAULT(14):
+		case SATURN_HL_DEFAULT(15):
+		case SATURN_HL_HIT(12):
+		case SATURN_HL_HIT(13):
+		case SATURN_HL_PROFILE(12):
+		case SATURN_HL_PROFILE(13):
+		case SATURN_HL_PROFILE(12) + 8:
+		case SATURN_HL_PROFILE(13) + 8:
+			break;
+		default:
+			return -EINVAL;
+		}
+		if (write)
+			ne_wr(priv, reg, *words);
+		got = ne_rd(priv, reg);
+		if (write && got != *words)
+			return -EIO;
+		*words = got;
+		return 0;
+	}
+	if (addr >= SATURN_PAIR_PORT) {
+		if (count != 1 || addr - SATURN_PAIR_PORT > 2)
+			return -EINVAL;
+		return saturn_port_io(ctx, addr - SATURN_PAIR_PORT, words, write);
+	}
+	if (addr >= SATURN_PAIR_L3E) {
+		struct saturn_l3e_if ifc;
+		unsigned int id = addr - SATURN_PAIR_L3E;
+		int ret;
+
+		if (count != 3 || id > 63)
+			return -EINVAL;
+		if (write) {
+			memcpy(ifc.word, words, sizeof(ifc));
+			return saturn_l3e_verify(ctx, &ifc, id);
+		}
+		ret = saturn_l3e_io(ctx, &ifc, id, false);
+		if (!ret)
+			memcpy(words, ifc.word, sizeof(ifc));
+		return ret;
+	}
+	if (write)
+		return saturn_hl_verify(ctx, addr, words, count);
+	return saturn_hl_io(ctx, addr, words, count, false);
+}
+
+static int saturn_pair_test(struct net_device *ndev, enum saturn_hl_test mode)
+{
+	bool routed = mode != SATURN_TEST_PAIR;
+	static const struct saturn_hl_path path = {
+		.hop = {
+			{ { 2, 0, 0, 0, 0, 1 }, { 2, 0, 0, 0, 0, 2 }, 62 },
+			{ { 2, 0, 0, 0, 0, 3 }, { 2, 0, 0, 0, 0, 4 }, 63 },
+		},
+		.vid = 111, .gem = 4, .tcont = 1, .ttl_cmd = 1, .pol_en = 1,
+	};
+	const struct saturn_nat4 ct = {
+		.original = { 0xc0000201, 0xcb007109, 54321, 443 },
+		.reply = { 0xcb007109, 0xc6336407, 443, 45678 },
+		.sid = 0x1357, .proto = 6, .lan_port = routed ? 25 : 6, .wan_port = 24,
+		.path = routed ? &path : NULL,
+	};
+	struct saturn_hl_pair pair = {};
+	struct saturn_profile profile = {};
+	void *ctx = netdev_priv(ndev);
+	int ret;
+
+	ret = saturn_pair_stage(&pair, &ct, saturn_pair_io, ctx);
+	if (!ret && mode == SATURN_TEST_PROFILE)
+		ret = saturn_profile_install(&profile, pair.mask, saturn_pair_io, ctx);
+	if (saturn_profile_remove(&profile, saturn_pair_io, ctx)) {
+		netdev_err(ndev, "HashLite profile restore failed at operation %u\n", profile.used);
+		return -EUCLEAN;
+	}
+	if (saturn_pair_restore(&pair, saturn_pair_io, ctx)) {
+		netdev_err(ndev, "HashLite pair restore failed at slots %u/%u\n",
+			   pair.dir[0].index, pair.dir[1].index);
+		return -EUCLEAN;
+	}
+	return ret;
+}
+
+int ca_saturn_eth_hl_test(struct net_device *ndev, enum saturn_hl_test mode)
+{
+	const struct saturn_hl_flow flow = {
+		.src = { 0xc0000201 }, .dst = { 0xcb007109 },
+		.sport = 54321, .dport = 443, .proto = 6, .lspid = 24, .sid = 0x1357,
+	};
+	const struct saturn_hl_tuple4 in = { flow.src[0], flow.dst[0], flow.sport, flow.dport };
+	const struct saturn_hl_tuple4 out = { flow.src[0], 0xc6336407, flow.sport, 8443 };
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	struct saturn_hl_action saved, test;
+	struct saturn_hl_key key;
+	struct saturn_hl_match m;
+	u32 tags[16], ages[2], orig[2], zero = 0;
+	u32 index = HL_TEST_INDEX, row = 0;
+	bool age_dirty = false, key_dirty = false;
+	int i, ret, slot, restore = 0;
+
+	if (!READ_ONCE(priv->hw_inited))
+		return -ENODEV;
+	if (ne_rd(priv, 0x3380) != 0x000c7c7f || ne_rd(priv, 0x3d00) ||
+	    ne_rd(priv, 0x3e60) || ne_rd(priv, 0x3e88))
+		return -EBUSY;
+	for (i = 0; i < 28; i++)
+		if (ne_rd(priv, 0x3dac + i * 4) & 0xffffff)
+			return -EBUSY;
+
+	if (mode == SATURN_TEST_PAIR || mode == SATURN_TEST_PATH || mode == SATURN_TEST_PROFILE) {
+		if (READ_ONCE(priv->wan_path))
+			return -EBUSY;
+		return saturn_pair_test(ndev, mode);
+	}
+	if (mode == SATURN_TEST_EGRESS)
+		return saturn_l3e_test(ndev);
+	if (mode == SATURN_TEST_ENTRY) {
+		if (saturn_hl_make_key(&key, &flow))
+			return -EINVAL;
+		m = saturn_hl_match_key(&key);
+		if (m.tag != 0x5faf57be || m.selector != 0xefc2)
+			return -EIO;
+		row = saturn_hl_row(m.selector);
+		for (i = 0; i < 16; i++) {
+			ret = saturn_hl_io(priv, 0x1000 + row * 16 + i, &tags[i], 1, false);
+			if (ret)
+				return ret;
+		}
+		slot = saturn_hl_find_slot(tags, m.tag);
+		if (slot < 0)
+			return -EBUSY;
+		index = row * 16 + slot;
+		ret = saturn_hl_io(priv, 0x6000 + row, orig, 2, false);
+		if (ret)
+			return ret;
+		if (orig[0] || orig[1])
+			return -EBUSY;
+		memcpy(ages, orig, sizeof(ages));
+		if (saturn_hl_age_update(ages, slot, 7))
+			return -EINVAL;
+	} else {
+		ret = saturn_hl_io(priv, 0x1000 + index, tags, 1, false);
+		if (ret || tags[0])
+			return ret ? ret : -EBUSY;
+	}
+	for (i = 0; i < 2; i++) {
+		ret = saturn_hl_io(priv, 0x3000 + index + i * 1024,
+				   saved.word + i * 6, 6, false);
+		if (ret)
+			return ret;
+	}
+
+	saturn_hl_nat4(&test, &in, &out);
+	for (i = 0; i < 2; i++) {
+		ret = saturn_hl_verify(priv, 0x3000 + index + i * 1024,
+				       test.word + i * 6, 6);
+		if (ret)
+			goto undo;
+	}
+	if (mode == SATURN_TEST_ENTRY) {
+		key_dirty = true;
+		ret = saturn_hl_verify(priv, 0x1000 + index, &m.tag, 1);
+		if (ret)
+			goto undo;
+		age_dirty = true;
+		ret = saturn_hl_verify(priv, 0x6000 + row, ages, 2);
+	}
+undo:
+	/* A timeout may have happened after a write reached SRAM. */
+	if (age_dirty && saturn_hl_verify(priv, 0x6000 + row, orig, 2))
+		restore = -EIO;
+	if (key_dirty && saturn_hl_verify(priv, 0x1000 + index, &zero, 1))
+		restore = -EIO;
+	for (i = 0; i < 2; i++)
+		if (saturn_hl_verify(priv, 0x3000 + index + i * 1024,
+				     saved.word + i * 6, 6))
+			restore = -EIO;
+	if (restore)
+		netdev_err(ndev, "HashLite restore failed at slot %u\n", index);
+	return restore ? restore : ret;
+}
+
+static netdev_tx_t saturn_wan_xmit(struct sk_buff *skb, struct net_device *wan)
+{
+	struct ca_saturn_priv *priv = *(struct ca_saturn_priv **)netdev_priv(wan);
+	u32 path = READ_ONCE(priv->wan_path);
+	unsigned int len = skb->len;
+	u8 tcont = (path >> 8) & 15;
+	int ret;
+
+	if (!path || !netif_running(priv->ndev) || len < ETH_HLEN ||
+	    (skb->protocol != htons(ETH_P_PPP_DISC) && skb->protocol != htons(ETH_P_PPP_SES)) ||
+	    skb_linearize(skb) || __vlan_insert_tag(skb, htons(ETH_P_8021Q), path >> 16))
+		goto drop;
+
+	ret = ca_saturn_eth_tx_pon_dpid(priv->ndev, skb->data, skb->len,
+				       0x20 + tcont - 1, 0, path & 0xff);
+	if (ret)
+		goto drop;
+	wan->stats.tx_packets++;
+	wan->stats.tx_bytes += len;
+	dev_consume_skb_any(skb);
+	return NETDEV_TX_OK;
+drop:
+	wan->stats.tx_dropped++;
+	dev_kfree_skb_any(skb);
+	return NETDEV_TX_OK;
+}
+
+static const struct net_device_ops saturn_wan_ops = {
+	.ndo_start_xmit = saturn_wan_xmit,
+	.ndo_set_mac_address = eth_mac_addr,
+	.ndo_validate_addr = eth_validate_addr,
+};
+
+void ca_saturn_eth_wan_path(struct net_device *ndev, u8 gem, u8 tc, u16 vid)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	u32 path = gem ? ((u32)vid << 16) | (tc << 8) | gem : 0;
+
+	if (!priv->wan || path == READ_ONCE(priv->wan_path))
+		return;
+	WRITE_ONCE(priv->wan_path, 0);
+	netif_carrier_off(priv->wan);
+	synchronize_net();
+	if (path) {
+		WRITE_ONCE(priv->wan_path, path);
+		netif_carrier_on(priv->wan);
+	}
+}
+
+static int saturn_wan_register(struct ca_saturn_priv *priv)
+{
+	struct net_device *wan = devm_alloc_etherdev(priv->dev, sizeof(priv));
+	u8 addr[ETH_ALEN];
+	int ret;
+
+	if (!wan)
+		return -ENOMEM;
+	*(struct ca_saturn_priv **)netdev_priv(wan) = priv;
+	SET_NETDEV_DEV(wan, priv->dev);
+	strscpy(wan->name, "ponwan", IFNAMSIZ);
+	wan->netdev_ops = &saturn_wan_ops;
+	wan->needed_headroom = VLAN_HLEN;
+	wan->max_mtu = ETH_DATA_LEN;
+	ether_addr_copy(addr, priv->ndev->dev_addr);
+	addr[0] |= 2;
+	addr[5] ^= 1;
+	eth_hw_addr_set(wan, addr);
+	netif_carrier_off(wan);
+	ret = register_netdev(wan);
+	if (!ret)
+		WRITE_ONCE(priv->wan, wan);
+	return ret;
+}
+
 void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable)
 {
 	static const u8 ds_ports[] = { 7, 24, 25 };
@@ -1502,7 +2027,7 @@ void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable)
  * Bit positions verified against aal_l2_cls_l2r_1st_key_set,
  * aal_l2_cls_entry_status_set, and aal_l2_cls_fib_set in ca-ne.ko.
  */
-static void ca_saturn_cls_prog_vlan(struct ca_saturn_priv *priv, u8 idx,
+static int ca_saturn_cls_prog_vlan(struct ca_saturn_priv *priv, u8 idx,
 				    u16 match_vid, u8 dpid, bool set_gem,
 				    u8 gem_idx, u8 cos, bool swap_vid,
 				    u16 new_vid)
@@ -1541,12 +2066,15 @@ static void ca_saturn_cls_prog_vlan(struct ca_saturn_priv *priv, u8 idx,
 	ne_wr(priv, L2FE_CLS_FIB_ACCESS, BIT(31) | BIT(30) | (idx & 0x7fU));
 	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_FIB_ACCESS) & BIT(31)); i++)
 		udelay(1);
+	if (i == 1000)
+		return -ETIMEDOUT;
 
 	for (i = 0; i < 13; i++)
 		ne_wr(priv, L2FE_CLS_KEY_DATA(i), k[i]);
 	ne_wr(priv, L2FE_CLS_KEY_ACCESS, BIT(31) | BIT(30) | (idx & 0x7fU));
 	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_KEY_ACCESS) & BIT(31)); i++)
 		udelay(1);
+	return i == 1000 ? -ETIMEDOUT : 0;
 }
 
 static void ca_saturn_cls_clear_entry(struct ca_saturn_priv *priv, u8 idx)
@@ -1566,7 +2094,21 @@ static void ca_saturn_cls_clear_entry(struct ca_saturn_priv *priv, u8 idx)
 		udelay(1);
 }
 
-void ca_saturn_eth_clear_svc_rules(struct net_device *ndev)
+/* Reserve the first downstream key while the dedicated WAN GEM exists.
+ * The PDC -> L3FE keep_orig_pkt -> L2FE path preserves PPP control frames.
+ * Direct PDC CPU bypass changed LCP (0xc021) to IPv4 (0x0021) on CA8271S.
+ */
+int ca_saturn_eth_wan_cls(struct net_device *ndev, u16 vid)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+
+	if (!priv->hw_inited)
+		return -ENODEV;
+	return ca_saturn_cls_prog_vlan(priv, SATURN_MAX_SVC_RULES, vid,
+				       SATURN_LDPID_CPU0, false, 0, 0, false, 0);
+}
+
+void ca_saturn_eth_clear_svc_rules(struct net_device *ndev, bool keep_wan)
 {
 	struct ca_saturn_priv *priv = netdev_priv(ndev);
 	int i;
@@ -1574,8 +2116,11 @@ void ca_saturn_eth_clear_svc_rules(struct net_device *ndev)
 	if (!priv->hw_inited)
 		return;
 
-	for (i = 0; i < 64; i++)
+	for (i = 0; i < 2 * SATURN_MAX_SVC_RULES; i++) {
+		if (keep_wan && i == SATURN_MAX_SVC_RULES)
+			continue;
 		ca_saturn_cls_clear_entry(priv, i);
+	}
 }
 
 int ca_saturn_eth_set_svc_rule(struct net_device *ndev, u8 slot, u8 gem_idx,
@@ -1585,10 +2130,12 @@ int ca_saturn_eth_set_svc_rule(struct net_device *ndev, u8 slot, u8 gem_idx,
 	struct ca_saturn_priv *priv = netdev_priv(ndev);
 	u8 us_dpid;
 	bool swap;
+	int ret;
 
 	if (!priv->hw_inited)
 		return -ENODEV;
-	if (slot >= SATURN_MAX_SVC_RULES)
+	if (slot >= SATURN_MAX_SVC_RULES || !gem_idx || gem_idx >= SATURN_MAX_GEMS ||
+	    (!mc && (!tcont_idx || tcont_idx > 15)))
 		return -EINVAL;
 	if (router_vid < 1 || router_vid > 4094 || olt_vid < 1 || olt_vid > 4094)
 		return -EINVAL;
@@ -1602,15 +2149,21 @@ int ca_saturn_eth_set_svc_rule(struct net_device *ndev, u8 slot, u8 gem_idx,
 	 *   pol_id carries the XGEM hardware port index (gem_idx).
 	 */
 	if (!mc) {
-		us_dpid = (tcont_idx > 0 && tcont_idx <= 15) ?
-			  (0x20U + (tcont_idx - 1U)) : 0x2fU;
-		ca_saturn_cls_prog_vlan(priv, slot, router_vid, us_dpid,
-					true, gem_idx, 0, swap, olt_vid);
+		us_dpid = 0x20U + tcont_idx - 1U;
+		ret = ca_saturn_cls_prog_vlan(priv, slot, router_vid, us_dpid,
+					      true, gem_idx, 0, swap, olt_vid);
+		if (ret)
+			return ret;
 	}
 
 	/* Downstream (PON Port 7 -> Port 6 XFI1, entries 32..63) */
-	ca_saturn_cls_prog_vlan(priv, 32U + slot, olt_vid, SATURN_PORT_XFI1,
-				false, 0, 0, swap, router_vid);
+	ret = ca_saturn_cls_prog_vlan(priv, SATURN_MAX_SVC_RULES + slot,
+				      olt_vid, SATURN_PORT_XFI1, false, 0, 0, swap, router_vid);
+	if (ret) {
+		if (!mc)
+			ca_saturn_cls_clear_entry(priv, slot);
+		return ret;
+	}
 
 	netdev_info(ndev,
 		    "L2FE svc_rule[%u]: %s rvid=%u <-> ovid=%u (gem_idx=%u tcont=%u)\n",
@@ -1822,6 +2375,15 @@ static int ca_saturn_probe(struct platform_device *pdev)
 		 "Cortina Saturn eth registered (%s, MAC %pM, DMA-LSO tx=%pad, L3QM epp=%pad)\n",
 		 ndev->name, ndev->dev_addr, &priv->tx_ring_dma, &priv->epp_fifo_dma);
 
+
+#if IS_ENABLED(CONFIG_CA_SATURN_PON)
+	ret = saturn_wan_register(priv);
+	if (ret) {
+		unregister_netdev(ndev);
+		netif_napi_del(&priv->napi);
+		return ret;
+	}
+#endif
 	ret = ca_saturn_pon_probe(pdev, ndev);
 	if (ret)
 		dev_warn(&pdev->dev, "Saturn PON core init failed (%d)\n", ret);
@@ -1836,6 +2398,8 @@ static void ca_saturn_remove(struct platform_device *pdev)
 
 	ca_saturn_pon_remove(pdev);
 	unregister_netdev(ndev);
+	if (priv->wan)
+		unregister_netdev(priv->wan);
 	hrtimer_cancel(&priv->rx_timer);
 	cancel_delayed_work_sync(&priv->link_work);
 	netif_napi_del(&priv->napi);

@@ -634,6 +634,10 @@ int main(void)
 	/* Prefer native Linux 6.18 /dev/saturn_omci over legacy 4.14 libca-sdk.so */
 	struct stat st;
 	if (stat(SATURN_OMCI_DEV, &st) == 0) {
+		if (g.is_epon) {
+			execl("/usr/sbin/oamd", "oamd", (char *)NULL);
+			return 1;
+		}
 		g.native_fd = open(SATURN_OMCI_DEV, O_RDWR | O_NONBLOCK | O_CLOEXEC);
 		if (g.native_fd < 0) {
 			syslog(LOG_ERR, "open %s failed: %s", SATURN_OMCI_DEV, strerror(errno));

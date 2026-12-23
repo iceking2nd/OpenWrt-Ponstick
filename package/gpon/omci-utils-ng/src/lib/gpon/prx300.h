@@ -208,6 +208,7 @@ bool prx300_lan_link_event(u64 now_ms, u8 out[20]);
 #define PRX300_SVC_VID_ANY	(-3)
 
 struct prx300_svc_rule {
+	u16 alloc_id; /* Upstream T-CONT Alloc-ID, zero when unspecified */
 	u16 gem_id;
 	s32 router_vid;	/* 1..4094, PRX300_SVC_VID_UNTAGGED (-1), or PRX300_SVC_VID_ANY (-3) */
 	s32 olt_vid;	/* 1..4094, PRX300_SVC_VID_UNTAGGED (-1), or PRX300_SVC_VID_ANY (-3) */

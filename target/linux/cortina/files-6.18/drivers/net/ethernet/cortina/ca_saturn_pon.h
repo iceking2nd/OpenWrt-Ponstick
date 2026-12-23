@@ -70,6 +70,7 @@ enum saturn_pon_mode {
 #define PDC_MAP_MEM_DATA0	0x9024	/* pol/no_drop/bit17 */
 #define PDC_MAP_MEM_DATA1	0x9028	/* cos[2:0] | ldpid[8:3] | lspid[14:9] | fe_bypass[15] */
 
+#define SATURN_WAN_LSPID	0x18
 #define SATURN_MAX_TCONTS	32
 #define SATURN_MAX_GEMS		128
 #define SATURN_MAX_LLIDS	32
@@ -132,6 +133,9 @@ struct saturn_pon {
 	u8 burst_polarity;
 	bool laser_enabled;
 	bool bridge_enabled;
+	u16 wan_gem_id;
+	u16 wan_vid;
+	u8 wan_slot;
 
 	/* Identity & live ONU status */
 	u8 serial[8];		/* 4-byte ASCII vendor + 4-byte VSSN */
@@ -160,6 +164,7 @@ struct saturn_pon {
 	wait_queue_head_t rx_wait;
 	unsigned long omci_rx_pkts;
 	unsigned long omci_tx_pkts;
+	unsigned long oam_epoch; /* odd for an active EPON channel */
 };
 
 static inline u32 pon_glb_rd(struct saturn_pon *p, u32 off)
@@ -183,7 +188,7 @@ static inline void pon_wr(struct saturn_pon *p, u32 off, u32 val)
 }
 
 void saturn_psds_burst_enable(struct saturn_pon *p, bool enable);
-void saturn_pdc_map_set(struct saturn_pon *p, u8 idx, u8 ldpid, u8 lspid,
+int saturn_pdc_map_set(struct saturn_pon *p, u8 idx, u8 ldpid, u8 lspid,
 			u8 cos, bool fe_bypass);
 
 /* Mode backend ops */
@@ -200,8 +205,21 @@ int ca_saturn_eth_tx_pon_dpid(struct net_device *ndev, const u8 *data, u32 len,
 			      u8 ldpid, u8 cos, u16 pol_id);
 int ca_saturn_eth_tx_pon(struct net_device *ndev, const u8 *data, u32 len,
 			 u8 cos, u16 pol_id);
+enum saturn_hl_test {
+	SATURN_TEST_ACTION,
+	SATURN_TEST_ENTRY,
+	SATURN_TEST_EGRESS,
+	SATURN_TEST_PAIR,
+	SATURN_TEST_PATH,
+	SATURN_TEST_PROFILE,
+};
+ssize_t ca_saturn_eth_ingress_status(struct net_device *ndev, char *buf);
+int ca_saturn_eth_hl_test(struct net_device *ndev, enum saturn_hl_test mode);
+ssize_t ca_saturn_eth_l3fe_status(struct net_device *ndev, char *buf);
+void ca_saturn_eth_wan_path(struct net_device *ndev, u8 gem, u8 tc, u16 vid);
 void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable);
-void ca_saturn_eth_clear_svc_rules(struct net_device *ndev);
+int ca_saturn_eth_wan_cls(struct net_device *ndev, u16 vid);
+void ca_saturn_eth_clear_svc_rules(struct net_device *ndev, bool keep_wan);
 int ca_saturn_eth_set_svc_rule(struct net_device *ndev, u8 slot, u8 gem_idx,
 			       u8 tcont_idx, u16 router_vid, u16 olt_vid,
 			       bool mc);

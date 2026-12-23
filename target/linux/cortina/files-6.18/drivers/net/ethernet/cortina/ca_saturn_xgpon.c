@@ -454,7 +454,7 @@ static int xgpon_set_gem(struct saturn_pon *p, u8 idx, u16 gem_id,
 	if (valid) {
 		if (idx == 0)
 			saturn_pdc_map_set(p, idx, 0x10, 7, 0, true);
-		else
+		else if (idx != p->wan_slot)
 			saturn_pdc_map_set(p, idx, 6, 7, 0, false);
 	}
 

@@ -175,8 +175,7 @@ static int mode_str_to_num(const char *s)
 	if (strcmp(s, "gpon") == 0) return 3;
 	if (strcmp(s, "xgpon") == 0 || strcmp(s, "xgpon1") == 0) return 4;
 	if (strcmp(s, "xgspon") == 0) return 5;
-	if (strcmp(s, "active-eth") == 0) return 7;
-	return 4;
+	return -1;
 }
 
 static void parse_scfg(struct scfg_info *sc)
@@ -299,6 +298,10 @@ static int apply_scfg_native(const struct scfg_info *sc)
 		return 1;
 	}
 
+	const char *mname = pon_mode_sysfs_name(sc->pon_mac_mode);
+	if (!mname)
+		return 1;
+
 	/* 1. Serial number: 4-char vendor_id + 8 hex digits VSSN */
 	uint32_t vssn_u32 = (uint32_t)strtoul(sc->vssn, NULL, 0);
 	char sn_buf[32];
@@ -311,12 +314,9 @@ static int apply_scfg_native(const struct scfg_info *sc)
 		write_sysfs_str(SATURN_PON_SYS "/reg_id", reg);
 
 	/* 3. PON mode (triggers PSDS + MAC init) */
-	const char *mname = pon_mode_sysfs_name(sc->pon_mac_mode);
-	if (mname) {
-		if (write_sysfs_str(SATURN_PON_SYS "/mode", mname) != 0) {
-			fprintf(stderr, "saturn-pon-ctl: failed to set mode %s\n", mname);
-			return 1;
-		}
+	if (write_sysfs_str(SATURN_PON_SYS "/mode", mname) != 0) {
+		fprintf(stderr, "saturn-pon-ctl: failed to set mode %s\n", mname);
+		return 1;
 	}
 
 	/* 4. Enable laser burst & EPON L2FE bridge */

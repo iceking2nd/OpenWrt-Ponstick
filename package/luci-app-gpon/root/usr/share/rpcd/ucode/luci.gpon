@@ -746,6 +746,12 @@ function saturn_pon_status() {
 	let ps = 1;
 	if (pon.family == 'epon') {
 		ps = pon.epon_link ? 5 : 1;
+		const file = '/var/run/saturn-pon/daemon.json';
+		const agent = jparse(readfile(file));
+		if (agent && agent.protocol == 'EPON OAM' && agent.running &&
+		    agent.pid > 0 && file_age(stat(file)) <= 3 &&
+		    trim(readfile(sprintf('/proc/%d/comm', int(agent.pid))) ?? '') == 'oamd')
+			d.oam = agent;
 	} else {
 		const st = pon.onu_state ?? 0;
 		ps = (st == 4 || st == 5) ? 5 : (st == 3) ? 4 : (st == 2) ? 3 : (st == 1) ? 2 : (st == 6) ? 6 : (st == 7) ? 7 : 1;

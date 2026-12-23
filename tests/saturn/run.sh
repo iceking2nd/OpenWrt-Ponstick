@@ -1,0 +1,98 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cc -O2 -ffunction-sections -fdata-sections -Ipackage/gpon/omci-utils-ng/src/lib \
+	tests/saturn/wan.c -Wl,--gc-sections,--wrap=open,--wrap=write,--wrap=close -ldl -o "$tmp/wan"
+"$tmp/wan"
+sed "s|/sys/class/saturn-pon/pon0|$tmp|g;s|/usr/sbin/oamd|$tmp/oamd|g;s|/var/run/saturn-pon|$tmp/run|g;s|/dev/saturn_omci|/dev/null|g" package/saturn/saturn-pond/files/etc/init.d/saturn-pond > "$tmp/init"
+. "$tmp/init"
+uci() {
+	case "$3" in
+		gpon.onu.pon_mode) echo "$test_mode" ;;
+		gpon.onu.pon_mac) echo "$test_mac" ;;
+		gpon.onu.saturn_epon_mode) echo "$test_profile" ;;
+		gpon.onu.serial_number) echo TEST00000001 ;;
+		network.wan.proto) echo pppoe ;;
+		network.wan.device) echo ponwan ;;
+		network.wan.auto) echo "$auto" ;;
+		network.wan.pon_vid) echo "$test_vid" ;;
+		network.wan.pon_gem) echo 1792 ;;
+	esac
+}
+touch "$tmp/wan_service"
+test_mode=xgpon auto=0 test_vid=111
+apply_uci_native
+test "$(cat "$tmp/wan_service")" = '0 0'
+auto=1
+apply_uci_native
+test "$(cat "$tmp/wan_service")" = '1792 111'
+test "$(cat "$tmp/mode")" = xgpon1
+test_vid=4095
+if apply_uci_native; then exit 1; fi
+if mode_str_to_num active-eth; then exit 1; fi
+echo 'Saturn WAN profile checks passed'
+touch "$tmp/epon_mac" "$tmp/oamd"
+chmod +x "$tmp/oamd"
+procd_open_instance() { test "$1" = oamd; }
+procd_set_param() { if [ "$1" = command ]; then test "$2" = "$tmp/oamd"; started=yes; fi; }
+procd_close_instance() { test "$started" = yes; }
+logger() { :; }
+auto=0 test_profile=2 test_mac=02:00:00:00:00:01
+rm -f "$tmp/serial" "$tmp/reg_id"
+for test_mode in 1g-epon 10g1g-epon 10g-epon; do
+	started=no
+	start_service
+	test "$started" = yes
+	test "$(cat "$tmp/mode")" = "$test_mode"
+	test "$(cat "$tmp/epon_mac")" = "$test_mac"
+	test "$(cat "$tmp/wan_service")" = '0 0'
+	test ! -e "$tmp/serial" && test ! -e "$tmp/reg_id"
+done
+test_mac=01:00:00:00:00:01
+if apply_uci_native; then exit 1; fi
+test_mac='' test_profile=1
+if apply_uci_native; then exit 1; fi
+test_mode=10g-epon test_profile=2
+apply_uci_native
+test "$(cat "$tmp/bridge_enable")" = 1
+test_profile=2 auto=1
+if apply_uci_native; then exit 1; fi
+echo 'Saturn EPON procd selection and mode checks passed'
+cc -O2 -Wall -Wextra -DFILTER_SELFTEST tests/saturn/ppp-phases.c -o "$tmp/filter"
+"$tmp/filter"
+cc -O2 -Wall -Wextra -Werror -Itarget/linux/cortina/files-6.18/drivers/net/ethernet/cortina \
+	tests/saturn/hashlite.c -o "$tmp/hashlite"
+"$tmp/hashlite"
+cc -O2 -Wall -Wextra -Werror -Itarget/linux/cortina/files-6.18/drivers/net/ethernet/cortina \
+	tests/saturn/hl-key.c -o "$tmp/hl-key"
+"$tmp/hl-key"
+cc -O2 -Wall -Wextra -Werror -Itarget/linux/cortina/files-6.18/drivers/net/ethernet/cortina \
+	tests/saturn/egress.c -o "$tmp/egress"
+"$tmp/egress"
+sed -n '/^static ssize_t reg_rw_store(/,/^}/p' \
+	target/linux/cortina/files-6.18/drivers/net/ethernet/cortina/ca_saturn_pon.c > "$tmp/reg-store.inc"
+cc -O2 -Wall -Werror -I"$tmp" tests/saturn/reg-guard.c -o "$tmp/reg-guard"
+"$tmp/reg-guard"
+cc -O2 -Wall -Wextra -Werror -Itarget/linux/cortina/files-6.18/drivers/net/ethernet/cortina \
+	tests/saturn/hl-pair.c -o "$tmp/hl-pair"
+"$tmp/hl-pair"
+cc -O2 -Wall -Wextra -Werror -Itarget/linux/cortina/files-6.18/drivers/net/ethernet/cortina \
+	tests/saturn/hl-path.c -o "$tmp/hl-path"
+"$tmp/hl-path"
+cc -O2 -Wall -Wextra -Werror -Itarget/linux/cortina/files-6.18/drivers/net/ethernet/cortina \
+	tests/saturn/hl-profile.c -o "$tmp/hl-profile"
+"$tmp/hl-profile"
+cc -O2 -Wall -Wextra -Werror -Itarget/linux/cortina/files-6.18/drivers/net/ethernet/cortina \
+	tests/saturn/cls.c -o "$tmp/cls"
+"$tmp/cls"
+cc -O2 -Wall -Wextra -Werror -Itarget/linux/cortina/files-6.18/drivers/net/ethernet/cortina tests/saturn/lan.c -o "$tmp/lan"
+"$tmp/lan"
+src=package/saturn/saturn-pond/src
+cc -O2 -Wall -Wextra -Werror -I"$src" tests/saturn/oam.c "$src/oam.c" -o "$tmp/oam"
+"$tmp/oam"
+sed -n '/^static bool saturn_oam_frame(/,/^}/p; /^bool ca_saturn_pon_rx_pkt(/,/^}/p' \
+	target/linux/cortina/files-6.18/drivers/net/ethernet/cortina/ca_saturn_pon.c > "$tmp/oam-rx.inc"
+cc -O2 -Wall -Werror -I"$tmp" tests/saturn/oam-rx.c -o "$tmp/oam-rx"
+"$tmp/oam-rx"

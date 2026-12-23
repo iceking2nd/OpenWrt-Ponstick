@@ -70,7 +70,7 @@ return baseclass.extend({
 			[_('eth0 流量统计'), 'RX ' + fmtBytes(eth.rx_bytes) + '  /  TX ' + fmtBytes(eth.tx_bytes)],
 			[_('协议栈 (OMCI / OAM)'), daemon.running
 				? E('span', { 'style': 'color:#27ae60' },
-					(daemon.protocol || 'OMCI') + ' · RX ' + (daemon.rx_frames || 0) + ' / TX ' + (daemon.tx_frames || 0) +
+					(daemon.protocol || 'OMCI') + (daemon.oam_state ? ' · ' + daemon.oam_state : '') + ' · RX ' + (daemon.rx_frames || 0) + ' / TX ' + (daemon.tx_frames || 0) +
 					' · LOID: ' + (daemon.loid_auth || 'Idle'))
 				: E('span', { 'style': 'color:#7f8c8d' }, _('未运行'))],
 			[_('光模块硬件'), (optic.vendor || '-') + ' ' + (optic.part_num || '') + ' (' + (optic.serial || '-') + ', ' + (optic.wavelength_nm || '-') + ' nm)']

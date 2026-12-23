@@ -1,0 +1,14 @@
+#!/bin/sh
+# A disabled profile keeps the router's existing PPPoE session in service.
+uci -q get network.wan >/dev/null && exit 0
+uci -q batch <<'UCI'
+set network.wan=interface
+set network.wan.device='ponwan'
+set network.wan.proto='pppoe'
+set network.wan.auto='0'
+set network.wan.pon_gem='1792'
+set network.wan.pon_vid='111'
+set network.wan.ipv6='auto'
+set network.wan.mtu='1492'
+commit network
+UCI

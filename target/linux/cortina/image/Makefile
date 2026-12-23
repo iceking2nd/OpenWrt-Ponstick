@@ -26,7 +26,8 @@ define Device/nokia_xs-010s-q
   SUPPORTED_DEVICES := nokia,xs-010s-q rtk,sheipa
   DEVICE_PACKAGES := omci-utils-ng omci-utils-ng-assist gpon-pon-watch \
 	luci-app-gpon luci-theme-footstrap saturn-pon-ctl saturn-pond \
-	tr069d msd_lite saturn-epon-oam
+	tr069d msd_lite saturn-epon-oam \
+	ppp ppp-mod-pppoe odhcp6c kmod-ipt-offload kmod-ip6tables kmod-saturn-offload
 endef
 TARGET_DEVICES += nokia_xs-010s-q
 
