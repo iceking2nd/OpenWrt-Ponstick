@@ -48,7 +48,7 @@
  *       · dying_gasp (TASKS #688: true / false, absent = true; that `false` has its evidence is the build's rule —
  *       src/presets/test_library.py — since the installed file carries no provenance) · policy (W1334 §5.5: {unknown_class
  *       default | 4, absent_instance default | 5, get_undefined default | 1 | 3 | 9_bare | 9_masks, table_with_others stock |
- *       all, behaviours [ext_vlan_tpid_8100 | cp_vendor_from_mib | cp_type_any | dyn_pwr_later | ani_g_test_any_select | activate_keeps_commit]} —
+ *       all, behaviours [ext_vlan_tpid_8100 | cp_vendor_from_mib | cp_type_any | dyn_pwr_later | ani_g_test_any_select | activate_keeps_commit | ext_pm_any_parent | vlan_tag_any_mode]} —
  *       a slot unstated is its first word, the module's own answer; omcid_persona.h)
  *     SHAPE  mib (a template file name beside the library: a TEMPLATE device) | module_mib (a template of /etc/mibs, by
  *       name) — one of them at most; without mib: uni_type (pptp | veip) · veip_layout (stock | prx126) · pon_slot (0-255)

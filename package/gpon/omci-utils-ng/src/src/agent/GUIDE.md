@@ -516,6 +516,10 @@ cell ani_g_test_any_select policy - answers enum:off|on profile policy:ani_g_tes
  words off=Off; on=On
 cell activate_keeps_commit policy - answers enum:off|on profile policy:activate_keeps_commit | Activation keeps the commit | When the OLT activates the other software image, the module reports it running and keeps the committed one, as this model does. Until the OLT commits it, a restart of the module comes back on the committed image.
  words off=Off; on=On
+cell ext_pm_any_parent policy - answers enum:off|on profile policy:ext_pm_any_parent | Extended PM parent classes | The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown parent with a parameter error, as this model does.
+ words off=Off; on=On
+cell vlan_tag_any_mode policy - answers enum:off|on profile policy:vlan_tag_any_mode | VLAN tagging operation modes | The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity.
+ words off=Off; on=On
 cell card_identity policy - values enum:0|1|all profile policy:card_identity | Card identity | Use this only if the OLT rejects the module after you copy the identity from the operator's ONT. The OLT reads hardware versions for the module and each card. Some OLTs reject mismatches. The second choice copies the ONT Version to every card. The third choice also copies the vendor and equipment ID when all three are set. If ONT Version is empty, this setting has no effect.
  words 0=Off; 1=The ONT version on every card; all=The ONT version, vendor ID and equipment ID on every card
 cell iop_mask policy - iop num:0:4294967295 profile policy:iop_mask | Compatibility switches | One switch per bit of the compatibility mask the GPON service starts with; each switch shows its bit value.

@@ -1280,8 +1280,8 @@ MUTANTS = [
     # TASKS #730 (2) (W1160) OMCID-FIX(me78 merge): one table for a router port the OLT runs with a real ME 78
     ("me78_merge_not_asked", "omcid_me_vlan.c", "bool want = omcid_place_me78_rows(", "bool want = false && omcid_place_me78_rows(",
      "me78 merge:"),
-    ("me78_rows_not_taken_off", "omcid_me_vlan.c", "\tm78_unmerge(ctx, me->instance);\n\trc = omci_api_vlan_tagging",
-     "\trc = omci_api_vlan_tagging", "me78 merge: after the OLT's Set"),
+    ("me78_rows_not_taken_off", "omcid_me_vlan.c", "\tm78_unmerge(ctx, me->instance);\n\trc = drive ? omci_api_vlan_tagging",
+     "\trc = drive ? omci_api_vlan_tagging", "me78 merge: after the OLT's Set"),
     ("me78_rows_over_its_own", "omcid_api_vlan.c", "\tfor (u32 i = b.num_valid_rules; i-- > 0;) {",
      "\tfor (u32 i = 0; i > 0; i--) {", "me78 merge: the US set ends"),
     ("me78_lan_enable_mode_only", "omcid_me_vlan.c", "ds_mode != 0 || nds, (u8)id, us_mode != 0 || nus,",
@@ -3579,7 +3579,7 @@ MUTANTS = [
     # each reader of it off (the answer rule's, the store's serve, the policy's answer); the probe cut to the layout (0 with mask
     # 0 for an attribute the class lacks); the refusal of the instance so answered left to the default policy (not the model's rule)
     ("persona_unheld_held", "omcid_persona.c",
-     "\treturn in && mib && !mib_me_find(mib, cls, inst) &&   /* persona-mutant:row_unheld_held */", "\treturn in && mib &&", IN),
+     "\treturn in && mib && !omcid_present_held(mib, cls, inst) &&   /* persona-mutant:row_unheld_held */", "\treturn in && mib &&", IN),
     ("persona_unheld_rule_replaces", "omcid_persona.c",
      "\tif (!own || omcid_persona_row_unheld(mib, m->class_id, m->instance)) {", "\tif (!own) {", IN),
     # (W1334 part M33: both readers now ask acc_takes — the needles re-aimed at the guards, the reader off as before)

@@ -26788,3 +26788,39 @@ msgstr "menunggu pengendali"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js:1788
 msgid "when the OLT asks"
 msgstr "apabila OLT bertanya"
+
+msgid "VoIP Routing Table"
+msgstr "Jadual Penghalaan VoIP"
+
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) holding the VoIP interface address, IMS routes and default route. Leave empty to use the main table."
+msgstr "Jadual penghalaan dasar pilihan (nama daripada /etc/iproute2/rt_tables atau ID berangka) yang menyimpan alamat antara muka VoIP, laluan IMS dan laluan lalai. Biarkan kosong untuk menggunakan jadual main."
+
+msgid "TR-069 Routing Table"
+msgstr "Jadual Penghalaan TR-069"
+
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) for the TR-069 management interface. Leave empty to use the main table."
+msgstr "Jadual penghalaan dasar pilihan (nama daripada /etc/iproute2/rt_tables atau ID berangka) untuk antara muka pengurusan TR-069. Biarkan kosong untuk menggunakan jadual main."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:328
+msgid "Extended PM parent classes"
+msgstr "Kelas induk PM lanjutan"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:329
+msgid "The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown parent with a parameter error, as this model does."
+msgstr "Pemantauan prestasi lanjutan OLT menerima PPTP Ethernet, xDSL, jambatan, port jambatan, ANI-G, GEM dan VEIP sebagai kelas induk, dan menjawab kelas induk yang tidak diketahui dengan ralat parameter, seperti model ini."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:330
+msgid "VLAN tagging operation modes"
+msgstr "Mod operasi penandaan VLAN"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:331
+msgid "The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity."
+msgstr "Operasi penandaan VLAN OLT menerima setiap mod operasi, termasuk VLAN asli, dan menyemak persatuan hanya untuk UNI PPTP Ethernet dan xDSL, seperti model ini. Mod yang tidak dapat dipacu oleh modul disimpan bersama entiti."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "IMS SIP Registration"
+msgstr "Pendaftaran IMS SIP"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "Not registered"
+msgstr "Tidak berdaftar"

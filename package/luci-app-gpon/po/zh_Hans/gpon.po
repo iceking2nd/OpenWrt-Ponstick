@@ -26231,3 +26231,39 @@ msgstr "最近一次读数中，OLT 分配给此光纤上所有模块的上行�
 
 msgid "Upstream allocation for all modules on this fibre, as a share of each frame. The dark segment shows this module's share. The marker shows the peak over the last minute."
 msgstr "此光纤上所有模块的上行分配，按每帧所占比例显示。深色部分是本模块的份额，标记表示最近一分钟的峰值。"
+
+msgid "VoIP Routing Table"
+msgstr "VoIP 路由表"
+
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) holding the VoIP interface address, IMS routes and default route. Leave empty to use the main table."
+msgstr "可选策略路由表（/etc/iproute2/rt_tables 中的表名或数字 ID），用于承载 VoIP 接口地址、IMS 路由和默认路由。留空则使用 main 表。"
+
+msgid "TR-069 Routing Table"
+msgstr "TR-069 路由表"
+
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) for the TR-069 management interface. Leave empty to use the main table."
+msgstr "可选策略路由表（/etc/iproute2/rt_tables 中的表名或数字 ID），用于 TR-069 管理接口。留空则使用 main 表。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:328
+msgid "Extended PM parent classes"
+msgstr "扩展性能监控父类"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:329
+msgid "The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown parent with a parameter error, as this model does."
+msgstr "在 OLT 的扩展性能监控中，接受 PPTP 以太网、xDSL、桥、桥端口、ANI-G、GEM 和 VEIP 作为父类，并对未知父类返回参数错误，与本型号行为一致。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:330
+msgid "VLAN tagging operation modes"
+msgstr "VLAN 标记操作模式"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:331
+msgid "The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity."
+msgstr "在 OLT 的 VLAN 标记操作中，接受包括原生 VLAN 在内的所有操作模式，并仅对 PPTP 以太网和 xDSL UNI 检查关联，与本型号行为一致。模块无法驱动的模式会随该实体一起保存。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "IMS SIP Registration"
+msgstr "IMS SIP 注册"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "Not registered"
+msgstr "未注册"

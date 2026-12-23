@@ -130,10 +130,41 @@ static int parse_url(const char *url, bool *is_https, char *host, size_t hsz,
 	return 0;
 }
 
+/* Bind an outgoing socket to the management interface and, when known, to its
+ * IPv4 address. SO_BINDTODEVICE forces the route lookup onto that interface
+ * (its policy table); the explicit source bind also makes the IPv4 source
+ * independent of additional addresses on the same device. */
+static int bind_socket_to_source(int fd, const char *ifname, const char *source_ip)
+{
+	if (ifname && ifname[0] && strcmp(ifname, "any") != 0 &&
+	    strcmp(ifname, "lo") != 0) {
+		if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
+			       ifname, (socklen_t)strlen(ifname) + 1) < 0) {
+			tr069_log("ERR", "SO_BINDTODEVICE(%s) failed: %s",
+				  ifname, strerror(errno));
+			return -1;
+		}
+	}
+	if (source_ip && source_ip[0] && strcmp(source_ip, "127.0.0.1") != 0 &&
+	    strchr(source_ip, ':') == NULL) {
+		struct sockaddr_in src = { 0 };
+		src.sin_family = AF_INET;
+		if (inet_pton(AF_INET, source_ip, &src.sin_addr) == 1) {
+			if (bind(fd, (struct sockaddr *)&src, sizeof(src)) < 0) {
+				tr069_log("ERR", "bind source %s failed: %s",
+					  source_ip, strerror(errno));
+				return -1;
+			}
+		}
+	}
+	return 0;
+}
+
 /* Minimal RFC 1035 IPv4 A-record lookup bound to the TR-069 management
  * interface, using DNS servers saved by DHCP (/var/run/omci-ng/tr069_dns).
  * Keeps global /etc/resolv.conf clean (network.mgmt.peerdns='0'). */
 static int dns_query_one(const char *server_ip, const char *ifname,
+			 const char *source_ip,
 			 const char *host, struct in_addr *out)
 {
 	struct sockaddr_in dst = { 0 };
@@ -172,10 +203,9 @@ static int dns_query_one(const char *server_ip, const char *ifname,
 	struct timeval tv = { .tv_sec = 3, .tv_usec = 0 };
 	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 	setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-	if (ifname && ifname[0] && strcmp(ifname, "any") != 0 &&
-	    strcmp(ifname, "lo") != 0) {
-		(void)setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
-				 ifname, (socklen_t)strlen(ifname) + 1);
+	if (bind_socket_to_source(fd, ifname, source_ip) < 0) {
+		close(fd);
+		return -1;
 	}
 
 	uint8_t r[512];
@@ -241,7 +271,7 @@ rr_hdr:
 }
 
 static int resolve_via_if_dns(const char *host, const char *ifname,
-			      struct in_addr *out)
+			      const char *source_ip, struct in_addr *out)
 {
 	if (inet_pton(AF_INET, host, out) == 1)
 		return 0;
@@ -257,7 +287,7 @@ static int resolve_via_if_dns(const char *host, const char *ifname,
 	char *save = NULL;
 	for (char *tok = strtok_r(buf, " \t\r\n,", &save); tok;
 	     tok = strtok_r(NULL, " \t\r\n,", &save)) {
-		if (dns_query_one(tok, ifname, host, out) == 0)
+		if (dns_query_one(tok, ifname, source_ip, host, out) == 0)
 			return 0;
 	}
 	return -1;
@@ -268,28 +298,25 @@ static int http_connect(struct tr069_http_conn *c, const struct tr069_config *cf
 	int fd = -1;
 	struct in_addr resolved;
 
-	if (resolve_via_if_dns(c->host, cfg->ifname, &resolved) == 0) {
+	if (resolve_via_if_dns(c->host, cfg->ifname, cfg->source_ip, &resolved) == 0) {
 		fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
 		if (fd >= 0) {
 			struct timeval tv = { .tv_sec = 15, .tv_usec = 0 };
 			setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 			setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-			if (cfg->ifname[0] && strcmp(cfg->ifname, "any") != 0 &&
-			    strcmp(cfg->ifname, "lo") != 0) {
-				if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
-					       cfg->ifname,
-					       (socklen_t)strlen(cfg->ifname) + 1) < 0) {
-					tr069_log("WARN", "SO_BINDTODEVICE(%s) failed: %s",
-						  cfg->ifname, strerror(errno));
-				}
-			}
-			struct sockaddr_in sa = { 0 };
-			sa.sin_family = AF_INET;
-			sa.sin_port = htons(c->port);
-			sa.sin_addr = resolved;
-			if (connect(fd, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
+			if (bind_socket_to_source(fd, cfg->ifname, cfg->source_ip) < 0) {
 				close(fd);
 				fd = -1;
+			}
+			if (fd >= 0) {
+				struct sockaddr_in sa = { 0 };
+				sa.sin_family = AF_INET;
+				sa.sin_port = htons(c->port);
+				sa.sin_addr = resolved;
+				if (connect(fd, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
+					close(fd);
+					fd = -1;
+				}
 			}
 		}
 	}
@@ -319,14 +346,10 @@ static int http_connect(struct tr069_http_conn *c, const struct tr069_config *cf
 			setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 			setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
 
-			if (cfg->ifname[0] && strcmp(cfg->ifname, "any") != 0 &&
-			    strcmp(cfg->ifname, "lo") != 0) {
-				if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
-					       cfg->ifname,
-					       (socklen_t)strlen(cfg->ifname) + 1) < 0) {
-					tr069_log("WARN", "SO_BINDTODEVICE(%s) failed: %s",
-						  cfg->ifname, strerror(errno));
-				}
+			if (bind_socket_to_source(fd, cfg->ifname, cfg->source_ip) < 0) {
+				close(fd);
+				fd = -1;
+				continue;
 			}
 
 			if (connect(fd, rp->ai_addr, rp->ai_addrlen) == 0)

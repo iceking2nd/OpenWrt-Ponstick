@@ -4,6 +4,7 @@
 #include "omcid_alarm.h"   /* omcid_notify_extended: the notification-format latch */
 #include "omcid_pool.h"     /* the PM contexts past the static part */
 #include "omcid_persona.h"
+#include "omcid_present.h"   /* the OLT's view of a PM parent: a shown-only UNI port exists too */
 #include "base/base.h"
 #include <string.h>
 #include <sys/socket.h>
@@ -433,6 +434,11 @@ static int counters_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 	case PM_CLS_ETH_PMHD3:
 	case PM_CLS_EFR_DS:
 	case PM_CLS_EFR_US:
+		/* a model's further PPTP UNIs (shown-only, no LAN port behind them): counters read 0, success */
+		if (omcid_present_shown_only(11, id)) {
+			memset(data + 3, 0, 14u * 4u);
+			return 0;
+		}
 		rc = me->class_id == PM_CLS_ETH_PMHD ? omci_api_ethernet_pmhd_cnt_get(ctx, id, curr, false, o) :
 		     me->class_id == PM_CLS_ETH_PMHD3 ? omci_api_ethernet_pmhd3_cnt_get(ctx, id, curr, false, o) :
 		     me->class_id == PM_CLS_EFR_DS ? omci_api_ethernet_ds_pmhd_cnt_get(ctx, id, curr, false, o) :
@@ -443,6 +449,10 @@ static int counters_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 			set_be32(data + 3 + 4 * k, (u32)o[k]);
 		return 0;
 	case PM_CLS_ETH_PMHD2:
+		if (omcid_present_shown_only(11, id)) {
+			set_be32(data + 3, 0);
+			return 0;
+		}
 		if (omci_api_ethernet_pmhd2_cnt_get(ctx, id, curr, false, &o[0]) != 0)
 			return PM_ERR_DRV;
 		set_be32(data + 3, (u32)o[0]);
@@ -529,7 +539,12 @@ static int counters_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 	case PM_CLS_EXT_PMHD64: {
 		u8 sz = me->class_id == PM_CLS_EXT_PMHD ? 4 : 8;
 		u8 dir = (get_be16(s->ctrl + 10) & 2u) ? 2 : 1;
-		rc = omci_api_eth_ext_pmhd_total_cnt_get(ctx, get_be16(s->ctrl + 2), get_be16(s->ctrl + 4), dir, o);
+		u16 pc = get_be16(s->ctrl + 2), pi = get_be16(s->ctrl + 4);
+		if (omcid_present_shown_only(pc, pi)) {
+			memset(data + 17, 0, (u32)sz * 14u);
+			return 0;
+		}
+		rc = omci_api_eth_ext_pmhd_total_cnt_get(ctx, pc, pi, dir, o);
 		if (rc == PM_EXT_UNAVAILABLE)
 			return 0;
 		if (rc != 0)
@@ -730,12 +745,24 @@ static void thr_update_walk(struct omci_ctx *ctx, struct mib *mib, u16 inst)
 	}
 }
 
+static bool ext_parent_known(u16 pc)
+{
+	if (pc == 11 || pc == 46 || pc == 47 || pc == 266 || pc == 281 || pc == 329)
+		return true;
+	return omcid_persona_quirk(OMCID_PQ_EXT_PM_ANY_PARENT) &&
+	       (pc == 98 || pc == 162 || pc == 263 || pc == 65297);
+}
+
 static int ext_parent_check(struct mib *mib, const u8 *ctrl)
 {
-	u16 pc = get_be16(ctrl + 2);
-	if (pc != 11 && pc != 46 && pc != 47 && pc != 266 && pc != 281 && pc != 329)
-		return PM_ERR_INVALID;
-	return mib_me_find(mib, pc, get_be16(ctrl + 4)) ? 0 : PM_ERR_NOT_FOUND;
+	u16 pc = get_be16(ctrl + 2), pi = get_be16(ctrl + 4);
+	if (!ext_parent_known(pc))
+		return omcid_persona_quirk(OMCID_PQ_EXT_PM_ANY_PARENT) ? PM_ERR_NOT_FOUND : PM_ERR_INVALID;
+	/* the HN8145X6N handlers check the parent class alone (OMCI_ME_ExtendEthPMCreate @0x5af10,
+	 * OMCI_ME_ExtendEthPMSet @0x5b5fc: the class switch, no OmciMibCheckInstExist); a parent the OLT sees is present */
+	if (omcid_persona_quirk(OMCID_PQ_EXT_PM_ANY_PARENT))
+		return 0;
+	return omcid_present_olt_has(mib, pc, pi) ? 0 : PM_ERR_NOT_FOUND;
 }
 
 static void ext_ctrl_set(struct omci_ctx *ctx, struct mib *mib, struct me *me, struct pm_slot *s, const u8 *ctrl)
@@ -763,19 +790,19 @@ static int init_check(struct mib *mib, struct me *me)
 	int rc;
 	switch (me->class_id) {
 	case PM_CLS_ETH_PMHD: case PM_CLS_ETH_PMHD2: case PM_CLS_ETH_PMHD3:
-		return mib_me_find(mib, 11, id) ? 0 : PM_ERR_NOT_FOUND;
+		return omcid_present_olt_has(mib, 11, id) ? 0 : PM_ERR_NOT_FOUND;
 	case PM_CLS_BRIDGE_PMHD:
-		return mib_me_find(mib, 45, id) ? 0 : PM_ERR_NOT_FOUND;
+		return omcid_present_olt_has(mib, 45, id) ? 0 : PM_ERR_NOT_FOUND;
 	case PM_CLS_BP_PMHD:
-		return mib_me_find(mib, 47, id) ? 0 : PM_ERR_NOT_FOUND;
+		return omcid_present_olt_has(mib, 47, id) ? 0 : PM_ERR_NOT_FOUND;
 	case PM_CLS_GEM_PMHD: case PM_CLS_CTP_PMHD:
-		return mib_me_find(mib, 268, id) ? 0 : PM_ERR_NOT_FOUND;
+		return omcid_present_olt_has(mib, 268, id) ? 0 : PM_ERR_NOT_FOUND;
 	case PM_CLS_GAL_PMHD:
-		return mib_me_find(mib, 266, id) ? 0 : PM_ERR_NOT_FOUND;
+		return omcid_present_olt_has(mib, 266, id) ? 0 : PM_ERR_NOT_FOUND;
 	case PM_CLS_FEC_PMHD:
-		return mib_me_find(mib, 263, id) ? 0 : PM_ERR_NOT_FOUND;
+		return omcid_present_olt_has(mib, 263, id) ? 0 : PM_ERR_NOT_FOUND;
 	case PM_CLS_IPHOST_MON:
-		return mib_me_find(mib, 134, id) ? 0 : PM_ERR_NOT_FOUND;
+		return omcid_present_olt_has(mib, 134, id) ? 0 : PM_ERR_NOT_FOUND;
 	case PM_CLS_EFR_DS: case PM_CLS_EFR_US:
 		rc = me_attr_u(mib, 47, id, 3, &v);
 		if (rc != 0)
@@ -785,7 +812,7 @@ static int init_check(struct mib *mib, struct me *me)
 		rc = me_attr_u(mib, 47, id, 4, &v);
 		if (rc != 0)
 			return rc;
-		return mib_me_find(mib, 11, (u16)v) ? 0 : PM_ERR_NOT_FOUND;
+		return omcid_present_olt_has(mib, 11, (u16)v) ? 0 : PM_ERR_NOT_FOUND;
 	case PM_CLS_EXT_PMHD: case PM_CLS_EXT_PMHD64:
 		return ext_parent_check(mib, me->data + 1);
 	default:
@@ -877,7 +904,16 @@ static enum omci_result pm_set(struct omci_ctx *ctx, struct mib *mib, struct me 
 		memcpy(me->data, stage, sizeof stage);
 		thr_update_walk(ctx, mib, me->instance);
 	} else if (is_ext(me->class_id) && (mask & 0x4000u)) {
-		int rc = ext_parent_check(mib, stage + 1);
+		int rc;
+		if (omcid_persona_quirk(OMCID_PQ_EXT_PM_ANY_PARENT)) {
+			u16 pc = get_be16(stage + 3);
+			if (pc == 46 || pc == 162) {
+				r = OMCI_MR_ATTR_FAILED;
+				exec = (u16)(mask & 0x4000u);
+				goto out;
+			}
+		}
+		rc = ext_parent_check(mib, stage + 1);
 		if (rc == 0) {
 			memcpy(me->data, stage, sizeof stage);
 			if (s)

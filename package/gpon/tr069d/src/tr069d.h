@@ -23,6 +23,7 @@ struct tr069_config {
 	bool enabled;
 	char profile[16];          /* ct | cu | cmcc | generic */
 	char ifname[32];           /* default: pon_mgmt */
+	char source_ip[64];        /* IPv4 address of ifname, refreshed by dm */
 	char acs_url[256];
 	char acs_user[64];
 	char acs_pass[64];
@@ -235,7 +236,7 @@ int tr069_http_post_soap(struct tr069_http_conn *c,
 int tr069_conn_req_open(const char *ifname, uint16_t port);
 /* Returns 1 if valid authenticated ConnectionRequest received, 0 otherwise */
 int tr069_conn_req_handle(int listen_fd, const struct tr069_runtime *rt);
-int tr069_stun_open(const char *ifname);
+int tr069_stun_open(const char *ifname, const char *source_ip);
 void tr069_stun_send_bind(int fd, const struct tr069_config *cfg);
 /* Returns 1 if UDPConnectionRequest received, 0 otherwise (also parses STUN reply) */
 int tr069_stun_handle(int fd, struct tr069_runtime *rt);
