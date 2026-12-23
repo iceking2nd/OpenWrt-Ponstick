@@ -86,3 +86,19 @@ python3 compare-bl2-layout.py "$nokia" "$ltf7263" "$xe99s" > out/stock-layout.js
 分别在 0x98055000 作为假定起点运行三份入口，均保留输入 a0，设置 SP 为 0x98071200，清零 10768 字节且相邻两个字保持不变。在进入平台初始化前停止。该实验从已加载的 BL2 开始，未执行 BootROM，不能证明 ROM 的选副本顺序、物理装载位置或认证决策。
 
 [TF-A Trusted Board Boot](https://trustedfirmware-a.readthedocs.io/en/lts-v2.8.48/design/trusted-board-boot.html) 描述了 BL1 核验证书、公钥和 BL2 摘要的参考流程。CA8271S 为 MIPS 平台，参考设计不能直接确立其 BootROM 行为。[Cortina SFU 产品页](https://www.cortina-access.com/Products/SFU) 列出 SDK 和 HDK，本次未找到该型号公开的 ROM 技术手册、源代码或认证策略说明。Nokia 的用户提供指纹与公钥匹配，仍需厂商对具体芯片修订和设备生产配置的说明或可信启动报告才能确认是否强制认证 BL2。可向 [Cortina 技术支持](https://www.cortina-access.com/Support/Technical) 申请资料。
+
+## BootROM 原厂资料检索复核
+
+本次只查公开资料和本地文件，不访问设备。未找到能对应 CA8271S 的原厂 BootROM 源码、明确覆盖 ROM 认证 BL2 的安全启动技术手册，或 Nokia XS-010S-Q 的出厂认证策略记录。这个结论限于本次可访问的资料。
+
+| 来源 | 能确认的范围 |
+|---|---|
+| [Realtek 的 CA8271S 介绍](https://www.realtek.com/Article/NewsDetail?app_id=18&id=3906) | 型号与 SFP+ 应用、片内 DRAM，未说明 ROM 认证策略。 |
+| [Cortina SFU](https://www.cortina-access.com/Products/SFU) | 厂商向客户提供 SDK 和 HDK，页面未说明其中是否包含 ROM 源码。 |
+| [Nokia XS-010S-Q 数据表](https://onestore.nokia.com/asset/f/207691/) | ONU 认证配置及 OMCI 镜像管理，未说明 BL2 认证失败时的操作。 |
+| [Nokia 开源入口](https://www.nokia.com/open-source/) | 未定位到该产品对应的 CA8271S ROM 源码发布。 |
+| 本地 XGS_Ponstick、AI_Projects 的源码和调试目录、OpenWrt dl、CA8271x 固定版本文件清单 | 同名 bootrom.c 等文件涉及 Ralink、Greybus 等其他平台，不能据此推断 Saturn 行为。 |
+
+需要区分芯片支持安全启动、设备已配置根公钥、某个镜像签名有效与 ROM 强制拒绝认证失败的 BL2。前三项均不能单独证明最后一项。判断 ROM 强制策略还需要确认由哪个阶段执行校验、生产模式是否必选、失败时能否向未通过验证的镜像交接，以及这些规定是否适用于该设备的生产配置。
+
+可向 [Cortina 技术支持](https://www.cortina-access.com/Support/Technical) 索取相应芯片修订版的启动流程与安全启动章节、生产模式策略表、可识别认证阶段及强制状态的只读诊断说明。也可向 Nokia 索取该型号和硬件版本的生产安全配置声明。以上为资料请求建议，未向外部发送消息。
