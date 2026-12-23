@@ -1,6 +1,6 @@
 # PRX126 SFP RAM U-Boot
 
-目标是原厂 SFP 的 DDR 466 MHz 档。基于 U-Boot 2024.01，MIPS32r2 大端，依赖前级已经初始化的 DDR、CPU、缓存和 UART0。仅供 RAM 二级控制台离线验证，不能写入 mtd0 或当作 sysupgrade 使用。没有实现冷启动 DDR 训练、网络、NAND、持久环境或真正的双核启动。
+目标是原厂 SFP 的 DDR 466 MHz 档。基于 U-Boot 2024.01，MIPS32r2 大端，依赖前级已经初始化的 DDR、CPU、缓存和 UART0。仅供 RAM 二级控制台离线验证，不能写入 mtd0 或当作 sysupgrade 使用。RAM 控制台本身不做 DDR 训练，不含网络、NAND 或持久环境。冷启动使用下文独立的 BootROM 记录和原厂交接脚本。
 
 ## DDR 与板型
 
@@ -58,3 +58,28 @@ python3 test_ram.py
 - out/bootcore.uimg 仅用于可选的 bcinfo 校验。命令只读 0xa2800000 起的 8 MiB 暂存区，要求未压缩 MIPS uImage 和正确的长度、地址及两项 CRC。无需为启动控制台加载它。
 - 模拟执行 version、bdinfo、ddrinfo、bcinfo、back，检查调用方寄存器恢复，并覆盖损坏载荷、空 PLL 和无效返回上下文。独立执行 1264 字节 Bootcore 载荷，观察到 126 次模拟 SSX 写入及 0x88000068 的 WAIT。两次干净构建的两个二进制 SHA256 一致。
 - 实机前仍需从原厂 bdinfo 和内存映射确认上述区域及其缓存别名空闲，核对 UART0、看门狗、父程序调用约定及假定的 200 MHz CP0 计数频率。尚未进行板上测试。
+
+## SFP 466 MHz 冷启动与双核交接
+
+本版复用 PRX126 SFP 原厂 BootROM、SPL 和 U-Boot 的 UBI、secboot 及 bootm。冷启动路径与 RAM 诊断控制台相互独立。没有替换原厂 SPL，也没有把脚本写进原厂默认启动环境。
+
+1. 从 sfp466.rom 编译出 out/sfp466.ddr，含 212 对大端操作字和 8 字节记录头，覆盖 PLL、控制器、PHY、DFI 及训练序列。保留重复项、低位操作码、等待记录和末尾标记，由 BootROM 解释。不能直接转换成一系列 32 位寄存器写入。编译器校验整段 SHA256，拒绝错误的频率或时序。
+2. 给 cold.py 提供本地 SFP mtd0 后，重建 out/sfp466.prefix。保留原厂首部、SPL、后续记录和填充，验证前 0xf800 字节与基准一致，校验后续主镜像的两项 CRC。这个前缀缺少主镜像，不能单独启动或刷写。EVA 备份会被拒绝。原厂二进制不纳入源码或压缩包。
+3. out/handoff.scr 是供**原厂 U-Boot** 使用的可选 legacy script。上层先确定 active_bank。脚本只接受 PRX126_SFP_PON 及预期 loadaddr，复用 switchbankA/B，并校验三个卷名。按原厂顺序挂接 system_sw，读取 Bootcore，调用 secboot load_os，成功后才读取同槽内核、组装启动参数及调用 bootm。脚本不执行 select_image、saveenv 或 reset。它不处理待激活槽，不能直接替代升级选槽流程。镜像 CRC 检查在离线工具中进行，运行时依赖原厂加载器返回值。脚本自身的 RAM 地址须避开各加载区。
+4. 4KEc 运行开源 Bootcore 并进入 WAIT。两个 interAptiv 物理核分别从 CPU0 和 CPU2 进入 Linux。沿用内核 522-lantiq-prx300-enable-cps-smp.patch 的 U6 路径。保留 DDR 低 128 KiB 的 SPL 和邮箱，避免重新复位 Core 1。CPU2 发布就绪状态 8，邮箱命令区位于 0xa0000168，命令 1 后接动态 CPS 向量，使用 GIC 共享中断 201。CPU3 的 MPEFW 分工不变。
+
+### 验证步骤
+
+在上文 ./build.sh 完成后执行以下命令。
+
+```sh
+python3 cold.py "$D/prx126-sfp-pon.mtd0.bin"
+cmp -n 63488 out/sfp466.prefix "$D/prx126-sfp-pon.mtd0.bin"
+python3 test_cold.py "$D/prx126-sfp-pon.mtd0.bin" "$SYSUPGRADE"
+```
+
+本地 SFP EROFS 升级包的测试结果如下。
+
+- 22 个 shell 用例验证两个槽的调用顺序、错误板型、无效槽、混槽、挂接与读卷失败、加载失败及 bootm 返回。mock_uboot.sh 用 /bin/sh 模拟命令返回值，未运行原厂 Hush 或 secboot。对 DDR、SPL、主镜像及 Bootcore 头和载荷的破坏测试均被离线工具拒绝。
+- Bootcore 在独立 Unicorn 实例执行到 0x88000068。CPU0 从内核 0xa0020000 跳到 0xa093c3ec。CPU2 从原厂 SPL 的 0xa00025f0 执行到 WAIT，空命令重新等待，启动命令跳转到测试向量，再进入真实内核的 mips_cps_core_boot 0xa0042580。内核入口地址由测试包解析，随构建变化。
+- 模型提供发送端、唤醒事件、测试向量及一致性寄存器值。两条 Linux 路径都停在首次写 SegCtl0 前，交叉比对后续 EVA 地址映射代码。各阶段分别测试，未验证硬件训练、电气时序、实际 GIC 投递、缓存一致性或 Linux CPU online。这里的 EVA 地址映射与 EVA 板型名称无关。

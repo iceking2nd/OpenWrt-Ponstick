@@ -32,5 +32,8 @@ cd "$base/out"
 make -C "$root/target/linux/lantiq/prx300/bootcore" BUILD_DIR="$work/core-out" \
 	CROSS_COMPILE="$CROSS_COMPILE" MKIMAGE="$STAGING_DIR/host/bin/mkimage"
 cp "$work/core-out/bootcore.uimg" .
-sha256sum u-boot.bin bootcore.uimg > SHA256SUMS
+python3 ../cold.py
+"$STAGING_DIR/host/bin/mkimage" -A mips -O linux -T script -C none \
+	-a 0 -e 0 -n "PRX126 SFP stock handoff" -d ../handoff.cmd handoff.scr
+sha256sum u-boot.bin bootcore.uimg sfp466.ddr handoff.scr > SHA256SUMS
 cat SHA256SUMS
