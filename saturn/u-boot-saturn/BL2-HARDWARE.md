@@ -66,3 +66,23 @@ Nokia 首份 BL2 从 mtd0 偏移 `0x20178` 开始，长 111104 字节，SHA-256 
 ## BL33 交接
 
 模拟执行 `0x9806a778` 得到加载目标 `0x84000000`。静态跟踪显示 `0x98068278` 调用加载例程，镜像 ID 为 5。成功后 `0x980682a4` 从入口描述符 +8 取出跳转地址，调用 `0x9806a780` 和 `0x9806a7ac` 操作 CP0 缓存控制位，延时参数 20000，最后 `0x980682b8` 执行 jalr s0。加载目标与实际入口分别取值。未模拟完整加载、缓存一致性、入口寄存器约定或断电启动。
+
+## 三款原厂镜像的封装与入口对比
+
+[只读核对脚本](compare-bl2-layout.py) 接受已固定摘要的 Nokia、LTF7263、CIG XE-99S 三份 4 MiB 普通文件。依赖与 SPL 离线模拟一致。运行时将三个变量设为相应的本地文件路径。
+
+```sh
+python3 compare-bl2-layout.py "$nokia" "$ltf7263" "$xe99s" > out/stock-layout.json
+```
+
+| 样本 | BL2 构建日期 | 单个 GPT 分区容量（字节） | 单份 FIP 有效长度（字节） | BL2 SHA-256 前 16 位 |
+|---|---|---:|---:|---|
+| Nokia | 2020-07-06 | 397824 | 396827 | 97a1d04e7745573a |
+| LTF7263 | 2019-08-21 | 398848 | 398011 | 38195c2acced7a31 |
+| CIG XE-99S | 2019-03-07 | 418816 | 418211 | 66048e52fb1e49ba |
+
+三份主 GPT 头和分区表 CRC 均通过，各自 fip0 和 fip1 的有效内容相同。每份 FIP 有 BL2、BL33 和六张证书，逐副本复核了签名、授权公钥关联、BL2 和 BL33 的内容摘要。三款 BL2 都是 111104 字节，完整摘要各不相同。FIP 的目录标识符合 [TF-A FIP 格式定义](https://github.com/ARM-software/arm-trusted-firmware/blob/master/include/tools_share/firmware_image_package.h)。
+
+分别在 0x98055000 作为假定起点运行三份入口，均保留输入 a0，设置 SP 为 0x98071200，清零 10768 字节且相邻两个字保持不变。在进入平台初始化前停止。该实验从已加载的 BL2 开始，未执行 BootROM，不能证明 ROM 的选副本顺序、物理装载位置或认证决策。
+
+[TF-A Trusted Board Boot](https://trustedfirmware-a.readthedocs.io/en/lts-v2.8.48/design/trusted-board-boot.html) 描述了 BL1 核验证书、公钥和 BL2 摘要的参考流程。CA8271S 为 MIPS 平台，参考设计不能直接确立其 BootROM 行为。[Cortina SFU 产品页](https://www.cortina-access.com/Products/SFU) 列出 SDK 和 HDK，本次未找到该型号公开的 ROM 技术手册、源代码或认证策略说明。Nokia 的用户提供指纹与公钥匹配，仍需厂商对具体芯片修订和设备生产配置的说明或可信启动报告才能确认是否强制认证 BL2。可向 [Cortina 技术支持](https://www.cortina-access.com/Support/Technical) 申请资料。
