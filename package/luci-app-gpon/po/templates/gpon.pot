@@ -20189,7 +20189,7 @@ msgstr ""
 msgid "The running bank could not be verified. Do not flash."
 msgstr ""
 
-msgid "Running bank %s. Sysupgrade writes bank %s and leaves U-Boot selection unchanged."
+msgid "Running bank %s. Sysupgrade writes bank %s and selects it after verification."
 msgstr ""
 
 msgid "Backup / Flash Firmware"
@@ -20256,4 +20256,7 @@ msgid "Active Ethernet"
 msgstr ""
 
 msgid "PON Mode"
+msgstr ""
+
+msgid "Next boot"
 msgstr ""

@@ -11,6 +11,9 @@ KERNEL_LOADADDR := 0x80010000
 KERNEL_ENTRY = $(shell awk '/ kernel_entry$$/ { print "0x"$$1 }' $(LINUX_DIR)/System.map 2>/dev/null)
 
 define Image/Prepare
+	# procd drops privileges before executing /sbin/ubusd.
+	chmod 0755 $(TARGET_DIR)/sbin
+	test -x $(TARGET_DIR)/sbin/ubusd
 	python3 ../scripts/patch-taroko-tls.py $(TARGET_DIR)
 endef
 
@@ -34,7 +37,7 @@ define Device/nokia_xs-010s-q
   DEVICE_MODEL := XS-010S-Q (Cortina Saturn CA8271S)
   SUPPORTED_DEVICES := nokia,xs-010s-q rtk,sheipa
   DEVICE_PACKAGES := omci-utils-ng omci-utils-ng-assist gpon-pon-watch \
-	luci-app-gpon luci-theme-footstrap saturn-pon-ctl saturn-pond \
+	luci-app-gpon luci-theme-footstrap uboot-envtools saturn-pon-ctl saturn-pond \
 	tr069d msd_lite saturn-epon-oam \
 	ppp ppp-mod-pppoe odhcp6c kmod-ipt-offload kmod-ip6tables kmod-saturn-offload
 endef

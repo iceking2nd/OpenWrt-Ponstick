@@ -3774,14 +3774,18 @@ const methods = {
 			if ((req.args ?? {}).confirm !== 'switch')
 				return { ok: false, error: 'confirm must be "switch"' };
 			const s = slot_state();
-			if (s.platform == 'saturn')
-				return { ok: false, error: 'Use the serial console to select a Saturn boot bank' };
 			if (!s.flash)
 				return { ok: false, error: 'running from RAM, not from a flash partition' };
 			if (s.single)
 				return { ok: false, error: 'this module has one flash slot (the single-slot layout)' };
 			if (!s.other_ok)
 				return { ok: false, error: sprintf('%s is not a bootable image (%s)', s.other ?? 'the other partition', s.other_reason ?? s.other_kind) };
+			if (s.platform == 'saturn') {
+				const bank = s.other == 'bankA' ? 'A' : s.other == 'bankB' ? 'B' : null;
+				if (!bank || exec_argv('/sbin/saturn-slot', [ bank ], { secs: 30 }).rc != 0)
+					return { ok: false, error: 'Saturn boot selection failed. Check both environments before reboot.' };
+				return { ok: true, committed: s.other };
+			}
 			// W1039 (W1034 F5): config_onu switch refuses (rc 1) while a copy, a layout change or a flash test holds the slots
 			const sw = exec_argv(BIN_CONFIG_ONU, [ 'switch' ], { secs: 15 });
 			if (sw.rc == 1)

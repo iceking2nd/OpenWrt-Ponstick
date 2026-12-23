@@ -274,7 +274,7 @@ return view.extend({
 
 	slotPanel: function(p, dl) {
 		const m = this.map || {}, s = (p.name === 'image1') ? 1 : 0, other = !p.running;
-		const sname = this.isPrx ? this.slotLabel(s) : p.name;
+		const sname = this.isSaturn ? _('Bank %s').format(p.bank) : this.isPrx ? this.slotLabel(s) : p.name;
 		/* a RAM boot runs no slot: nothing to write from. A slot listed from the kernel's partitions (from_kernel: the boot
 		   loader's layout is not one this page knows, W1238) is shown for reading only: what starting or erasing it does is unknown */
 		const writes = this.expert && (m.running === 0 || m.running === 1) && !p.from_kernel;
@@ -343,7 +343,7 @@ return view.extend({
 	/* ---------------------------------------------------------------- actions */
 	startThis: function(p) {
 		const self = this;
-		const sname = this.isPrx ? this.slotLabel(p.name === 'image1' ? 1 : 0) : p.name;
+		const sname = this.isSaturn ? _('Bank %s').format(p.bank) : this.isPrx ? this.slotLabel(p.name === 'image1' ? 1 : 0) : p.name;
 		return new Promise(function(resolve) {
 			gpon.dialog({ title: _('Start %s from now on?').format(sname), onClose: function() { resolve(); },
 				body: P(_('The module starts this firmware at every boot from now on. The running firmware stays in its slot.')),
@@ -532,9 +532,23 @@ return view.extend({
 		]));
 	},
 
+	satContent: function() {
+		const self = this;
+		return saturn.flash(this.map, function(name, label) {
+			return btn('cbi-button-action', 'download', label, ui.createHandlerFn(self, 'download', name));
+		}, gpon.details(_('SPI-NAND partitions and UBI volumes'), this.prxTables()),
+			gpon.details(_('Flash chip health'), this.ft.health()), this.expert ? function(p) {
+				return btn('cbi-button-action', 'refresh', _('Start this one from now on'), ui.createHandlerFn(self, 'startThis', p));
+			} : null);
+	},
+
 	reload: function() {
 		return L.resolveDefault(callMap(), null).then(L.bind(function(r) {
 			this.map = (r && r.flash_map && r.flash_map.map) || this.map;
+			if (this.isSaturn) {
+				ppt.content(this.satNode, this.satContent());
+				return;
+			}
 			if (this.svg)
 				this.svg.update(this.mapSpec());
 			this.paintPanel();
@@ -559,12 +573,8 @@ return view.extend({
 		this.ft = ppf.tools({ running: running, isPrx: this.isPrx || this.isSaturn, slotText: function(s) { return self.slotLabel(s); },
 			onAttention: function(a) { self.select(a === 'env' ? 'uboot_env' : a); } });
 		if (this.isSaturn) {
-			const download = function(name, label) {
-				return btn('cbi-button-action', 'download', label, ui.createHandlerFn(self, 'download', name));
-			};
-			return E('div', { 'class': 'cbi-map gfm' }, [ saturn.flash(m, download,
-				gpon.details(_('SPI-NAND partitions and UBI volumes'), this.prxTables()),
-				gpon.details(_('Flash chip health'), this.ft.health())) ]);
+			this.satNode = E('div', { 'class': 'cbi-map gfm' }, [ this.satContent() ]);
+			return this.satNode;
 		}
 		const other = (part(m, 'image1') && !part(m, 'image1').alias_of) ? ((running === 0) ? 'image1' : 'image0') : 'image0';
 		this.sel = (running == null) ? null : other;

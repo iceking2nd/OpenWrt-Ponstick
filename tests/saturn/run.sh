@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 sh tests/saturn/boot.sh
+sh tests/saturn/restore.sh
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cc -O2 -ffunction-sections -fdata-sections -Ipackage/gpon/omci-utils-ng/src/lib \

@@ -77,7 +77,7 @@ function connection(status) {
 	]);
 }
 
-function flash(m, download, tables, health) {
+function flash(m, download, tables, health, select) {
 	styles();
 	const running = m.running === 0 || m.running === 1 ? m.running : null;
 	const slots = (m.partitions || []).filter(function(p) { return /^image[01]$/.test(p.name); });
@@ -89,6 +89,8 @@ function flash(m, download, tables, health) {
 			note(p.image_name || _('Unknown image')),
 			pair('DTB · ' + p.dtb_dev, size(p.dtb)), pair(_('Kernel') + ' · ' + p.mtd, size(p.kernel)),
 			pair((p.filesystem || _('Unknown')) + ' · ' + p.rootfs_dev, size(p.rootfs)) ];
+		if (p.committed) rows.push(note(_('Next boot')));
+		if (p.ok && !p.running && !p.committed && running != null && select) rows.push(select(p));
 		if (p.ok)
 			rows.push(meter(p.image_span, p.size), note(_('Image data %s · Bank capacity %s').format(size(p.image_span), size(p.size))));
 		else
@@ -104,7 +106,7 @@ function flash(m, download, tables, health) {
 	return el('sat-panel', [
 		el('sat-head', [ E('h2', {}, [ _('Flash') ]), note('Saturn CA8271S · SPI-NAND · ' + size(m.flash_size)) ]),
 		E('p', {}, [ running == null ? _('The running bank could not be verified. Do not flash.') :
-			_('Running bank %s. Sysupgrade writes bank %s and leaves U-Boot selection unchanged.').format(running ? 'B' : 'A', running ? 'A' : 'B') ]),
+			_('Running bank %s. Sysupgrade writes bank %s and selects it after verification.').format(running ? 'B' : 'A', running ? 'A' : 'B') ]),
 		el('sat-grid sat-banks', cards),
 		el('sat-actions', [ E('a', { 'class': 'btn cbi-button cbi-button-action', href: L.url('admin/system/flash') }, [ _('Backup / Flash Firmware') ]),
 			download('all', _('Download boot and factory partitions')) ]),

@@ -1,5 +1,59 @@
 # XS-010S-Q 本机 PPPoE 测试
 
+## 系统内选槽与交替升级
+
+适用机型为 Nokia XS-010S-Q 的 6+40 MiB 双槽布局。运行槽由内核
+cmdline 和 /rom 的实际设备共同确认。A 使用 mtd2/3/4，B 使用 mtd5/6/7。
+sysupgrade -T 只检查，不更改启动环境。正常 sysupgrade 在 A 运行时更新 B，
+在 B 运行时更新 A。升级只写备用内核和根文件系统，保留已检查的 DTB。
+校验回读摘要并同步目标槽的待恢复配置后，最后提交下一次启动选择。
+丢失电源或环境写入失败时应由串口确认选槽，没有自动健康检查回滚。
+
+- saturn-slot status 显示新版明确指定的下次启动槽。原厂动态命令不猜测。
+- saturn-slot A 或 saturn-slot B 仅选择另一个已配对的 OpenWrt 槽，
+  不立即重启。手动选择检查布局及镜像头，不能替代刷写时的完整 SHA-256
+  校验。LuCI 闪存页专家模式可设置下一次启动槽。
+- Linux 使用独立的 /lib/upgrade/saturn.env，指向 mtd1 和 mtd11。
+  在实机上只写第二份时 fw_printenv 看到新值，但 U-Boot 又从第一份恢复
+  原值。两份均写为 process0 后，B 自动重启进入 A。用 fw_setenv 批量写入
+  bootcmd 和 more_args，逐次检查，比较两份环境的 CRC 和数据，允许第
+  5 字节的 NAND 代号不同。保留原 process、process0、process1 和 img_*。
+- 启动后 U-Boot 可能更新 img_executed 等运行状态。旧版固件仍按该版本
+  自身的 sysupgrade 行为执行，安装新版前需留意串口恢复入口。两槽共用
+  同一个 overlay，手动回退不会恢复历史配置。
+- 2026-12-23 的 11.33 保留配置测试，原 B 更新 A 后，确认 35 个配置文件
+  全部暂存成功。A 首次进入 31:4，34 个文件一致，另一个为正常执行后
+  清除的 etc/uci-defaults/10_disable_services。O5 约 62.80 s，第一条
+  L2FE 规则约 228.07 s。A 为旧版过渡镜像，未内置选槽工具，下一次升级
+  使用内存中临时挂载的新版升级脚本。
+
+### B 槽启动故障与修正版
+
+A 升级到 B 后自动进入 EROFS 31:7，挂载 rootfs_data 后停在
+约 27.05 秒的 procd ubus 阶段。旧 B 包摘要前缀为 fa6092b031023bd9，
+请勿再用。构建时新增 sbin 目录继承了 0700 权限。procd 降权到 ubus
+用户后无法穿过该目录执行 ubusd。构建阶段现显式设置目录为 0755。
+运行 sh tests/saturn/check-rootfs.sh 可检查两种成品的目录和程序权限、
+升级脚本及 LuCI 组件。修正版仅离线验证，尚未刷入 11.33。
+
+恢复时在远端串口中断自动启动，按下文“串口临时启动 A”操作。
+当前 A 为 SquashFS。先确认 /rom 为 31:4、管理地址和配置正常，
+保留机外备份，保持 A 可启动，再从 A 更新 B。临时引导不会更改默认槽。
+
+### config_restore 与共享卷重建
+
+目标槽首次启动时，preinit 检查 saturn-pending、根设备和实际挂载。
+新版暂存包先核对 SHA-256，旧版仅暂存 upper 时在内存打包。
+两者均在内存试解包。仅对 20 MiB Userdata 上唯一的动态卷
+ubi0_0 rootfs_data 执行卸载、删卷和按可用空间重建，再恢复配置。
+-n 使用空配置。普通重启和进入非目标槽不触发重建。
+原厂 userdata 和旧 Intelligent 沿用目录恢复。此过程不格式化整个 mtd8。
+
+串口应先出现 config_restore: backup checked in RAM，再出现
+config_restore: rebuilding ubi0:rootfs_data 和 config_restore: rootfs_data restored。
+删卷至恢复完成期间，设备上的备份仅在内存中，断电可能丢失配置。
+若提示 FAILED 并使用临时配置，应在重启前导出配置，检查 UBI 和挂载状态。
+
 ## 管理地址与首次启动
 
 Saturn 与 PRX126 共用 OpenWrt 首次生成的静态 LAN 默认地址
@@ -955,7 +1009,7 @@ root=/dev/mtdblock4 或 7 的末位，避免 B 复用 A 的 more_args。
 独立 kernel-uImage.bin 仍按传入参数启动，用于救援。
 升级前清除非运行槽内核，按 128 KiB 块写入并校验 root 和对应内核。
 root 限制为 16 MiB，保留 B 尾部的恢复数据。升级期间断电或校验失败
-需要串口选择原运行槽，不保证自动回滚。没有重写环境、DTB 或引导程序。
+需要串口选择原运行槽，不保证自动回滚。该历史版本未重写环境、DTB 或引导程序。新版选槽见文首。
 
 两槽共用 mtd8 Userdata 的 /overlay/openwrt_upper 与 openwrt_work。
 升级时先准备 saturn-pending.new，回读成功后改名为 saturn-pending。
@@ -1065,7 +1119,7 @@ target/linux/cortina/scripts/patch-taroko-tls.py。
 
 - 完整构建生成 erofs 和 squashfs 两种 sysupgrade.bin。EROFS 对齐 PRX126
   的 Zstd 15、64 KiB 压缩簇，逻辑块为 4096 B。根镜像仍限制在前 16 MiB，
-  共享 ubi0:rootfs_data 或原厂单卷 userdata 不变。
+  共享卷的升级恢复策略见文首 config_restore。
 - 已装旧版只认 SquashFS 的 OpenWrt，先用本次 squashfs-sysupgrade.bin
   升级到备用槽，串口启动并验证该槽。再从该版本升级 erofs-sysupgrade.bin
   到另一槽。每一步先运行 sysupgrade -T 检查，禁止强制跳过。第二次写入会
@@ -1074,7 +1128,7 @@ target/linux/cortina/scripts/patch-taroko-tls.py。
   root 与 rootfstype。短参数装不下 squashfs 时去掉类型限制，由内核探测。
   未标记的独立恢复内核仍需显式提供正确的根设备及文件系统类型。
 - 安装后核对 /proc/cmdline、/proc/self/mountinfo、df -h /overlay。
-  不改变 U-Boot 默认槽。避免在两个版本间交叉加载内核模块。
+  本次加入自动换槽后会持久更新 U-Boot 的启动选择。避免在两个版本间交叉加载内核模块。
 
 ### 冷启动复测
 
@@ -1090,7 +1144,7 @@ OLT 的业务表。此优化仅缩短本机等待，无法控制 OLT 何时开�
 
 在同一 OLT 上分别冷启动两种版本，记录串口上电时间和以下单调时间点，
 再从路由器侧测首次业务通包。比较多轮中位数，避免用 NTP 校时后的
-logread 墙钟时间直接相减。新版尚无实机冷启动结果。
+logread 墙钟时间直接相减。修正版尚无实机冷启动结果。
 
     dmesg | grep -E 'Mounted root|procd:|MAC/ACTP started|XG-PON state|svc_rule'
     cat /sys/class/saturn-pon/pon0/onu_state

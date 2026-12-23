@@ -30,7 +30,7 @@ SquashFS 过渡版，启动该版本后再升级到 EROFS。脚本通过离线�
     cd /tmp
     set -- *-erofs-sysupgrade.bin
     IMG=$1
-    SUM=316afc0bb4d4f2577cc562c75c62d034da975d79077a4c44568c98829d0ddb6b
+    SUM=ed3e0e1de25477739d7e3fc733b4164cb994ee275051beef62302e1b894b1dfe
     sh saturn_upgrade.sh --dry-run --sha256 "$SUM" "$IMG"
 
 核对输出中的 stock 和 OpenWrt 目标槽。ubi0 底层 mtd4 表示当前为 A，
@@ -71,7 +71,8 @@ mtdblock4，B 为 mtdblock7，根文件系统类型为 erofs。确认后才执�
     双环境布局均匹配时可用。校验全部成功后写入并回读 bootcmd。
     该选项持久指定新槽，不修改 img_*，没有自动回滚，仍须手动重启。
     仅在具备串口恢复条件时使用。首次试用推荐默认模式。
-    以后通过 OpenWrt sysupgrade 更新另一槽仍需手动切换引导。
+    本版 OpenWrt 的 sysupgrade 写入备用槽并回读校验后，会自动切换引导。
+    若另一槽仍是原厂系统，升级会覆盖原厂回退副本。
     若要恢复原厂启动逻辑，在 U-Boot 提示符执行以下命令，前提是原厂
     槽仍完好且原先使用下列 bootcmd。
 

@@ -1,5 +1,61 @@
-# Shared across both OpenWrt slots. Legacy systems keep using Intelligent
-# until the operator has migrated Userdata. Never format or delete in preinit.
+# The sole OpenWrt data volume can be rebuilt only before fopivot. Never
+# format the UBI device, Nokia userdata, or the legacy shared Intelligent.
+saturn_recreate_data() {
+	local ubi=/sys/class/ubi/ubi0 vol=/sys/class/ubi/ubi0_0
+	[ "$(cat "$ubi/mtd_num")" = 8 ] &&
+	[ "$(cat /sys/class/mtd/mtd8/name)" = Userdata ] &&
+	[ "$(cat /sys/class/mtd/mtd8/size)" = 20971520 ] &&
+	[ "$(cat "$ubi/volumes_count")" = 1 ] &&
+	[ "$(cat "$vol/name")" = rootfs_data ] &&
+	[ "$(cat "$vol/type")" = dynamic ] &&
+	[ "$(cat "$vol/corrupted")" = 0 ] &&
+	grep -q '^ubi0:rootfs_data /overlay ubifs rw,' /proc/mounts &&
+	saturn_ubi_node ubi0 || return 1
+
+	sync
+	/bin/umount /overlay || return 1
+	echo "config_restore: rebuilding ubi0:rootfs_data" >/dev/console
+	/usr/sbin/ubirmvol /dev/ubi0 -N rootfs_data &&
+	/usr/sbin/ubimkvol /dev/ubi0 -n 0 -N rootfs_data -m &&
+	[ "$(cat "$vol/name")" = rootfs_data ] &&
+	/bin/mount -t ubifs -o noatime ubi0:rootfs_data /overlay
+}
+
+saturn_restore_data() {
+	local stage=/overlay/saturn-pending tmp digest archive
+	# Confirm the actual root device independently of the boot argument.
+	awk -v id="31:$1" '$3==id && $5=="/" && / - (erofs|squashfs) / {ok=1} END {exit !ok}' /proc/self/mountinfo || return 1
+	[ -d "$stage/upper" ] && [ ! -L "$stage/upper" ] || return 1
+	tmp=$(mktemp -d /tmp/config_restore.XXXXXX) || return 1
+	archive=$tmp/sysupgrade.tgz
+	echo "config_restore: preparing mtdblock$1" >/dev/console
+	if [ -e "$stage/sha256" ] || [ -e "$stage/sysupgrade.tgz" ]; then
+		digest=$(cat "$stage/sha256") || return 1
+		cp "$stage/sysupgrade.tgz" "$archive" || return 1
+		[ "$(sha256sum "$archive" | cut -d' ' -f1)" = "$digest" ] || return 1
+	else
+		# Older Saturn releases stage just the extracted upper. With -n
+		# this directory is empty, so no prior settings are copied.
+		tar -czf "$archive" -C "$stage/upper" . || return 1
+	fi
+	mkdir "$tmp/upper" "$tmp/work" &&
+	tar -xzf "$archive" -C "$tmp/upper" || return 1
+	echo "config_restore: backup checked in RAM" >/dev/console
+	if saturn_recreate_data && mkdir /overlay/openwrt_work /overlay/restore.new &&
+	   tar -xzf "$archive" -C /overlay/restore.new &&
+	   mv /overlay/restore.new /overlay/openwrt_upper; then
+		sync
+		rm -rf "$tmp"
+		echo "config_restore: rootfs_data restored" >/dev/console
+		return 0
+	fi
+	# Retain management access after an I/O failure. Do not pivot to
+	# factory defaults and do not pretend the new configuration persisted.
+	echo "config_restore: FAILED, using volatile settings in $tmp" >/dev/console
+	saturn_ram_overlay=$tmp
+	return 0
+}
+
 
 # Both slots share one upper. Never modify a live overlay from stage2.
 # Each rename can be retried after a power loss on first boot.
@@ -13,6 +69,11 @@ saturn_apply_upgrade() {
 	root="$(cat "$stage/root")"
 	case "$root" in 4|7) ;; *) return 1 ;; esac
 	grep -qw "root=/dev/mtdblock$root" /proc/cmdline || return 0
+	if [ "$1" = rootfs_data ] && [ -d "$stage/upper" ]; then
+		saturn_restore_data "$root"
+		return $?
+	fi
+	echo "config_restore: restoring shared overlay directories" >/dev/console
 	if [ -d "$stage/upper" ]; then
 		if [ -d "$work" ]; then
 			mv "$work" "$stage/old-work" || return 1
@@ -38,7 +99,7 @@ saturn_ubi_node() {
 }
 
 do_saturn_overlay() {
-	local mtd_num name volume=Intelligent free used total
+	local mtd_num name volume=Intelligent free used total saturn_ram_overlay=
 
 	mtd_num="$(awk -F: '/"Userdata"/ { sub(/^mtd/, "", $1); print $1; exit }' /proc/mtd)"
 	[ "$mtd_num" = 8 ] || return 0
@@ -82,11 +143,17 @@ do_saturn_overlay() {
 		/bin/mount -t ubifs -o noatime "ubi0:$volume" /overlay || return 0
 	fi
 
-	saturn_apply_upgrade || {
-		echo "Saturn: shared overlay restore failed" > /dev/console
+	saturn_apply_upgrade "$volume" || {
+		echo "config_restore: invalid backup or root, volume left intact" > /dev/console
 		/bin/umount /overlay
 		return 0
 	}
+	if [ -n "$saturn_ram_overlay" ]; then
+		fopivot "$saturn_ram_overlay/upper" "$saturn_ram_overlay/work" /rom 1 || return 1
+		boot_run_hook preinit_mount_root
+		PI_RAN_do_mount_root=1
+		return 0
+	fi
 	mkdir -p /overlay/openwrt_upper /overlay/openwrt_work
 	if fopivot /overlay/openwrt_upper /overlay/openwrt_work /rom 1; then
 		echo "- saturn persistent overlay (ubi0:$volume) mounted -"

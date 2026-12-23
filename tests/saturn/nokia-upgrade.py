@@ -59,7 +59,14 @@ nandwrite() {
     if [ -e corrupt ]; then echo x >"$3"; fi
 }
 fw_printenv() { cat "env.$2"; }
-fw_setenv() { echo activation >>events; echo "$2" >"env.$1"; }
+fw_setenv() {
+    echo activation >>events
+    n=11
+    if [ -e first ]; then n=1; fi
+    : >first
+    printf '12345bootcmd=%s\000' "$2" >"dev/mtd$n"
+    echo "$2" >"env.$1"
+}
 """
     (root / "upgrade").write_text(mocks + script)
     (root / "tmp").mkdir()
@@ -149,7 +156,10 @@ for active, slot in [(4, "B"), (7, "A")]:
         assert raw.count(f"SATURN_MTDROOT={rid}".encode()) == 1
         assert raw.count(b"SATURN_ROOTFS=" + fs[0].upper().encode()) == 1
         assert hashlib.sha256((root / f"dev/mtd{rid-2}").read_bytes()[:8968]).hexdigest() == dtb_hash
-        for i in set(range(12)) - {rid, rid-1, rid-2}:
+        if active == 7:
+            assert events.count("activation") == 2
+            assert (root / "dev/mtd1").read_bytes() == (root / "dev/mtd11").read_bytes()
+        for i in set(range(12)) - {rid, rid-1, rid-2} - ({1, 11} if active == 7 else set()):
             assert (root / f"dev/mtd{i}").read_text() == "untouched\n"
         assert not list((root / "tmp").iterdir())
         print(f"Stock mtd{active} -> OpenWrt {slot} verified")

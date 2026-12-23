@@ -1,0 +1,33 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Select a paired OpenWrt image for the next boot. Never reboot here.
+. /lib/upgrade/platform.sh
+case "$1" in
+	status)
+		case "$(saturn_env_get bootcmd)" in
+			'run setparts process0 setbootargs setdtbargs b') echo A ;;
+			'run setparts process1 setbootargs setdtbargs b') echo B ;;
+			*) exit 1 ;;
+		esac
+		exit 0 ;;
+	A|B) ;;
+	*) echo 'Usage: saturn-slot status|A|B' >&2; exit 2 ;;
+esac
+saturn_target && [ "$1" = "$slot" ] || exit 1
+[ ! -e /overlay/saturn-pending.new ] && [ ! -e /overlay/saturn-pending.used ] || exit 1
+if [ -d /overlay/saturn-pending ]; then
+	[ "$(cat /overlay/saturn-pending/root)" = "$rid" ] || exit 1
+fi
+[ "$(hexdump -n4 -e '4/1 "%02x"' "/dev/mtd${kid}ro")" = 27051956 ] || exit 1
+name=$(dd if="/dev/mtd${kid}ro" bs=1 skip=32 count=32 2>/dev/null | tr -d '\000')
+case "$name" in
+	"Saturn-$slot mtdblock$rid")
+		[ "$(hexdump -n4 -e '4/1 "%02x"' "/dev/mtd${rid}ro")" = 68737173 ] || exit 1
+		fs=squashfs ;;
+	"Saturn-$slot mtdblock$rid erofs")
+		[ "$(hexdump -s 1024 -n4 -e '4/1 "%02x"' "/dev/mtd${rid}ro")" = e2e1f5e0 ] || exit 1
+		fs=erofs ;;
+	*) exit 1 ;;
+esac
+saturn_env_check && saturn_env_pair && saturn_select "$slot" "$rid" "$fs" || exit 1
+echo "Next boot: $slot ($fs)"

@@ -488,6 +488,11 @@ function saturn_mtd_info() {
 	return { mtds: info.mtds, by_mtd: by_mtd, ubi: info.ubi, vols: info.vols, slots: slots };
 }
 
+function saturn_next_bank() {
+	const v = trim(run('/sbin/saturn-slot status'));
+	return (v == 'A' || v == 'B') ? 'bank' + v : null;
+}
+
 function slot_state() {
 	const s = slot_names();
 	if (is_saturn_nand()) {
@@ -502,7 +507,7 @@ function slot_state() {
 			current: cur,
 			other: oth,
 			single: false,
-			committed: null,
+			committed: saturn_next_bank(),
 			image0_is_valid: info.slots[0].ok ? 'true' : 'false',
 			image1_is_valid: info.slots[1].ok ? 'true' : 'false',
 			other_ok: !!(ps && ps.ok),
@@ -1627,6 +1632,7 @@ function flash_map_prx300() {
 }
 
 function flash_map_saturn() {
+	const next = saturn_next_bank();
 	const info = saturn_mtd_info(), sl = slot_names();
 	const running = sl.current == 'bankB' ? 1 : (sl.current == 'bankA' ? 0 : null);
 	const partitions = [];
@@ -1642,7 +1648,7 @@ function flash_map_saturn() {
 				name: 'image' + s.slot, bank: s.bank, mtd: s.kvol, dtb_dev: s.bvol, rootfs_dev: s.rvol,
 				offset: s.offset, size: s.size, image_span: s.span, kernel: s.kernel, dtb: s.dtb,
 				rootfs: s.rootfs, filesystem: s.filesystem, image_name: s.name, valid: s.ok ? 1 : 0,
-				running: running === s.slot, committed: null, ok: s.ok, reason: s.reason
+				running: running === s.slot, committed: next == (s.slot ? 'bankB' : 'bankA'), ok: s.ok, reason: s.reason
 			});
 		} else {
 			push(partitions, { name: m.name, mtd: m.dev, offset: m.offset, size: m.size });

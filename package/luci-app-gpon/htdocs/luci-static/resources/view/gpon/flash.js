@@ -278,7 +278,7 @@ return view.extend({
 			const s = this.slotInfo;
 			ppt.content(top, [ gpon.notice('info', [
 				E('p', {}, [ s.current && s.other
-					? _('Running bank %s. Sysupgrade writes bank %s and leaves U-Boot selection unchanged.').format(saturn.bank(s.current), saturn.bank(s.other))
+					? _('Running bank %s. Sysupgrade writes bank %s and selects it after verification.').format(saturn.bank(s.current), saturn.bank(s.other))
 					: _('The running bank could not be verified. Do not flash.') ]),
 				E('p', {}, [ _('Both banks share settings. Use the Saturn sysupgrade.bin and prepare the serial console before rebooting.'), ' ',
 					E('a', { href: L.url('admin/gpon/flash') }, [ _('View partitions and backups') ]) ])

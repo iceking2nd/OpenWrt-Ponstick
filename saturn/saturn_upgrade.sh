@@ -251,9 +251,21 @@ install_bank() {
 	write_part "kernel$target" "$kernel" "$((ksize/block))" "$khash"
 	if [ "$activate" = 1 ]; then
 		check_env
-		fw_setenv bootcmd "$bootcmd" || die "bootcmd update failed; check UART before rebooting"
-		sync
-		[ "$(fw_printenv -n bootcmd)" = "$bootcmd" ] || die "bootcmd read-back failed; check UART"
+		# Nokia can boot the first CRC-valid environment regardless of the
+		# generation selected by fw_printenv. Verify both physical copies.
+		for pass in 1 2; do
+			fw_setenv bootcmd "$bootcmd" || die "bootcmd update failed; check UART before rebooting"
+			sync
+			[ "$(fw_printenv -n bootcmd)" = "$bootcmd" ] || die "bootcmd read-back failed; check UART"
+			mirrored=1
+			for n in 1 11; do
+				dd if="/dev/mtd$n" bs=131072 count=1 2>/dev/null |
+					dd bs=1 skip=5 2>/dev/null | tr '\000' '\n' |
+					grep -Fx "bootcmd=$bootcmd" >/dev/null || mirrored=0
+			done
+			[ "$mirrored" = 0 ] || break
+		done
+		[ "$mirrored" = 1 ] || die "Boot copies disagree; check UART before rebooting"
 		echo "Persistent bootcmd selected $target. No automatic rollback."
 	else
 		echo "Boot environment unchanged. Select $target manually over UART."

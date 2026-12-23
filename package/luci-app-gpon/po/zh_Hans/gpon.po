@@ -26114,8 +26114,8 @@ msgstr "坏块预留块数"
 msgid "The running bank could not be verified. Do not flash."
 msgstr "无法确认当前启动槽，请勿刷写。"
 
-msgid "Running bank %s. Sysupgrade writes bank %s and leaves U-Boot selection unchanged."
-msgstr "当前从 %s 槽运行。系统升级将写入 %s 槽，保留 U-Boot 的启动选择。"
+msgid "Running bank %s. Sysupgrade writes bank %s and selects it after verification."
+msgstr "当前从 %s 槽运行。系统升级将写入 %s 槽，校验通过后自动切换。"
 
 msgid "Backup / Flash Firmware"
 msgstr "备份与刷写固件"
@@ -26152,3 +26152,6 @@ msgstr "光纤（10G/1G-EPON）"
 
 msgid "Fibre (10G-EPON)"
 msgstr "光纤（10G-EPON）"
+
+msgid "Next boot"
+msgstr "下次启动"
