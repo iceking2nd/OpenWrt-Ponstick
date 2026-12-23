@@ -54,6 +54,31 @@ config_restore: rebuilding ubi0:rootfs_data 和 config_restore: rootfs_data rest
 删卷至恢复完成期间，设备上的备份仅在内存中，断电可能丢失配置。
 若提示 FAILED 并使用临时配置，应在重启前导出配置，检查 UBI 和挂载状态。
 
+### Nokia 原厂 U-Boot 网络限制
+
+nokia_backup_0 与 nokia_backup_1 的 mtd0.bin SHA-256 均为
+`2de6433ad786cce81cc15efdb1ed6f10085dc773d9d95693f99353961ae8e9e9`。
+原厂版本为 U-Boot 2015.04 (Jul 24 2020) Saturn-ASIC。两份程序位于
+mtd0 文件偏移 0x3b378 和 0x11b378，长度 0x44150，逐字节一致。
+backup_0 的 mtd1 和 mtd11 中 128 KiB 冗余环境 CRC 均通过，
+ethact=Saturn-ASIC，active_port=3，ipaddr=192.168.1.2/24，
+serverip=192.168.1.128。以上是备份值，当前值需以串口为准。
+
+第一份网卡初始化在文件偏移 0x5dd08 至 0x5dd10 判断
+`(unsigned)(active_port - 3) < 2`。变量缺省时取 4。其余值进入
+错误分支，提示 Please change active_port to 3 or 4，随后返回 1。
+后续代码为 3 和 4 分别选择 GE PHY 地址 1 和 5。Linux 驱动
+ca_saturn_eth.c 使用 XFI1 端口 6，实机 Linux 曾报告 10GBASE-R Link Up。
+虽然 U-Boot 有 ping 和 tftpboot 命令，现有端口选择流程无法选中 6。
+仅修改 IP 或放宽端口检查无法证明 XFI SerDes 和收发路径可用。
+
+恢复 11.33 优先使用下文“串口临时启动 A”，无需 TFTP。进入 A 后
+检查 /rom 和 eth0 链路，在 Linux 中通过网络传输升级包。
+若需核对现场环境，串口只读命令为
+`printenv ethact active_port ipaddr serverip netmask gatewayip`。
+不要写回 mtd0 或保存临时环境。原厂 upd 和 spinand_upd 脚本把
+下载与擦写串联，下载失败仍可能擦写，禁止用它们测试网络。
+
 ## 管理地址与首次启动
 
 Saturn 与 PRX126 共用 OpenWrt 首次生成的静态 LAN 默认地址
