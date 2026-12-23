@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: GPL-2.0+ */
+#define ERASE_SIZE 0x20000U
+#define NAND_PAGE 2048U
+
+int flash_open(void);
+int flash_read(u32 offset, void *dest, u32 size);
+int flash_close(void);
+int saturn_fetch(int argc, char *const argv[]);
+void saturn_quiesce(void);

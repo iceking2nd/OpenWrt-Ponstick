@@ -12,6 +12,7 @@
 #include <u-boot/crc.h>
 #include "ca_saturn_xfi_tbl.h"
 #include "regs.h"
+#include "boot.h"
 
 /* All static storage is relocated into the uncached KSEG1 window. */
 struct ca_saturn_priv {
@@ -252,7 +253,7 @@ static int stats(struct cmd_tbl *cmd, int flag, int argc, char *const argv[])
 }
 U_BOOT_CMD(nistat, 1, 0, stats, "print NI counters", "");
 
-static int rescue(struct cmd_tbl *cmd, int flag, int argc, char *const argv[])
+int saturn_fetch(int argc, char *const argv[])
 {
 	uchar *dst = (uchar *)CONFIG_SYS_LOAD_ADDR;
 	int len, i;
@@ -287,8 +288,24 @@ static int rescue(struct cmd_tbl *cmd, int flag, int argc, char *const argv[])
 	env_set("fileaddr", NULL);
 	return CMD_RET_FAILURE;
 }
+static int rescue(struct cmd_tbl *cmd, int flag, int argc, char *const argv[])
+{
+	return saturn_fetch(argc, argv);
+}
 U_BOOT_CMD(rescue, 3, 0, rescue, "fetch and check a file in RAM only",
 	   "filename crc32");
+
+void saturn_quiesce(void)
+{
+	stop(NULL);
+	if (ni.initialized) {
+		ne_wr(&ni, QM_CFG1, ne_rd(&ni, QM_CFG1) & ~0xffU);
+		ne_wr(&ni, DMA_LSO_GLB_TXDMA_EN,
+		      ne_rd(&ni, DMA_LSO_GLB_TXDMA_EN) & ~BIT(31));
+		(void)ne_rd(&ni, DMA_LSO_GLB_TXDMA_EN);
+		udelay(1000);
+	}
+}
 
 extern void saturn_return(void) __attribute__((noreturn));
 
@@ -303,14 +320,7 @@ static int back(struct cmd_tbl *cmd, int flag, int argc, char *const argv[])
 		puts("No safe parent context or NI fault\n");
 		return CMD_RET_FAILURE;
 	}
-	stop(NULL);
-	if (ni.initialized) {
-		ne_wr(&ni, QM_CFG1, ne_rd(&ni, QM_CFG1) & ~0xffU);
-		ne_wr(&ni, DMA_LSO_GLB_TXDMA_EN,
-		      ne_rd(&ni, DMA_LSO_GLB_TXDMA_EN) & ~BIT(31));
-		(void)ne_rd(&ni, DMA_LSO_GLB_TXDMA_EN);
-		udelay(1000);
-	}
+	saturn_quiesce();
 	saturn_return();
 }
 

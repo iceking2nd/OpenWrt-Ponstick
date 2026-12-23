@@ -60,6 +60,20 @@ if case == 'ok':
     m.mem_map(0x6000000, 4096)
 
 
+boot = None
+if case.startswith('boot:'):
+    from boot_model import Model, base as qspi
+    boot = Model(m, case.split(':')[1])
+    commands = deque(list(commands)[:3] + [boot.command] if boot.network else [boot.command])
+    payload, block = boot.payload, 1468
+
+    def complete(m, access, addr, size, value, data):
+        if boot.case != 'timeout':
+            m.mem_write(addr, (int.from_bytes(m.mem_read(addr, 4), "little") & ~2).to_bytes(4, "little"))
+
+    m.hook_add(UC_HOOK_MEM_READ, complete, begin=qspi+16, end=qspi+16)
+
+
 def uart(m, access, addr, size, value, data):
     if access == UC_MEM_WRITE:
         assert addr == 0x12224158, hex(addr)
@@ -85,6 +99,8 @@ ticks = 0
 
 def clock(m, addr, size, data):
     global ticks
+    if m.mem_read((addr & 0x1fffffff) - 4, 8) != bytes.fromhex("004802400800e003"):
+        return
     ticks += 50000
     m.reg_write(UC_MIPS_REG_V0, ticks & 0xffffffff)
 
@@ -218,10 +234,17 @@ def engine(m, access, addr, size, v, data):
 
 m.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, engine, begin=ne, end=ne+65535)
 try:
-    m.emu_start(0xa3100000, context[regs.UC_MIPS_REG_RA] if case == 'ok' else 0, count=4000000000 if case in ("file", "overflow") else 80000000)
+    if boot:
+        m.emu_start(0xa3100000, boot.entry, timeout=180000000)
+    else:
+        m.emu_start(0xa3100000, context[regs.UC_MIPS_REG_RA] if case == 'ok' else 0, count=4000000000 if case in ("file", "overflow") else 80000000)
 finally:
     print(output.decode(errors='replace')[-800:], hex(m.reg_read(UC_MIPS_REG_PC)),
           len(buffers), len(writes), len(acks))
+if boot:
+    boot.check(m, output)
+    print(case, 'passed')
+    sys.exit(0)
 if case == 'ok':
     assert b'is alive' in output and output.endswith(b'back\r\n')
     assert all(m.reg_read(reg) == val for reg, val in context.items())
