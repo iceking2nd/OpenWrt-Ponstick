@@ -55,6 +55,31 @@ with TemporaryDirectory() as directory:
                 info['bl33_sha256'] == sha256(payload).hexdigest() and
                 info['preserve_bl2_sha256'] == sha256(parts['bl2']).hexdigest(), 'request')
     print('PASS request contents')
+    # Only a report is expected. No unsigned NAND image is produced.
+    request.rename(root/'nokia-signing-request.zip')
+    (root/'bl33.unsigned.bin').write_bytes(payload)
+    (root/'u-boot.bin').write_bytes(candidate.with_name('u-boot.bin').read_bytes())
+    check = [sys.executable, here/'check-nand.py', backup, root]
+    result = json.loads(subprocess.check_output(check))
+    require(result['stock_repack_byte_identical'] and not result['nand_image_generated']
+            and result['candidate_sha256'] == sha256(payload).hexdigest(), 'packaging report')
+    for slot in result['partitions']:
+        require(slot['estimated_free_bytes'] == slot['capacity'] - len(blob)
+                + len(parts['bl33']) - len(payload), 'capacity calculation')
+    bad = bytearray(data)
+    bad[0x100000 + 0x178] ^= 1
+    changed = root/'changed.bin'
+    changed.write_bytes(bad)
+    for i, error in enumerate(('wrong Nokia reference', 'BL33 body mismatch',
+                               'stale signing request')):
+        if i == 1:
+            altered = payload[:-1] + bytes([payload[-1] ^ 1])
+            (root/'bl33.unsigned.bin').write_bytes(altered)
+        if i == 2:
+            (root/'u-boot.bin').write_bytes(altered[128:])
+        run = subprocess.run([*check[:2], backup if i else changed, root], capture_output=True)
+        require(run.returncode and error.encode() in run.stderr and not run.stdout, error)
+        print('PASS rejected:', error)
     cert = root/'leaf.der'
     image = root/'input.bin'
     output = root/'result.fip'
