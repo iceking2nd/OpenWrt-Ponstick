@@ -78,7 +78,7 @@ def clocks(code):
         require(sim.events == [(UART, divisor << 8 | 0xe3), (UART+8, divisor//2)], 'UART format')
         require(sim.run(0x9806b420, UART, freq, 0) == 0 and len(sim.events) == 2,
                 'invalid baud handling')
-        rows.append(dict(strap_bits_2_1=strap, delay_scale=values[0], second_table=values[1],
+        rows.append(dict(strap_bits_2_1=strap, first_table=values[0], delay_scale=values[1],
                          uart_mhz=values[2], ucfg=hex(sim.regs[UART]), sample=sim.regs[UART+8]))
     return rows
 

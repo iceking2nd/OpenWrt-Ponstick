@@ -12,7 +12,7 @@ typedef uint32_t u32;
 #define REG(off) (*(volatile u32 *)(uintptr_t)(0xbc100000u + (off)))
 #define RAM(addr) (*(volatile u32 *)(uintptr_t)(addr))
 #define SYNC() __asm__ volatile("sync" ::: "memory")
-#define COUNT_PER_US 62u
+#define COUNT_PER_US 500u /* 0x98055258 -> 0x9805526c, strap index 1 */
 
 static void put(u32 off, u32 value)
 {

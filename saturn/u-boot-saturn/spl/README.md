@@ -1,6 +1,6 @@
-# Saturn SPL DDR3 离线模块
+# Saturn SPL 的 SRAM 启动与 DDR3 冷初始化
 
-本目录提供可独立链接的 MIPS32 小端 DDR 初始化函数。当前没有复位向量、SRAM 链接布局、BootROM 镜像或 BL33 跳转。测试 ELF 使用虚拟地址布局，不可刷写。现有 RAM U-Boot 和 BL33 入口均未调用本模块。运行中的系统、RAM U-Boot 或已在 DDR 中运行的程序不能调用它，复位 PHY 会立即破坏执行环境。
+独立的离线固件入口从 SRAM 启动，建立栈和 BSS，检查硬件组合，初始化诊断串口，执行时钟与 DDR 初始化，并在内存抽测通过后停在 `SPL READY`。当前流程到达下一阶段装载前的边界。没有 BootROM 封装、介质访问或 BL33 跳转。现有 RAM U-Boot 和 BL33 均未调用本模块。**禁止在 DDR 中运行或直接刷入测试产物。** 复位 PHY 会破坏正在使用的内存。
 
 ## 复现
 
@@ -9,15 +9,30 @@
 ```bash
 spl/build.sh
 python3 spl/test-ddr.py
+python3 spl/test-boot.py
+python3 spl/compare-boot.py /NAS/Data/Development/XGS_Ponstick/nokia_backup_0/mtd0.bin
 python3 spl/compare-ddr.py /NAS/Data/Development/XGS_Ponstick/nokia_backup_0/mtd0.bin
 ```
 
-第一步在 out/spl 生成 ddr.o、模拟器用 ELF、指令及只读数据、符号表和栈用量报告。第二步不需要原厂固件。第三步复用 [BL2 分析器](../analyze-bl2-hardware.py) 的版本和摘要检查，只读取本地普通备份文件。
+构建生成 out/spl 下的独立 DDR 测试程序和 SRAM 版 sram.elf、sram.map、sram.symbols、sram-test.bin。两个 test 脚本只读取本地编译结果。两个 compare 脚本复用 [BL2 分析器](../analyze-bl2-hardware.py) 的版本和摘要检查，只读取本地普通备份文件。
+
+## 入口、时钟和串口
+
+* [链接脚本](sram.ld) 参考 Nokia BL2 的加载起点 0x98055000 和原厂设置 SP 的 0x98071200，预留 4 KiB 主栈和 2 KiB 备用异常栈。链接器检查 BSS 与栈的边界。芯片 SRAM 的实际可用范围和加载方保留区尚未实测。
+* [汇编入口](start.S) 假定上一级已在特权模式加载代码、保证指令可见且可访问 SRAM。关闭普通中断，按原厂行为清除 Cause 的 DC 位，重建栈、清 BSS、写栈哨兵、保留 a0。使用小端 MIPS II、O32、无 PIC、无 GP 小数据区。没有使用未经确认的 EBase 写入。
+* [启动控制](boot.c) 通过 UART0 的 125 MHz 模型设置 115200，使用原厂 TX FIFO 满标志 bit 2 和有界轮询。只提供诊断输出。检查 GLB+0x40 低 9 位为 0x1ff。当 GLB+0x158 等于 0x00f80000 时先设 CPU 时钟再初始化 DDR，其他情况先初始化 DDR。只移植原厂时钟子集 GLB+0x9010、0x9014、0x9028、0x902c，轮询 GLB+0x9030 的 0x700 掩码至清零。500 MHz 是原厂提示中的目标值，实际频率尚未测量。
+* 复核原厂调用点后，strap 索引 1 下延时系数从 62 修正为 500。前者来自另一张表。独立测试对 10 微秒请求注入跨越计数器回绕的 4999 和 5000 tick 两个边界值。
+
+## 失败现场
+
+SRAM 中的 spl_log 记录魔数、阶段、错误码、串口可用状态、入口参数、strap、启动顺序寄存器、时钟状态及 DDR 报告。阶段 1 至 5 分别对应入口、串口、CPU 时钟、DDR、就绪。错误码 0x100 至 0x105 分别是硬件组合不符、串口超时、自检异常、时钟提交超时、栈哨兵损坏、异常。DDR 直接使用 [ddr.h](ddr.h) 的状态码。失败时停在 spl_halt。
+
+spl_exception 不依赖原有 SP，在 spl_fault 保存 SP、RA、Status、Cause、EPC 和 BadVAddr，切换备用栈后打印，重入时保留首份记录并停机。测试主动重定向 PC 并注入 CP0 异常寄存器。平台通用异常向量如何路由到该入口仍待确认。仓库的 Taroko INTVEC 实现只用于硬件 IRQ，不能据此推断同步异常的入口。
 
 ## 输入和约束
 
 * `saturn_ddr_init(report)` 预期运行于片内 SRAM，调用方、栈、只读数据和报告都需留在 DRAM 之外。需要可用的 CP0 Count 和已设置的基础 CPU 时钟。只对 ID 0x1a17d8f3、strap[2:1] 为 1、修订字节 12 的组合建模，其他组合在写寄存器前返回 DDR_PROFILE。该修订字节对应原厂算法中的 C，实物取值未知。
-* 固定 DDR3 800 MHz，假定 x16 和 128 MiB。容量参考已有 U-Boot 日志，未探测颗粒和布线。使用 62 Count/us 模型、tRFC 110 ns 和 tREFI 3900 ns。真实频率、锁定位语义、复位值、校准延时、刷新参数都需要板级确认。
+* 固定 DDR3 800 MHz，假定 x16 和 128 MiB。容量参考已有 U-Boot 日志，未探测颗粒和布线。使用 500 Count/us 模型、tRFC 110 ns 和 tREFI 3900 ns。真实频率、锁定位语义、复位值、校准延时、刷新参数都需要板级确认。
 * 仅在返回 DDR_OK 后才可考虑后续使用内存。失败后不得继续加载镜像，寄存器可能已被部分配置。状态码见 [ddr.h](ddr.h)。报告保留 RZQ、两组 ZQ、两路写入边沿、共用写数据相位、两路门控、最窄窗口和首次内存错误的地址及读写值。
 
 ## 算法与边界
@@ -30,6 +45,8 @@ python3 spl/compare-ddr.py /NAS/Data/Development/XGS_Ponstick/nokia_backup_0/mtd
 
 ## 本地结果
 
-MIPS32 指令级模拟 31 个场景全部通过，包括非对称边沿、分裂窗口、错误型号、计时器停止、PLL 失锁、校准超时和饱和、控制器及诊断挂起、窗口过窄、无边沿、地址别名、固定位和读回翻转。模拟器提供合成的反馈信号和加速的 Count 读数，未模拟电气行为和真实经过时间。
+SRAM 指令级测试覆盖两种顺序、错误芯片和修订、串口及 CPU 时钟超时、自检、栈破坏、DDR 故障、异常和重入，共 16 个场景。另有 Count 边界测试。对称模型下核对了原厂 Count 参数、两次 UART 和四次 CPU 时钟配置写入。
+
+DDR 独立指令级模拟 31 个场景全部通过，包括非对称边沿、分裂窗口、错误型号、计时器停止、PLL 失锁、校准超时和饱和、控制器及诊断挂起、窗口过窄、无边沿、地址别名、固定位和读回翻转。模拟器提供合成的反馈信号和加速的 Count 读数，未模拟电气行为和真实经过时间。
 
 在两路写入边沿同为 3、RZQ 码为 16、ZQ 返回 0x80088800 的输入下，从 Nokia BL2 的 0x9806762c 回放至 0x980654d4。到首次诊断命令为止，两份独立运行的机器码产生相同的 231 次有序寄存器写入。比较仅包含写地址、值和先后顺序，不覆盖读取、延时、后续训练结果或冷上电可靠性。原厂样本来源见 [硬件分析记录](../BL2-HARDWARE.md)。

@@ -1,0 +1,76 @@
+/* SPDX-License-Identifier: GPL-2.0+ */
+/* Firmware entry, not a BootROM reset vector. No incoming sp/gp required. */
+	.set noreorder
+	.set noat
+	.section .entry,"ax",@progbits
+	.globl _start
+_start:
+	mfc0	$8,$12
+	li	$9,~0xff3f
+	and	$8,$8,$9
+	mtc0	$8,$12
+	nop
+	nop
+	nop
+	mfc0	$8,$13
+	li	$9,0xf7ffffff
+	and	$8,$8,$9
+	mtc0	$8,$13
+	la	$sp,__stack_top
+	addiu	$sp,$sp,-16
+	move	$fp,$zero
+	la	$8,__bss_start
+	la	$9,__bss_end
+1:
+	beq	$8,$9,2f
+	 nop
+	sw	$zero,0($8)
+	b	1b
+	 addiu	$8,$8,4
+2:
+	la	$8,__stack_guard
+	li	$9,0x5354414b
+	sw	$9,0($8)
+	jal	spl_main
+	 nop
+	b	spl_halt
+	 nop
+
+/* Terminal diagnostic entry for a platform vector trampoline. The Linux
+ * Taroko INTVEC is for IRQs only. Do not assume writable MIPS32r2 EBase. */
+	.balign 16
+	.globl spl_exception
+spl_exception:
+	la	$26,spl_fault
+	lw	$27,0($26)
+	nop
+	bnez	$27,spl_halt
+	 li	$27,1
+	sw	$27,0($26)
+	sw	$sp,4($26)
+	sw	$ra,8($26)
+	mfc0	$27,$12
+	nop
+	sw	$27,12($26)
+	mfc0	$27,$13
+	nop
+	sw	$27,16($26)
+	mfc0	$27,$14
+	nop
+	sw	$27,20($26)
+	mfc0	$27,$8
+	nop
+	sw	$27,24($26)
+	la	$26,spl_log
+	li	$27,0x105
+	sw	$27,8($26)	/* publish before touching the fault stack */
+	sync
+	la	$sp,__fault_top
+	addiu	$sp,$sp,-16
+	jal	spl_dump
+	 nop
+	.globl spl_halt
+spl_halt:
+	sync
+	b	spl_halt
+	 nop

@@ -22,7 +22,7 @@ CASES = {
 
 
 class Board:
-    def __init__(self, fault):
+    def __init__(self, fault, base=BASE, code=CODE, syms=SYMS):
         self.fault = fault
         self.regs = {0: 0 if fault == 'wrong_chip' else 0x1a17d8f3,
                      0x34: 0 if fault == 'strap' else 2, 0x9014: 0x345678}
@@ -33,17 +33,17 @@ class Board:
         self.rx_active = False
         self.diag_words = []
         self.m = m = Uc(UC_ARCH_MIPS, UC_MODE_MIPS32 | UC_MODE_LITTLE_ENDIAN)
-        m.mem_map(0x18000000, 0x20000)
-        m.mem_write(0x18000000, CODE)
+        m.mem_map(base & 0x1fffffff, 0x20000)
+        m.mem_write(base & 0x1fffffff, code)
         m.mem_map(0x1fc1f000, 4096)
         m.mem_write(0x1fc1fffc, bytes([10 if fault == 'revision' else 12]))
         m.mmio_map(0x1c100000, 0x10000, self.read, None, self.write, None)
         m.mmio_map(0, 0x8000000, self.ram_read, None, self.ram_write, None)
         # Emulate only the Count reads. Execute the real subtraction, wrap and timeout.
-        start = SYMS['delay_us']
-        end = min(pc for pc in SYMS.values() if pc > start)
+        start = syms['delay_us']
+        end = min(pc for pc in syms.values() if pc > start)
         for pc in range(start, end, 4):
-            inst = unpack_from('<I', CODE, pc - BASE)[0]
+            inst = unpack_from('<I', code, pc - base)[0]
             if inst & 0xffe0ffff == 0x40004800:
                 m.hook_add(UC_HOOK_CODE, self.clock, (inst >> 16) & 31, pc, pc)
 
