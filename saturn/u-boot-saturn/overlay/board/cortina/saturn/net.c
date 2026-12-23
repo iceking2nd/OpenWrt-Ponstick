@@ -323,6 +323,7 @@ void saturn_quiesce(void)
 	}
 }
 
+#ifndef CONFIG_SATURN_BL33
 extern void saturn_return(void) __attribute__((noreturn));
 
 static int back(struct cmd_tbl *cmd, int flag, int argc, char *const argv[])
@@ -341,3 +342,4 @@ static int back(struct cmd_tbl *cmd, int flag, int argc, char *const argv[])
 }
 
 U_BOOT_CMD(back, 1, 0, back, "return to the parent U-Boot go caller", "");
+#endif

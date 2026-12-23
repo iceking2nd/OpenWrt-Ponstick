@@ -21,7 +21,15 @@ m = Uc(UC_ARCH_MIPS, UC_MODE_MIPS32 | UC_MODE_LITTLE_ENDIAN)
 image = Path(sys.argv[1]).read_bytes()
 m.mem_map(0x3000000, 0x400000)
 m.mem_map(0x1000000, 0x1800000)
-m.mem_write(0x3100000, image)
+bl33 = case.startswith('bl33:')
+entry = 0x84000000 if bl33 else 0xa3100000
+if bl33:
+    m.mem_map(0x4000000, 0x45000)
+    m.mem_write(0x4000000, image)
+    image = image[128:]
+    assert image == Path(sys.argv[1]).with_name('u-boot.bin').read_bytes()
+else:
+    m.mem_write(0x3100000, image)
 m.mem_map(0x12224000, 4096)
 m.mem_map(0x14000000, 0x10000)
 ne = 0x14000000
@@ -52,7 +60,7 @@ def global_write(m, offset, size, value, data):
 
 output = bytearray()
 keys = bytearray()
-prompt = b'Saturn-RAM> '
+prompt = b'Saturn-BL33> ' if bl33 else b'Saturn-RAM> '
 payload = bytes(range(256)) * 265 + b'complete'
 if case == 'file':
     payload = Path(sys.argv[3]).read_bytes()
@@ -85,11 +93,17 @@ if case == 'ok':
 
 
 boot = None
-if case.startswith('boot:'):
+if bl33 or case.startswith('boot:'):
     from boot_model import Model, base as qspi
     boot = Model(m, case.split(':')[1])
     commands = deque(list(commands)[:3] + [boot.command] if boot.network else [boot.command])
     payload, block = boot.payload, 1468
+
+    if bl33:
+        if boot.command == 'slotboot auto':
+            commands.clear()  # exercise the actual countdown, no simulated command
+        else:
+            keys.append(32)  # stop autoboot before manual recovery
 
     def complete(m, access, addr, size, value, data):
         if boot.case != 'timeout':
@@ -260,7 +274,7 @@ m.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, engine, begin=ne, end=ne+65535)
 m.mmio_map(glb, 4096, global_read, None, global_write, None)
 try:
     if boot:
-        m.emu_start(0xa3100000, boot.entry, timeout=180000000)
+        m.emu_start(entry, boot.entry, timeout=180000000)
     else:
         m.emu_start(0xa3100000, context[regs.UC_MIPS_REG_RA] if case == 'ok' else 0, count=4000000000 if case in ("file", "overflow") else 80000000)
 finally:
@@ -271,7 +285,13 @@ if case == 'ok' or (boot and boot.network and m.reg_read(UC_MIPS_REG_PC) == boot
 else:
     assert (unrelated | mask) not in resets
 if boot:
-    boot.check(m, output)
+    if bl33:
+        assert b'Hit any key to stop autoboot' in output
+        assert b'Saturn-RAM>' not in output
+        if boot.command == 'slotboot auto':
+            assert b'slotboot auto' not in output
+        assert m.mem_read(0x3100000, len(image)) == image
+    boot.check(m, output, prompt)
     print(case, 'passed')
     sys.exit(0)
 if case == 'ok':

@@ -146,16 +146,16 @@ class Model:
             raise AssertionError(op)
         m.mem_write(base+0x3c, result if isinstance(result, bytes) else result.to_bytes(4, 'little'))
 
-    def check(self, m, output):
+    def check(self, m, output, prompt=b'Saturn-RAM> '):
         assert self.cfg == 0
         if self.case in ('fallback', 'fallbackecc'):
             assert b'Rejected slot A' in output and b'Checking slot B' in output
         if self.case == 'infoB':
-            assert b'Mirrored next slot B' in output and output.endswith(b'Saturn-RAM> ')
+            assert b'Mirrored next slot B' in output and output.endswith(prompt)
             assert len(self.reads) == 128
             return
         if self.failure:
-            assert b'Linux UHI' not in output and output.endswith(b'Saturn-RAM> ')
+            assert b'Linux UHI' not in output and output.endswith(prompt)
             if self.case == 'badmarker':
                 assert b'selector mismatch' in output
             if self.case == 'netbad':

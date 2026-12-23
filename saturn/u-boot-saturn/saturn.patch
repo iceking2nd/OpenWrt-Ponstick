@@ -12,11 +12,13 @@
 +
  
  config TARGET_MALTA
-@@ -589,2 +596,11 @@
+@@ -589,2 +596,13 @@
  
  endmenu
 +
 +if TARGET_SATURN_RAM
++config SATURN_BL33
++	bool "Saturn FIP BL33 second stage"
 +config SYS_VENDOR
 +	default "cortina"
 +config SYS_BOARD

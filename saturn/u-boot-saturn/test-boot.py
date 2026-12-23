@@ -49,8 +49,12 @@ def check_archive():
 
 if __name__ == '__main__':
     check_archive()
-    for case in sys.argv[1:] or cases:
+    args = sys.argv[1:]
+    bl33 = args[:1] == ['--bl33']
+    binary = 'out/bl33/bl33.unsigned.bin' if bl33 else 'out/u-boot.bin'
+    prefix = 'bl33:' if bl33 else 'boot:'
+    for case in (args[1:] if bl33 else args) or cases:
         if case not in cases:
             raise ValueError(case)
-        subprocess.run([sys.executable, 'test-net.py', 'out/u-boot.bin', 'boot:'+case],
+        subprocess.run([sys.executable, 'test-net.py', binary, prefix+case],
                        cwd=here, check=True)

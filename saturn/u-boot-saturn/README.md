@@ -1,5 +1,7 @@
 # Saturn U-Boot RAM 双槽启动与网络救援版
 
+见 [NAND 第二阶段 BL33 的离线分析与构建](BL33.md)。两种入口和产物不可混用。
+
 面向 Nokia XS-010S-Q / CA8271S，基于 U-Boot 2024.01。必须由已经初始化
 DDR 和 UART 的原厂引导器调用。已验证串口 RAM 启动，不具备冷启动封装。禁止把
 u-boot.bin 作为 mtd0、NAND、sysupgrade 或 Linux 内核镜像刷入。
