@@ -159,6 +159,14 @@ void omcid_present_upload_seen(void);
 void omcid_present_marker_upload(const struct mib *mib, const struct me *me, u8 *data);
 void omcid_present_marker_out(struct mib *mib, const struct omci_msg *m, struct omci_rsp *r);
 int  omcid_present_in_id(struct mib *mib, u16 cls, u16 shown, u16 *engine);
+/*@ THE OLT'S VIEW OF AN INSTANCE (the class handlers' one test: a parent or association the OLT sees is one the model
+ * presents, not only an engine MIB instance): _held — the engine backs (cls, inst) as the OLT sees it (the engine's own
+ * instance there, or the engine instance a BOUND entry runs; a SHOWN-only entry and a sealed internal instance are not
+ * held); _olt_has — the OLT sees it (the held instance or a SHOWN entry); _shown_only — a SHOWN entry alone, nothing on the
+ * engine runs it (no driver behind it) */
+bool omcid_present_held(struct mib *mib, u16 cls, u16 inst);
+bool omcid_present_olt_has(struct mib *mib, u16 cls, u16 inst);
+bool omcid_present_shown_only(u16 cls, u16 inst);
 bool omcid_present_in_content(struct mib *mib, const struct me_class *k, const struct me *me, const struct omci_msg *em, u16 shown,
 			      u8 *buf, u32 cap);
 void omcid_present_out(struct mib *mib, const struct omci_msg *em, struct omci_rsp *r);

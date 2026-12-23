@@ -23348,3 +23348,39 @@ msgid ""
 msgstr ""
 "●●● misurato sull'ONT originale · ●●○ letto dal suo firmware o da una "
 "registrazione · ●○○ noto in parte · ✓ funziona sulle linee degli utenti"
+
+msgid "VoIP Routing Table"
+msgstr "Tabella di routing VoIP"
+
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) holding the VoIP interface address, IMS routes and default route. Leave empty to use the main table."
+msgstr "Tabella di policy routing facoltativa (un nome da /etc/iproute2/rt_tables o un ID numerico) che contiene l'indirizzo dell'interfaccia VoIP, le route IMS e la route predefinita. Lasciare vuota per usare la tabella main."
+
+msgid "TR-069 Routing Table"
+msgstr "Tabella di routing TR-069"
+
+msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) for the TR-069 management interface. Leave empty to use the main table."
+msgstr "Tabella di policy routing facoltativa (un nome da /etc/iproute2/rt_tables o un ID numerico) per l'interfaccia di gestione TR-069. Lasciare vuota per usare la tabella main."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:328
+msgid "Extended PM parent classes"
+msgstr "Classi padre della PM estesa"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:329
+msgid "The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown parent with a parameter error, as this model does."
+msgstr "Il monitoraggio delle prestazioni esteso dell'OLT accetta come classi padre PPTP Ethernet, xDSL, bridge, porta bridge, ANI-G, GEM e VEIP e risponde a una classe padre sconosciuta con un errore di parametro, come fa questo modello."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:330
+msgid "VLAN tagging operation modes"
+msgstr "Modalità dell'operazione di tagging VLAN"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:331
+msgid "The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity."
+msgstr "L'operazione di tagging VLAN dell'OLT accetta ogni modalità operativa, inclusa la VLAN nativa, e verifica un'associazione solo per le UNI PPTP Ethernet e xDSL, come fa questo modello. Una modalità che il modulo non può pilotare viene conservata insieme all'entità."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "IMS SIP Registration"
+msgstr "Registrazione IMS SIP"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
+msgid "Not registered"
+msgstr "Non registrato"

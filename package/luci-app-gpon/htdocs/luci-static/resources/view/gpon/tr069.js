@@ -6,6 +6,8 @@
 'require ui';
 'require poll';
 
+var tr069Maps = [];
+
 function readStatus() {
 	return Promise.all([
 		fs.read_direct('/var/run/omci-ng/tr069.json').then(function(s) {
@@ -15,6 +17,13 @@ function readStatus() {
 			return (s || '').trim();
 		}).catch(function() { return ''; })
 	]);
+}
+
+function parseRtTables(lines) {
+	return (lines || []).map(function(l) {
+		var m = l.trim().match(/^(\d+)\s+(\S+)$/);
+		return m ? [ +m[1], m[2] ] : null;
+	}).filter(function(e) { return e && e[0] > 0; });
 }
 
 function fmtTs(ts) {
@@ -203,17 +212,29 @@ function renderStatusBox(st, opt43) {
 }
 
 return view.extend({
+	handleSave: function() {
+		// Both maps share the global uci state; saving them concurrently sends
+		// duplicate uci/delete requests for options removed on save.
+		var chain = Promise.resolve();
+		tr069Maps.forEach(function(map) {
+			chain = chain.then(function() { return map.save(); });
+		});
+		return chain;
+	},
+
 	load: function() {
 		return Promise.all([
 			uci.load('tr069').catch(function() {}),
 			readStatus(),
-			uci.load('pon_alert').catch(function() {})
+			uci.load('pon_alert').catch(function() {}),
+			fs.lines('/etc/iproute2/rt_tables').catch(function() { return []; })
 		]);
 	},
 
 	render: function(data) {
 		var st = data[1][0];
 		var opt43 = data[1][1];
+		var rtTables = parseRtTables(data[3]);
 		var statusWrap = E('div', { 'class': 'cbi-section', 'id': 'tr069-status-wrap' }, [
 			renderStatusBox(st, opt43)
 		]);
@@ -318,9 +339,12 @@ return view.extend({
 		o.value('generic', _('Generic TR-098'));
 		o.default = 'ct';
 
-		o = s.option(form.Value, 'ifname', _('Management Interface'),
-			_('Network interface bound to the TR-069 VLAN (default: pon_mgmt).'));
-		o.default = 'pon_mgmt';
+		o = s.option(form.Value, 'route_table', _('TR-069 Routing Table'),
+			_('Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) for the TR-069 management interface. Leave empty to use the main table.'));
+		o.datatype = 'or(uinteger, string)';
+		o.optional = true;
+		for (var i = 0; i < rtTables.length; i++)
+			o.value(rtTables[i][1], '%s (%d)'.format(rtTables[i][1], rtTables[i][0]));
 
 		function safeRemove(cfg) {
 			return function(section_id) {
@@ -419,6 +443,8 @@ return view.extend({
 		oa = sa.option(form.Value, 'cooldown', _('Alert Cooldown (s)'));
 		oa.datatype = 'uinteger';
 		oa.default = '300';
+
+		tr069Maps = [ m, ma ];
 
 		return Promise.all([m.render(), ma.render()]).then(function(els) {
 			return E('div', {}, [statusWrap, els[0], els[1]]);

@@ -178,9 +178,11 @@ static int open_udp_sock(const char *ifname, uint16_t port)
 	setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
 	if (ifname && ifname[0]) {
 		if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
-			       ifname, (socklen_t)strlen(ifname)) < 0) {
+			       ifname, (socklen_t)strlen(ifname) + 1) < 0) {
 			hlog(LOG_WARNING, "SO_BINDTODEVICE(%s) failed: %s",
 			     ifname, strerror(errno));
+			close(fd);
+			return -1;
 		}
 	}
 	struct sockaddr_in sa = { 0 };
@@ -1065,9 +1067,9 @@ int main(int argc, char **argv)
 
 	const char *bind_wan = (strcmp(rt.cfg.ifname, "none") == 0) ? "" : rt.cfg.ifname;
 	rt.h248_fd = open_udp_sock(bind_wan, rt.cfg.local_port);
-	rt.sip_fd = open_udp_sock("", rt.cfg.sip_port);
+	rt.sip_fd = open_udp_sock(rt.cfg.lan_ifname, rt.cfg.sip_port);
 	rt.rtp_wan_fd = open_udp_sock(bind_wan, rt.cfg.rtp_wan_port);
-	rt.rtp_lan_fd = open_udp_sock("", rt.cfg.rtp_lan_port);
+	rt.rtp_lan_fd = open_udp_sock(rt.cfg.lan_ifname, rt.cfg.rtp_lan_port);
 	if (rt.h248_fd < 0 || rt.sip_fd < 0 || rt.rtp_wan_fd < 0 || rt.rtp_lan_fd < 0) {
 		hlog(LOG_ERR, "Failed to open required UDP sockets");
 		return 1;

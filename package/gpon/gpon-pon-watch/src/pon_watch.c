@@ -408,6 +408,7 @@ static const char BUILTIN_PLAN_PRX300[] =
 	"core optic goiesg\n"
 	/* SLOW (every --slow-every ticks: GSWIP LAN RMON, PON FW version, DDM & SoC thermal) */
 	"slow onu lantcg\n"
+	"slow onu ploamcntg\n"
 	"slow onu onuvg\n"
 	"slow optic mmltg\n"
 	"slow optic mmdtg\n"
@@ -840,6 +841,8 @@ static void read_str(const char *path, char *out, size_t n);
 #define PRX_TX_ETH_CNT_CMD	0x008cu
 #define PRX_PLOAM_STATE_CMD	0x2024u
 #define PRX_GEM_PORT_CNT_CMD	0x2087u
+#define PRX_PLOAM_DS_CNT_CMD	0x2085u
+#define PRX_PLOAM_US_CNT_CMD	0x2086u
 #define PRX_SWAPI_DEV		"/dev/switch_api/0"
 
 struct prx_ddm {
@@ -1029,6 +1032,47 @@ static int prx_mbox_read_in(uint16_t cmd, const void *in, size_t in_len, void *o
 static int prx_mbox_read(uint16_t cmd, void *out, size_t out_cap)
 {
 	return prx_mbox_read_in(cmd, NULL, 0, out, out_cap);
+}
+
+/* Format the PRX300 PLOAM message counters (0x2085 DS / 0x2086 US) as key=value rows.
+ * Both replies are arrays of big-endian u32 counters in the PON FW debug table order. */
+static int prx_ploam_counters_fmt(const uint8_t *ds, size_t dn, const uint8_t *us, size_t un,
+                                  char *out, size_t cap)
+{
+	static const char *const dsn[] = {
+		"ds_burst_profile", "ds_assign_onu_id", "ds_ranging_time",
+		"ds_deactivate_onu_id", "ds_disable_serial_number", "ds_request_registration",
+		"ds_assign_alloc_id", "ds_key_control", "ds_sleep_allow",
+		"ds_calibration_request", "ds_adjust_tx_wavelength", "ds_tuning_control",
+		"ds_system_profile", "ds_channel_profile", "ds_protection_control",
+		"ds_power_level", "ds_power_cons_inquire", "ds_rate_control",
+		"ds_reboot_onu", "ds_unknown", "ds_mic_errors"
+	};
+	static const char *const usn[] = {
+		"us_serial_number", "us_registration", "us_key_report", "us_acknowledge",
+		"us_sleep_request", "us_tuning_response", "us_power_consumption", "us_rate_response"
+	};
+	if (!out || cap == 0 || !ds || !us || dn < NELEM(dsn) * 4u || un < NELEM(usn) * 4u)
+		return -1;
+	size_t off = 0;
+	int n = snprintf(out, cap, "errorcode=0");
+	if (n < 0 || (size_t)n >= cap) return -1;
+	off = (size_t)n;
+	for (size_t i = 0; i < NELEM(dsn); i++) {
+		uint32_t v = ((uint32_t)ds[i * 4] << 24) | ((uint32_t)ds[i * 4 + 1] << 16) |
+		             ((uint32_t)ds[i * 4 + 2] << 8) | (uint32_t)ds[i * 4 + 3];
+		n = snprintf(out + off, cap - off, " %s=%u", dsn[i], (unsigned)v);
+		if (n < 0 || (size_t)n >= cap - off) return -1;
+		off += (size_t)n;
+	}
+	for (size_t i = 0; i < NELEM(usn); i++) {
+		uint32_t v = ((uint32_t)us[i * 4] << 24) | ((uint32_t)us[i * 4 + 1] << 16) |
+		             ((uint32_t)us[i * 4 + 2] << 8) | (uint32_t)us[i * 4 + 3];
+		n = snprintf(out + off, cap - off, " %s=%u", usn[i], (unsigned)v);
+		if (n < 0 || (size_t)n >= cap - off) return -1;
+		off += (size_t)n;
+	}
+	return (int)off;
 }
 
 static inline uint64_t prx_u40_be(const uint8_t *p)
@@ -1315,6 +1359,13 @@ static const char *prx_cli(enum kind k, const char *cmd)
 	} else if (!strcmp(cmd, "opticvg")) {
 		snprintf(cli_buf, cap, "errorcode=0 version=PRX300_PMD_I2C_0-0050_0-0051");
 		ok = 1;
+	} else if (!strcmp(cmd, "ploamcntg")) {
+		uint8_t ds[128], us[64];
+		int dn = prx_mbox_read(PRX_PLOAM_DS_CNT_CMD, ds, sizeof ds);
+		int un = prx_mbox_read(PRX_PLOAM_US_CNT_CMD, us, sizeof us);
+		if (dn > 0 && un > 0 &&
+		    prx_ploam_counters_fmt(ds, (size_t)dn, us, (size_t)un, cli_buf, cap) > 0)
+			ok = 1;
 	}
 	st_add('i', cmd, ok ? "ok" : "err");
 	return ok ? cli_buf : NULL;
@@ -13306,6 +13357,22 @@ static int selftest(void)
 	st(!has, "usage text has no key=value row, so it is reported MISSING, not captured");
 	st(!is_row("=x") && !is_row("Key=1") && is_row("rx_offset=-4096"), "the row pattern is ^[a-z_0-9]+=");
 	free(b.s);
+	{   /* PRX300 PLOAM counters: 0x2085/0x2086 decode in the firmware's debug-table order */
+		uint8_t ds[84], us[32];
+		char out[1024];
+		memset(ds, 0, sizeof ds);
+		memset(us, 0, sizeof us);
+		ds[6 * 4 + 3] = 1;                    /* ds_assign_alloc_id */
+		ds[3 * 4 + 3] = 2;                    /* ds_deactivate_onu_id */
+		us[3 * 4 + 3] = 17;                   /* us_acknowledge */
+		int n = prx_ploam_counters_fmt(ds, sizeof ds, us, sizeof us, out, sizeof out);
+		st(n > 0 && strstr(out, "ds_assign_alloc_id=1") && strstr(out, "ds_deactivate_onu_id=2") &&
+		   strstr(out, "ds_mic_errors=0") && strstr(out, "us_acknowledge=17"),
+		   "ploamcntg: DS/US PLOAM counters decode with their firmware names");
+		st(prx_ploam_counters_fmt(ds, sizeof ds - 1, us, sizeof us, out, sizeof out) < 0 &&
+		   prx_ploam_counters_fmt(ds, sizeof ds, us, sizeof us - 1, out, sizeof out) < 0,
+		   "ploamcntg: a short FW reply is refused (reported MISSING, never partial zeros)");
+	}
 	/* options that would make the daemon spin, never rotate, or pack itself */
 	st(O.interval > 0 && O.slow_every >= 0 && O.cap_kb >= 0 && O.pack_level >= 0 && O.pack_level <= 9, "interval, slow_every, cap_kb and pack_level are in range");
 	size_t dl = strlen(O.dir);

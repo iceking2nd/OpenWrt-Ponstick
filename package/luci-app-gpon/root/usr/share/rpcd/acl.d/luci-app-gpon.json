@@ -18,7 +18,7 @@
 			"ubus": {
 				"omci.agent": [ "page" ],
 				"system": [ "board" ],
-				"luci.gpon": [ "status", "info", "goi", "slot", "logger_status", "apply_caps", "key_forms", "omcid_state",
+				"luci.gpon": [ "status", "voip_registration", "info", "goi", "slot", "logger_status", "apply_caps", "key_forms", "omcid_state",
 					"assist_get", "rescue_get", "services", "tv", "olt_asked", "trace_get", "trace_pcap",
 					"profile_get", "profile_library", "profile_export", "profile_import_plan", "profile_preview", "identity_notice", "iphost",
 					"profile_schema", "profile_doc_get",

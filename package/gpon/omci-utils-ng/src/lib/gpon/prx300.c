@@ -388,6 +388,45 @@ void prx300_fec_decode(const u8 *rep, struct prx300_fec_counters *fc)
 	fc->fec_sec = (u64)get_be32(rep + 52);
 }
 
+void prx300_ploam_counters_decode(const u8 *ds, u32 ds_len, const u8 *us, u32 us_len,
+				  struct prx300_ploam_counters *c)
+{
+	u32 i;
+
+	if (!c)
+		return;
+	memset(c, 0, sizeof *c);
+	if (ds) {
+		for (i = 0; i < PRX300_PLOAM_DS__N && (i + 1u) * 4u <= ds_len; i++)
+			c->ds[i] = get_be32(ds + i * 4u);
+	}
+	if (us) {
+		for (i = 0; i < PRX300_PLOAM_US__N && (i + 1u) * 4u <= us_len; i++)
+			c->us[i] = get_be32(us + i * 4u);
+	}
+}
+
+int prx300_ploam_counters_get(struct prx300_ploam_counters *c)
+{
+	u8 ds[PRX300_PLOAM_DS__N * 4u];
+	u8 us[PRX300_PLOAM_US__N * 4u];
+	int dn, un;
+
+	if (!c)
+		return -EINVAL;
+	memset(c, 0, sizeof *c);
+	dn = prx300_mbox_send(PRX300_PLOAM_DS_COUNTERS_CMD_ID, PRX300_MBOX_D_READ,
+			      NULL, 0, ds, sizeof ds);
+	if (dn < (int)sizeof ds)
+		return dn < 0 ? dn : -EPROTO;
+	un = prx300_mbox_send(PRX300_PLOAM_US_COUNTERS_CMD_ID, PRX300_MBOX_D_READ,
+			      NULL, 0, us, sizeof us);
+	if (un < (int)sizeof us)
+		return un < 0 ? un : -EPROTO;
+	prx300_ploam_counters_decode(ds, (u32)dn, us, (u32)un, c);
+	return 0;
+}
+
 void prx300_at24_ensure_bound(void)
 {
 	static const char *const devs[] = { "0-0050", "0-0051", "0-004e", "0-004f" };
@@ -1985,6 +2024,7 @@ struct prx300_svc_desired {
 static struct prx300_svc_rule g_svc_rules[PRX300_SVC_RULE_MAX];
 static u32 g_svc_nrules = 0u;
 static bool g_svc_applied = false;
+static u32 g_svc_claims = 0u;
 static struct prx300_vlan_spec g_cur_vlans[PRX300_MANAGED_VLAN_MAX];
 static u32 g_n_cur_vlans = 0u;
 static char g_managed_brs[PRX300_MANAGED_BR_MAX][16];
@@ -2328,6 +2368,55 @@ static void prx300_br_apply_mcast_cfg(const char *brname, bool has_mc, bool has_
 	}
 }
 
+/* Rule i has a claimed GEM device: bit i set (the UCI interface owns that device) */
+static u32 prx300_svc_claim_mask(const struct prx300_svc_rule *rules, u32 nr)
+{
+	u32 mask = 0u;
+	if (!rules)
+		return mask;
+	for (u32 i = 0; i < nr && i < 32u; i++) {
+		const struct prx300_svc_rule *r = &rules[i];
+		char gem_if[16], gem_vif[24];
+		if (r->mc)
+			continue;
+		snprintf(gem_if, sizeof gem_if, "gem%u", (unsigned)r->gem_id);
+		if (r->router_vid >= 1 && r->router_vid <= 4094 &&
+		    r->olt_vid >= 1 && r->olt_vid <= 4094) {
+			snprintf(gem_vif, sizeof gem_vif, "%s.%d", gem_if, r->olt_vid);
+			if (prx300_uci_netif_claimed(gem_vif))
+				mask |= 1u << i;
+		} else if (r->router_vid == PRX300_SVC_VID_UNTAGGED &&
+			   r->olt_vid >= 1 && r->olt_vid <= 4094) {
+			snprintf(gem_vif, sizeof gem_vif, "%s.%d", gem_if, r->olt_vid);
+			if (prx300_uci_netif_claimed(gem_vif))
+				mask |= 1u << i;
+		} else if ((r->router_vid == PRX300_SVC_VID_UNTAGGED || r->router_vid == PRX300_SVC_VID_ANY) &&
+			   (r->olt_vid == PRX300_SVC_VID_UNTAGGED || r->olt_vid == PRX300_SVC_VID_ANY)) {
+			if (prx300_uci_netif_claimed(gem_if))
+				mask |= 1u << i;
+		}
+	}
+	return mask;
+}
+
+/* True if ifname is the GEM VLAN subinterface of a claimed rule (it belongs to netifd) */
+static bool prx300_claim_vif(const struct prx300_svc_rule *rules, u32 nr, u32 claims, const char *ifname)
+{
+	for (u32 i = 0; i < nr && i < 32u; i++) {
+		const struct prx300_svc_rule *r = &rules[i];
+		char gem_vif[24];
+		if (!(claims & (1u << i)) || r->mc || r->olt_vid < 1 || r->olt_vid > 4094)
+			continue;
+		if (r->router_vid != PRX300_SVC_VID_UNTAGGED &&
+		    (r->router_vid < 1 || r->router_vid > 4094))
+			continue;
+		snprintf(gem_vif, sizeof gem_vif, "gem%u.%d", (unsigned)r->gem_id, r->olt_vid);
+		if (strcmp(gem_vif, ifname) == 0)
+			return true;
+	}
+	return false;
+}
+
 static void prx300_want_swv(struct prx300_svc_desired *d, s32 rvid, char br_out[16])
 {
 	char lan_vif[16];
@@ -2425,7 +2514,13 @@ static void prx300_svc_apply_locked(void)
 	if (g_svc_nrules == 0u) {
 		prx300_svc_teardown();
 		g_svc_applied = true;
+		g_svc_claims = 0u;
 		return;
+	}
+
+	{
+		u32 claims = prx300_svc_claim_mask(g_svc_rules, g_svc_nrules);
+		g_svc_claims = claims;
 	}
 
 	memset(&d, 0, sizeof d);
@@ -2463,7 +2558,7 @@ static void prx300_svc_apply_locked(void)
 			 * leave that VLAN subinterface unbridged for netifd instead of deleting/enslaving it. */
 			char gem_vif[24];
 			snprintf(gem_vif, sizeof gem_vif, "%s.%d", gem_if, r->olt_vid);
-			if (!r->mc && prx300_uci_netif_claimed(gem_vif))
+			if (!r->mc && (g_svc_claims & (1u << i)))
 				continue;
 			if (!r->mc && prx300_rule_is_nto1(r->gem_id, r->olt_vid, r->router_vid))
 				prx300_want_tagged_nto1(&d, gem_if, r->gem_id, r->router_vid,
@@ -2480,7 +2575,7 @@ static void prx300_svc_apply_locked(void)
 			char gem_vif[24];
 			bool shadowed = false;
 			snprintf(gem_vif, sizeof gem_vif, "%s.%d", gem_if, r->olt_vid);
-			if (!r->mc && prx300_uci_netif_claimed(gem_vif))
+			if (!r->mc && (g_svc_claims & (1u << i)))
 				continue;
 			for (u32 j = 0; j < g_svc_nrules; j++) {
 				const struct prx300_svc_rule *o = &g_svc_rules[j];
@@ -2499,7 +2594,7 @@ static void prx300_svc_apply_locked(void)
 			   (r->mc && r->router_vid == PRX300_SVC_VID_UNTAGGED &&
 			    (r->olt_vid == PRX300_SVC_VID_UNTAGGED || r->olt_vid == PRX300_SVC_VID_ANY))) {
 			/* Case 3: Transparent Unicast or explicit untagged Multicast */
-			if (!r->mc && prx300_uci_netif_claimed(gem_if))
+			if (!r->mc && (g_svc_claims & (1u << i)))
 				continue;
 			if (!has_untag)
 				prx300_want_transp(&d, gem_if, legacy_brlan);
@@ -2573,11 +2668,15 @@ static void prx300_svc_apply_locked(void)
 			(void)if_set_master(cp->ifname, NULL);
 	}
 
-	/* 2. Delete removed or changed VLAN netdevs */
+	/* 2. Delete removed or changed VLAN netdevs (the claimed GEM VLAN subinterface
+	 * belongs to the UCI interface: keep it and its state for netifd) */
 	for (u32 i = 0u; i < g_n_cur_vlans; i++) {
 		int wv_idx = prx300_find_vlan_spec(d.vlans, d.n_vlans, g_cur_vlans[i].ifname);
-		if (wv_idx < 0 || !prx300_vlan_spec_equal(&g_cur_vlans[i], &d.vlans[wv_idx]))
+		if (wv_idx < 0 || !prx300_vlan_spec_equal(&g_cur_vlans[i], &d.vlans[wv_idx])) {
+			if (prx300_claim_vif(g_svc_rules, g_svc_nrules, g_svc_claims, g_cur_vlans[i].ifname))
+				continue;
 			prx300_vlan_del_clean(g_cur_vlans[i].ifname);
+		}
 	}
 
 	/* 3. Delete bridges no longer needed (now empty of ports) */
@@ -2735,9 +2834,11 @@ void prx300_svc_ensure_up(void)
 void prx300_svc_sync(const struct prx300_svc_rule *rules, u32 nrules)
 {
 	u32 cnt = nrules > PRX300_SVC_RULE_MAX ? PRX300_SVC_RULE_MAX : nrules;
+	u32 claims = prx300_svc_claim_mask(rules, cnt);
 
 	if (g_svc_applied && cnt == g_svc_nrules &&
-	    (cnt == 0u || prx300_svc_rules_equal(g_svc_rules, rules, cnt))) {
+	    (cnt == 0u || prx300_svc_rules_equal(g_svc_rules, rules, cnt)) &&
+	    claims == g_svc_claims) {
 		prx300_svc_ensure_up();
 		return;
 	}
@@ -3920,6 +4021,7 @@ static void prx300_dataplane_reset(void)
 	g_mgmt_rvid = 0;
 	g_svc_nrules = 0u;
 	g_svc_applied = false;
+	g_svc_claims = 0u;
 	prx300_netdev_del_matching(prx300_is_data_gem_name, true);
 	prx300_netdev_del_matching(prx300_is_data_tcont_name, false);
 	memset(g_gems, 0, sizeof g_gems);

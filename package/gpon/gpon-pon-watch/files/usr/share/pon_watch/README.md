@@ -170,8 +170,10 @@ Line 1 is the summary, then the raw data:
 - On **PRX300 / PRX126** modules, `pon_watch` uses native read-only `pon_mbox` Generic Netlink queries, SFF-8472 DDM, and
   GSWIP RMON counters instead of `/dev/onu0` / `/dev/optic0`; slow ticks collect `/sys/kernel/debug/pon_mbox/status`,
   `tx_disable`, `/sys/kernel/debug/dp/mib_global_stats`, `/sys/kernel/debug/pp/qos_queues_stats`,
-  `/sys/kernel/debug/cqm/pkt_count`, `/sys/kernel/debug/dp/vlan`, and `===== per-GEM traffic (PRX300)`, and change-tier
-  passes collect `/sys/kernel/debug/dp/port`, `/sys/kernel/debug/pp/qos_tree`, and (with consent) `omng onu gsw_macs`.
+  `/sys/kernel/debug/cqm/pkt_count`, `/sys/kernel/debug/dp/vlan`, `ploamcntg` (the PON FW PLOAM DS/US message counters:
+  `ds_assign_alloc_id`, `ds_deactivate_onu_id`, `ds_mic_errors`, `us_acknowledge`, …) and `===== per-GEM traffic (PRX300)`,
+  and change-tier passes collect `/sys/kernel/debug/dp/port`, `/sys/kernel/debug/pp/qos_tree`, and (with consent)
+  `omng onu gsw_macs`.
 - `===== top` (slow ticks; CPU over the last slow interval, none on the first): `cpu busy=…% idle=…% processes=N
   cpus=C` (all CPUs), one `percpu cpu=N busy=…% idle=…%` line per CPU, then the table `PID CPU% RSS_KB S LAST ALLOWED COMM`:
   CPU% is a share of ALL C CPUs (one whole CPU of 2 = 50 %), LAST = the CPU it last ran on, ALLOWED = the CPUs it may use.
