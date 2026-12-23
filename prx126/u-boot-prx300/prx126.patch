@@ -1,0 +1,99 @@
+--- a/arch/mips/Kconfig
++++ b/arch/mips/Kconfig
+@@ -12,4 +12,11 @@
+ 	prompt "Target select"
+ 	optional
++config TARGET_PRX126_RAM
++	bool "PRX126 RAM console"
++	select HAS_FIXED_TIMER_FREQUENCY
++	select SUPPORTS_CPU_MIPS32_R2
++	select SUPPORTS_BIG_ENDIAN
++	select SYS_CACHE_SHIFT_5
++
+
+ config TARGET_MALTA
+@@ -589,2 +596,11 @@
+
+ endmenu
++
++if TARGET_PRX126_RAM
++config SYS_VENDOR
++	default "maxlinear"
++config SYS_BOARD
++	default "prx126"
++config SYS_CONFIG_NAME
++	default "prx126_ram"
++endif
+--- a/arch/mips/cpu/start.S
++++ b/arch/mips/cpu/start.S
+@@ -125,4 +125,22 @@
+
+ reset:
++#ifdef CONFIG_TARGET_PRX126_RAM
++	/* Caller context just below the RAM image, outside the stack. */
++	lui	t0, 0xa310
++	sw	s0, -64(t0)
++	sw	s1, -60(t0)
++	sw	s2, -56(t0)
++	sw	s3, -52(t0)
++	sw	s4, -48(t0)
++	sw	s5, -44(t0)
++	sw	s6, -40(t0)
++	sw	s7, -36(t0)
++	sw	k0, -32(t0)
++	sw	k1, -28(t0)
++	sw	gp, -24(t0)
++	sw	sp, -20(t0)
++	sw	fp, -16(t0)
++	sw	ra, -12(t0)
++#else
+ 	mtc0	zero, CP0_COUNT	# clear cp0 count for most accurate boot timing
+ #if __mips_isa_rev >= 6
+@@ -260,4 +278,5 @@
+ #endif
+
++#endif /* Loader already initialized DDR, CP0 and caches. */
+ #ifndef CONFIG_MIPS_INIT_STACK_IN_SRAM
+ 	/* Set up initial stack and global data */
+--- a/arch/mips/cpu/cpu.c
++++ b/arch/mips/cpu/cpu.c
+@@ -31,5 +31,7 @@
+ int arch_cpu_init(void)
+ {
++#ifndef CONFIG_TARGET_PRX126_RAM
+ 	mips_cache_probe();
++#endif
+ 	return 0;
+ }
+--- a/arch/mips/lib/Makefile
++++ b/arch/mips/lib/Makefile
+@@ -4,10 +4,9 @@
+ # Wolfgang Denk, DENX Software Engineering, wd@denx.de.
+
+-obj-y	+= cache.o
+-obj-y	+= cache_init.o
+-obj-y	+= genex.o
++ifndef CONFIG_TARGET_PRX126_RAM
++obj-y += cache.o cache_init.o genex.o traps.o
++endif
+ obj-y	+= reloc.o
+ obj-y	+= stack.o
+-obj-y	+= traps.o
+
+ obj-$(CONFIG_CMD_BOOTM) += bootm.o
+--- a/drivers/serial/serial.c
++++ b/drivers/serial/serial.c
+@@ -120,4 +120,5 @@
+ 		__attribute__((weak, alias("serial_null")));
+
++void prx126_serial_initialize(void);
+ serial_initfunc(atmel_serial_initialize);
+ serial_initfunc(mcf_serial_initialize);
+@@ -158,4 +159,7 @@
+ int serial_initialize(void)
+ {
++#ifdef CONFIG_TARGET_PRX126_RAM
++	prx126_serial_initialize();
++#endif
+ 	atmel_serial_initialize();
+ 	mcf_serial_initialize();
