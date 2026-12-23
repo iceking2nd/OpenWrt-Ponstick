@@ -25,7 +25,7 @@ patch -d "$work" -p1 < saturn.patch
 cp -r overlay/. "$work/"
 cd "$work"
 if [[ $mode == bl33 ]]; then
-	sed -i '/CONFIG_AUTOBOOT is not set/d; /CONFIG_SYS_PROMPT=/d' configs/saturn_ram_defconfig
+	sed -i 's/^CONFIG_SYS_LOAD_ADDR=.*/CONFIG_SYS_LOAD_ADDR=0x81000000/; /CONFIG_AUTOBOOT is not set/d; /CONFIG_SYS_PROMPT=/d' configs/saturn_ram_defconfig
 	cat >>configs/saturn_ram_defconfig <<'EOF'
 CONFIG_SATURN_BL33=y
 CONFIG_SYS_PROMPT="Saturn-BL33> "

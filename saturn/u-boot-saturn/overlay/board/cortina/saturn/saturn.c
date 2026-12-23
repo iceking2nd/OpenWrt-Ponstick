@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0+
 #include <common.h>
+#include "boot.h"
 #include <command.h>
 #include <init.h>
 #include <serial.h>
@@ -43,7 +44,14 @@ int dram_init(void)
 	return 0;
 }
 int arch_initr_trap(void) { return 0; }
-void flush_cache(unsigned long addr, unsigned long len) {}
+void flush_cache(unsigned long addr, unsigned long len)
+{
+#ifdef CONFIG_SATURN_BL33
+	/* relocate_code() has just patched its KSEG0 destination. */
+	saturn_cctl(0x200);
+	saturn_cctl(2);
+#endif
+}
 void flush_dcache_range(unsigned long start, unsigned long end) {}
 
 /* Explicit diagnostic only. The caller must ensure the NE is clocked. */

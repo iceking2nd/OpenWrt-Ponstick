@@ -11,7 +11,11 @@
 #include "boot.h"
 
 #define IMAGE ((u8 *)CONFIG_SYS_LOAD_ADDR)
+#ifdef CONFIG_SATURN_BL33
+#define KERNEL ((u8 *)0x80010000)
+#else
 #define KERNEL ((u8 *)0xa0010000)
+#endif
 #define FDT ((void *)0xa2c00000)
 #define FDT_CAP 0x20000U
 #define MAX_KERNEL 0x600000U
@@ -205,6 +209,33 @@ static int prepare_fdt(int slot, const char *fs, u32 initrd, u32 end)
 	return 0;
 }
 
+#ifdef CONFIG_SATURN_BL33
+/* Both selectors may be unaligned and must occur exactly once each. */
+static bool selectors(u32 size, char slot, char fs)
+{
+	static const char root[] = "SATURN_MTDROOT=";
+	static const char type[] = "SATURN_ROOTFS=";
+	const u8 *p = KERNEL, *end = KERNEL + size;
+	bool have_root = false, have_type = false;
+
+	while (end - p >= sizeof(type)) {
+		p = memchr(p, 'S', end - p - sizeof(type) + 1);
+		if (!p)
+			break;
+		if (end - p >= sizeof(root) && !memcmp(p, root, sizeof(root) - 1)) {
+			if (have_root || p[sizeof(root) - 1] != slot)
+				return false;
+			have_root = true;
+		} else if (!memcmp(p, type, sizeof(type) - 1)) {
+			if (have_type || p[sizeof(type) - 1] != fs)
+				return false;
+			have_type = true;
+		}
+		p++;
+	}
+	return have_root && have_type;
+}
+#else
 static bool marker(const char *prefix, u32 size, char value)
 {
 	u32 i, n = strlen(prefix);
@@ -220,14 +251,7 @@ static bool marker(const char *prefix, u32 size, char value)
 	return found;
 }
 
-/* Taroko CCTL. Flush dirty cached aliases before populating KSEG1, invalidate
- * instructions after decompression. The RAM console itself runs uncached. */
-static void cctl(u32 bits)
-{
-	asm volatile(".set push\n.set noreorder\n"
-		     "mtc0 $0,$20\n nop\n mtc0 %0,$20\n nop\n nop\n.set pop"
-		     : : "r"(bits) : "memory");
-}
+#endif
 
 static int launch(int slot, const char *fs, u32 received)
 {
@@ -236,6 +260,9 @@ static int launch(int slot, const char *fs, u32 received)
 	bool ram = slot < 0;
 	SizeT out = size;
 	char name[32] = {0};
+#ifdef CONFIG_SATURN_BL33
+	ulong start = get_timer(0), crc_ms, unpack_ms;
+#endif
 
 	if (!len || (received && (received < len || (!ram && received != len))) ||
 	    !size || size > 0xf00000 || get_unaligned_le32(IMAGE + 73) ||
@@ -244,6 +271,9 @@ static int launch(int slot, const char *fs, u32 received)
 		puts("Invalid kernel header, length or CRC\n");
 		return -1;
 	}
+#ifdef CONFIG_SATURN_BL33
+	crc_ms = get_timer(start);
+#endif
 	if (!received) {
 		snprintf(name, sizeof(name), "Saturn-%c mtdblock%d%s",
 			 'A' + slot, slot ? 7 : 4, *fs == 'e' ? " erofs" : "");
@@ -272,16 +302,35 @@ static int launch(int slot, const char *fs, u32 received)
 		return -1;
 	}
 	puts("Checking Linux image...\n");
+#ifdef CONFIG_SATURN_BL33
+	start = get_timer(0);
+	if (lzmaBuffToBuffDecompress(KERNEL, &out, IMAGE + 64, len - 64) || out != size) {
+		puts("LZMA or kernel selector mismatch\n");
+		return -1;
+	}
+	unpack_ms = get_timer(start);
+	start = get_timer(0);
+	if (!selectors(size, received ? '?' : slot ? '7' : '4',
+		       received ? '?' : *fs == 'e' ? 'E' : 'S')) {
+#else
 	if (lzmaBuffToBuffDecompress(KERNEL, &out, IMAGE + 64, len - 64) ||
 	    out != size ||
 	    !marker("SATURN_MTDROOT=", size, received ? '?' : slot ? '7' : '4') ||
 	    !marker("SATURN_ROOTFS=", size, received ? '?' : *fs == 'e' ? 'E' : 'S')) {
+#endif
 		puts("LZMA or kernel selector mismatch\n");
 		return -1;
 	}
+#ifdef CONFIG_SATURN_BL33
+	printf("BL33 CRC %lu ms, LZMA %lu ms, selectors %lu ms\n",
+	       crc_ms, unpack_ms, get_timer(start));
+#endif
 	saturn_quiesce();
 	printf("Linux UHI entry=%08x fdt=82c00000\n", entry);
-	cctl(2);
+#ifdef CONFIG_SATURN_BL33
+	saturn_cctl(0x200);
+#endif
+	saturn_cctl(2);
 	((void (*)(int, u32, u32, u32))entry)(-2, 0x82c00000, 0, 0);
 	hang();
 }
@@ -303,7 +352,7 @@ static int slotboot(struct cmd_tbl *cmd, int flag, int argc, char *const argv[])
 		slot = -1;
 	else
 		return CMD_RET_USAGE;
-	cctl(0x200);
+	saturn_cctl(0x200);
 	if (network) {
 		if (saturn_fetch(3, argv + 1))
 			return CMD_RET_FAILURE;

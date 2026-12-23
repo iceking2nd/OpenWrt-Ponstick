@@ -14,7 +14,7 @@
 #include "regs.h"
 #include "boot.h"
 
-/* All static storage is relocated into the uncached KSEG1 window. */
+/* DMA descriptors and buffers must always use KSEG1. */
 struct ca_saturn_priv {
 	struct ca_tx_desc *tx_ring;
 	u32 tx_ring_dma, tx_wptr, epp_fifo_dma, rx_pool_dma;
@@ -25,11 +25,27 @@ struct ca_saturn_priv {
 };
 
 static struct ca_saturn_priv ni;
+#ifdef CONFIG_SATURN_BL33
+struct saturn_dma {
+	u32 rx_fifo[EPP_VOQ_COUNT][EPP_FIFO_BYTES / 4] __aligned(512);
+	u8 rx_pool[RX_BUF_COUNT][RX_BUF_SIZE] __aligned(2048);
+	struct ca_tx_desc tx_desc[TX_RING_SIZE] __aligned(512);
+	u32 tx_hdr[4] __aligned(128);
+	u8 tx_data[TX_BUF_SIZE] __aligned(128);
+};
+#define SATURN_DMA ((struct saturn_dma *)0xa3000000UL)
+#define fifo (SATURN_DMA->rx_fifo)
+#define pool (SATURN_DMA->rx_pool)
+#define ring (SATURN_DMA->tx_desc)
+#define header (SATURN_DMA->tx_hdr)
+#define frame (SATURN_DMA->tx_data)
+#else
 static u32 fifo[EPP_VOQ_COUNT][EPP_FIFO_BYTES / 4] __aligned(512);
 static u8 pool[RX_BUF_COUNT][RX_BUF_SIZE] __aligned(2048);
 static struct ca_tx_desc ring[TX_RING_SIZE] __aligned(512);
 static u32 header[4] __aligned(128);
 static u8 frame[TX_BUF_SIZE] __aligned(128);
+#endif
 static u8 packet[RX_BUF_SIZE] __aligned(128);
 
 static inline u32 physical(const void *ptr)
@@ -100,6 +116,10 @@ static int start(struct udevice *dev)
 	else if (speed && strcmp(speed, "10000"))
 		return -EINVAL;
 	if (!ni.initialized) {
+#ifdef CONFIG_SATURN_BL33
+		BUILD_BUG_ON(sizeof(*SATURN_DMA) > 0x80000);
+		memset(SATURN_DMA, 0, sizeof(*SATURN_DMA));
+#endif
 		ni.tx_ring = ring;
 		ni.tx_ring_dma = physical(ring);
 		ni.rx_pool_dma = physical(pool);

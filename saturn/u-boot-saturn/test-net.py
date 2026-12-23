@@ -144,7 +144,10 @@ def clock(m, addr, size, data):
 
 
 offset = image.index(bytes.fromhex('004802400800e003')) + 4
-for base in range(0xa3100000, 0xa3400000, 65536):
+bases = {0xa3100000}
+reloc_base = 0x83000000 if bl33 else 0xa3000000
+bases.update(range(reloc_base + 0x100000, reloc_base + 0x400000, 65536))
+for base in sorted(bases):
     m.hook_add(UC_HOOK_CODE, clock, begin=base + offset, end=base + offset)
 m.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, uart, begin=0x12224000, end=0x12224fff)
 
@@ -286,6 +289,8 @@ else:
     assert (unrelated | mask) not in resets
 if boot:
     if bl33:
+        if output.endswith(prompt):
+            assert 0x83300000 <= m.reg_read(UC_MIPS_REG_PC) < 0x83400000
         assert b'Hit any key to stop autoboot' in output
         assert b'Saturn-RAM>' not in output
         if boot.command == 'slotboot auto':

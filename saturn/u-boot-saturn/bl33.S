@@ -19,6 +19,12 @@ _start:
 	mtc0	zero, $9
 	mtc0	zero, $11
 
+	/* Drain the parent's dirty KSEG0 aliases before the KSEG1 copy. */
+	mtc0	zero, $20
+	li	t0, 0x200
+	mtc0	t0, $20
+	nop
+	nop
 	lui	t0, 0x8400
 	addiu	t0, t0, payload-_start
 	lui	t1, 0xa310
