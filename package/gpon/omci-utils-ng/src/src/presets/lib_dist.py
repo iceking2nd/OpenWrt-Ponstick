@@ -50,9 +50,10 @@ omcid; the loader's own rule, omcid_library.c is_text_key):
                                         or more takes those (one carrier: never both)
                          identify       [{on: {set: CLASS} | {create: CLASS}, while: "unidentified",
                                         as: {vendor: 4 characters | ""}, src}, …] — the requests beside OLT-G that identify the
-                                        OLT as the stock ONT does (1-8 rules, each request once, never OLT-G's Set: every model's
-                                        own rule), BESIDE the modes of the document that states them: a model's own beside its
-                                        own `modes`, a table document's beside its (identify_ok); an engine states its own
+                                        OLT as the stock ONT does (1-8 rules, each request once; OLT-G's own Set, every model's
+                                        rule at any time, as {on: {set: 131}, while: "unidentified"} alone), BESIDE the modes
+                                        of the document that states them: a model's own beside its own `modes`, a table
+                                        document's beside its (identify_ok); an engine states its own
                          tables         {"document": a table document of oem_tables/ (format oem-tables-1: the OUTPUT of the
                                         firmware's front end, checked by that tool), src}: its class set and class layouts
                                         (gen_oem_classes.py)
@@ -1054,7 +1055,8 @@ IDENT_MAX = 8   # the loader's OMCID_IDENT_MAX (omcid_persona.h)
 def identify_ok(what, rules, has_modes):
     """
     "unidentified" (optional), as: {vendor: 4 characters | "" (an OLT that names none)}, src}, BESIDE the document's own modes,
-    each request once (a second rule on it would never fire), never OLT-G's Set (every model's own rule) — the loader's rule
+    each request once (a second rule on it would never fire); OLT-G's Set is {on: {set: 131}, while: "unidentified"} with no `as`
+    (the Set names the vendor; a list without it reads OLT-G at any time) — the loader's rule
     (omcid_library.c identify_of). Refused otherwise"""
     if not has_modes:
         raise Refused("%s: identify beside no modes of its own (the document that states the modes states its rules)" % what)
@@ -1063,6 +1065,11 @@ def identify_ok(what, rules, has_modes):
     seen = set()
     for r in rules:
         on, as_ = (r.get("on"), r.get("as")) if isinstance(r, dict) else (None, None)
+        if on == {"set": 131}:
+            if {k for k in r if not is_text(k)} != {"on", "while"} or r["while"] != "unidentified":
+                raise Refused("%s: identify: a Set of OLT-G is {on: {set: 131}, while: \"unidentified\"}, no as (the Set names "
+                              "the vendor)" % what)
+            as_ = {"vendor": ""}
         if not isinstance(r, dict) or {k for k in r if not is_text(k)} - {"on", "while", "as"} or \
                 not isinstance(on, dict) or len(on) != 1 or set(on) - {"set", "create"} or \
                 not isinstance(as_, dict) or set(as_) != {"vendor"} or not isinstance(as_["vendor"], str) or \
@@ -1072,8 +1079,6 @@ def identify_ok(what, rules, has_modes):
         (act, cls), = on.items()
         if not isinstance(cls, int) or isinstance(cls, bool) or not 1 <= cls <= 65535:
             raise Refused("%s: identify: on's class is 1-65535" % what)
-        if (act, cls) == ("set", 131):
-            raise Refused("%s: identify: a Set of OLT-G identifies by the module's own rule, never a list's" % what)
         if (act, cls) in seen:
             raise Refused("%s: identify: two rules on %s %d (the second never fires)" % (what, act, cls))
         seen.add((act, cls))
@@ -1873,7 +1878,17 @@ def rows_compile(mid, m, names, pr=HERE, tpl=None):
         gown = list(r.get("get_own") or [])
         for a in gown:
             presented(a, "get_own")
-        if (gcommon or gbyid or gown) and not (over or (c in alone and isinstance(r["ids"], list))):
+        # the ANI-G of a model without a text: its line is the module's own, but an attribute the module reads live (the received
+        # level, the response time) and the stock ONT answers from its stored row is a shown value over it — of the attributes the
+        # OLT cannot write alone, so that the line stays the one statement of the others
+        line_get = c == 263 and not over and isinstance(r["ids"], list)
+        if line_get:
+            for a in sorted({a for v in [gcommon] + list(gbyid.values()) for a in v}):
+                said = olt_writes(c, a, ctx)
+                if said:
+                    raise Refused("%s get_values: attribute %d is one the OLT can write (%s) — the ANI-G's line states it" % (
+                        where, a, said))
+        if (gcommon or gbyid or gown) and not (over or line_get or (c in alone and isinstance(r["ids"], list))):
             raise Refused("%s: get_values on a row of a class whose instance the module does not hold — a Get value is a shown "
                           "value over the module's own instance (a class decoded in its ids alone, the UNI 11, the VEIP 329)" %
                           where)
@@ -1969,6 +1984,10 @@ def rows_compile(mid, m, names, pr=HERE, tpl=None):
                 else:
                     e.pop("named", None)
                 e.update(mr.id_values_compiled(ids, common, byid))
+                e.update(mr.id_values_compiled(ids, gcommon, gbyid, mr.GET_MEMBERS))
+                if gown:
+                    e["get_own"] = gown
+            elif line_get:
                 e.update(mr.id_values_compiled(ids, gcommon, gbyid, mr.GET_MEMBERS))
                 if gown:
                     e["get_own"] = gown
@@ -2760,14 +2779,14 @@ def lift(entry, model, why, engines=None, pr=HERE, mib_text=None):
     return dev, m, (ident_cells.fill(mib_text) if mib_text is not None else None)
 
 
-OVERLAY_KEYS = {"class", "name", "src", "note", "about", "evidence", "sources", "refuse", "get_values"}
+OVERLAY_KEYS = {"class", "name", "src", "note", "about", "evidence", "sources", "refuse", "get_values", "service"}
 
 
 def oem_expand(d, label=None, pr=HERE, tpl=None, omcc=None):
     """
     (gen_oem_classes.expand); a hand `classes` entry of such a class may carry only what the tables cannot (OVERLAY_KEYS:
-    `sources` [{n, source}] laid onto the attributes, `refuse`, `get_values` onto every variant) — Refused otherwise. omcc: the
-    masks are evaluated at it)"""
+    `sources` [{n, source}] laid onto the attributes, `refuse`, `get_values`, `service` onto every variant) — Refused
+    otherwise. omcc: the masks are evaluated at it)"""
     import gen_oem_classes
     ref = d.get("oem_tables")
     if ref is None:
@@ -2801,7 +2820,7 @@ def oem_expand(d, label=None, pr=HERE, tpl=None, omcc=None):
         for e in by[c]:
             if e.get("known") is False:
                 continue
-            for k in ("refuse", "get_values", "evidence"):
+            for k in ("refuse", "get_values", "service", "evidence"):
                 if k in h:
                     e[k] = h[k]
             for s in h.get("sources", []):

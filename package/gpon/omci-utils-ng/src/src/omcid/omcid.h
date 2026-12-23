@@ -438,7 +438,8 @@ struct me {
 	const struct me_class *cls;
 	u32 flags;                    /* ME-private provisioning state (OMCI_ME_F_*); 0 on create (memset) */
 	u8  data[OMCID_ME_DATA_MAX];  /* attribute store, laid out by the class's me_attr offsets */
-	u8  origin;                   /*@ TASKS #632 N1.0: who made it, OMCID_ORIGIN_* (the MIB's origin of the moment) */
+	u8  origin;
+	u16 held;                     /* the attributes (mask bits) the MIB build stored but kept from the hardware (omcid_me_hold) */
 };
 /*@ TASKS #632 N1.0 (DESIGN_N1_UBUS_API §3.3): the origin of the work in progress (struct mib.origin) — stamped into every ME
  * it creates (me.origin) and carried by each mib.change event. The ubus API names them (omcid_ubusapi.c g_origin_name). */
@@ -586,19 +587,11 @@ struct mib {
 
 	struct mib_lock lock;
 
-	/*@ ---- (framework, 2026-10-13; appended) ---- */
-	u16 copy_num_ext;      /* extended (dev-id 0x0B) MIB-upload-next commands the snapshot needs (stock2 ctx+1262) */
-	u64 copy_expire_ms;    /* the snapshot's 60-s clean timeout deadline (0 = none armed; stock2 timeout_event_add) */
-	bool reset_in_progress;/* stock2 ctx+1256: set/cleared by mib_reset, never read in stock2 (DATA) */
-	bool copy_failed;      /* the last snapshot aborted (stock2 mib_me_copy "can't fit" -1): no MIB-upload reply */
-	struct omci_ctx *ctx;  /* the context mib_init_ex built it with (NULL for mib_init): what mib_me_delete hands a
-	                        * class's shutdown_ex — stock2 has one context per daemon */
-	/*@ ---- TASKS #632 N1.0 (DESIGN_N1_UBUS_API §2.1 / §3.3; appended): THE GENERATION PAIR. gen = +1 at every MIB build
-	 * (the start, a rebuilding MIB reset of any origin, a re-registration's rebuild) and never goes back — mib_init_ex keeps
-	 * it across its memset; seq = 0 at each new gen, +1 at every operation that MAY store (omcid_mib_touch: the OLT's and
-	 * the injected frames' writing actions, the command pipe's and the API's ME writes, the internal attribute stores).
-	 * (gen, seq) names one MIB state: the ubus API's cache key, paging guard and event-gap detector. A superset by design: a
-	 * Set the ME refused still moves seq (a spurious "changed" costs a re-read; a missed one would serve a torn dump). */
+	u16 copy_num_ext;
+	u64 copy_expire_ms;
+	bool reset_in_progress;
+	bool copy_failed;      /* the last snapshot's copy failed: none is held, and a MIB upload takes one again */
+	struct omci_ctx *ctx;
 	u32 gen, seq;
 	u8  origin;            /* OMCID_ORIGIN_* of the work being done now (each caller sets it around its work) */
 	u8  reset_hint;        /* OMCID_RESET_BY_* for the next rebuild (0 = from origin) */
@@ -645,11 +638,12 @@ struct omcid_run {
 	 * template (unit tests, a ctx-less MIB) — the handler groups' default singletons stand in. */
 	int (*tmpl_load)(struct omci_ctx *ctx, struct mib *mib);
 	const char *tmpl_path;
-	/* stock2 omci_hook (0x40a5f0): system("/opt/lantiq/bin/omci_hook <what> <class> <instance>") for an INACTIVE ('*')
-	 * ME's init/update/shutdown. NULL = not called. */
+	/* told of an INACTIVE ('*') ME's init / update / shutdown, which no handler of its class sees. NULL = not called. */
 	void (*hook)(struct omci_ctx *ctx, const char *what, u16 class_id, u16 instance);
 	/* monotonic milliseconds (the MIB-upload snapshot timeout); NULL = no timeout armed */
 	u64 (*now_ms)(void);
+	/* called right before a start enables the PON line, never for a line that is up already (omcid_laser.h); NULL = nothing */
+	void (*before_line)(struct omci_ctx *ctx);
 };
 
 /* ============================================================== the omci_api context (4 fds) (DATA: SPEC_omci_api)
@@ -1131,8 +1125,16 @@ enum omci_result mib_me_default_init(struct omci_ctx *ctx, struct mib *mib, stru
 /* stock2 me_refresh 0x40b6a0: an active ME's update re-run on its own data with every valid attribute (inactive: the
  * omci_hook "update"). The lock/unlock walks of ONU-G / circuit pack / UNI-G use it. */
 enum omci_result omcid_me_refresh(struct omci_ctx *ctx, struct mib *mib, struct me *me);
-/* stock2 me_attr_get 0x40ad70: the whole ME read through every get handler (me_data_read), then attribute `attr` (size
- * bytes) copied out. 0, or -1 (no such attribute / wrong size). */
+/* A TEMPLATE NEVER TAKES THE MODULE AWAY FROM ITS OWNER. The router's LAN port is also the only way to the module's own pages, and
+ * a template (a shared profile, a file placed by hand, a model of an ONT that ships locked) may state a value that shuts it: an
+ * administrative lock, a loopback, a filter, a frame size nothing fits in. While the MIB is built such a value is STORED — the OLT
+ * reads what the original ONT shows — and the hardware gets the value that leaves the port open, so a lock the OLT had set before
+ * its MIB reset is lifted as by a template that says "unlocked". It stays so until somebody WRITES the attribute: a Set of the
+ * OLT's drives the hardware as ever, one that repeats the stored value too (omcid_me_changed).
+ * Called by the update hook of a class that has such attributes; `shuts` = those whose value in the image would shut the port: a
+ * build's creation holds them. Returns the ME's held attributes (me->held): the hook drives the open value for each. A writer
+ * clears those it writes before the hook runs, and puts them back when the hook fails. */
+u16 omcid_me_hold(const struct mib *mib, struct me *me, u16 shuts);
 int omcid_me_attr_get(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 attr, u8 *out, u32 size);
 /* stock2 me_data_read 0x40ab28: the whole ME through every getter into data[OMCID_ME_DATA_MAX] (omcid_mib.c) — THE
  * ACCESSOR: the model's bytes of a module-made companion laid after the getters. 0, or the class getter's

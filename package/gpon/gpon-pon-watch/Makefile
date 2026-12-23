@@ -38,11 +38,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gpon-pon-watch
 PKG_VERSION:=2.0
-PKG_RELEASE:=79
-# W1334 part G1b (the second reader): what the logger COMPILES IN from omci-utils-ng's staging files — the stripper, proc_spawn,
-# THE option validator with the registry (libomng_keys.a: a custom profile's report classes, every `uci show` value judged), the
-# identity decoder and the tables' headers. A change of any re-prepares and rebuilds this package (include/package.mk rdep over
-# PKG_FILE_DEPENDS): a registry change can no longer ship under an old logger. Gate 2ij (pkg_stale_check.py) reads this list
+PKG_RELEASE:=80
 PKG_FILE_DEPENDS:=$(STAGING_DIR)/usr/include/gpon_keys.h $(STAGING_DIR)/usr/include/omng_ident.h \
 	$(STAGING_DIR)/usr/include/profile_fields.h $(STAGING_DIR)/usr/include/omng_strip.h $(STAGING_DIR)/usr/include/omng_paths.h \
 	$(STAGING_DIR)/usr/include/omng_report.h \

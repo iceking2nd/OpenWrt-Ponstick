@@ -45,8 +45,9 @@ struct omci_mcc_flow_range {   /* stock mcc_mc_flow_range {cvid, svid, {da_s, da
  * monitor type, an ioctl's error, -4 no free entry). */
 int omci_mcc_vlan_mode_set(struct omci_ctx *ctx, u8 mode);                    /*@ stock mcc_vlan_mode_set @0x42bc64 */
 u8 omci_mcc_vlan_mode_get(void);   /* the mode last set (omcid_me_mcast.c's mode rule sets it again only on a change) */
-int omci_mcc_port_reset(struct omci_ctx *ctx, u16 me_id);                     /*@ @0x42bb9c */
-int omci_mcc_port_static_flow_create(struct omci_ctx *ctx, u16 me_id, const struct omci_mcc_flow *f);   /*@ @0x42b7b4 */
+void omci_mcc_ports_forget(struct omci_ctx *ctx);                           /* every port's groups: a MIB teardown */
+int omci_mcc_port_reset(struct omci_ctx *ctx, u16 me_id);
+int omci_mcc_port_static_flow_create(struct omci_ctx *ctx, u16 me_id, const struct omci_mcc_flow *f);
 int omci_mcc_port_static_flow_delete(struct omci_ctx *ctx, u16 me_id, const struct omci_mcc_flow *f);
 int omci_mcc_port_static_flow_range_delete(struct omci_ctx *ctx, u16 me_id, const struct omci_mcc_flow_range *r);
 int omci_mcc_port_dynamic_flow_range_delete(struct omci_ctx *ctx, u16 me_id, const struct omci_mcc_flow_range *r);
@@ -138,7 +139,7 @@ enum omci_mcc_bad {
 	OMCI_MCC_BAD_CHECKSUM,        /* an IPv4 header checksum error */
 	OMCI_MCC_BAD_NOT_IGMP,        /* not IGMP / MLD: an IP version other than 4 / 6, an IPv4 protocol other than IGMP, an IPv6
 				       * packet without an MLD message (another next header, an extension header the walk ends on) */
-	OMCI_MCC_BAD_SHORT,           /* a header runs past the frame */
+	OMCI_MCC_BAD_SHORT,           /* a header runs past the frame or its packet, or a message is cut short */
 	OMCI_MCC_BAD_TYPE,            /* an IGMP / ICMPv6 message type the core does not take (stats.last_type) */
 	OMCI_MCC_BAD_DIRECTION,       /* the wrong way: a query from the router's side, a report or leave from the OLT's, an IGMPv1
 				       * report (blocked everywhere) */

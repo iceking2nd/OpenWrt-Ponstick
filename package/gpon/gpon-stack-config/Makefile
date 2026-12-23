@@ -93,13 +93,16 @@ define Package/gpon-stack-config
 endef
 
 define Package/gpon-stack-config/description
-  The boot-time half of the Huawei clone: the GPON bring-up service /etc/init.d/gpon (S21; its early half gpon_early, S11 —
-  the code is omci-utils-ng's `config_onu boot`, the steps of stock2's chain in their order, run right after S20network since
-  #482), config_onu's procd service (S23 / K15: ONE Save & Apply transaction on a /etc/config/gpon, network or sfp_pins
-  change), omcid.sh (33) and load_ocal.sh (34), the OMCI MIB tables omcid selects between, the gpon optic
-  hotplug handler, our GPON uci-defaults, and the GPON UCI files. gpon's instance `eeprom` is the EEPROM monitor (reloaded on
-  an /etc/config/sfp_eeprom change); gpon_early makes the emulated EEPROM readable right after the driver loads (D22). The UCI
-  files are conffiles, so a provisioned identity / recovered goi_config survives sysupgrade. Deltas vs the donor: DEVIATIONS §G.
+  The module's boot-time configuration: the GPON bring-up service /etc/init.d/gpon (S13; its early half gpon_early, S11, ends with the laser's set-up —
+  the code is omci-utils-ng's `config_onu boot`), omcid.sh (14), config_onu's procd service
+  (S21 / K15: one transaction per Save & Apply on a /etc/config/gpon, network or sfp_pins change), the LCT address gpon_lct (21) and
+  load_ocal.sh (34), the OMCI MIB tables omcid selects between, the gpon optic hotplug handler, the GPON uci-defaults, and
+  the GPON UCI files. gpon's instance `eeprom` is the EEPROM monitor (reloaded on an /etc/config/sfp_eeprom change);
+  gpon_early makes the emulated EEPROM readable right after the driver loads. The UCI files are conffiles, so a
+  provisioned identity or a recovered goi_config survives sysupgrade.
+  The vendor's files it installs (the OMCI MIB templates, the optic defaults and tables and goiupgrade.conf) are not part
+  of this package's source or licence: scripts/fetch-vendor-files.py supplies them from a copy
+  of the module's original firmware.
 endef
 
 define Package/gpon-stack-config/conffiles

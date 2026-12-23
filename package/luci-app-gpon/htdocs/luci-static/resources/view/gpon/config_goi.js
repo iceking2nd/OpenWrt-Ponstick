@@ -129,7 +129,7 @@ function vGoi(section_id, value) {
 return view.extend({
 	load: function() {
 		return Promise.all([
-			uci.load('gpon'),
+			gpon.loadSettings(),
 			L.resolveDefault(gpon.callGoi(), {})
 		]);
 	},
@@ -209,7 +209,7 @@ return view.extend({
 			const kidsP = [ E('div', { 'class': 'gpon-goi-scroll' }, [ E('table', { 'class': 'gpon-goi-tbl' }, trs) ]),
 				E('p', { 'class': 'ppg-note' }, [ _('The laser sends a 1 brighter than a 0; the extinction ratio is how much brighter. Power levels 1 and 2 are the lower powers the OLT can request.') ]) ];
 			if (ign.length)
-				kidsP.push(gpon.notice('warn', E('p', {}, [ _('This unit\'s own targets (%s) are stored where the optics tool never looks, so the laser runs on the defaults above, as in the original firmware.')
+				kidsP.push(gpon.notice('warn', E('p', {}, [ _('This unit has transmit power targets of its own (%s), but they are stored where the optics tool does not read them. The laser therefore uses the defaults above, as it did with the original firmware.')
 					.format(Object.keys(own).sort().map(function(k) { return k + ' = ' + own[k] + ' µW'; }).join(', ')) ])));
 			kids.push(ppg.box(_('Laser power targets'), kidsP));
 		}
@@ -255,6 +255,8 @@ return view.extend({
 	},
 
 	render: function(data) {
+		if (!data[0])
+			return gpon.settingsNotice(this);
 		const goi = data[1] || {};
 		const present = !!goi.present;
 		let m, s, o;

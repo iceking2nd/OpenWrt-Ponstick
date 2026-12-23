@@ -1,22 +1,10 @@
 #!/bin/sh /etc/rc.common
-# #CLONE-DELTA(native bring-up) — OURS (TASKS #657 step B; W884 §4.1-§4.3, W888, W898; DEVIATIONS §G "native bring-up").
-# The GPON bring-up that recover_goi.sh, omci_memory, config_onu's start, optic.sh, onu.sh, sfp_eeprom.sh, pin_cfg.sh, lan.sh,
-# lct.sh and lan_link_mode did (S21-S30): the same driver calls, arguments and order, run by `config_onu boot` (omci-utils-ng
-# src/config_onu/boot/; each step in its own forked child, as each script was its own process). Its early half is
-# /etc/init.d/gpon_early (S11).
-#   boot()       `config_onu boot chain` (recover_goi, omci_memory, config_onu init, optic, onu — the EEPROM is set up by
-#                gpon_early, or by its monitor in omci_ngd when that loaded nothing: W1291 removed the chain's reload), then
-#                service_started's `config_onu boot lan` (pin_cfg, lan, lct, lan_link_mode)
-#   start / restart  nothing more: the bring-up runs at boot only (GPON_BOOT), never again on a live line
-# The EEPROM monitor (`sfp_i2c -a`, sfp_eeprom.sh's procd instance, D21) was this service's instance `eeprom` until TASKS #657 C6
-# (W933): it is a module of omci_ngd now (/etc/init.d/omci_ngd, S21 right after this script; its sfp_reload / sfp_debug /
-# sfp_peek are this script's old reload / debug / peek).
-# NOT here (W898 F9): the Save & Apply triggers and `reload` stay /etc/init.d/config_onu's (S23, its own procd service), so
-# stopping or disabling this service in System → Startup never removes Save & Apply; config_onu's K15 stop is unchanged too.
-# `1000>&-` (W898 F7): procd's lock on this service (fd 1000, taken by rc.common before boot()) is not handed to config_onu and
-# its children — a child left running must never hold the lock every later `/etc/init.d/gpon …` waits for.
-# `--at-boot` (W898 F8): `config_onu boot` refuses a hardware stage without it (or --force, by hand).
-START=21
+# SPDX-License-Identifier: GPL-2.0-only
+
+# START=13: before everything the PON line does not need. omcid (omcid.sh, 14) starts right after this script; the firewall (19),
+# the network service (20), the LCT address (gpon_lct, 21) and the daemons follow. So nothing here may ask the network service
+# for anything: it does not run yet.
+START=13
 USE_PROCD=1
 
 CO=config_onu

@@ -408,6 +408,7 @@ static u8 apply(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *
 		u16 *vexec)
 {
 	const struct me_class *cls = me->cls;
+	u16 held = me->held;
 	*exec = 0;
 	/*@ DATA: is_data_updated false -> result 0, no me_update (@0x429f40-0x429f60). The framework's omcid_me_changed is that
 	 * function (0x40af44): a TABLE attribute always counts as changed (@0x40af90) — a re-sent identical row still reaches
@@ -429,11 +430,13 @@ static u8 apply(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *
 			return OMCI_MR_PARAM_ERR;
 		}
 	}
+	me->held &= (u16)~mask;
 	/* me_update with the staged image: a class's update_ex (the framework hook, omcid.h) or the table framework's own */
 	if (cls->update_ex ? cls->update_ex(ctx, mib, me, stage, mask) != OMCI_MR_OK
 			   : (cls->tbl && cls->tbl->update && cls->tbl->update(ctx, mib, me, stage, mask) != 0)) {
-		*exec = mask;                   /*@ DATA: `sh s1,0(a1)` @0x42a03e — the whole Set mask */
-		return OMCI_MR_PARAM_ERR;       /*@ DATA: result 3 @0x42a032; the memcpy below is skipped */
+		me->held = held;
+		*exec = mask;
+		return OMCI_MR_PARAM_ERR;
 	}
 	memcpy(me->data, stage, OMCID_ME_DATA_MAX);
 	return OMCI_MR_OK;

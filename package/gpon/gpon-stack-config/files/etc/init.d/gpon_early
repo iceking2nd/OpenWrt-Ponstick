@@ -10,10 +10,12 @@
 # boot() only: a manual `start` does nothing (it would reload the EEPROM under a running monitor).
 START=11
 
-# `--at-boot`: `config_onu boot` refuses a hardware stage without it (W898 F8); `1000>&-` as in /etc/init.d/gpon (W898 F7)
+# The laser's set-up (`boot optic`) comes right after it, before the log daemon and everything else: its calibration then takes
+# over three seconds in the driver, and the PON line waits for it. With this script disabled, /etc/init.d/gpon runs that stage.
 boot() {
 	[ -x /usr/sbin/sfp_hw_a0 ] && /usr/sbin/sfp_hw_a0
 	config_onu boot early --at-boot 1000>&-
+	config_onu boot optic --at-boot 1000>&-
 }
 
 start() {

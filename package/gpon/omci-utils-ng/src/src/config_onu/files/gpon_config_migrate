@@ -440,98 +440,23 @@ uni_default() {
 	return 0
 }
 
-# ---- 9. the identity settings r684 reset (THE TABLE, above). An OPTION row whose option is present: its value into the record
-#   IDENTITY_RECORD — one line per value, six TAB-separated fields kind · label · was_on · now · place · value (was_on, now and
-#   place the row's; the value as uci holds it, whole — every field escaped by rec_esc below; a list one line per item, in
-#   order) — then the option deleted (changed gpon). No released image wrote this record (r682, the last release, has no row
-#   9), so its reader takes six fields and nothing else. A PROFILE row: every profile an older image installed in its directory (a name x_NAME with any of x_NAME.json /
-#   .ini / .use) — one line each, label = the profile's own (its document's device.label; its name when it has none), value =
-#   its document's file name (else the first file it has) — and its files removed AFTER the configuration's commit (the end of
-#   the table: identity_files), the document last, so that a power cut leaves either the same profile to list again or none.
-#   The conditional row (gpon.onu.persona) only while it names a profile of this run. A CARRY row (THE CARRY, above): an option
-#   row whose value, when the older image had it in force, is one record line of kind `carried` and, after the deletes and in
-#   the same commit, the item COORD=VALUE of CARRY_SECTION's `list cell` — the section made once (type profile, label
-#   CARRY_LABEL, base the model in force) and gpon.onu.persona naming it; otherwise a line of kind option, as any row. Then ONE
-#   line naming the reset rows' labels (the table's, a profile row's included — never a profile's own label, never a value; a
-#   carry row that was not kept with its reason) and ONE naming the kept ones. The record: root's, 0600 (created
-#   under umask 077 at a temporary name beside it, renamed; a temporary an interrupted run left is removed first); its lines
-#   for OTHER settings kept byte for byte, a setting's own replaced (a setting = kind + label: one option, one profile; a carry
-#   row's label under either kind, option or carried); a run
-#   that removes nothing writes nothing; nothing is deleted or removed unless the record was written. Nothing reads a value for
-#   its meaning (not a converter). `omng config_onu notice` reads the record out and --dismiss removes it; /etc/omci-ng is kept
-#   by sysupgrade and is in the owner's own backup, in no report.
-IDENTITY_RECORD=/etc/omci-ng/identity_reset
-IDENTITY_FILES=""
-# THE CARRY's custom profile: its section (u_ + 1 to 22 of a-z, 0-9, _: gpon_keys.h's custom-profile name) and its label (the
-# pages show a custom profile by it). Never a section the owner has: a carry runs only on a configuration that holds no custom
-# profile at all (carry_era)
-CARRY_SECTION=u_kept
-CARRY_LABEL='Kept at the upgrade'
-CARRY_NOT_IN_USE='its value was not in use'
-# THE RECORD'S ONE ESCAPE RULE (its reader: config_onu.c notice_unesc; the vectors both are tested on:
-# test/record_escape.json): a field holds any byte but NUL — a backslash, a TAB, a newline and a carriage return are written as
-# the two characters \\ \t \n \r (libuci keeps a value holding a newline, so a raw one would split the line). rec_esc TEXT sets
-# esc to TEXT escaped, the backslash first; tab, nl and cr are the caller's (no fork per value)
-rec_esc() {
-	local bs='\'
-	esc=${1//"$bs"/"$bs$bs"}
-	esc=${esc//"$tab"/"${bs}t"}
-	esc=${esc//"$nl"/"${bs}n"}
-	esc=${esc//"$cr"/"${bs}r"}
-}
-# carry_era: 1 when the configuration is one custom profiles exist on (a section of type profile or named u_…, or
-# gpon.onu.persona a u_ name) — a carry row's option was read by nothing there, so its value was not in force
-carry_era() {
-	case "$(uci -q get gpon.onu.persona)" in u_*) return 0 ;; esac
-	uci -q show gpon | grep -q -e '^gpon\.u_[^.=]*=' -e '^gpon\.[^.=]*=profile$'
-}
-identity_reset() {
-	local tab nl cr esc kind opt label was now place k l item shown dir f n v PL lines="" labels="" own="" opts="" names="" rm=""
-	local tmp
-	local rk era=0 carry="" kept="" base
-	tab=$(printf '\t')
-	cr=$(printf '\r')
-	nl='
-'
-	rm -f "$IDENTITY_RECORD".tmp*      # (a temporary an interrupted run left: the record is renamed into place whole, or not at all)
-	carry_era && era=1
-	# the profiles first — the conditional row asks which names this run removes: "DIR/x_NAME" a line
-	while IFS="$tab" read -r kind opt label was now place; do
-		[ "$kind" = profile ] || continue
-		for f in "/etc/omci-ng/$opt"/x_*.json "/etc/omci-ng/$opt"/x_*.ini "/etc/omci-ng/$opt"/x_*.use; do
-			[ -f "$f" ] || continue
-			n=${f##*/}
-			n=$opt/${n%.*}
-			case "$nl$names" in *"$nl$n$nl"*) ;; *) names="$names$n$nl" ;; esac
-		done
-	done <<EOF
-$IDENTITY_RESET
-EOF
-	while IFS="$tab" read -r kind opt label was now place; do
-		rec_esc "$was"; k=$esc
-		rec_esc "$now"; k="$k$tab$esc"
-		rec_esc "$place"; k="$k$tab$esc"              # (was_on TAB now TAB place: the row's; every line of it ends so, then its value)
-		rk=option
-		case "$kind" in
-		option|carry:*)
-			shown=$(uci -q show "gpon.onu.$opt") || continue
-			# `uci show` single-quotes the value and every list item ('…', a quote inside as '\''), so `set --` of it gives the
-			# items back byte for byte and expands nothing (uci's `get -d` would print a list item holding a blank quoted)
-			eval "set -- ${shown#*=}"
-			# THE CONDITIONAL ROW: gpon.onu.persona is a live option — it goes only while it names a profile this run removes
-			if [ "$opt" = persona ]; then
-				case "$nl$names" in *"/$1$nl"*) ;; *) continue ;; esac
-			fi
-			rec_esc "$label"
-			case "$kind" in
-			carry:*)
-				# THE CARRY: kept when it was in force — one value, before custom profiles, taken by THE validator as the cell's
-				# item (the value is never read here otherwise)
-				own="$own${nl}option$tab$esc${nl}carried$tab$esc"
-				if [ "$era" = 0 ] && [ "$#" = 1 ] && printf 'gpon.%s.cell=%s=%s\n' "$CARRY_SECTION" "${kind#carry:}" "$1" |
-					/usr/sbin/omng config_onu key_check >/dev/null 2>&1; then
-					rk=carried
-					carry="$carry${kind#carry:}=$1$nl"
+host_link() {
+	# (without the section onu, and without ploam and gpe, which every original firmware's file has, it is no configuration: empty, the
+	# zeros of a write that did not end, or one of these with another section — nothing is added to it, so the start still sees that)
+	has gpon.onu || has gpon.ploam || has gpon.gpe || return 0
+	has gpon.onu.host_link && return 0
+	sg=$(/usr/sbin/fw_printenv -n sgmii_mode 2>/dev/null)
+	sg=${sg%%=*}
+	case "$sg" in
+		1|3|4|sgmii|serdes|serdes_noaneg)
+			if [ -z "$(uci -q get sfp_eeprom.default.a0_br_nominal)" ]; then
+				if uci -q set sfp_eeprom.default.a0_br_nominal=factory; then
+					changed sfp_eeprom
+					omng_say config_onu "U-Boot's sgmii_mode ($sg) is no longer read: the EEPROM keeps showing the router the speed it showed (sfp_eeprom.default.a0_br_nominal factory), and the link speed to the router stays automatic."
+				else
+					# (the choice is not stored either: the next upgrade or restore tries again)
+					failed "keep the EEPROM speed U-Boot's sgmii_mode showed (sfp_eeprom.default.a0_br_nominal factory)"
+					return 0
 				fi
 				;;
 			esac

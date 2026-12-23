@@ -14,11 +14,7 @@ PKG_NAME:=gpon_onu_drv
 # PKG_VERSION names build_dir's gpon_onu_drv-4.5.0 directory, the path every tool reads: keep it.
 PKG_VERSION:=4.5.0
 PKG_RELEASE:=108
-# The DRIVER BUILD TAG (user, 2026-10-07): the image revision in which THIS driver's source last changed. Written into
-# pp_driver_rev.h at prepare time, printed after the 7.5.1 banner and as modinfo `peterpon=` (#FAITHFUL-DEVIATION(driver build
-# tag), DEVIATIONS §B). port_scoping/scripts/driver_rev.py (gate 2jr) fails a build whose driver source changed while this did
-# not — bump it to the new image's label with `driver_rev.py --record <label>`, never by hand.
-PP_DRIVER_REV:=r704
+PP_DRIVER_REV:=r706
 
 PKG_MAINTAINER:=Peter Pon <336728588+metal-stress@users.noreply.github.com>
 PKG_LICENSE:=BSD-2-Clause-Patent GPL-2.0

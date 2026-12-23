@@ -39,9 +39,6 @@ static const struct ag_opt AGO_live[] = {
 	{ "--from-ms", AGO_STR, 0, 0 },
 	{ "--metrics", AGO_STR, 0, 0 },
 };
-static const struct ag_opt AGO_get[] = {
-	{ "--read-clears", AGO_FLAG, 0, 0 },
-};
 static const struct ag_opt AGO_history[] = {
 	{ "--last", AGO_U32, 1, 1000 },
 	{ "--id", AGO_STR, 0, 0 },
@@ -233,6 +230,7 @@ static const struct ag_read AG_READS[] = {
  * comes from — a file's src is its path, derived from file (NULL here) */
 struct ag_doc { const char *name, *file, *src; };
 static const struct ag_doc AG_DOCS[] = {
+	{ "uboot_env", "uboot_env", NULL },
 	{ "cred_change", "cred_change", NULL },
 	{ "monitor", "monitor", NULL },
 	{ "sfp_i2c", "sfp_i2c", NULL },
@@ -282,10 +280,10 @@ static const struct ag_verb VERBS[] = {
 	{ "events", "[--since C] [--wait S] [--kinds K,...] [--max N] [--json]", false, false, false, AGO_events, ARRAY_LEN(AGO_events) },
 	{ "trace", "[--since C] [--last N] [--from-ms MS] [--to-ms TEXT] [--seq TEXT] [--class TEXT] [--action TEXT] [--dir up|down] [--raw] [--summary] [--wait S] [--json]", false, false, false, AGO_trace, ARRAY_LEN(AGO_trace) },
 	{ "live", "[--since C] [--last N] [--from-ms MS] [--metrics LIST] [--json]", false, false, false, AGO_live, ARRAY_LEN(AGO_live) },
-	{ "get", "TARGET... [--read-clears] [--json]", false, false, false, AGO_get, ARRAY_LEN(AGO_get) },
+	{ "get", "TARGET... [--json]", false, false, false, NULL, 0 },
 	{ "history", "[--last N] [--id EID] [--json]", false, false, false, AGO_history, ARRAY_LEN(AGO_history) },
 	{ "report", "[--wait S] [--json]", false, false, false, AGO_report, ARRAY_LEN(AGO_report) },
-	{ "issue", "--symptom TEXT [--kind bug|feature] [--last N] [--wait S] [--submit] [--accept-one-way=github] [--country TEXT] [--isp TEXT] [--ont TEXT] [--olt-maker TEXT] [--json]", false, false, false, AGO_issue, ARRAY_LEN(AGO_issue) },
+	{ "issue", "--symptom TEXT [--kind bug|feature] [--last N] [--wait S] [--submit] [--accept-one-way=github] [--country TEXT] [--isp TEXT] [--ont TEXT] [--olt-maker TEXT] [--json]", true, false, false, AGO_issue, ARRAY_LEN(AGO_issue) },
 	{ "inspect", "-- PROGRAM ARGS... [--timeout S] [--json]", false, false, false, AGO_inspect, ARRAY_LEN(AGO_inspect) },
 	{ "wait", "--until TEXT [--timeout S] [--json]", false, false, false, AGO_wait, ARRAY_LEN(AGO_wait) },
 	{ "telemetry", "[--json]", false, false, false, NULL, 0 },

@@ -138,6 +138,8 @@ _('For an OLT that requests serial numbers but never registers the module: the t
 _('Discovery power stepping');
 _('The line never gets past Registered: the OLT asks for the serial number but never accepts the module.');
 _('Until an ONU-ID is assigned, steps the launch power full, -3 dB and -6 dB every 10 serial number responses.');
+// gpon.onu.power_level
+_('The OLT can ask the module to transmit at a lower power. Switch this on to keep normal power. Off by default.');
 // gpon.onu.start_offset
 _('Operators\' equipment places this module\'s upstream data in one of two ways.\nAutomatic (default): when the OLT\'s grants are being refused, the module adapts its upstream timing by itself.\nAs the original firmware: only when the OLT restarts the module\'s registration.\nAlways with the header offset / Always without an offset: force one timing; use one only if Automatic does not find the right timing by itself.\nApplied immediately on Save & Apply.');
 _('Upstream grant timing');
@@ -146,7 +148,14 @@ _('Forces the BW-map start offset scheme (with the header offset, without an off
 // gpon.onu.start_offset_learn
 _('The module remembers the upstream timing that worked with this OLT and starts with it at the next start; it then keeps checking and changes it by itself if the OLT needs another.\nOff: every start begins as the original firmware does.\nTaken at the next start.');
 // gpon.onu.pon_load_sweep
-_('The fibre to this home is shared with other homes.\nOn: the module measures how busy the whole fibre is downstream. To do it, its chip briefly accepts the other homes\' traffic as well, a small part at a time, counts it and discards it at once: that traffic is never read, kept or passed on, and only one total figure remains. A safety check watches the measurement and switches it off by itself at the first sign that it could disturb this home\'s own service; it then stays off until the option is switched off and on again or the module restarts.\nOff (default): this module\'s own traffic, the shared TV and the upstream are still measured. Applied immediately on Save & Apply.');
+_('The fibre to this home is shared with other homes.\nOn: the module measures how busy the whole fibre is downstream. To do so, its chip briefly accepts the other homes\' traffic as well, a small part at a time, counts it and discards it immediately: that traffic is never read, kept or passed on, and only one total figure remains. A safety check switches the measurement off automatically at the first sign that it could disturb this home\'s own service; it then stays off until the option is switched off and on again or the module restarts.\nOff (default): this module\'s own traffic, the shared TV and the upstream are still measured. Applied immediately on Save & Apply.');
+// gpon.onu.us_pause
+_('Automatic uses it when the link to the router runs at 2.5 Gbit/s. It has an effect when the router accepts PAUSE frames (flow control) on the port the module is in. The module asks for that when the link is negotiated, and a router that offers it switches it on by itself. Where the router declines, or the link is not negotiated and the router ignores the frames, PAUSE reception has to be switched on at the router.\nOn a 1 Gbit/s link choose On only if the line\'s download speed is not above 1 Gbit/s: a faster download would fill the module\'s memory too and hold the router back.\nChoose Off if the router\'s link becomes unstable.');
+_('Hold the router back when the upload queue fills');
+_('Uploads to far servers are much slower than to near ones.');
+_('The module\'s upload queue is short. When the module\'s packet memory fills, it sends the router Ethernet PAUSE frames, so the router holds the packets instead of the module dropping them.');
+// gpon.onu.line
+_('The module leaves the PON as if the fibre were unplugged: the laser is off and there is no service until this switch is turned off.');
 // gpon.onu.host_shaper
 _('The operator can reach the module itself over the fibre on a management VLAN (for example for TR-069). The original firmware limited that path to 512 kbit/s; this module does not by default.\nOn: the two values below limit it.\nThe router\'s internet, TV and voice never take this path, nor do this page and SSH from the router. Applied immediately on Save & Apply.');
 // gpon.onu.host_shaper_rate
@@ -188,7 +197,7 @@ _('A second IPv4 address to ping. The LAN port is restarted only when BOTH track
 // gpon.onu.disable_sigstatus
 _('Switches off the fibre-loss check, and with it "Restore Defaults After 5 Signal Losses"; switching it off also cancels a restore that is waiting. Off by default (the check runs).');
 // gpon.onu.los_restore
-_('After 5 losses of the fibre signal within the window below, once the signal has been back for 10 seconds, the module restores the default settings and reboots: the address returns to 192.168.1.10 (with the default netmask and gateway) and the root password is removed; the module keeps its MAC address. A new loss during those 10 seconds, or switching the fibre-loss check off, cancels it. Off by default.');
+_('After 5 fibre signal losses within the window below, the signal must return for 10 seconds. The module then restores the defaults and reboots. Another loss during those 10 seconds or disabling the fibre-loss check cancels the restore. The module\'s address and netmask return to the defaults, and its gateway is removed. The root password is removed. The module keeps its MAC address. Off by default.');
 // gpon.onu.los_restore_window
 _('The 5 losses must fall within this many seconds, and the signal must be back before this time, counted from the first of them, has passed. 10-86400; default 600 (10 minutes). Read by the monitor service.');
 // gpon.onu.cop_reboot

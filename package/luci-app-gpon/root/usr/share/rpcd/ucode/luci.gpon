@@ -659,6 +659,23 @@ function status_live() {
 }
 // STATUS-LIVE-END
 
+// the PON line held down because /etc/config/gpon could not be used at the start (config_onu's record, RAM: one line of three
+// tab-separated fields) -> { state: 'unread' (still not usable) | 'restart' (corrected and applied, `why` = the options only a
+// start reads), line: the file's line the parser stopped at, or null, why } or null (not held)
+function settings_held() {
+	const t = readfile('/var/run/omci-ng/line_hold.settings');
+	if (type(t) != 'string')
+		return null;
+	const f = split(rtrim(t, '\n'), '\t', 3);
+	return { state: f[0], line: +(f[1] ?? 0) || null, why: f[2] ?? '' };
+}
+
+// the PON line held down for gpon.onu.failsafe_delay (config_onu's record: the uptime in ms at which it ends) -> { left_s } or null
+function failsafe_held() {
+	const t = readfile('/var/run/omci-ng/line_hold.failsafe');
+	return type(t) == 'string' ? { left_s: max(0, int(+t / 1000 - mono())) } : null;
+}
+
 let status_cache = null, status_ts = 0;
 
 // the PLOAM state: the fresh sample's (status_live's p group), else `onu ploamsg` — status() and omcid_state
@@ -676,6 +693,7 @@ function status() {
 	const ot = lv.o ? '' : exec_argv(OTOP, [ '-b', '-g', 's' ], { secs: 5 }).out;
 	const si = static_info();
 	const sl = slot_names();
+	const ud = jparse(readfile(LIVE_DIR + '/uboot_env.json')), ue = (type(ud) == 'object') ? ud.uboot_env : null;
 
 	status_cache = {
 		ploam_state: ps,
@@ -684,7 +702,12 @@ function status() {
 		laser_temp_k: lv.o ? lv.o.laser_temp_k : num(/laser temperature[^\n]*[ \t]([0-9]+)K/, ot),
 		reboot_nono5: tmpnum('/tmp/reboottrynum'),
 		active_bank: sl.flash ? sl.current : 'ram',
-		iop_version: si.iop_version
+		iop_version: si.iop_version,
+		// the boot loader settings' two copies (uboot_env.json): its state and how many copies the board keeps; null = not known
+		boot_settings: (type(ue) == 'object') ? { state: ue.state, copies: (type(ue.copies) == 'array') ? length(ue.copies) : null } : null,
+		line_down: trim(readfile('/sys/module/mod_onu/parameters/pon_line') ?? '') == 'off',
+		settings_held: settings_held(),
+		failsafe_held: failsafe_held()
 	};
 	if (status_cache.rx_power) status_cache.rx_power = trim(status_cache.rx_power);
 	status_ts = now;
@@ -961,12 +984,83 @@ function doc_cache_drop() {
 }
 // DOC-CACHE-END
 
-// OMCID-PROC: the running omcid and its status document — ONE reader of each (W909, W903 F9: omcid.json was read four ways under
-// four names and the omcid pid found three ways). Defined BEFORE every caller (info, identity, the apply glue, the rules /
-// assist / olt-requests / qos blocks): ucode resolves a name when it COMPILES the function that uses it, so a call above a later
-// top-level `function` compiles as a global lookup and throws "access to undeclared variable" when it runs (W806, 2026-10-18;
-// port_scoping/scripts/ucode_forward_ref_check.py).
-// OMCID-PATHS BEGIN (the sandboxes of luci_rules_check.py, luci_local_render.py and luci_versioned_reads_check.py rewrite these)
+// RPC-CACHE-BEGIN
+// An answer that is a pure function of FILES is kept as TEXT in a private tmpfs directory (owned by this process's user, mode
+// 0700; each file 0600), under the identity of those files and of this plugin's own file (its code computed the answer): path,
+// inode, size and mtime — a stat each, no checksum. It outlives this process (rpcd restarts, HEAVY-IDLE sweeps) and goes with the
+// boot. Nothing parsed is kept in this process: a hit is the file's text, parsed by the caller or handed to the page as text.
+// Never kept here: an identity, credential, calibration or other value of this unit — each caller names its inputs, and none is
+// such a value. A file is its key's line, then the text.
+//   rpc_cache_key(paths)        -> the key of this plugin and those files ("<path> <inode>/<size>/<mtime>;" each, "<path> -;"
+//                               for a missing one)
+//   rpc_cache_get(name)         -> { key, text } stored under name, or null
+//   rpc_cache_put(name, key, t) stores t (nothing while the directory is not this process's private one: answers stay right)
+//   rpc_cache_drop(name)        removes it
+//   rpc_cache_text(name, paths, make) -> the text stored for those files, else make()'s (a text, or null: nothing stored);
+//                               stored only when the files did not change while make() ran
+// RPC-CACHE-PATHS BEGIN
+const RPC_CACHE_DIR = '/tmp/luci-gpon-rpc';
+// RPC-CACHE-PATHS END
+
+function rpc_cache_dir() {
+	let st = lstat(RPC_CACHE_DIR);
+	if (!st && mkdir(RPC_CACHE_DIR, 0o700))
+		st = lstat(RPC_CACHE_DIR);
+	const me = stat('/proc/self');
+	return (st && me && st.type == 'directory' && st.uid == me.uid && (st.mode & 0o777) == 0o700) ? RPC_CACHE_DIR : null;
+}
+
+const RPC_CACHE_SELF = sourcepath(0);
+function rpc_cache_key(paths) {
+	let k = '';
+	for (let p in [ RPC_CACHE_SELF, ...paths ]) {
+		const st = stat(p);
+		k += st ? sprintf('%s %d/%d/%d;', p, st.inode, st.size, st.mtime) : p + ' -;';
+	}
+	return k;
+}
+
+function rpc_cache_get(name) {
+	const d = rpc_cache_dir();
+	const t = d ? readfile(d + '/' + name) : null;
+	const i = (type(t) == 'string') ? index(t, '\n') : -1;
+	return (i >= 0) ? { key: substr(t, 0, i), text: substr(t, i + 1) } : null;
+}
+
+function rpc_cache_put(name, key, text) {
+	const d = rpc_cache_dir();
+	if (!d || type(text) != 'string' || index(key, '\n') >= 0)
+		return;
+	// (written under a name of this process, then renamed over the old one: a reader sees a whole file or none)
+	const p = d + '/' + name, tmp = p + '.' + split(readfile('/proc/self/stat') ?? '0', ' ')[0] + '.new';
+	unlink(tmp);
+	const f = open(tmp, 'wx', 0o600);
+	if (!f)
+		return;
+	const t = key + '\n' + text, w = f.write(t), closed = f.close();
+	if (w != length(t) || !closed || !rename(tmp, p))
+		unlink(tmp);
+}
+
+function rpc_cache_drop(name) {
+	const d = rpc_cache_dir();
+	if (d)
+		unlink(d + '/' + name);
+}
+
+function rpc_cache_text(name, paths, make) {
+	const key = rpc_cache_key(paths);
+	const c = rpc_cache_get(name);
+	if (c && c.key === key)
+		return c.text;
+	const t = make();
+	if (type(t) == 'string' && rpc_cache_key(paths) === key)
+		rpc_cache_put(name, key, t);
+	return t;
+}
+// RPC-CACHE-END
+
+// OMCID-PATHS BEGIN
 const OMCID_BIN = BIN_OMCID;
 const OMCID_JSON = '/var/run/omci-ng/omcid.json';
 const OMCID_PROC = '/proc';
@@ -1623,6 +1717,7 @@ function key_forms() {
 const ASSIST_LIB = '/usr/share/omci-ng/assist';
 const ASSIST_ROOT = null;
 const ASSIST_TRACE_CLI = '/usr/sbin/omci_trace';
+const ASSIST_TRACE_LOG = '/var/run/omci-ng/omci.log';
 const ASSIST_TMP = '/tmp';
 const ASSIST_UCI_DIR = null;
 const ASSIST_UCI_SAVEDIR = null;
@@ -1674,11 +1769,8 @@ function assist_values_error(v) {
 }
 
 // 'text' (default) or 'json' -> the omci_trace argv; anything else -> null
-function assist_trace_args(format, last, mask) {
+function assist_trace_args(format, last) {
 	const a = [];
-	// #531: the page reads the recording in full; `mask: true` = the "for sharing" text form (omci_trace --mask, D12)
-	if (mask === true)
-		push(a, '--mask');
 	if (format == null || format === 'text')
 		;
 	else if (format === 'json')
@@ -1834,15 +1926,30 @@ function olt_asked_get() {
 	return { error: 'not_available', detail: 'the OLT has asked nothing yet, or the GPON service has not recorded it (' + why + ')' };
 }
 
-function trace_get(format, last, mask) {
-	const args = assist_trace_args(format, last, mask);
-	if (args == null)
-		return { error: 'bad_args', detail: 'format must be "text" or "json", last 1-100000' };
+// the recording to give away: what the logger's report made without personal data would hold of it, as text or as a pcap file
+function trace_share(pcap) {
 	const tmp = tmp_new(ASSIST_TMP, 'assist');
-	const r = exec_argv(ASSIST_TRACE_CLI, args, { secs: 15, err: tmp ? tmp + '/stderr' : null });
+	const r = exec_argv(PW_BIN, [ '--scrub-omci', ASSIST_TRACE_LOG, ...(pcap ? [ '--pcap' ] : []) ], { secs: 15, err: tmp ? tmp + '/stderr' : null });
 	tmp_free(tmp);
-	if (r.rc != 0)                        // omci_trace rc 2 = no recording / not one (P1's BROKEN PROBE): 'no_ring'
-		return { error: (r.rc == 2) ? 'no_ring' : 'failed', what: ASSIST_TRACE_CLI, rc: r.rc, detail: substr(r.err || sprintf('rc %d', r.rc), 0, 400) };
+	if (r.rc == 2 && index(r.err, '(exit 2)') >= 0)
+		r.err = 'no OMCI recording (is omcid running?)';
+	return r;
+}
+
+function trace_get(format, last, mask) {
+	const args = assist_trace_args(format, last);
+	if (args == null || (mask === true && (format === 'json' || last != null)))
+		return { error: 'bad_args', detail: 'format must be "text" or "json", last 1-100000; mask: the whole text only' };
+	let r;
+	if (mask === true) {
+		r = trace_share(false);
+	} else {
+		const tmp = tmp_new(ASSIST_TMP, 'assist');
+		r = exec_argv(ASSIST_TRACE_CLI, args, { secs: 15, err: tmp ? tmp + '/stderr' : null });
+		tmp_free(tmp);
+	}
+	if (r.rc != 0)                        // omci_trace rc 2 = no recording / not one (its 'nothing measured' answer): 'no_ring'
+		return { error: (r.rc == 2) ? 'no_ring' : 'failed', what: (mask === true) ? PW_BIN : ASSIST_TRACE_CLI, rc: r.rc, detail: substr(r.err || sprintf('rc %d', r.rc), 0, 400) };
 	if (length(r.out) > ASSIST_TEXT_MAX)
 		return { error: 'too_big', detail: sprintf('%d bytes', length(r.out)) };
 	// TASKS #636 (W824): the JSON form is parsed HERE into objects, ~12 times its text: a full ring (739 KB of JSON) took rpcd's
@@ -1858,22 +1965,12 @@ function trace_get(format, last, mask) {
 }
 
 function trace_pcap() {
-	const tmp = tmp_new(ASSIST_TMP, 'assist');
-	if (!tmp)
-		return { error: 'failed', detail: 'cannot create a temporary directory' };
-	// the Connection page's "for sharing" pcap: the credentials masked (D38, W815: omci_trace --pcap no longer masks by default —
-	// a pcap the owner keeps holds every byte; one that is shared does not hold the serial, the LOID or a password)
-	const r = exec_argv(ASSIST_TRACE_CLI, [ '--pcap', tmp + '/omci.pcap', '--mask' ], { secs: 15, err: tmp + '/stderr' });
-	const st = stat(tmp + '/omci.pcap');
-	let data = null;
-	if (r.rc == 0 && st && st.size > 0 && st.size <= ASSIST_PCAP_MAX)
-		data = readfile(tmp + '/omci.pcap');
-	tmp_free(tmp);
+	const r = trace_share(true);
 	if (r.rc != 0)
-		return { error: (r.rc == 2) ? 'no_ring' : 'failed', what: ASSIST_TRACE_CLI, rc: r.rc, detail: substr(r.err || sprintf('rc %d', r.rc), 0, 400) };
-	if (data == null)
-		return { error: (st && st.size > ASSIST_PCAP_MAX) ? 'too_big' : 'bad_output', what: ASSIST_TRACE_CLI };
-	return { bytes: length(data), pcap: b64enc(data) };
+		return { error: (r.rc == 2) ? 'no_ring' : 'failed', what: PW_BIN, rc: r.rc, detail: substr(r.err || sprintf('rc %d', r.rc), 0, 400) };
+	if (!length(r.out) || length(r.out) > ASSIST_PCAP_MAX)
+		return { error: length(r.out) ? 'too_big' : 'bad_output', what: PW_BIN };
+	return { bytes: length(r.out), pcap: b64enc(r.out) };
 }
 
 // a fixes.uc result (CODES.md §6: { ok, id, code, error?, warning?, … }; the page reads `code` — attempt-limit, needs-values,
@@ -2313,7 +2410,11 @@ function live_seqarg(v) {
 
 // ---- omci_ngd's object (W900, TASKS #657 C1 / C3; STATUS_SCHEMA §34) — the one source of every method of this block
 const LIVE_PAGES_MAX = 16;              // calls per live_get at most: a page open needs ≤ 5 FAST (300 / 64) and ≤ 8 SLOW
-                                        // (1440 / 192) pages; the bound only stops a daemon whose `more` never ends
+                                        // (1440 / 192) pages, more when omci_ngd halves its pages to fit; the bound also stops a
+                                        // daemon whose `more` never ends
+// the answer's documents at most: ubus carries a message of 1 MiB (UBUS_MAX_MSGLEN), and a reply of omci_ngd holds up to 64 KiB
+// of documents (NGD_UB_DOCS_MAX) — no further page is asked once one more could pass it with the answer's other members
+const LIVE_DOCS_MAX = 1048576 - 65536 - 16384;
 
 // one call of omci_ngd's object on this plugin's connection (the OMCID-UBUS block's ubus_call: its reconnect rule) -> { reply }
 // or { status, error } (4 no object `omci_ngd`: not running, 7 timeout, -1 no connection)
@@ -2353,8 +2454,13 @@ function live_ngd(since, cursor, slow_wanted, slow_since) {
 	if (!live_ok(R))
 		return { error: 'not_running' };
 	const pid = R.pid, docs = [ ...R.docs ];
-	let fseq = live_doc_seq(R.docs[0], 'live'), sseq = (length(R.docs) > 1) ? live_doc_seq(R.docs[1], 'live_slow') : null;
-	for (let n = 1; n < LIVE_PAGES_MAX && (R.more === true || R.slow_more === true); n++) {
+	// the SLOW cursor: the newest SLOW sample answered, or the caller's own while none was (a reply whose FAST page took the
+	// room carries no SLOW document and says slow_more)
+	let fseq = live_doc_seq(R.docs[0], 'live'), sseq = (length(R.docs) > 1) ? live_doc_seq(R.docs[1], 'live_slow') : a.slow_since;
+	let used = 0;
+	for (let d in docs)
+		used += length(d);
+	for (let n = 1; n < LIVE_PAGES_MAX && used <= LIVE_DOCS_MAX && (R.more === true || R.slow_more === true); n++) {
 		const b = {}, fmore = R.more === true;
 		if (fmore && fseq == null)
 			break;
@@ -2371,14 +2477,21 @@ function live_ngd(since, cursor, slow_wanted, slow_since) {
 		R = x.reply;
 		if (fmore || R.seq != b.since) {
 			push(docs, R.docs[0]);
+			used += length(R.docs[0]);
 			fseq = live_doc_seq(R.docs[0], 'live') ?? fseq;
 		}
 		if (b.slow && length(R.docs) > 1) {
 			push(docs, R.docs[1]);
+			used += length(R.docs[1]);
 			sseq = live_doc_seq(R.docs[1], 'live_slow') ?? sseq;
 		}
 	}
-	return { raw: true, seq: R.seq, pid: pid, inv_seq: R.inv_seq, tier: R.tier, period_ms: R.period_ms, docs: docs };
+	const out = { raw: true, seq: R.seq, pid: pid, inv_seq: R.inv_seq, tier: R.tier, period_ms: R.period_ms, docs: docs };
+	// the SLOW part did not end in this answer (the call or byte bound, or a page left for the next call): the browser asks
+	// on from the newest SLOW sample it now holds at its next poll, not a minute later
+	if (slow_wanted && R.slow_more === true)
+		out.slow_more = true;
+	return out;
 }
 
 // since ABSENT (null) = no cursor (TASKS #564): the newest sample, never the FAST ring. The call is omci_ngd's heartbeat
@@ -3002,9 +3115,8 @@ function ui_menu_sync(on) {
 		const f = open(tmp, 'w');
 		if (!f)
 			return 'cannot_write';
-		const w = f.write(txt);
-		f.close();
-		if (w != length(txt) || !rename(tmp, UI_MENU)) {
+		const w = f.write(txt), closed = f.close();
+		if (w != length(txt) || !closed || !rename(tmp, UI_MENU)) {
 			unlink(tmp);
 			return 'cannot_write';
 		}
@@ -3617,7 +3729,8 @@ const methods = {
 		call: function(req) { const a = req.args ?? {}; return olt_fw_image_delete(a.confirm); }
 	},
 
-	// the U-Boot page (UBOOT-BEGIN block): read ACL = uboot_state, uboot_value; write ACL = uboot_apply, uboot_undo
+	// the U-Boot page (UBOOT-BEGIN block): read ACL = uboot_state; write ACL = uboot_value (its answer may be a credential), uboot_apply,
+	// uboot_undo
 	uboot_state: { call: function() { return uboot_state(); } },
 
 	uboot_value: {

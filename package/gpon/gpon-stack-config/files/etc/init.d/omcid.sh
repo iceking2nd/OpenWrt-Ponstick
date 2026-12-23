@@ -29,7 +29,10 @@
 # Boot flow position: START=33 (stock2: 85; #482 moved the chain after S20network), runs after /etc/init.d/gpon (21: the whole
 # bring-up — onu.sh's and pin_cfg.sh's steps among it, `config_onu boot`, TASKS #657 step B).
 
-START=33
+# START=14: right after /etc/init.d/gpon (13), the whole hardware set-up — the PON line first. The firewall (19) and the network
+# service (20) start after it: until netifd takes the interfaces up the drivers hand no frame of theirs to the kernel, so the
+# ruleset is in place before one can arrive. What omcid asks netifd for waits until netifd runs.
+START=14
 
 USE_PROCD=1
 
@@ -50,16 +53,8 @@ start_service() {
 		return 0
 	fi
 
-	# --- Failsafe delay ---
-	# Delay omcid's start to give the user time to reach the device before it registers on the PON (recovery from a bad
-	# OMCI configuration). A boot-time recovery window: a procd respawn never runs this script.
-	# ⭐ #CLONE-DELTA(failsafe at the boot's first omcid only, TASKS #620): omcid writes its status document
-	#    /var/run/omci-ng/omcid.json (RAM) at every start, so its presence means an omcid already ran in this boot — a
-	#    `restart` (the monitor's, by hand) then does not sleep. (Until #620 config_onu's restart set OMNG_OMCID_RESTART.)
-	# ⭐ #CLONE-DELTA(failsafe delay: the registry's rule, W1036 — R5 #3; DEVIATIONS §G "omcid.sh's failsafe delay"): the value
-	#    is read as the option registry reads it (blanks at either end dropped, gpon_keys.h BLANKS) and checked by THE validator,
-	#    `config_onu key_check` (gpon_keys.c: a number from 0 to 3600); a value it refuses is named and no delay is used. stock2
-	#    tested only `-gt 0`, so 360000 held the boot's first omcid back for 100 hours.
+	# omcid starts at once all the same: the LAN port, SSH and the web interface, which the window is for, work only once it runs.
+	# The PON line is held down instead (`config_onu failsafe_hold`), and a second instance lets it go when the time is over.
 	failsafe_delay=$(uci -q get gpon.onu.failsafe_delay)
 	set -f
 	set -- $failsafe_delay
@@ -70,15 +65,12 @@ start_service() {
 		failsafe_delay=
 	fi
 	if [ ! -e /var/run/omci-ng/omcid.json ] && [ -n "$failsafe_delay" ] && [ "$failsafe_delay" -gt 0 ] 2>/dev/null; then
-		logger -t "[omcid]" "Failsafe delay: waiting $failsafe_delay seconds before starting omcid ..."
-		sleep "$failsafe_delay"
+		config_onu failsafe_hold "$failsafe_delay" || failsafe_delay=
+	else
+		failsafe_delay=
 	fi
-
-	# ⭐ #CLONE-DELTA(credential check at omcid's start, TASKS #572 / #620): omcid's FIRST start of a boot says whether a GPON
-	#    credential changed since the previous boot — here because the bring-up (gpon, S21) has registered the serial and the PLOAM
-	#    password by now and `sfp_i2c -g` has mirrored them into the env; config_onu keeps it to once per boot itself
-	#    (booleans only, co_cred_sys.c). Until #620 the start record's verb (`config_onu omcid_record`) carried it.
-	config_onu cred_check
+	# (started again while the delay runs: the rest of it)
+	[ -e /var/run/omci-ng/line_hold.failsafe ] && failsafe_delay=1
 
 	procd_open_instance
 	procd_set_param respawn
@@ -98,10 +90,21 @@ start_service() {
 	# (DECISIONS D36: the guard stays).
 	procd_set_param env PATH=/usr/libexec/omci-ng/guard:/usr/sbin:/usr/bin:/sbin:/bin
 	procd_close_instance
+
+	[ -z "$failsafe_delay" ] || {
+		procd_open_instance failsafe
+		procd_set_param command /usr/sbin/config_onu failsafe_wait
+		procd_close_instance
+	}
+}
+
+# After procd has started omcid, which does not read the result. Nothing to say about a start that was held.
+service_started() {
+	[ -e /var/run/omci-ng/boot_incomplete ] || config_onu cred_check
 }
 
 # #CLONE-DELTA(in-process reload, TASKS #620): omcid re-reads its configuration itself (SIGHUP = `ubus call omcid reload`
 # without a reply). stock2: stop, `optic.sh restart` (the laser controller re-calibrated for a re-activation), start.
 reload_service() {
-	procd_send_signal omcid.sh '*' HUP
+	procd_send_signal omcid.sh instance1 HUP
 }

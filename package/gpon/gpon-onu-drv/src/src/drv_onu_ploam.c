@@ -38,6 +38,7 @@ void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 STATIC void ploam_fsm_cleanup(struct ploam_context *ploam_ctx);
 int optic_ll_tx_laserdelay_set ( const uint8_t bitdelay );
 int optic_powerlevel_set ( const uint8_t powerlevel );
+int optic_powerlevel_get ( uint8_t *powerlevel );
 int goi_lts_trigger ( void );
 int optic_tx_enable (bool enable);	/* returns the backend's status, 999zzzzzzzzz86 */
 /*@ #FAITHFUL-PORT (patch 999m, #153): the ToD reload, called from BOTH O5 equalisation-delay
@@ -160,6 +161,58 @@ void ploam_sn_pl_exit(void)
 	sn_pl_pending = false;
 	cancel_work_sync(&sn_pl_work);
 }
+
+#include "drv_onu_ploam_pl.h"
+
+STATIC bool pl_keep0;	/* the switch: false = olt (the default), true = normal; written on the island */
+
+STATIC long pl_keep0_apply(void *arg)
+{
+	struct ploam_context *ploam_ctx = &onu_control[0].ploam_ctx;
+	uint8_t in_force = 0;
+
+	pl_keep0 = *(const bool *)arg;
+	if (!pl_keep0)
+		return 0;
+	sn_pl_pending = false;		/* a discovery step requested before the switch is not made */
+	if (optic_powerlevel_get(&in_force) != 0)
+		in_force = 0;
+	if (ploam_pl_keep0_on(ploam_ctx->powerlevel, in_force, &ploam_ctx->powerlevel) != PLOAM_PL_NO_CALL) {
+		sn_pl_olt_level();	/* the optic's level is no longer the discovery stepping's */
+		(void)optic_powerlevel_set(0);
+		ONU_DEBUG_MSG("power level 0 (power_level normal; was %u in force)", in_force);
+	}
+	return 0;
+}
+
+STATIC int power_level_set(const char *val, const struct kernel_param *kp)
+{
+	bool keep0;
+
+	(void)kp;
+	if (sysfs_streq(val, "olt"))
+		keep0 = false;
+	else if (sysfs_streq(val, "normal"))
+		keep0 = true;
+	else
+		return -EINVAL;
+	return (int)gpon_island_call(pl_keep0_apply, &keep0, "onu power_level");
+}
+
+STATIC int power_level_get(char *buf, const struct kernel_param *kp)
+{
+	(void)kp;
+	return sysfs_emit(buf, "%s\n", pl_keep0 ? "normal" : "olt");
+}
+
+static const struct kernel_param_ops power_level_ops = {
+	.set = power_level_set,
+	.get = power_level_get,
+};
+module_param_cb(power_level, &power_level_ops, NULL, 0644);
+MODULE_PARM_DESC(power_level,
+	"What the OLT's transmit power-level requests do: olt (default: applied, as the original firmware) or normal (not applied: "
+	"the laser stays at full power)");
 
 /** \addtogroup ONU_MAPI_REFERENCE_INTERNAL
    @{
@@ -321,9 +374,7 @@ int onu_serial_number_send(struct ploam_context *ploam_ctx,
 	union ploam_up_msg msg_up;
 	uint8_t pl_headroom;
 
-	/*@ #FAITHFUL-DEVIATION(sn power cycling) — B51: the vendor prefix's test (Zyxel b1f @0x67a6c-0x67a74: the count
-	   equals the threshold); the step is the work item's (sn_pl_work_fn) */
-	if (sn_pl_on &&
+	if (sn_pl_on && !pl_keep0 &&
 	    ploam_ctx->sn_request_count == ploam_ctx->serial_number_request_threshold)
 		sn_pl_step_request();
 
@@ -736,46 +787,14 @@ STATIC INLINE int fsm_o2_us_oh_handle(struct ploam_context *ploam_ctx,
 
 	gtc_ranged_delay_enable(false);
 
-	/*@ #FAITHFUL-PORT(W616 fsm texts) — 999zzzzzzzzz887: 7.5.1's Upstream_Overhead handler (@0x6ae7c) announces no
-	   power-level mode; the four MSG/WRN lines that stood in these arms were ours. The mapping is unchanged. */
-	ploam_ctx->powerlevel = 0;
-	switch (msg->up_overhead.flags & PLOAM_POWER_LEVEL_MODE_MASK) {
-	case PLOAM_POWER_LEVEL_MODE_NORMAL:
-		break;
-	case PLOAM_POWER_LEVEL_MODE_NORMAL_3DB:
-		ploam_ctx->powerlevel = 1;
-		break;
-	case PLOAM_POWER_LEVEL_MODE_NORMAL_6DB:
-		ploam_ctx->powerlevel = 2;
-		break;
-	case PLOAM_POWER_LEVEL_MODE_NORMAL_RES:
-		break;
-	}
-	/*@ #FAITHFUL-PORT (#152 A2, patch 999f): CALL ONLY FOR POWER LEVEL 1 OR 2.
-	   ORACLE @0x6B03C-@0x6B060, and the branch structure matters:
-	       6b03c  lbu  $4, 0x9($17)        ; pl = msg byte 9
-	       6b044  andi $4, $4, 0x3
-	       6b048  bne  $4, 3, 0x6b058
-	       6b04c  sb   $4, 0x6fd($16)      ; <<< DELAY SLOT: powerlevel = pl, UNCONDITIONAL
-	       6b050  j    0x6b068             ; pl == 3 -> skip the call entirely
-	       6b054  sb   $zero, 0x6fd($16)   ; pl == 3 -> powerlevel = 0 (overwrites the above)
-	       6b058  beqz $4, 0x6b068         ; pl == 0 -> skip the call
-	       6b060  jal  optic_powerlevel_set
-	   ⇒ the call happens for pl in {1,2} only. Our switch above ALREADY produces the
-	   oracle's value mapping (0->0, 1->1, 2->2, reserved 3->0), so testing the stored
-	   powerlevel is equivalent to the oracle's test of the raw field in all four cases —
-	   pl==3 and pl==0 both leave it 0, and both skip.
-	   ⚠ WHY THIS MATTERS: mode 0 (normal) is the COMMON case, so the unconditional call
-	   wrote laser power level 0 to the optic on essentially every activation where stock
-	   writes nothing at all. That is a laser-adjacent write with no fiber-less symptom. */
-	if (ploam_ctx->powerlevel != 0) {
-		sn_pl_olt_level();	/*@ #FAITHFUL-DEVIATION(sn power cycling) — B51 */
-		optic_powerlevel_set( ploam_ctx->powerlevel );
-	} else if (sn_pl_moved) {
-		/*@ #FAITHFUL-DEVIATION(sn power cycling) — B51: the index is 0 and 7.5.1 makes no optic call here, but the
-		   cycling left the optic at -3 / -6 dB: give it level 0, so the SN_ONU's P bits say what it transmits */
-		sn_pl_moved = false;
-		optic_powerlevel_set(0);
+	{
+		const int pl = ploam_pl_upstream_overhead(pl_keep0, msg->up_overhead.flags, ploam_ctx->powerlevel,
+							  sn_pl_moved, &ploam_ctx->powerlevel);
+
+		if (pl != PLOAM_PL_NO_CALL) {
+			sn_pl_olt_level();
+			optic_powerlevel_set((uint8_t)pl);
+		}
 	}
 	if (sn_pl_pending)		/*@ #FAITHFUL-DEVIATION(sn power cycling) — B51: the OLT's mode is the new start */
 		sn_pl_pending = false;
@@ -1283,22 +1302,26 @@ STATIC INLINE int fsm_o4_dis_ser_num_handle(struct ploam_context *ploam_ctx,
 STATIC INLINE int fsm_o4_change_pwr_lvl_handle(struct ploam_context *ploam_ctx,
 					       union ploam_dn_msg *msg)
 {
+	int pl;
+
 	if (msg->chg_pow_lvl.ctrl == PLOAM_CPL_INCREASE) {
 		ONU_DEBUG_MSG("FSM O4 increasing power level");
-		if(ploam_ctx->powerlevel > 0)
-			ploam_ctx->powerlevel--;
 	} else if (msg->chg_pow_lvl.ctrl == PLOAM_CPL_DECREASE) {
 		ONU_DEBUG_MSG("FSM O4 decreasing power level");
-		if(ploam_ctx->powerlevel < 2)
-			ploam_ctx->powerlevel++;
 	} else {
 		ONU_DEBUG_WRN("FSM O4 no action (CPL ctrl=0x%04x)",
 			      msg->chg_pow_lvl.ctrl);
 		return 0;
 	}
 
-	sn_pl_olt_level();	/*@ #FAITHFUL-DEVIATION(sn power cycling) — B51 */
-	optic_powerlevel_set ( ploam_ctx->powerlevel );
+	pl = ploam_pl_change_power_level(pl_keep0, msg->chg_pow_lvl.ctrl, ploam_ctx->powerlevel, &ploam_ctx->powerlevel);
+	if (pl == PLOAM_PL_NO_CALL) {
+		ONU_DEBUG_MSG("FSM O4 power level request not applied (power_level normal)");
+		return 0;
+	}
+
+	sn_pl_olt_level();
+	optic_powerlevel_set ( (uint8_t)pl );
 
 	return 0;
 }
@@ -1938,56 +1961,26 @@ STATIC INLINE int fsm_o5_phy_eqpmnt_err_handle(struct ploam_context *ploam_ctx,
 STATIC INLINE int fsm_o5_change_pwr_lvl_handle(struct ploam_context *ploam_ctx,
 					       union ploam_dn_msg *msg)
 {
-	/*@ #FAITHFUL-PORT (#152 BUNDLE A, patch 997) 🔴 THE TWO ARMS WERE INVERTED.
-	   ORACLE O5 @0x69268:
-	     ctrl == 2 (PLOAM_CPL_INCREASE): print "increasing" then
-	         lbu $4,0x6fd @0x69294 ; beqz $4 @0x69298 ; addiu $2,$4,-0x1 @0x6929c
-	         -> DECREMENT, floor 0
-	     ctrl == 1 (PLOAM_CPL_DECREASE): print "decreasing" then
-	         lbu $4,0x6fd @0x692c8 ; sltiu $3,$4,0x2 @0x692cc ; addiu $2,$4,1 @0x692d4
-	         -> INCREMENT, ceiling 2
-	   ⭐ NOT A VENDOR BUG — IT IS THE FIELD'S MEANING. `powerlevel` is an
-	   ATTENUATION index in [0,2], so "increase transmit power" means "reduce
-	   attenuation" = decrement. Corroborated in mod_optic: optic_bosa_powerlevel_set
-	   @0xfc74 rejects any value >= 3 (`sltiu $2,$5,0x3`) and stores it at
-	   optic_ctrl+0x558 before recalibrating the MPD TIA gain, so the [0,2] clamp is
-	   load-bearing and the index really is an attenuation setting.
-	   ⚠ WE TOOK THE ENUM NAME AT FACE VALUE. Each side was internally coherent —
-	   matching string, matching clamp — so the inversion is INVISIBLE IN THE LOG and
-	   shows up only as the OLT's power-control loop walking the wrong way, on fiber,
-	   with no bench symptom whatsoever.
-	   ⭐ OUR OWN fsm_o4 COPY WAS ALREADY CORRECT (see fsm_o4_change_pwr_lvl_handle,
-	   which decrements on INCREASE). The two copies disagreed; this makes O5 match
-	   O4 and both match the oracle.
-	   🔴 PROCESS NOTE, because it nearly cost a second inversion: my first check of
-	   fsm_o4's EMITTED code read its two guarded blocks in ADDRESS order and
-	   concluded it was inverted too. Address order is NOT source order — GCC had
-	   reordered the arms, and the `sltiu`/`+1` pair that appears first belongs to
-	   the ctrl==1 arm. Only the exact-match anchor failing on fsm_o4 stopped me from
-	   "fixing" a correct function. When two similar guarded blocks exist, trace WHICH
-	   BRANCH REACHES EACH; do not read them top to bottom.
-	   ⚠ KEEP EACH GUARD WITH ITS OWN ARITHMETIC: the floor test belongs to the
-	   decrement, the ceiling test to the increment.
-	   ⚠ The clamped-out case still calls optic_powerlevel_set with the UNCHANGED
-	   value (the oracle's guards branch to the shared tail @0x692f8, which IS the
-	   call). Only the unrecognised-ctrl arm skips it (`j 0x69304` @0x692f0), which
-	   the `return 0` below already reproduces. */
+	int pl;
+
 	if (msg->chg_pow_lvl.ctrl == PLOAM_CPL_INCREASE) {
 		ONU_DEBUG_MSG("FSM O5 increasing power level");
-		if (ploam_ctx->powerlevel > 0)
-			ploam_ctx->powerlevel--;	/* less attenuation */
 	} else if (msg->chg_pow_lvl.ctrl == PLOAM_CPL_DECREASE) {
 		ONU_DEBUG_MSG("FSM O5 decreasing power level");
-		if (ploam_ctx->powerlevel < 2)
-			ploam_ctx->powerlevel++;	/* more attenuation */
 	} else {
 		ONU_DEBUG_WRN("FSM O5 no action (CPL ctrl=0x%04x)",
 			      msg->chg_pow_lvl.ctrl);
 		return 0;
 	}
 
-	sn_pl_olt_level();	/*@ #FAITHFUL-DEVIATION(sn power cycling) — B51 */
-	optic_powerlevel_set ( ploam_ctx->powerlevel );
+	pl = ploam_pl_change_power_level(pl_keep0, msg->chg_pow_lvl.ctrl, ploam_ctx->powerlevel, &ploam_ctx->powerlevel);
+	if (pl == PLOAM_PL_NO_CALL) {
+		ONU_DEBUG_MSG("FSM O5 power level request not applied (power_level normal)");
+		return 0;
+	}
+
+	sn_pl_olt_level();
+	optic_powerlevel_set ( (uint8_t)pl );
 
 	return 0;
 }
