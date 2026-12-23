@@ -861,17 +861,53 @@ Qt5/Qt6 Kconfig 报循环依赖，目标未选用 Qt，整包构建和校验完�
 U-Boot 环境和 Userdata。mtd5/6/7 坏块数均为 0。RootfsB 相对偏移
 0x1400000 的旧 v8 内核摘要未变，但其对应的旧根文件系统已更新。
 
-设备仍运行 A，新 B 尚未实机引导。远端串口中断 U-Boot 自动启动后，
-仅对本机此次布局临时执行以下命令。内核从 KernelB 起始 0x3500000
-加载，设备树从 DtbB 起始 0x3400000 加载。不要执行 saveenv。
+首次临时引导时，串口记录的 Kernel command line 指向 mtdblock4。
+B 内核误用 A 根文件系统，在 kmodloader 加载 nf_defrag_ipv6 时崩溃。
+两个镜像的内核版本字符串同为 6.18.68，但 net_generic 的结构体偏移
+不同。A 模块 .text+0x270 处指令为 8c8206a0，与串口异常现场一致。
+B 模块指令为 8c8206d4，和 B 内核 ops_init 中的 0x6d4 一致。
+
+在远端串口中断自动启动。仅适用此次 B 布局。more_args 可能仍指向 A，
+显式设置 bootargs 后不要再执行 run setbootargs 或 saveenv。
 
 ```sh
-setenv more_args root=/dev/mtdblock7 rootfstype=squashfs
-run setparts setbootargs
+run setparts
+setenv bootargs console=ttyS0,115200 root=/dev/mtdblock7 rootfstype=squashfs ${mtdparts}
 spi_nand read 0x85100000 0x3500000 0x240000
 spi_nand read 0x85000000 0x3400000 0x20000
-run setdtbargs b
+fdt addr 0x85000000 0x4000
+fdt set /chosen bootargs "${bootargs}"
+fdt print /chosen bootargs
+```
+
+确认两次读取均成功且 /chosen/bootargs 仅有 root=/dev/mtdblock7，
+再执行以下命令。
+
+```sh
+bootm 0x85100000 - 0x85000000
 ```
 
 进入系统后核对 /proc/cmdline 中 root=/dev/mtdblock7，检查
 /etc/init.d/saturn-offload status 和实际 WAN 状态。常规重启仍默认走 A。
+
+### 新 B 镜像引导与实际双栈命中复测
+
+显式指定 mtdblock7 后启动正常，/rom 和运行中的 nf_defrag_ipv6.ko
+摘要均为 `b6bb39c23c75814dd8c1e3993aa7cef2e79cc1ef38696e3d2c42bde4b6a518b4`。
+共享 overlay 仍覆盖 /etc/init.d/saturn-pond 和 /usr/sbin/omcid。
+本轮在 /tmp 使用 B 的 ROM 启动脚本副本临时启用 WAN，并运行
+/rom/usr/sbin/omcid，未修改持久配置。等待 OLT 下发后达到 O5，
+GEM 1792 使用槽 4，T-CONT 1，VID 111，43/45 保持透传。check-live.sh
+ponwan 通过。路由器 wan3 保持关闭；临时 PPPoE 通过 IPCP，
+获得 DHCPv6-PD /62。固件自带 S98 服务自动加载 saturn_dq 和
+saturn_live，ready=Y、hl_ctrl=3、profile 12/13 有效。无需旁加载模块。
+
+使用 49500–49505 六个端口并发，三条 HTTPS 各限速 450 KiB/s。
+两条 IPv4 和一条 IPv6 均 HTTP 200，各 10,000,000 字节，耗时
+22.35–22.42 秒。IPv4 DNS 24/24，IPv6 DNS 5/5。六条流传输中
+age=14/14、cpu=0/0，重复抽样的 fresh 从 17/19 增至 58/60。
+关闭后 TCP 各有一个上行包经过 Linux，最终 fresh=82/79、
+released=6、tcp_close=3、idle=3、active=0。硬件活动窗口数不能
+当包数。无新内核告警。回收临时 IPv6 委派和测速路由后 PPPoE 仍在线，
+保留 ppp-test 的临时防火墙关联和 DNS 主机路由，Ping 3/3。
+本次未验证无人干预的冷启动自动拨号，未把临时账号或密码写入固件。
