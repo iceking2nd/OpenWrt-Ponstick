@@ -195,7 +195,7 @@ endef
 # TASKS #498 §14.6 / #657 A6 — the image's identity, /etc/peterpon_release: omng, pon_watch and the LuCI pages read it, so the
 # package every reader depends on writes it (luci-app-gpon did until 2026-10-24). bless.sh exports the values and rebuilds this
 # package at every bless (BLESS_PKGS); a build outside a bless says "dev". The repository URL is set below (the public repo, 2026-11-13).
-PETERPON_LABEL ?= dev r704
+PETERPON_LABEL ?= dev r707
 # The vendor userland's version, the "IOP version" the LuCI pages show: stock2's falcon_version_get constant (the donor's
 # /lib/falcon.sh echoed it; rpcd luci.gpon reads it HERE since TASKS #658 D3 / W909, falcon.sh leaving the image).
 PETERPON_IOP_VERSION := Final_v2021_12_28_c2 / $(shell date +%Y.%m.%d)

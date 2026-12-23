@@ -1237,8 +1237,8 @@ bool ngd_live_stat_cpu_irq(const char *s, u32 n, u64 *irq, u64 *total)
 /* LAN_PHY_STATUS_* (drv_onu_types.h) -> Mbit/s */
 bool ngd_live_link_mbps(s64 link_status, s64 *mbps)
 {
-	static const s32 m[6] = { 0, 0, 10, 100, 1000, 2500 };   /* OFF, DOWN, 10_UP, 100_UP, 1000_UP, 2500_UP */
-	if (link_status < 0 || link_status > 5) return false;
+	static const s32 m[8] = { 0, 0, 10, 100, 1000, 2500, 10000, 5000 }; /* OFF, DOWN, 10..2500, 10G, 5G */
+	if (link_status < 0 || link_status > 7) return false;
 	*mbps = m[link_status];
 	return true;
 }
