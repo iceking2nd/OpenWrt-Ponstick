@@ -5,14 +5,21 @@
 	.section .entry,"ax",@progbits
 	.globl _start
 _start:
-	mfc0	$8,$12
+	/* Preserve the incoming register values without using the caller's stack.
+	 * s0..s4 are scratch here: the firmware entry never returns. */
+	move	$16,$sp
+	move	$17,$gp
+	move	$18,$ra
+	mfc0	$19,$12
+	mfc0	$20,$13
+	move	$8,$19
 	li	$9,~0xff3f
 	and	$8,$8,$9
 	mtc0	$8,$12
 	nop
 	nop
 	nop
-	mfc0	$8,$13
+	move	$8,$20
 	li	$9,0xf7ffffff
 	and	$8,$8,$9
 	mtc0	$8,$13
@@ -28,6 +35,19 @@ _start:
 	b	1b
 	 addiu	$8,$8,4
 2:
+	la	$8,spl_incoming
+	sw	$4,0($8)
+	sw	$5,4($8)
+	sw	$6,8($8)
+	sw	$7,12($8)
+	sw	$16,16($8)
+	sw	$17,20($8)
+	sw	$18,24($8)
+	sw	$19,28($8)
+	sw	$20,32($8)
+	la	$8,__fault_guard
+	li	$9,0x4641554c
+	sw	$9,0($8)
 	la	$8,__stack_guard
 	li	$9,0x5354414b
 	sw	$9,0($8)
@@ -65,6 +85,11 @@ spl_exception:
 	li	$27,0x105
 	sw	$27,8($26)	/* publish before touching the fault stack */
 	sync
+	la	$26,__fault_guard
+	lw	$26,0($26)
+	li	$27,0x4641554c
+	bne	$26,$27,spl_halt
+	 nop
 	la	$sp,__fault_top
 	addiu	$sp,$sp,-16
 	jal	spl_dump

@@ -10,7 +10,9 @@
 #define EXT REG(0x34)
 #define ADDRESS REG(0x38)
 #define DATA REG(0x3c)
+#define TIMING REG(0x40)
 #define PAGE 2048
+#define BOOT_TIMING 0x07010101u
 #define TRY(op) do { int err_ = (op); if (err_) return err_; } while (0)
 
 static int kick(void)
@@ -57,17 +59,49 @@ static int ready(uint8_t *status)
 	return NAND_BUSY;
 }
 
-static int read_pages(uint8_t *dst, volatile uint32_t *corrected)
+/* Nokia 0x98062b50: reset, wait for OIP, install timing, then
+ * read three raw ID bytes. No writes to NAND features or storage. */
+static int cold_init(void)
 {
-	uint8_t id[2], status, cfg, marker;
+	uint8_t status, cfg;
+	ACCESS = 0xff;
+	TRY(kick());
+	TRY(spl_delay(1000));
+	for (unsigned n = 0; n < 20; n++) {
+		ACCESS = 0xf00;
+		EXT = 0xbf00000f;
+		ADDRESS = 0xc0;
+		TRY(kick());
+		status = DATA;
+		if (status & 0x0c)
+			return NAND_RESET;
+		if (!(status & 1))
+			break;
+		TRY(spl_delay(500));
+	}
+	if (status & 1)
+		return NAND_BUSY;
 
-	TRY(ready(&status));
-	TRY(transfer(0x9f, 0, 0, 1, id, 2));
-	if (id[0] != 0xc2 || id[1] != 0x12)
+	TIMING = BOOT_TIMING;
+	if (TIMING != BOOT_TIMING)
+		return NAND_TIMING;
+	ACCESS = 0xf00;
+	EXT = 0xbfe0029f;
+	TRY(kick());
+	/* Discard the first dummy byte. MX35LF1GE4AB is c2 12. */
+	if (((DATA >> 8) & 0xffff) != 0x12c2)
 		return NAND_ID;
 	TRY(transfer(0x0f, 0xb0, 1, 0, &cfg, 1));
 	if ((cfg & 0x50) != 0x10)
 		return NAND_CONFIG;
+	return 0;
+}
+
+static int read_pages(uint8_t *dst, volatile uint32_t *corrected)
+{
+	uint8_t status, marker;
+
+	TRY(cold_init());
 	for (unsigned page = 0; page < SNAPSHOT_SIZE / PAGE; page++) {
 		ACCESS = 0x513;
 		TYPE &= ~0x600u;
@@ -93,14 +127,18 @@ int nand_snapshot(uint8_t *dst, volatile uint32_t *corrected)
 {
 	uint32_t start = START, type = TYPE, ext = EXT, addr = ADDRESS, access = ACCESS;
 
+	uint32_t timing = TIMING;
+
 	if (start & 2)
 		return QSPI_TIMEOUT;
-	START = start & ~0x200u;
+	if (start & 0x200)
+		START = start & ~0x200u;
 	int rc = read_pages(dst, corrected);
 	if (!(START & 2)) {
 		ACCESS = access;
 		EXT = ext;
 		ADDRESS = addr;
+		TIMING = timing;
 		TYPE = type;
 		START = start;
 	}

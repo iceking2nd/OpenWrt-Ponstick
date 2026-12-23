@@ -8,7 +8,7 @@
 enum load_status {
 	QSPI_TIMEOUT = 0x200, NAND_BUSY, NAND_ID, NAND_CONFIG, NAND_ECC, NAND_BAD,
 	FIP_COPIES, FIP_SIGNATURE, FIP_BINDING, FIP_DIGEST, FIP_REFERENCE, LOAD_DIGEST,
-	BL33_RETURNED
+	BL33_RETURNED, NAND_RESET, NAND_TIMING
 };
 int nand_snapshot(uint8_t *dst, volatile uint32_t *corrected);
 int verify_stock(const uint8_t *snapshot);

@@ -23,7 +23,10 @@ class Stock(base['Boot']):
         super().__init__(fault, IMAGE, SYMS)
         assert isinstance(data, bytes) and len(data) == SIZE
         self.data = data
-        self.q = {0x0c: 0x600, 0x10: 0, 0x30: 0, 0x34: 0, 0x38: 0}
+        self.q = {0x0c: 0x600, 0x10: 0, 0x30: 0, 0x34: 0, 0x38: 0, 0x40: 0x1010101}
+        self.saved = self.q.copy()
+        self.cold_trace = []
+        self.reset = self.ident = False
         self.pages = self.column = self.busy = self.rsa = 0
         self.events = []
         m = self.m
@@ -46,6 +49,8 @@ class Stock(base['Boot']):
 
     def qwrite(self, m, off, size, v, _):
         assert size == 4 and off in self.q
+        if not self.ident:
+            self.cold_trace.append((off, v))
         self.q[off] = v
         if off != 0x10 or not (v & 2):
             return
@@ -54,14 +59,28 @@ class Stock(base['Boot']):
             return
         self.q[off] &= ~2
         access, ext, addr = self.q[0x30], self.q[0x34], self.q[0x38]
-        if access == 0x513:
+        if access == 0xff:
+            assert not self.reset and not self.pages
+            self.reset = True
+            self.busy = int(self.fault == 'reset_wait')
+        elif access == 0xf00:
+            assert self.reset and not self.ident
+            if ext == 0xbf00000f:
+                assert addr == 0xc0
+                self.q[0x3c] = 1 if self.busy or self.fault == 'busy' else 0
+                self.busy = 0
+                if self.fault == 'reset_error':
+                    self.q[0x3c] = 4
+            else:
+                assert ext == 0xbfe0029f and self.q[0x40] == 0x07010101
+                self.ident = True
+                self.q[0x3c] = 0 if self.fault == 'id' else int.from_bytes(ID, 'little') << 8
+        elif access == 0x513:
+            assert self.ident and self.q[0x40] == 0x07010101
             assert self.q[0x0c] & 0x600 == 0 and addr == self.pages < SIZE // PAGE
             self.pages += 1
             self.busy = 1
             self.column = 0
-        elif access == 0xf9f:
-            assert ext == 0x87e0019f
-            self.q[0x3c] = 0 if self.fault == 'id' else int.from_bytes(ID, 'little')
         elif access == 0xf0f:
             assert ext == 0xbf00000f and addr in (0xc0, 0xb0)
             if addr == 0xb0:
@@ -85,11 +104,17 @@ class Stock(base['Boot']):
 
     def qread(self, m, off, size, _):
         assert size == 4
+        if off == 0x40 and self.reset and self.fault == 'timing':
+            return 0
         return self.q[off]
 
     def run(self):
         m = self.m
-        m.reg_write(reg.UC_MIPS_REG_A0, base['ARG'])
+        source = SYMS['__args_base']
+        m.mem_write(source & MASK, bytes(range(16)))
+        m.reg_write(reg.UC_MIPS_REG_A0, source)
+        m.reg_write(reg.UC_MIPS_REG_SP, 0xdeadbeef)
+        m.reg_write(reg.UC_MIPS_REG_GP, 0x12345678)
         try:
             m.emu_start(SYMS['_start'], TARGET, timeout=90000000)
         except UcError:
@@ -100,6 +125,11 @@ class Stock(base['Boot']):
         print(self.fault, 'pc', hex(pc), 'stage', log[1], 'rc', hex(log[2]),
               'pages', self.pages, 'rsa', self.rsa, self.serial.decode().splitlines())
         assert pc in (TARGET, SYMS['spl_halt']), self.events
+        frame = m.mem_read(SYMS['spl_incoming'] & MASK, 56)
+        assert frame[40:] == bytes(range(16)) and unpack_from('<I', frame, 36)[0] == 16
+        if self.fault != 'controller_stuck':
+            assert all(self.q[k] == v for k, v in self.saved.items())
+
         if pc == TARGET:
             assert log[1:3] == (9, 0) and self.rsa == 6 and self.pages == 2048
             assert self.events[-2:] == ['enter_stock', 'BL33']

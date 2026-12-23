@@ -28,7 +28,8 @@ def test(data):
             assert 'load_verified' not in sim.events
 
     for fault, rc in [('pll', 3), ('controller_stuck', 0x200), ('busy', 0x201),
-                      ('id', 0x202), ('config', 0x203), ('ecc', 0x204), ('bad', 0x205)]:
+                      ('id', 0x202), ('config', 0x203), ('ecc', 0x204), ('bad', 0x205),
+                      ('reset_error', 0x20d), ('timing', 0x20e)]:
         case(fault, rc)
     for name, offset, rc in [('mirror', 0x100000, 0x206), ('reference', 0x210, 0x20a)]:
         copy = bytearray(data)
@@ -36,8 +37,9 @@ def test(data):
         case(name, rc, bytes(copy))
     case('signature', 0x207)
     case('readback', 0x20b)
+    case('reset_wait', 0)
     case('normal', 0)
-    print('12 native SPL scenarios passed')
+    print('15 native SPL scenarios passed')
 
 
 if __name__ == '__main__':

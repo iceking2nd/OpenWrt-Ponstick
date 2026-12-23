@@ -25,7 +25,36 @@ _Static_assert(__builtin_offsetof(__typeof__(spl_log), error) == 8 && EXCEPTION 
 	       "start.S exception status ABI");
 _Static_assert(sizeof(struct fault) == 28, "start.S fault frame ABI");
 
-extern volatile u32 __stack_guard;
+extern volatile u32 __stack_guard, __fault_guard;
+extern uint8_t __args_base[], __args_end[];
+
+struct incoming {
+	u32 arg[4], sp, gp, ra, status, cause, copied;
+	uint8_t block[16];
+};
+volatile struct incoming spl_incoming;
+_Static_assert(__builtin_offsetof(struct incoming, copied) == 36, "entry register ABI");
+
+/* BL2 consumes 16 opaque bytes from a0. Only accept the simulator's
+ * dedicated SRAM window. Never follow an arbitrary inherited pointer. */
+static void snapshot_args(u32 arg)
+{
+	u32 addr = arg;
+	if ((addr >> 29) == 5)
+		addr -= 0x20000000;
+	if (addr < (uintptr_t)__args_base ||
+	    addr > (uintptr_t)__args_end - sizeof(spl_incoming.block))
+		return;
+	for (unsigned i = 0; i < sizeof(spl_incoming.block); i++)
+		spl_incoming.block[i] = ((volatile const uint8_t *)(uintptr_t)arg)[i];
+	spl_incoming.copied = sizeof(spl_incoming.block);
+}
+
+static int stacks_ok(void)
+{
+	return __stack_guard == 0x5354414b && __fault_guard == 0x4641554c;
+}
+
 extern void spl_halt(void) __attribute__((noreturn));
 
 static void emit(char c)
@@ -149,7 +178,7 @@ static void stock_boot(void)
 	text("BL33 enter\r\n");
 	if (!spl_log.uart)
 		fail(UART_TIMEOUT);
-	if (__stack_guard != 0x5354414b)
+	if (!stacks_ok())
 		fail(STACK_CORRUPT);
 	enter_stock();
 	fail(BL33_RETURNED);
@@ -172,6 +201,7 @@ void spl_main(u32 arg)
 {
 	spl_log.magic = 0x53504c31;
 	spl_log.arg = arg;
+	snapshot_args(arg);
 	spl_log.stage = ENTRY;
 	spl_log.strap = (GLB(0x34) >> 1) & 3;
 	if (GLB(0) != 0x1a17d8f3 || spl_log.strap != 1 ||
@@ -197,7 +227,7 @@ void spl_main(u32 arg)
 		memory();
 		cpu_clock();
 	}
-	if (__stack_guard != 0x5354414b)
+	if (!stacks_ok())
 		fail(STACK_CORRUPT);
 	if (!spl_log.uart)
 		fail(UART_TIMEOUT);

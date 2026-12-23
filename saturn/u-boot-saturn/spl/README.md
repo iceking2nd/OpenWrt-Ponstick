@@ -13,21 +13,43 @@ python3 spl/stock_sim.py "$backup"
 python3 spl/test-stock.py "$backup"
 python3 spl/test-ddr.py
 python3 spl/test-boot.py
+python3 spl/compare-cold.py "$backup"
 python3 spl/compare-boot.py /NAS/Data/Development/XGS_Ponstick/nokia_backup_0/mtd0.bin
 python3 spl/compare-ddr.py /NAS/Data/Development/XGS_Ponstick/nokia_backup_0/mtd0.bin
 ```
 
-构建生成 out/spl 下的独立 DDR 测试程序和 SRAM 版 sram.elf、sram.map、sram.symbols、sram-test.bin。test-ddr.py 和 test-boot.py 只读取本地编译结果。两个 compare 脚本复用 [BL2 分析器](../analyze-bl2-hardware.py) 的版本和摘要检查，只读取本地普通备份文件。
+构建生成 out/spl 下的独立 DDR 测试程序和 SRAM 版 sram.elf、sram.map、sram.symbols、sram-test.bin。test-ddr.py 和 test-boot.py 只读取本地编译结果。三个 compare 脚本复用 [BL2 分析器](../analyze-bl2-hardware.py) 的版本和摘要检查，只读取本地普通备份文件。
+
+## 上一级加载器与 SPL 的交接
+
+[离线对比](compare-cold.py) 从本地备份回放原厂 BL2 的入口以及独立 NAND 探测例程。测试起点为内存中已加载的程序。未取得本机 BootROM 指令、真实传参或上电寄存器快照，因此不模拟 ROM 如何选介质、装载、认证或跳入该入口。以下地址均为 CPU 虚拟地址，区间右端不包含在内。
+
+* 固定 Nokia 版本 BL2 的 111104 字节位于模型的 [0x98055000, 0x98070200)。在原厂 0x98055238 观察到 SP 为 0x98071200、a0 保持输入值。对预填充内存回放确认清零范围为 [0x98071200, 0x98073c10)，相邻字未变。原厂数据区布局只作比较，SPL 只清自己的 BSS。
+* 原厂 0x98055334 将入口 a0 指向的 16 字节复制至 0x98071338。模型使用合成数据，不给这些字节赋予启动配置或权限含义。spl_incoming 记录 a0 至 a3、原 SP、GP、RA、CP0 Status 和 Cause。仅当 16 字节全部落在下表预留的模拟参数区或其 KSEG1 别名中才复制。其他指针只记录数值，copied 为零，不访问该地址。
+* 模拟器的参数区位置由项目选择，未确认真实 ROM 使用该位置。对比脚本测试 9 种参数输入、镜像与上界哨兵保持、主栈与异常栈保护字损坏。异常入口在使用备用栈前检查保护字。
+
+| 本项目 SRAM 区间 | 用途 |
+|---|---|
+| 0x98055000 至 0x9806f000 | 代码、只读数据、初始化数据、BSS，上限由链接器检查 |
+| 0x9806f000 至 0x98070000 | 独立异常栈及保护字 |
+| 0x98070000 至 0x98070200 | 模拟参数区，不由 SPL 初始化 |
+| 0x98070200 至 0x98071200 | 主栈及保护字，进入 C 前留出 O32 参数空间 |
+
+### SPI NAND 冷启动测试
+
+原厂探测函数 0x98062b50 在复位后请求延时 1000 微秒，读取状态，设置 QSPI 时序寄存器为 0x07010101，再用三字节 READ ID。模型输入 0x12c200，舍弃最低的占位字节后核对 c2 12。设备立即就绪时，SPL 从 RESET 至 READ ID 的 10 次 QSPI 写入与该原厂函数的模拟结果逐项一致。额外检查时序寄存器读回，并在复位状态异常时直接停止。0x20d 代表复位状态错误，0x20e 代表时序回读失败。控制器不忙时退出会恢复保存的寄存器值。
+
+此路径要求 QSPI 寄存器可访问、基础时钟与引脚已就绪，且复位后器件默认配置满足 ECC 要求。没有移植原厂其他分支中会切换器件配置的操作。模拟器验证命令和异常处理，不能反映物理上电时序或真实信号质量。
 
 ## SPL 本体验证路径
 
-[构建脚本](build-stock.sh) 从本地 dl/mbedtls-3.6.8.tar.bz2 校验 SHA-256 后在临时目录构建。使用 Mbed TLS 的 SHA-256 和 RSA PKCS#1 v1.5 公钥验签实现，使用 32 KiB SRAM 静态分配池。构建不读取设备或备份。产物位于 out/spl 下，包括 stock.elf、stock.map、stock.symbols 和 stock-test.bin。当前链接结果为 30068 字节代码及只读数据、8 字节初始化数据、32912 字节 BSS。SRAM 链接边界与原硬件测试程序相同。
+[构建脚本](build-stock.sh) 从本地 dl/mbedtls-3.6.8.tar.bz2 校验 SHA-256 后在临时目录构建。使用 Mbed TLS 的 SHA-256 和 RSA PKCS#1 v1.5 公钥验签实现，使用 32 KiB SRAM 静态分配池。构建不读取设备或备份。产物位于 out/spl 下，包括 stock.elf、stock.map、stock.symbols 和 stock-test.bin。当前链接结果为 30424 字节代码及只读数据、8 字节初始化数据、32960 字节 BSS。SRAM 链接边界与原硬件测试程序相同。
 
-* 阶段 6 的 [QSPI 驱动](nand.c) 仅发 READ ID、GET FEATURE、PAGE READ 和 READ CACHE。假定控制器已有基础时钟及引脚配置。要求 MX35LF1GE4AB 现有 ECC 已开启且未处于 OTP 访问模式，不发送 SET FEATURE、写使能、编程或擦除命令。读取 2048 页到 0xa1000000，每块检查首个 OOB 标记。不可纠正 ECC、坏块、忙超时均停止。模拟的 OOB 标记和 ECC 状态为测试输入。
+* 阶段 6 的 [QSPI 驱动](nand.c) 仅发 RESET、READ ID、GET FEATURE、PAGE READ 和 READ CACHE。假定控制器已有基础时钟及引脚配置。要求 MX35LF1GE4AB 现有 ECC 已开启且未处于 OTP 访问模式，不发送 SET FEATURE、写使能、编程或擦除命令。读取 2048 页到 0xa1000000，每块检查首个 OOB 标记。不可纠正 ECC、坏块、忙超时均停止。模拟的 OOB 标记和 ECC 状态为测试输入。
 * 阶段 7 的 [原厂校验](verify.c) 限定到已核对的单一 Nokia 4 MiB mtd0 发布版本。先比较两份 FIP，再核对整个 mtd0 的固定 SHA-256，包含 GPT、目录和填充区。只有匹配才使用预先核对的固定 DER 字段位置。分别验证六份 RSA-2048/SHA-256 签名、五组公钥关联、非可信分支计数器一致性，以及 BL2 和 BL33 的签名内容摘要。原厂样本身份由 SPL 内置的完整备份摘要限定。没有通用 X.509 解析、在线时钟有效期检查、设备 OTP 判定或硬件防回滚计数器检查。其他批次、证书或填充区的改变也会被拒绝。
 * 阶段 8 通过 KSEG1 将 278864 字节原厂 BL33 复制到 0xa4000000，经 Taroko 缓存控制操作后在 SPL 中重新计算目标内容摘要，与 SRAM 内置的原厂 BL33 摘要比对。阶段 9 复查串口及栈哨兵，[汇编代码](start.S) 从 0x84000000 执行原厂入口，若意外返回则停机。
 * [stock_sim.py](stock_sim.py) 只提供 CPU、DRAM、计时、串口、QSPI 等模拟硬件与观察点。从 _start 到原厂 0x84006360 连续运行，无主机验签、装载或设置 BL33 入口 PC。检查六次验签调用、全部页读取及纠错统计、实际跳转、载荷字节、SP、GP 和 RA。未模拟真实芯片的缓存时序，也未运行后续完整 U-Boot。
-* [test-stock.py](test-stock.py) 的 12 个场景覆盖正常路径、DDR 失败、控制器及 NAND 超时、ID 和 ECC 配置异常、不可纠正 ECC、坏块、副本差异、固定摘要错误、最后一张证书签名损坏及 DDR 装载后损坏。所有故障注入仅影响模拟内存。错误码见 [loader.h](loader.h)。原始备份的完整性检查会先于 RSA 拒绝文件变更，因此签名故障在模拟验签调用时注入，以单独测试错误传播。
+* [test-stock.py](test-stock.py) 的 15 个场景覆盖复位暂忙、复位失败、时序回读异常、正常路径、DDR 失败、控制器及 NAND 超时、ID 和 ECC 配置异常、不可纠正 ECC、坏块、副本差异、固定摘要错误、最后一张证书签名损坏及 DDR 装载后损坏。所有故障注入仅影响模拟内存。错误码见 [loader.h](loader.h)。原始备份的完整性检查会先于 RSA 拒绝文件变更，因此签名故障在模拟验签调用时注入，以单独测试错误传播。
 
 ## 原主机参考模型
 
@@ -50,7 +72,7 @@ python3 spl/test-simulate.py "$backup"
 
 ## 入口、时钟和串口
 
-* [链接脚本](sram.ld) 参考 Nokia BL2 的加载起点 0x98055000 和原厂设置 SP 的 0x98071200，预留 4 KiB 主栈和 2 KiB 备用异常栈。链接器检查 BSS 与栈的边界。芯片 SRAM 的实际可用范围和加载方保留区尚未实测。
+* [链接脚本](sram.ld) 参考 Nokia BL2 的加载起点 0x98055000 和原厂设置 SP 的 0x98071200，预留 4 KiB 主栈和 4 KiB 备用异常栈。链接器检查 BSS 与栈的边界。芯片 SRAM 的实际可用范围和加载方保留区尚未实测。
 * [汇编入口](start.S) 假定上一级已在特权模式加载代码、保证指令可见且可访问 SRAM。关闭普通中断，按原厂行为清除 Cause 的 DC 位，重建栈、清 BSS、写栈哨兵、保留 a0。使用小端 MIPS II、O32、无 PIC、无 GP 小数据区。没有使用未经确认的 EBase 写入。
 * [启动控制](boot.c) 通过 UART0 的 125 MHz 模型设置 115200，使用原厂 TX FIFO 满标志 bit 2 和有界轮询。只提供诊断输出。检查 GLB+0x40 低 9 位为 0x1ff。当 GLB+0x158 等于 0x00f80000 时先设 CPU 时钟再初始化 DDR，其他情况先初始化 DDR。只移植原厂时钟子集 GLB+0x9010、0x9014、0x9028、0x902c，轮询 GLB+0x9030 的 0x700 掩码至清零。500 MHz 是原厂提示中的目标值，实际频率尚未测量。
 * 复核原厂调用点后，strap 索引 1 下延时系数从 62 修正为 500。前者来自另一张表。独立测试对 10 微秒请求注入跨越计数器回绕的 4999 和 5000 tick 两个边界值。
