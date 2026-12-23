@@ -131,18 +131,22 @@ def nand(code):
                 delay_arguments=sim.delays)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('backup', type=Path)
-    args = parser.parse_args()
-    require(args.backup.is_file() and args.backup.stat().st_size == 4 << 20, 'backup file')
-    data = args.backup.read_bytes()
+def reviewed_bl2(backup):
+    require(backup.is_file() and backup.stat().st_size == 4 << 20, 'backup file')
+    data = backup.read_bytes()
     report = inspect(data)
     require(report['mtd0_sha256'] == '2de6433ad786cce81cc15efdb1ed6f10085dc773d9d95693f99353961ae8e9e9',
             'not the reviewed Nokia release')
     entry = report['entries']['bl2']
     start = report['fip_offsets'][0] + entry['offset']
-    code = data[start:start+entry['size']]
+    return report, start, data[start:start+entry['size']]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('backup', type=Path)
+    args = parser.parse_args()
+    report, start, code = reviewed_bl2(args.backup)
     address = Model(code).run(0x9806a778)
     require(address == 0x84000000, 'BL33 destination')
     result = dict(backup_sha256=report["mtd0_sha256"], bl2_offset=hex(start),
