@@ -32,35 +32,6 @@ prx126_select_inactive_bank() {
 	esac
 }
 
-# An interrupted rewrite must never become a boot-count fallback candidate.
-prx126_invalidate_target() {
-	local active="$1" target="$2"
-	case "$active:$target" in A:B|B:A) ;; *) return 1 ;; esac
-	[ "$(fw_printenv -n active_bank)" = "$active" ] || return 1
-	[ "$(fw_printenv -n commit_bank)" = "$active" ] || return 1
-	[ -z "$(fw_printenv -n img_activate 2>/dev/null)" ] || return 1
-	[ "$(fw_printenv -n "img_valid$target" 2>/dev/null)" = false ] && return 0
-	fw_setenv "img_valid$target" false || return 1
-	[ "$(fw_printenv -n "img_valid$target")" = false ]
-}
-
-prx126_arm_trial() {
-	local active_bank="$1" target_bank="$2" env_script="$3"
-	case "$active_bank:$target_bank" in A:B|B:A) ;; *) return 1 ;; esac
-	echo "Arming U-Boot A/B trial-boot for bank ${target_bank} (rollback bank: ${active_bank})..."
-	env_script="${env_script}img_valid${active_bank} true
-img_valid${target_bank} true
-commit_bank ${active_bank}
-img_activate ${target_bank}
-prx_tries 0
-"
-	printf '%s' "$env_script" | fw_setenv -s - || return 1
-	[ "$(fw_printenv -n commit_bank)" = "$active_bank" ] &&
-		[ "$(fw_printenv -n img_activate)" = "$target_bank" ] &&
-		[ "$(fw_printenv -n "img_valid$target_bank")" = true ] &&
-		[ "$(fw_printenv -n prx_tries)" = 0 ]
-}
-
 prx126_ubi_sysfs_dir() {
 	local vol_name="$1"
 	local dir
@@ -240,11 +211,6 @@ prx126_do_upgrade() {
 		fi
 	fi
 
-	prx126_invalidate_target "$active_bank" "$target_bank" || {
-		echo "FATAL: cannot safely disarm bank $target_bank before upgrade"
-		return 1
-	}
-
 	if [ "$need_resize" -eq 1 ]; then
 		local alloc_ksize="$kernel_size"
 		local alloc_rsize="$rootfs_size"
@@ -376,7 +342,13 @@ prx126_do_upgrade() {
 "
 			fi
 		fi
-		prx126_arm_trial "$active_bank" "$target_bank" "$env_script" || return 1
+		echo "Arming U-Boot A/B trial-boot for bank ${target_bank} (rollback bank: ${active_bank})..."
+		env_script="${env_script}img_valid${active_bank} true
+img_valid${target_bank} true
+commit_bank ${active_bank}
+img_activate ${target_bank}
+"
+		printf '%s' "$env_script" | fw_setenv -s - || return 1
 	fi
 
 	sync

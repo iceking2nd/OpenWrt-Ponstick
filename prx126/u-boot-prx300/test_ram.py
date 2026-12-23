@@ -15,25 +15,27 @@ def machine():
     return Uc(UC_ARCH_MIPS, UC_MODE_MIPS32 | UC_MODE_BIG_ENDIAN)
 
 
-def console(profile, cfg, wanted, parent=True, damaged=False):
+def console(profile, cfg, wanted, parent=True, damaged=False, staged=True):
     m = machine()
     m.mem_map(0x3000000, 0x400000)
     m.mem_write(0x3100000, image)
-    m.mem_map(0x2800000, 0x800000, UC_PROT_READ)
-    blob = bytearray(core)
-    if damaged:
-        blob[-1] ^= 1
-    m.mem_write(0x2800000, bytes(blob))
+    if staged:
+        m.mem_map(0x2800000, 0x800000, UC_PROT_READ)
+        blob = bytearray(core)
+        if damaged:
+            blob[-1] ^= 1
+        m.mem_write(0x2800000, bytes(blob))
     m.mem_map(0x16200000, 4096, UC_PROT_READ)
     m.mem_write(0x16200064, struct.pack('>III', *cfg))
     m.mem_map(0x16380000, 4096)
-    m.mem_map(0x6000000, 4096)
+    if parent:
+        m.mem_map(0x6000000, 4096)
     saved = {getattr(regs, 'UC_MIPS_REG_' + name): 0x86000100 + i * 8
              for i, name in enumerate('S0 S1 S2 S3 S4 S5 S6 S7 K0 K1 GP SP FP RA'.split())}
     if parent:
         for reg, value in saved.items():
             m.reg_write(reg, value)
-    commands = iter(['version', 'bdinfo', 'ddrinfo', 'bcinfo', 'back'])
+    commands = iter(['version', 'bdinfo', 'ddrinfo'] + (['bcinfo'] if staged else []) + ['back'])
     stream, output = bytearray(), bytearray()
     prompt = b'PRX126-RAM> '
 
@@ -67,7 +69,8 @@ def console(profile, cfg, wanted, parent=True, damaged=False):
     assert wanted in output
     assert (b"DDR matches SFP target" in output) == (profile == "SFP")
     assert (b"DDR differs from SFP target" in output) == (profile == "EVA")
-    assert (b'Invalid uncompressed' if damaged else b'Bootcore CRC OK') in output
+    if staged:
+        assert (b'Invalid uncompressed' if damaged else b'Bootcore CRC OK') in output
     if parent:
         assert m.reg_read(regs.UC_MIPS_REG_PC) == target
         assert all(m.reg_read(reg) == v for reg, v in saved.items())
@@ -105,6 +108,9 @@ def bootcore():
 if __name__ == '__main__':
     # SFP CFG0 is inherited. Simulate an enabled integer PLL, not a board measurement.
     console('SFP', (0x50000001, 0x01000002, 0x10040023), b'466.667 MHz')
+    # Direct entry without a parent stack, environment, NAND or Bootcore buffer.
+    console('SFP', (0x50000001, 0x01000002, 0x10040023), b'466.667 MHz',
+            parent=False, staged=False)
     console('EVA', (0x50000001, 0x01000001, 0x10040014), b'400.000 MHz')
     console('unset', (0, 0, 0), b'rate unknown', parent=False, damaged=True)
     bootcore()

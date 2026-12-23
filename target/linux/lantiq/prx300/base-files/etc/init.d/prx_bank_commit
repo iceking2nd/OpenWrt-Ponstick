@@ -1,107 +1,32 @@
 #!/bin/sh /etc/rc.common
-# SPDX-License-Identifier: GPL-2.0-only
-# Run after done, rc.local and the network/PON services. Optical sync is optional.
-START=99
+# Confirm healthy boot on the running PRX126 U-Boot A/B bank.
+# Upgrades arm trial-boot via img_activate=<target> while keeping commit_bank
+# on the previous working bank. If the new kernel hangs, panics, or fails to
+# reach userspace, U-Boot's select_image automatically rolls back to commit_bank
+# on the next watchdog reset or power cycle. Once userspace reaches START=96,
+# this service commits commit_bank=<running_bank>.
 
-prx_running_bank() {
-	tr ' ' '\n' </proc/cmdline | sed -n 's/^rootfsname=rootfs\([AB]\)$/\1/p'
-}
-
-prx_overlay_ready() {
-	grep -q ' /overlay ubifs rw[, ]' /proc/mounts
-}
-
-prx_ready() {
-	prx_overlay_ready &&
-	ubus -t 2 call system board >/dev/null 2>&1 &&
-		ubus -t 2 call network.interface dump >/dev/null 2>&1
-}
-
-prx_get() {
-	fw_printenv -n "$1" 2>/dev/null
-}
-
-# These are stock U-Boot hush commands, not Linux shell commands. Keep commands
-# short and do not depend on setexpr, bootcount support or arithmetic.
-prx_macros() {
-	cat <<'HUSH'
-prx_guard if test "${prx_enable}" = 1 && test "x${img_activate}" = x && test "${commit_bank}" = "${active_bank}" && test "${prx_slot}" = "${active_bank}"; then run prx_bump; fi
-prx_bump if test "${prx_tries}" = 3; then run prx_other; else run prx_inc; saveenv || echo PRX126 counter not saved; fi
-prx_inc if test "${prx_tries}" = 1; then setenv prx_tries 2; elif test "${prx_tries}" = 2; then setenv prx_tries 3; else setenv prx_tries 1; fi
-prx_other if test "${active_bank}" = A && test "${img_validB}" = true; then setenv img_activate B; elif test "${active_bank}" = B && test "${img_validA}" = true; then setenv img_activate A; fi; run prx_trial
-prx_trial if test -n "${img_activate}"; then setenv prx_tries 0; echo PRX126 trying alternate bank; else echo PRX126 no valid alternate; fi
-HUSH
-}
-
-prx_stock() {
-	[ "$(prx_get machtype)" = PRX126_SFP_PON ] || return 1
-	[ "$(prx_get bootcmd)" = 'run flash_flash' ] || return 1
-	case "$(prx_get flash_flash)" in
-		*'run select_image;'*'run run_bootcore;'*'bootm ${loadaddr}'*) ;;
-		*) return 1 ;;
-	esac
-	case "$(prx_get select_image)" in
-		'if test -n "${img_activate}"; then '*'run switchbank${img_activate}; setenv img_activate; saveenv;'*'commit_bank'*) ;;
-		*) return 1 ;;
-	esac
-}
-
-prx_confirm() {
-	local bank committed enabled cmd batch="" count track install=0
-	bank=$(prx_running_bank)
-	case "$bank" in A|B) ;; *) return 1 ;; esac
-	[ "$(prx_get active_bank)" = "$bank" ] || return 1
-	[ -z "$(prx_get img_activate)" ] || return 1
-	committed=$(prx_get commit_bank) || return 1
-	case "$committed" in A|B) ;; *) return 1 ;; esac
-	cmd=$(prx_get bootcmd) || return 1
-	enabled=$(prx_get prx_enable)
-	count=$(prx_get prx_tries)
-	track=$(prx_get prx_slot)
-	if [ -z "$enabled" ] && prx_stock; then
-		install=1
-		enabled=1
-	fi
-	# Keep trial confirmation independent of the counter on custom setups.
-	if [ "$committed" != "$bank" ] || [ "$(prx_get "img_valid$bank")" != true ]; then
-		batch="img_valid$bank true
-commit_bank $bank
-"
-	fi
-	if [ "$install" = 1 ] || { [ "$enabled" = 1 ] && [ "$cmd" = 'run prx_guard; run flash_flash' ]; }; then
-		if [ "$install" = 1 ] || [ "$track" != "$bank" ] || [ "$count" != 0 ]; then
-			batch="${batch}prx_slot $bank
-prx_tries 0
-"
-		fi
-	fi
-	if [ "$install" = 1 ]; then
-		batch="${batch}$(prx_macros)
-prx_enable 1
-bootcmd run prx_guard; run flash_flash
-"
-	fi
-	[ -n "$batch" ] || return 0
-	printf '%s' "$batch" | fw_setenv -s - || return 1
-	[ "$(prx_get commit_bank)" = "$bank" ] || return 1
-	if [ "$install" = 1 ]; then
-		[ "$(prx_get bootcmd)" = 'run prx_guard; run flash_flash' ] || return 1
-	fi
-	if [ "$enabled" = 1 ] && [ "$(prx_get bootcmd)" = 'run prx_guard; run flash_flash' ]; then
-		[ "$(prx_get prx_tries)" = 0 ] && [ "$(prx_get prx_slot)" = "$bank" ] || return 1
-	fi
-	logger -t prx_bank_commit "Confirmed bank $bank (previous commit $committed, guard installed $install)"
-}
+START=96
 
 boot() {
-	local left=10
-	command -v fw_printenv >/dev/null && command -v fw_setenv >/dev/null || return 1
-	while ! prx_ready; do
-		left=$((left - 1))
-		[ "$left" -gt 0 ] || { logger -t prx_bank_commit "System not ready, leaving boot unconfirmed"; return 1; }
-		sleep 1
-	done
-	prx_confirm || { logger -t prx_bank_commit "Bank confirmation skipped or failed"; return 1; }
+	local cur_bank commit_bank
+
+	command -v fw_printenv >/dev/null 2>&1 || return 0
+	command -v fw_setenv >/dev/null 2>&1 || return 0
+
+	cur_bank=$(sed -n 's/.*rootfsname=rootfs\([AB]\).*/\1/p' /proc/cmdline 2>/dev/null | head -n 1)
+	case "$cur_bank" in
+		A|B) ;;
+		*) return 0 ;;
+	esac
+
+	commit_bank=$(fw_printenv -n commit_bank 2>/dev/null)
+	if [ "$commit_bank" != "$cur_bank" ]; then
+		fw_setenv "img_valid${cur_bank}" true 2>/dev/null || true
+		fw_setenv commit_bank "$cur_bank" 2>/dev/null || return 0
+		fw_setenv commit_bank "$cur_bank" 2>/dev/null || return 0
+		logger -t prx_bank_commit "Confirmed healthy boot on bank ${cur_bank} (commit_bank: ${commit_bank:-unset} -> ${cur_bank})"
+	fi
 }
 
 start() {
