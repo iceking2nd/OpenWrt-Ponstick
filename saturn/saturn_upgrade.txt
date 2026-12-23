@@ -1,0 +1,93 @@
+Nokia XS-010S-Q / Cortina Saturn CA8271S 首次安装 OpenWrt
+=========================================================
+
+适用范围
+
+在原厂系统的 root shell 中运行 saturn_upgrade.sh。适配已核对的 128 MiB
+NAND 布局，擦除块 128 KiB，两个槽各为 1 MiB DTB、6 MiB 内核、40 MiB 根。
+只支持原厂 ubi.mtd=rootfs0、root=/dev/mtdblock12 和 squashfs_ubi。
+不适用于 10+35 MiB、28 MiB Userdata 的另一种布局。已运行 OpenWrt 的设备
+使用内置 sysupgrade。脚本通过离线模拟测试，尚未在原厂真机上执行刷写。
+
+准备
+
+1. 备份原机所有分区、启动环境和配置到其他设备，确认远端串口可中断
+   U-Boot。保持稳定供电，关闭原厂自动升级。写入会覆盖备用槽原来的系统。
+2. 在电脑解压安装包，核对 SHA256SUMS。仅上传 saturn_upgrade.sh 和
+   *-squashfs-sysupgrade.bin 到光棒 /tmp。镜像已含 kernelA、kernelB、root
+   和 CONTROL。适配新内核的 DTB 已嵌入脚本，不需要另找 DTB 或解包固件。
+   以本次构建为例，上传后 /tmp 还需约 13 MiB 可用空间。
+3. 保留一份原厂有线管理连接。OpenWrt 首次启动的管理地址为
+   192.168.11.33/24。脚本不会导入原厂 PPPoE 口令或修改光模块身份信息。
+
+预检和安装
+
+在原厂设备执行。确保通配符只匹配一个文件。下面的 SHA-256 仅对应本次
+发布，后续版本请换成该版本可信来源提供的摘要。
+
+    cd /tmp
+    set -- *-squashfs-sysupgrade.bin
+    IMG=$1
+    SUM=9e98f19580ac03b751d7b1b2863262ab3793a820862f26ce8cea439887e994e7
+    sh saturn_upgrade.sh --dry-run --sha256 "$SUM" "$IMG"
+
+核对输出中的 stock 和 OpenWrt 目标槽。ubi0 底层 mtd4 表示当前为 A，
+目标 B 使用 mtd5/6/7。底层 mtd7 表示当前为 B，目标 A 使用 mtd2/3/4。
+原厂分区标签会变动，不能仅凭 rootfs0 判定物理槽。预检不卸载 UBI、
+不写闪存，也不修改环境。确认正常后再执行下列命令，按提示输入 YES。
+
+    sh saturn_upgrade.sh --no-activate --sha256 "$SUM" "$IMG"
+
+脚本只在必要时分离已识别且未使用的备用根 UBI。先使备用内核失效，
+再写入根、DTB、内核，逐项回读 SHA-256。仅擦除需要写入的块。
+不改当前槽、引导程序、生产数据或 Userdata。出现错误请停止，
+保留正在运行的原厂槽，勿引导未通过校验的目标。
+
+启动与回退
+
+默认不切换、不重启。看到三个 Verified 和成功提示后，保存脚本最后
+打印的 UART 命令。执行 reboot，在 U-Boot 倒计时中断自启，逐行执行。
+两次 spi_nand read 必须成功。fdt print 应只含一个 root 参数，A 为
+mtdblock4，B 为 mtdblock7。确认后才执行 bootm。不要执行 saveenv。
+这种方式只试启动一次，重启仍按原有环境选槽。
+
+首次登录后验证
+
+    cat /proc/cmdline
+    grep -E ' /rom | /overlay ' /proc/mounts
+    df -h /overlay
+    /etc/init.d/saturn-pond status
+
+原厂单卷 userdata 保留名称和文件，OpenWrt 使用其中的 openwrt_upper
+与 openwrt_work。它与已迁移设备上的 rootfs_data 都支持共享 overlay。
+不要对原厂单卷运行三卷合并工具。刷入另一槽后将失去原厂回退副本。
+
+可选参数
+
+--yes  跳过输入 YES。不会跳过镜像、分区、坏块及回读校验。
+--activate  替换 --no-activate。仅在原厂 bootcmd、启动地址、倒计时和
+    双环境布局均匹配时可用。校验全部成功后写入并回读 bootcmd。
+    该选项持久指定新槽，不修改 img_*，没有自动回滚，仍须手动重启。
+    仅在具备串口恢复条件时使用。首次试用推荐默认模式。
+    以后通过 OpenWrt sysupgrade 更新另一槽仍需手动切换引导。
+    若要恢复原厂启动逻辑，在 U-Boot 提示符执行以下命令，前提是原厂
+    槽仍完好且原先使用下列 bootcmd。
+
+    setenv bootcmd 'run setparts process setbootargs setdtbargs b'
+    saveenv
+    reset
+
+English quick guide
+-------------------
+Stock Nokia XS-010S-Q only, with the 6+40 MiB dual-bank layout. Back up
+all partitions off-device and prepare UART recovery first. This installer
+has been tested with simulated flash, not on a live stock Nokia device.
+Copy the script and one matching sysupgrade.bin to /tmp. Use the commands
+above with the release SHA-256. Inspect --dry-run first, then install
+with --no-activate and confirm with YES. The script detaches only an idle
+standby root UBI and verifies every write. It preserves the running slot
+and userdata. Boot once from UART with the printed commands after success.
+Check both NAND reads and root=/dev/mtdblock4 (A) or mtdblock7 (B) before
+bootm. Management IP is 192.168.11.33/24. No automatic reboot or rollback.
+Optional --activate persists a direct bootcmd. Use the recovery commands
+above only if the original bootcmd matched and the stock slot remains intact.

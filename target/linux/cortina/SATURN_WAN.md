@@ -1012,3 +1012,17 @@ UBIFS 超级块 leb_cnt=136，max_leb_cnt=151。df -k /overlay
 管理地址 192.168.11.33/24，saturn-pond、omcid 正常运行，四个旧副本
 不在 upper 中。最终包在 B 运行 sysupgrade -T 通过，识别目标 A。
 重启结束了临时 PPPoE 测试会话，未再次读取拨号配置。
+
+### 从 Nokia 原厂系统首次安装
+
+外置脚本与操作说明位于 `saturn/saturn_upgrade.sh` 和
+`saturn/saturn_upgrade.txt`。参考 PRX126 的预检、备用槽写入和读回流程。
+原厂两个备份中的 mtd12 为 squashfs_ubi，底层分区通过 ubi0/mtd_num
+确定。mtd8 原有一个 userdata 卷，因此增加单卷挂载兼容，不改名或格式化。
+原厂 DTB 缺少 ca-qspi 和固定分区表，脚本内嵌与 11.33 板载 DTB 和
+本地 test.dtb 一致的 8968 字节版本，仅在备用槽更新 DTB。
+本次构建的 sysupgrade.bin 摘要与使用步骤见上述说明。
+
+运行 `python3 tests/saturn/nokia-upgrade.py bin/targets/cortina/saturn-glibc/*sysupgrade.bin`
+在主机 BusyBox ash 下模拟原厂双槽及 UBI，检查目标、取消、坏块、损坏、
+回读失败及激活顺序。实际原厂环境未刷写，UART 试启动优先。

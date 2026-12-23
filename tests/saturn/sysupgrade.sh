@@ -118,4 +118,16 @@ rm "$tmp/resized"
 echo 0 >"$tmp/ubi/ubi0/avail_eraseblocks"
 do_saturn_overlay
 test ! -e "$tmp/resized"
-echo "Saturn delayed UBI device nodes and expansion tests passed"
+echo userdata >"$tmp/ubi/ubi0_0/name"
+echo 12 >"$tmp/ubi/ubi0/avail_eraseblocks"
+# Observe selected volume at the point where the real script would mount it.
+sed -i '$i echo "$volume" >"$tmp/volume"' "$tmp/preinit"
+. "$tmp/preinit"
+do_saturn_overlay
+test "$(cat "$tmp/volume")" = userdata
+test ! -e "$tmp/resized"
+sed -i s/rootfs_data/userdata/ "$tmp/mounts"
+boot 4
+saturn_target
+test "$slot" = B
+echo "Saturn delayed UBI nodes, expansion and Nokia userdata tests passed"

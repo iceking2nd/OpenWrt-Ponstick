@@ -219,3 +219,7 @@ saturn-pond、原生 oamd、LuCI 配置与目标镜像软件包列表。
 - `package/saturn/saturn-pond` 提供旧 overlay 的 S05 兼容处理。
   重新合并后运行 `sh tests/saturn/sysupgrade.sh bin/targets/cortina/saturn-glibc/*sysupgrade.bin`、
   `sh tests/saturn/run.sh` 并检查 SATURN_WAN.md 的引导和读回记录。
+
+- 首次从 Nokia 原厂迁移使用 `saturn/saturn_upgrade.sh` 和配套 txt。
+  合并后运行 `tests/saturn/nokia-upgrade.py`，核对原厂 userdata 单卷
+  挂载兼容、独立 DTB 和两套物理槽的地址。发布时同步更新安装说明中的摘要。

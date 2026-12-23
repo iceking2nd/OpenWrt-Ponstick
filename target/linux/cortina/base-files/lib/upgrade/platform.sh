@@ -20,7 +20,7 @@ saturn_target() {
 	esac
 	root="$(tr ' ' '\n' </proc/cmdline | grep '^root=')"
 	rom="$(awk '($5=="/rom" || $5=="/mnt/rom") && / - squashfs / {print $3}' /proc/self/mountinfo)"
-	grep -Eq '^ubi0:(Intelligent|rootfs_data) /overlay ubifs rw,' /proc/mounts || return 1
+	grep -Eq '^ubi0:(Intelligent|rootfs_data|userdata) /overlay ubifs rw,' /proc/mounts || return 1
 	case "$root:$rom" in
 		root=/dev/mtdblock4:31:4)
 			slot=B; kid=6; rid=7

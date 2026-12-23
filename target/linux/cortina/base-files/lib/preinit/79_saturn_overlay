@@ -47,8 +47,17 @@ do_saturn_overlay() {
 
 	[ "$(cat /sys/class/ubi/ubi0/mtd_num)" = "$mtd_num" ] || return 0
 	for name in /sys/class/ubi/ubi0_*/name; do
-		[ "$(cat "$name")" = rootfs_data ] || continue
-		volume=rootfs_data
+		case "$(cat "$name")" in
+			# Nokia stock has one UBIFS volume named userdata. Preserve
+			# its files and keep the stock boot path usable for rollback.
+			userdata)
+				if [ "$(cat /sys/class/ubi/ubi0/volumes_count)" = 1 ]; then
+					volume=userdata
+				fi
+				continue ;;
+			rootfs_data) volume=rootfs_data ;;
+			*) continue ;;
+		esac
 		# A mounted UBI volume cannot be resized. Finish the staged
 		# migration only after the old volume has been retired.
 		free="$(cat /sys/class/ubi/ubi0/avail_eraseblocks)"
