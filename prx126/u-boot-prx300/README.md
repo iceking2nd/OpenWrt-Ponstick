@@ -83,3 +83,34 @@ python3 test_cold.py "$D/prx126-sfp-pon.mtd0.bin" "$SYSUPGRADE"
 - 22 个 shell 用例验证两个槽的调用顺序、错误板型、无效槽、混槽、挂接与读卷失败、加载失败及 bootm 返回。mock_uboot.sh 用 /bin/sh 模拟命令返回值，未运行原厂 Hush 或 secboot。对 DDR、SPL、主镜像及 Bootcore 头和载荷的破坏测试均被离线工具拒绝。
 - Bootcore 在独立 Unicorn 实例执行到 0x88000068。CPU0 从内核 0xa0020000 跳到 0xa093c3ec。CPU2 从原厂 SPL 的 0xa00025f0 执行到 WAIT，空命令重新等待，启动命令跳转到测试向量，再进入真实内核的 mips_cps_core_boot 0xa0042580。内核入口地址由测试包解析，随构建变化。
 - 模型提供发送端、唤醒事件、测试向量及一致性寄存器值。两条 Linux 路径都停在首次写 SegCtl0 前，交叉比对后续 EVA 地址映射代码。各阶段分别测试，未验证硬件训练、电气时序、实际 GIC 投递、缓存一致性或 Linux CPU online。这里的 EVA 地址映射与 EVA 板型名称无关。
+
+## PRX126 SFP 拔插计数与 A/B 故障回退
+
+计数功能随 OpenWrt 的 prx_bank_commit 安装，不需要改写 mtd0。它只覆盖原厂自动执行 bootcmd 的路径，独立的 handoff.scr、手动 run flash_flash 和到达 bootcmd 前的掉电都不会计数。冷拔插、看门狗和软件重启都会触发自动启动，计数器记录连续未确认的启动尝试，无法区分复位来源。
+
+- 首次健康启动后，服务核对 SFP 板型、原厂 bootcmd、flash_flash 和 select_image 的选槽逻辑，批量安装环境宏。已有自定义 bootcmd 保持原样。初次安装前仍由原厂升级试启动保护。
+- 已确认槽的启动次数依次保存为 1、2、3。第 4 次自动启动通过 img_activate 试用另一个 img_valid=true 的槽，由原厂 select_image 负责保存并清除一次性选择。无效备用槽不会启动，计数停在 3。两槽共享 rootfs_data，切换无法修复共享卷本身。
+- START=99 阶段要求 /overlay 已读写挂载 UBIFS、ubus 系统接口和 netifd 能响应、内核根槽与 active_bank 一致且没有待执行的 img_activate。满足后同一批提交 commit_bank、记录 prx_slot、清零 prx_tries。无需 O5 或 PPPoE。失败时保留未确认状态，等下一次重启，不主动触发复位。
+- 试用槽启动失败后，下次返回最后确认槽。推荐两槽都运行含该服务的版本。旧系统可能无法确认试用或继续计数，prx_slot 限制了计数的适用槽。自带 sysupgrade 在修改备用卷前先将其标为无效，升级完成才重新标为有效并回读选槽信息。外置刷写工具不走此路径。
+- 正常计数启动通常写环境两次，分别由 U-Boot 保存次数和 Linux 清零。原厂使用两份冗余 NAND 环境，仍存在擦写损耗及写入中断风险。手动中断串口自启后可用 run flash_flash 跳过本次计数。
+
+系统内查询状态
+
+```sh
+fw_printenv bootcmd prx_enable prx_slot prx_tries active_bank commit_bank img_validA img_validB
+logread -e prx_bank_commit
+```
+
+已安装后可用以下命令停用计数。恢复时将第一行的 0 改成 1，保留第二行清零。
+
+```sh
+printf 'prx_enable 0\nprx_tries 0\n' | fw_setenv -s -
+```
+
+离线回归在 PRX300 仓库根目录运行。需要 qemu-mips、构建树的 MIPS root-lantiq 和包含原厂 mtd1.bin、mtd2.bin 的备份目录。
+
+```sh
+python3 prx126/test_bootcount.py "$D/001_backup"
+```
+
+测试只写临时副本。通过 QEMU 运行固件中的 fw_printenv 和 fw_setenv，用主机 shell 模拟 Hush 和 saveenv 的状态变化。未模拟 NAND 擦写中的掉电、原厂 Hush 解析器及看门狗硬件。

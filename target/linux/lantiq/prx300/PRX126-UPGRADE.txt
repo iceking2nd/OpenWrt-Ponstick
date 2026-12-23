@@ -198,7 +198,7 @@ Dropbear）将脚本和固件上传至棒子的 /tmp/ 目录：
 4. A/B 试启动与自动回滚：仅在镜像写入与回读校验全部通过后，才重置 8311
    bootcmd（如需要）、保持 commit_bank 指向当前正常旧分区、设置
    img_valid{A|B}=true 与 img_activate=<目标槽位> 触发 U-Boot 试启动；
-   新系统成功进入用户态后由 prx_bank_commit（START=96）自动提交
+   新系统成功进入用户态后由 prx_bank_commit（START=99）自动提交
    commit_bank=<目标槽位>。若新内核卡死或 panic，看门狗重启或拔插断电
    都会自动回滚至原系统。
 
@@ -248,7 +248,7 @@ Dropbear）将脚本和固件上传至棒子的 /tmp/ 目录：
 - /sys/devices/system/cpu/isolated 为 2（cpu2 已隔离，Core 1 独占给 cpu3
   上的 MPE 硬件加速固件）；
 - 系统进入用户态后 prx_bank_commit 已自动提交，commit_bank 与 active_bank
-  均为新槽位，img_activate 未定义，bootcmd 为 run flash_flash；
+  均为新槽位，img_activate 未定义，启用计数后 bootcmd 为 run prx_guard; run flash_flash；
 - 目标槽位 kernel >= 6.0 MiB、rootfs >= 10.0 MiB，rootfs_data 正常挂载于
   /overlay；
 - network.lan.ipaddr 为保留的管理 IP（如 192.168.11.119/24）或默认
