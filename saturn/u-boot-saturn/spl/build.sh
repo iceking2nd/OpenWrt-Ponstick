@@ -26,3 +26,5 @@ compile boot.c
 "${CROSS_COMPILE}nm" "$out/sram.elf" > "$out/sram.symbols"
 "${CROSS_COMPILE}objcopy" -O binary "$out/sram.elf" "$out/sram-test.bin"
 "${CROSS_COMPILE}size" "$out/sram.elf"
+export CROSS_COMPILE
+./build-stock.sh

@@ -74,3 +74,31 @@ spl_halt:
 	sync
 	b	spl_halt
 	 nop
+#ifdef STOCK_LOADER
+	.globl sync_stock
+sync_stock:
+	/* Taroko CP0 CCTL: pulse D writeback/invalidate then I invalidate. */
+	sync
+	mfc0	$8,$20
+	nop
+	li	$9,~0x202
+	and	$8,$8,$9
+	mtc0	$8,$20
+	ori	$9,$8,0x200
+	mtc0	$9,$20
+	nop
+	nop
+	mtc0	$8,$20
+	ori	$9,$8,2
+	mtc0	$9,$20
+	nop
+	nop
+	sync
+	jr	$ra
+	 nop
+	.globl enter_stock
+enter_stock:
+	lui	$25,0x8400
+	jr	$25
+	 nop
+#endif

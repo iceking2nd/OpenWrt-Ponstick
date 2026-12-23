@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0+
-/* Offline SRAM bring-up. The loader boundary deliberately has no media I/O. */
+/* SRAM bring-up and optional pinned Nokia loader. */
+#include "loader.h"
 #include "ddr.h"
 
 typedef uint32_t u32;
@@ -7,7 +8,7 @@ typedef uint32_t u32;
 #define UART(off) (*(volatile u32 *)(0xb2224148u + (off)))
 #define BARRIER() __asm__ volatile("sync" ::: "memory")
 
-enum stage { ENTRY = 1, CONSOLE, CLOCK, MEMORY, READY };
+enum stage { ENTRY = 1, CONSOLE, CLOCK, MEMORY, READY, NAND, VERIFY, LOAD, HANDOFF };
 enum error { PROFILE = 0x100, UART_TIMEOUT, SELFTEST, CLOCK_TIMEOUT,
 	     STACK_CORRUPT, EXCEPTION };
 
@@ -124,13 +125,46 @@ static void memory(void)
 	text("\r\n");
 }
 
-/* Success rendezvous for a future loader. No jump into uninitialized DDR. */
+#ifdef STOCK_LOADER
+volatile u32 corrected_pages;
+
+static void stock_boot(void)
+{
+	spl_log.stage = NAND;
+	text("NAND read\r\n");
+	int rc = nand_snapshot(SNAPSHOT, &corrected_pages);
+	if (rc)
+		fail(rc);
+	spl_log.stage = VERIFY;
+	text("FIP verify\r\n");
+	rc = verify_stock(SNAPSHOT);
+	if (rc)
+		fail(rc);
+	spl_log.stage = LOAD;
+	text("BL33 load\r\n");
+	rc = load_verified(SNAPSHOT);
+	if (rc)
+		fail(rc);
+	spl_log.stage = HANDOFF;
+	text("BL33 enter\r\n");
+	if (!spl_log.uart)
+		fail(UART_TIMEOUT);
+	if (__stack_guard != 0x5354414b)
+		fail(STACK_CORRUPT);
+	enter_stock();
+	fail(BL33_RETURNED);
+}
+#endif
+
 __attribute__((noinline, noreturn)) void spl_ready(void)
 {
 	spl_log.stage = READY;
 	text("SPL READY\r\n");
 	if (!spl_log.uart)
 		fail(UART_TIMEOUT);
+#ifdef STOCK_LOADER
+	stock_boot();
+#endif
 	spl_halt();
 }
 
@@ -169,3 +203,12 @@ void spl_main(u32 arg)
 		fail(UART_TIMEOUT);
 	spl_ready();
 }
+
+#ifdef STOCK_LOADER
+/* Mbed TLS buffer allocator invariant violation. */
+__attribute__((noreturn)) void exit(int status)
+{
+	(void)status;
+	fail(FIP_SIGNATURE);
+}
+#endif

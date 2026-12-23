@@ -24,8 +24,9 @@ CASES = {
 
 
 class Boot(DDR['Board']):
-    def __init__(self, fault):
-        super().__init__(fault, BASE, IMAGE, SYMS)
+    def __init__(self, fault, image=IMAGE, symbols=SYMS):
+        self.symbols = symbols
+        super().__init__(fault, BASE, image, symbols)
         m = self.m
         self.regs.update({0x40: 0 if fault == 'selftest' else 511,
                           0x158: 0 if fault == 'memory_first' else 0xf80000})
@@ -33,19 +34,19 @@ class Boot(DDR['Board']):
         self.config = []
         self.clocks = []
         self.injected = False
-        m.mem_write(SYMS['__bss_start'] & MASK,
-                    b'\xa5' * (SYMS['__bss_end'] - SYMS['__bss_start']))
+        m.mem_write(self.symbols['__bss_start'] & MASK,
+                    b'\xa5' * (self.symbols['__bss_end'] - self.symbols['__bss_start']))
         m.mmio_map(0x12224000, 4096, self.uart_read, None, self.uart_write, None)
         # Failure injection redirects execution to the exported SRAM handler.
         # Mock CP0 exception registers only, not the handler or its stack switch.
         if fault in ('exception', 'nested', 'stack'):
-            addr = SYMS['saturn_ddr_init']
+            addr = self.symbols['saturn_ddr_init']
             m.hook_add(UC_HOOK_CODE, self.inject, None, addr, addr)
         if fault == 'nested':
-            addr = SYMS['spl_dump']
+            addr = self.symbols['spl_dump']
             m.hook_add(UC_HOOK_CODE, self.inject, None, addr, addr)
-        for pc in range(SYMS['spl_exception'], SYMS['spl_halt'], 4):
-            ins = unpack_from('<I', IMAGE, pc - BASE)[0]
+        for pc in range(self.symbols['spl_exception'], self.symbols['spl_halt'], 4):
+            ins = unpack_from('<I', image, pc - BASE)[0]
             if ins & 0xffe00000 == 0x40000000:
                 m.hook_add(UC_HOOK_CODE, self.cp0, ins, pc, pc)
 
@@ -56,11 +57,11 @@ class Boot(DDR['Board']):
 
     def inject(self, m, pc, size, _):
         if self.fault == 'stack':
-            m.mem_write(SYMS['__stack_guard'] & MASK, bytes(4))
+            m.mem_write(self.symbols['__stack_guard'] & MASK, bytes(4))
             return
         m.reg_write(reg.UC_MIPS_REG_SP, 0 if self.injected else 0xbad00000)
         m.reg_write(reg.UC_MIPS_REG_RA, 0x98055678)
-        m.reg_write(reg.UC_MIPS_REG_PC, SYMS['spl_exception'])
+        m.reg_write(reg.UC_MIPS_REG_PC, self.symbols['spl_exception'])
         self.injected = True
 
     def uart_read(self, m, off, size, _):

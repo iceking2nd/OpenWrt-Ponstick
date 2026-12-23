@@ -1,22 +1,35 @@
 # Saturn SPL 离线启动模拟
 
-独立的离线固件入口从 SRAM 启动，建立栈和 BSS，检查硬件组合，初始化诊断串口，执行时钟与 DDR 初始化，并在内存抽测通过后停在 `SPL READY`。离线模拟器在此检查点接管，完成原厂镜像验证、装载和 BL33 入口执行。独立的 SRAM ELF 仍在这里停止，没有 BootROM 封装或真实介质访问。现有 RAM U-Boot 和 BL33 均未调用本模块。**禁止在 DDR 中运行或直接刷入测试产物。** 复位 PHY 会破坏正在使用的内存。
+本目录生成两种独立的 MIPS II 小端 SRAM 程序。sram.elf 在 DDR 就绪后停止，保留原来的硬件初始化测试。stock.elf 继续在 SPL 内部执行只读 NAND 驱动、原厂版本验证、BL33 装载及交接。两种版本均未封装成 BootROM 启动镜像。**禁止在运行中的 DDR 上执行或直接刷入测试产物。** 复位 PHY 会破坏当前内存。
 
 ## 复现
 
 在 saturn/u-boot-saturn 目录执行。使用 OpenWrt 的 mipsel 工具链和同时安装 unicorn 2.1.4 和 cryptography 50.0.1 的 Python 3 环境。
 
 ```bash
+backup=/NAS/Data/Development/XGS_Ponstick/nokia_backup_0/mtd0.bin
 spl/build.sh
+python3 spl/stock_sim.py "$backup"
+python3 spl/test-stock.py "$backup"
 python3 spl/test-ddr.py
 python3 spl/test-boot.py
 python3 spl/compare-boot.py /NAS/Data/Development/XGS_Ponstick/nokia_backup_0/mtd0.bin
 python3 spl/compare-ddr.py /NAS/Data/Development/XGS_Ponstick/nokia_backup_0/mtd0.bin
 ```
 
-构建生成 out/spl 下的独立 DDR 测试程序和 SRAM 版 sram.elf、sram.map、sram.symbols、sram-test.bin。两个 test 脚本只读取本地编译结果。两个 compare 脚本复用 [BL2 分析器](../analyze-bl2-hardware.py) 的版本和摘要检查，只读取本地普通备份文件。
+构建生成 out/spl 下的独立 DDR 测试程序和 SRAM 版 sram.elf、sram.map、sram.symbols、sram-test.bin。test-ddr.py 和 test-boot.py 只读取本地编译结果。两个 compare 脚本复用 [BL2 分析器](../analyze-bl2-hardware.py) 的版本和摘要检查，只读取本地普通备份文件。
 
-## 从 SRAM 到原厂 BL33
+## SPL 本体验证路径
+
+[构建脚本](build-stock.sh) 从本地 dl/mbedtls-3.6.8.tar.bz2 校验 SHA-256 后在临时目录构建。使用 Mbed TLS 的 SHA-256 和 RSA PKCS#1 v1.5 公钥验签实现，使用 32 KiB SRAM 静态分配池。构建不读取设备或备份。产物位于 out/spl 下，包括 stock.elf、stock.map、stock.symbols 和 stock-test.bin。当前链接结果为 30068 字节代码及只读数据、8 字节初始化数据、32912 字节 BSS。SRAM 链接边界与原硬件测试程序相同。
+
+* 阶段 6 的 [QSPI 驱动](nand.c) 仅发 READ ID、GET FEATURE、PAGE READ 和 READ CACHE。假定控制器已有基础时钟及引脚配置。要求 MX35LF1GE4AB 现有 ECC 已开启且未处于 OTP 访问模式，不发送 SET FEATURE、写使能、编程或擦除命令。读取 2048 页到 0xa1000000，每块检查首个 OOB 标记。不可纠正 ECC、坏块、忙超时均停止。模拟的 OOB 标记和 ECC 状态为测试输入。
+* 阶段 7 的 [原厂校验](verify.c) 限定到已核对的单一 Nokia 4 MiB mtd0 发布版本。先比较两份 FIP，再核对整个 mtd0 的固定 SHA-256，包含 GPT、目录和填充区。只有匹配才使用预先核对的固定 DER 字段位置。分别验证六份 RSA-2048/SHA-256 签名、五组公钥关联、非可信分支计数器一致性，以及 BL2 和 BL33 的签名内容摘要。原厂样本身份由 SPL 内置的完整备份摘要限定。没有通用 X.509 解析、在线时钟有效期检查、设备 OTP 判定或硬件防回滚计数器检查。其他批次、证书或填充区的改变也会被拒绝。
+* 阶段 8 通过 KSEG1 将 278864 字节原厂 BL33 复制到 0xa4000000，经 Taroko 缓存控制操作后在 SPL 中重新计算目标内容摘要，与 SRAM 内置的原厂 BL33 摘要比对。阶段 9 复查串口及栈哨兵，[汇编代码](start.S) 从 0x84000000 执行原厂入口，若意外返回则停机。
+* [stock_sim.py](stock_sim.py) 只提供 CPU、DRAM、计时、串口、QSPI 等模拟硬件与观察点。从 _start 到原厂 0x84006360 连续运行，无主机验签、装载或设置 BL33 入口 PC。检查六次验签调用、全部页读取及纠错统计、实际跳转、载荷字节、SP、GP 和 RA。未模拟真实芯片的缓存时序，也未运行后续完整 U-Boot。
+* [test-stock.py](test-stock.py) 的 12 个场景覆盖正常路径、DDR 失败、控制器及 NAND 超时、ID 和 ECC 配置异常、不可纠正 ECC、坏块、副本差异、固定摘要错误、最后一张证书签名损坏及 DDR 装载后损坏。所有故障注入仅影响模拟内存。错误码见 [loader.h](loader.h)。原始备份的完整性检查会先于 RSA 拒绝文件变更，因此签名故障在模拟验签调用时注入，以单独测试错误传播。
+
+## 原主机参考模型
 
 完成上述构建后执行以下命令。仅接受 Nokia 原厂 mtd0 普通文件，输入为去掉 OOB 的 4 MiB 本地备份。
 

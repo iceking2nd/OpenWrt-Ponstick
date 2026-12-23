@@ -481,3 +481,10 @@ enum ddr_status saturn_ddr_init(struct ddr_report *r)
 	TRY(memory_test(r));
 	return REG(0x870c) & 1 ? DDR_OK : DDR_PLL;
 }
+
+#ifdef STOCK_LOADER
+int spl_delay(uint32_t us)
+{
+	return delay_us(us);
+}
+#endif
