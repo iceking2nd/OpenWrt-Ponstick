@@ -27,8 +27,8 @@ waits for a process.
  )
  
  
--SET(SOURCES procd.c log.c signal.c state.c hotplug-dispatch.c inittab.c rcS.c ubus.c
-+SET(SOURCES procd.c log.c halt.c signal.c state.c hotplug-dispatch.c inittab.c rcS.c ubus.c
+-SET(SOURCES procd.c signal.c state.c hotplug-dispatch.c inittab.c rcS.c ubus.c
++SET(SOURCES procd.c halt.c signal.c state.c hotplug-dispatch.c inittab.c rcS.c ubus.c
  	system.c sysupgrade.c service/service.c service/instance.c
  	service/validate.c service/trigger.c service/watch.c service/vrf.c
  	utils/utils.c utils/cgroup.c)
