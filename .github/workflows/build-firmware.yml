@@ -106,10 +106,7 @@ jobs:
           cp -v "$TARGET_DIR"/*fullimage.img release-out/ 2>/dev/null || true
           cp -v "$TARGET_DIR"/*initramfs*.bin release-out/ 2>/dev/null || true
           cp -v "$TARGET_DIR"/sha256sums release-out/ 2>/dev/null || true
-          if [ "${{ steps.meta.outputs.subtarget }}" = "falcon" ]; then
-            cp -v ma5671a/falcon_upgrade.sh release-out/ 2>/dev/null || true
-            cp -v ma5671a/falcon_upgrade.txt release-out/ 2>/dev/null || true
-          elif [ "${{ steps.meta.outputs.subtarget }}" = "prx300" ]; then
+          if [ "${{ steps.meta.outputs.subtarget }}" = "prx300" ]; then
             cp -v prx126/prx126_upgrade.sh release-out/ 2>/dev/null || true
             cp -v prx126/prx126_upgrade.txt release-out/ 2>/dev/null || true
           fi
