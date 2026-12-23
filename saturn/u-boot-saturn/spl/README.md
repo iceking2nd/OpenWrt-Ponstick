@@ -1,10 +1,10 @@
-# Saturn SPL 的 SRAM 启动与 DDR3 冷初始化
+# Saturn SPL 离线启动模拟
 
-独立的离线固件入口从 SRAM 启动，建立栈和 BSS，检查硬件组合，初始化诊断串口，执行时钟与 DDR 初始化，并在内存抽测通过后停在 `SPL READY`。当前流程到达下一阶段装载前的边界。没有 BootROM 封装、介质访问或 BL33 跳转。现有 RAM U-Boot 和 BL33 均未调用本模块。**禁止在 DDR 中运行或直接刷入测试产物。** 复位 PHY 会破坏正在使用的内存。
+独立的离线固件入口从 SRAM 启动，建立栈和 BSS，检查硬件组合，初始化诊断串口，执行时钟与 DDR 初始化，并在内存抽测通过后停在 `SPL READY`。离线模拟器在此检查点接管，完成原厂镜像验证、装载和 BL33 入口执行。独立的 SRAM ELF 仍在这里停止，没有 BootROM 封装或真实介质访问。现有 RAM U-Boot 和 BL33 均未调用本模块。**禁止在 DDR 中运行或直接刷入测试产物。** 复位 PHY 会破坏正在使用的内存。
 
 ## 复现
 
-在 saturn/u-boot-saturn 目录执行。使用 OpenWrt 的 mipsel 工具链和安装了 unicorn 2.1.4 的 Python 3 环境。
+在 saturn/u-boot-saturn 目录执行。使用 OpenWrt 的 mipsel 工具链和同时安装 unicorn 2.1.4 和 cryptography 50.0.1 的 Python 3 环境。
 
 ```bash
 spl/build.sh
@@ -15,6 +15,25 @@ python3 spl/compare-ddr.py /NAS/Data/Development/XGS_Ponstick/nokia_backup_0/mtd
 ```
 
 构建生成 out/spl 下的独立 DDR 测试程序和 SRAM 版 sram.elf、sram.map、sram.symbols、sram-test.bin。两个 test 脚本只读取本地编译结果。两个 compare 脚本复用 [BL2 分析器](../analyze-bl2-hardware.py) 的版本和摘要检查，只读取本地普通备份文件。
+
+## 从 SRAM 到原厂 BL33
+
+完成上述构建后执行以下命令。仅接受 Nokia 原厂 mtd0 普通文件，输入为去掉 OOB 的 4 MiB 本地备份。
+
+```bash
+backup=/NAS/Data/Development/XGS_Ponstick/nokia_backup_0/mtd0.bin
+python3 spl/simulate.py "$backup"
+python3 spl/test-simulate.py "$backup"
+```
+
+[模拟器](simulate.py) 的 JSON 输出包含阶段、串口记录、校验结果、实际读取页数和交接寄存器。成功返回 0，失败返回非零。UART 内容仅来自 SRAM 代码，后续阶段由模拟器记录。
+
+1. SRAM 阶段执行已编译的 MIPS 指令。必须到达停止点，状态、错误码、串口均符合就绪条件后才开始模拟读页。
+2. [只读 NAND 模型](nand_model.py) 支持 RESET、READ ID、GET FEATURE、PAGE READ、READ CACHE。仅建模 mtd0 的 2048 页，每页 2048 字节，每块 128 KiB。拒绝写入、擦除、越界和忙时读缓存。最多查询状态 20 次。纠正成功时使用备份中的已纠正数据，坏块或不可纠正的 ECC 直接停止。故障通过模拟输入注入，没有推测原厂坏块映射或自动选副本策略。
+3. VERIFY 阶段在主机上使用同一份不可变读回数据，核对 GPT CRC、两份 FIP 的边界与一致性、六张证书的签名和有效期、扩展绑定的公钥及计数器、BL2 和 BL33 内容摘要，最后要求完整 mtd0 SHA-256 匹配预先固定的 Nokia 样本。任一条件失败不装载。此处没有模拟 BootROM、OTP 或原厂 BL2 的安全策略。
+4. LOAD 阶段将 278864 字节的原厂 BL33 放入同一模拟 CPU 的 DDR，设为只读可执行，并逐字节回读。HANDOFF 从 0x84000000 运行原厂指令，最多 512 条。要求 PC 到达 0x84006360、SP 为 0x801fff70、GP 为 0x84049550、RA 为零，并确认入口清零了预填非零数据的栈区。到达 BL33_STARTUP 即停，不执行下一段板级初始化或启动 OpenWrt。
+
+[端到端测试](test-simulate.py) 包含 23 个场景。除正常启动和可纠正 ECC 外，覆盖上游 DDR 与异常失败、错误器件 ID、超时、坏块、不可纠正 ECC、GPT 与 FIP 损坏、副本不一致、两个载荷及六张证书分别损坏、填充区变化、DDR 装载错误和入口栈故障。损坏只发生在内存副本上。另有读命令和只读约束测试。模拟器未实现 SPI 总线电气时序、真实 ECC 算法或硬件缓存一致性。
 
 ## 入口、时钟和串口
 

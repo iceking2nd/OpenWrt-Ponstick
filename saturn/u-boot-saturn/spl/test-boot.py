@@ -89,12 +89,16 @@ class Boot(DDR['Board']):
         else:
             super().write(m, off, size, value, _)
 
-    def run(self):
+    def execute(self):
         m = self.m
         m.reg_write(reg.UC_MIPS_REG_A0, ARG)
         m.reg_write(reg.UC_MIPS_REG_SP, 0xdeadbeef)
         m.emu_start(BASE, SYMS['spl_halt'], count=5000000)
-        assert m.reg_read(reg.UC_MIPS_REG_PC) == SYMS['spl_halt'], self.fault
+        return m.reg_read(reg.UC_MIPS_REG_PC)
+
+    def run(self):
+        m = self.m
+        assert self.execute() == SYMS['spl_halt'], self.fault
         log = unpack('<20I', m.mem_read(SYMS['spl_log'] & MASK, 80))
         assert log[0] == 0x53504c31 and log[4] == ARG
         assert log[1:3] == CASES[self.fault], (self.fault, log, self.serial)
