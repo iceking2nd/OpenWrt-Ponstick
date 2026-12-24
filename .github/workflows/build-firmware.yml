@@ -149,6 +149,29 @@ jobs:
         run: |
           ./scripts/feeds update -a
           ./scripts/feeds install -a
+          # Fix luci-base process_list() for BusyBox 1.38 SMP top output (CPU column + decimal %)
+          python3 - <<'PY'
+          p = 'feeds/luci/modules/luci-base/ucode/sys.uc'
+          s = open(p).read()
+          old = """\t\tlet m = match(trim(line), /^([0-9]+) +([0-9]+) +(.+) +([RSDZTWI][<NW ][<N ]) +([0-9]+m?) +([0-9]+%) +([0-9]+%) +(.+)$/);
+
+          \t\tif (m && m[8] != '/bin/busybox top -bn1') {
+          \t\t\tlet vsz = m[5];
+          \t\t\tlet mem = m[6];"""
+          new = """\t\tlet m = match(trim(line), /^([0-9]+) +([0-9]+) +(.+) +([RSDZTWI][<NW ][<N ]) +([0-9]+m?) +([0-9.]+%?)( +[0-9]+)? +([0-9.]+%?) +(.+)$/);
+
+          \t\tif (m && m[9] != '/bin/busybox top -bn1') {
+          \t\t\tlet vsz = m[5];
+          \t\t\tlet mem = index(m[6], '%') >= 0 ? m[6] : m[6] + '%';
+          \t\t\tlet cpu = index(m[8], '%') >= 0 ? m[8] : m[8] + '%';"""
+          old2 = """\t\t\t\t'%CPU': m[7],
+          \t\t\t\tCOMMAND: m[8]"""
+          new2 = """\t\t\t\t'%CPU': cpu,
+          \t\t\t\tCOMMAND: m[9]"""
+          if old in s and old2 in s:
+              open(p, 'w').write(s.replace(old, new, 1).replace(old2, new2, 1))
+              print('Patched', p)
+          PY
 
       - name: Load config.seed
         run: |
