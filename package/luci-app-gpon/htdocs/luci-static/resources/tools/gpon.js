@@ -983,6 +983,37 @@ function kIdList(a, v, code, most) {
 	return items.length > max ? { code: 'list_many', n: items.length, max: max } : null;
 }
 
+/* Unit card identities (gk_ucell_parse): the form names CLASS.ATTR,
+ * while each list item also carries an instance. Never echo card values. */
+function kUnitCells(a, value) {
+	const forms = Object.create(null), seen = Object.create(null), max = +a[0];
+	a.slice(1).join(':').split(';').forEach(function(entry) {
+		const m = /^(\d+\.\d+)=ident:(\d+)$/.exec(entry);
+		if (m)
+			forms[m[1]] = +m[2];
+	});
+	const items = Array.isArray(value) ? value : String(value).split(' ');
+	if (items.length > max)
+		return { code: 'list_many', n: items.length, max: max };
+	for (let i = 0; i < items.length; i++) {
+		const item = String(items[i]);
+		const m = /^(\d{1,5})\.(\d{1,5})\.(\d{1,5})=([!-~]+)$/.exec(item);
+		if (!m || item.length > 127 || +m[2] > 65535)
+			return { code: 'ucell_row' };
+		const id = [+m[1], +m[2], +m[3]].join('.'), width = forms[+m[1] + '.' + +m[3]];
+		if (!width)
+			return { code: 'ucell_row' };
+		/* Unlike a C string, a card serial can contain embedded zeroes. */
+		const err = identCheck(m[4], width);
+		if (err && err !== 'ident_zero')
+			return { code: 'ucell_row' };
+		if (seen[id])
+			return { code: 'list_twice', text: id };
+		seen[id] = true;
+	}
+	return null;
+}
+
 function keyCheck(spec, value, rel) {
 	if (value == null || value === '')
 		return null;
@@ -1047,6 +1078,8 @@ function keyCheck(spec, value, rel) {
 	}
 	case 'prow':                            /* the custom profile's rows (gpon.@profile.class / attr / answer / fact) */
 		return kRows(a, v);
+	case 'ucell':
+		return kUnitCells(a, value);
 	case 'pcell':                           /* W1334 §5.6: a custom profile's cells, COORD=VALUE (GK_PCELL_ITEM_MAX 127) */
 		return kIdList(a, v, 'pcell_row', 127);
 	case 'ppolicy':                         /* W1334 §5.6: a custom profile's answer policy, NAME=WORD (a row: 95) */
@@ -1103,6 +1136,7 @@ function keyRefusal(spec, r) {
 	case 'prow_many': return _('At most %d rows (%d given).').format(+a[1], r.n);
 	/* W1334 §5.6: a custom profile's cells and policy items, and the at-most-once rule of its lists */
 	case 'ident_empty': return _('Zero bytes only is no value: switch the value off to send the model\'s.');
+	case 'ucell_row': return _('Expected CLASS.INSTANCE.ATTR=VALUE with a supported card field and a value that fits it.');
 	case 'pcell_row': return _('"%s" is not a value of this profile. Each is written CELL=VALUE (for example 257.3=340), in that cell\'s own form, a space inside a text as "\\x20"; the values of "What the OLT sees" are set on the unit itself.').format(r.text);
 	case 'ppolicy_row': return _('"%s" is not a policy item. Each is written NAME=WORD, with one of that row\'s words.').format(r.text);
 	case 'list_twice': return _('"%s" is named twice; each is named at most once.').format(r.text);
