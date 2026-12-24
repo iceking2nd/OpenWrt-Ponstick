@@ -1054,6 +1054,17 @@ static int prx_ubi_dev_for(const char *vol_name, char *dev_out, size_t cap)
 	return rc;
 }
 
+/* UBI exposes the rootfs separately. SquashFS starts at byte zero;
+ * the EROFS superblock follows a 1024-byte reserved area. */
+static int prx_rootfs_known(int fd)
+{
+	u8 magic[4];
+	if (io_pread_full(fd, magic, sizeof magic, 0) != 4) return 0;
+	if (!memcmp(magic, "hsqs", 4)) return 1;
+	return io_pread_full(fd, magic, sizeof magic, 1024) == 4 &&
+	       !memcmp(magic, "\xe2\xe1\xf5\xe0", 4);
+}
+
 static int cmd_switch_prx300(char cur_bank)
 {
 	char tgt = (cur_bank == 'A') ? 'B' : 'A';
@@ -1062,18 +1073,20 @@ static int cmd_switch_prx300(char cur_bank)
 	snprintf(rvol, sizeof rvol, "rootfs%c", tgt);
 	if (prx_ubi_dev_for(kvol, kdev, sizeof kdev) < 0 || prx_ubi_dev_for(rvol, rdev, sizeof rdev) < 0) {
 		co_log("switch: bank%c volumes not found; nothing changed.", tgt);
-		return 1;
+		dprintf(2, "config_onu switch: bank%c volumes not found\n", tgt);
+		return 2;
 	}
 	int kfd = open(kdev, O_RDONLY | O_CLOEXEC), rfd = open(rdev, O_RDONLY | O_CLOEXEC);
-	u8 kh[4] = { 0 }, rh[4] = { 0 };
+	u8 kh[4] = { 0 };
 	long kn = (kfd >= 0) ? io_pread_full(kfd, kh, 4, 0) : -1;
-	long rn = (rfd >= 0) ? io_pread_full(rfd, rh, 4, 0) : -1;
+	int rootfs_ok = rfd >= 0 && prx_rootfs_known(rfd);
 	if (kfd >= 0) close(kfd);
 	if (rfd >= 0) close(rfd);
 	if (kn != 4 || kh[0] != 0x27 || kh[1] != 0x05 || kh[2] != 0x19 || kh[3] != 0x56 ||
-	    rn != 4 || rh[0] != 'h' || rh[1] != 's' || rh[2] != 'q' || rh[3] != 's') {
+	    !rootfs_ok) {
 		co_log("switch: bank%c does not hold a valid bootable image; nothing changed.", tgt);
-		return 1;
+		dprintf(2, "config_onu switch: bank%c kernel or rootfs missing or unrecognized\n", tgt);
+		return 2;
 	}
 	int fds[2] = { -1, -1 };
 	if (switch_locks_take(fds)) {
@@ -1090,7 +1103,8 @@ static int cmd_switch_prx300(char cur_bank)
 	int rc = 0;
 	if (co_run(a1, 5000) != 0 || co_run(a2, 5000) != 0 || co_run(a3, 5000) != 0) {
 		co_log("switch: fw_setenv failed while committing bank%c.", tgt);
-		rc = 1;
+		dprintf(2, "config_onu switch: fw_setenv failed while committing bank%c\n", tgt);
+		rc = 2;
 	} else {
 		co_log("switch: committed PRX126 U-Boot bank%c for next boot.", tgt);
 	}
@@ -3401,7 +3415,7 @@ int main(int argc, char **argv, char **envp)
 	else if (str_eq(c, "init")) { cmd_init(); return g_rc; }      /* 1 = the identity was refused */ /*@ #493 */
 	else if (str_eq(c, "reload")) { cmd_reload(); return g_rc; }
 	else if (str_eq(c, "update")) cmd_update_goi();
-	else if (str_eq(c, "switch")) return cmd_switch_image();       /* 1 = a flash job holds the slots */ /*@ W1039 */
+	else if (str_eq(c, "switch")) return cmd_switch_image();       /* 1 = flash job, 2 = PRX300 bank error */ /*@ W1039 */
 	else if (str_eq(c, "factoryreset")) { cmd_factory_reset(); return g_rc; }   /* 1 = nothing changed */ /*@ W1036 */
 	else if (str_eq(c, "mac")) return cmd_mac(argc > 2 ? argv[2] : NULL);   /* the unit's MAC for the shell */ /*@ W908 */
 	else if (str_eq(c, "fw_zones")) return argc == 2 ? co_fw_zones(NULL, false) : (dprintf(2, "usage: config_onu fw_zones\n"), 2);
