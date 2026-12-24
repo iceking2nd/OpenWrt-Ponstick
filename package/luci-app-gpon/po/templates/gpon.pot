@@ -22855,3 +22855,7 @@ msgstr ""
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
 msgid "Not registered"
 msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Expected CLASS.INSTANCE.ATTR=VALUE with a supported card field and a value that fits it."
+msgstr ""

@@ -26267,3 +26267,7 @@ msgstr "IMS SIP 注册"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
 msgid "Not registered"
 msgstr "未注册"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Expected CLASS.INSTANCE.ATTR=VALUE with a supported card field and a value that fits it."
+msgstr "格式应为 CLASS.INSTANCE.ATTR=VALUE，且须使用支持的板卡字段及符合长度要求的值。"
