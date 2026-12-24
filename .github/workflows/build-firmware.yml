@@ -203,7 +203,10 @@ jobs:
           cp -v "$TARGET_DIR"/*fullimage.img release-out/ 2>/dev/null || true
           cp -v "$TARGET_DIR"/*initramfs*.bin release-out/ 2>/dev/null || true
           cp -v "$TARGET_DIR"/sha256sums release-out/ 2>/dev/null || true
-          if [ "${{ steps.meta.outputs.subtarget }}" = "prx300" ]; then
+          if [ "${{ steps.meta.outputs.subtarget }}" = "falcon" ]; then
+            cp -v falcon/falcon_upgrade.sh release-out/ 2>/dev/null || true
+            cp -v falcon/falcon_upgrade.txt release-out/ 2>/dev/null || true
+          elif [ "${{ steps.meta.outputs.subtarget }}" = "prx300" ]; then
             cp -v prx126/prx126_upgrade.sh release-out/ 2>/dev/null || true
             cp -v prx126/prx126_upgrade.txt release-out/ 2>/dev/null || true
           fi
@@ -244,14 +247,14 @@ jobs:
             ### 简体中文 — 升级说明（Lantiq FALC ON）
 
             - **已运行本固件（OpenWrt-Ponstick / Peter-Pon 6.18）**：直接在 LuCI **系统 › 备份与更新** 上传 `*-erofs-sysupgrade.bin`，或通过 SSH 执行 `sysupgrade /tmp/<镜像>.bin`。
-            - **从原厂固件 / OpenWrt 19.07 首次刷入**（MA5671A / G-010S-P / G-010S-A）：切勿直接在旧固件网页升级，请先确认分区布局（`max_kernel_size`）并备份校准数据后再写入非活动分区。
+            - **从原厂固件 / OpenWrt 19.07 首次刷入**（MA5671A / G-010S-P / G-010S-A）：请**务必**下载附件中的 **`falcon_upgrade.sh`** 与 **`falcon_upgrade.txt`**（含中英双语详细步骤），先执行准备步骤（调整 `max_kernel_size` / G-010S-A 转换分区布局并备份校准数据），再使用 `sh /tmp/falcon_upgrade.sh --flash /tmp/<镜像>.bin` 写入非活动分区并校验后切换启动。切勿直接在旧固件网页升级。
 
             ---
 
             ### English — Upgrade Guide (Lantiq FALC ON)
 
             - **Already running this firmware (OpenWrt-Ponstick / Peter-Pon 6.18)**: Upload `*-erofs-sysupgrade.bin` in LuCI (**System › Backup / Flash Firmware**) or run `sysupgrade /tmp/<image>.bin` over SSH.
-            - **First-time migration from stock / OpenWrt 19.07** (MA5671A / G-010S-P / G-010S-A): Do NOT use the old firmware's Web sysupgrade; verify partition layout (`max_kernel_size`) and back up calibration data before flashing the inactive slot.
+            - **First-time migration from stock / OpenWrt 19.07** (MA5671A / G-010S-P / G-010S-A): Download **`falcon_upgrade.sh`** and **`falcon_upgrade.txt`** (bilingual CN/EN guide) from the assets below. Run the preparation step first (`max_kernel_size` / G-010S-A layout conversion & calibration backup), then flash the inactive slot with `sh /tmp/falcon_upgrade.sh --flash /tmp/<image>.bin`. Do NOT use the old firmware's Web sysupgrade.
           files: release-out/*
 
       - name: Publish Stable Release
@@ -271,12 +274,12 @@ jobs:
             ### 简体中文 — 升级说明（Lantiq FALC ON）
 
             - **已运行本固件（OpenWrt-Ponstick / Peter-Pon 6.18）**：直接在 LuCI **系统 › 备份与更新** 上传 `*-erofs-sysupgrade.bin`，或通过 SSH 执行 `sysupgrade /tmp/<镜像>.bin`。
-            - **从原厂固件 / OpenWrt 19.07 首次刷入**（MA5671A / G-010S-P / G-010S-A）：切勿直接在旧固件网页升级，请先确认分区布局（`max_kernel_size`）并备份校准数据后再写入非活动分区。
+            - **从原厂固件 / OpenWrt 19.07 首次刷入**（MA5671A / G-010S-P / G-010S-A）：请**务必**下载附件中的 **`falcon_upgrade.sh`** 与 **`falcon_upgrade.txt`**（含中英双语详细步骤），先执行准备步骤（调整 `max_kernel_size` / G-010S-A 转换分区布局并备份校准数据），再使用 `sh /tmp/falcon_upgrade.sh --flash /tmp/<镜像>.bin` 写入非活动分区并校验后切换启动。切勿直接在旧固件网页升级。
 
             ---
 
             ### English — Upgrade Guide (Lantiq FALC ON)
 
             - **Already running this firmware (OpenWrt-Ponstick / Peter-Pon 6.18)**: Upload `*-erofs-sysupgrade.bin` in LuCI (**System › Backup / Flash Firmware**) or run `sysupgrade /tmp/<image>.bin` over SSH.
-            - **First-time migration from stock / OpenWrt 19.07** (MA5671A / G-010S-P / G-010S-A): Do NOT use the old firmware's Web sysupgrade; verify partition layout (`max_kernel_size`) and back up calibration data before flashing the inactive slot.
+            - **First-time migration from stock / OpenWrt 19.07** (MA5671A / G-010S-P / G-010S-A): Download **`falcon_upgrade.sh`** and **`falcon_upgrade.txt`** (bilingual CN/EN guide) from the assets below. Run the preparation step first (`max_kernel_size` / G-010S-A layout conversion & calibration backup), then flash the inactive slot with `sh /tmp/falcon_upgrade.sh --flash /tmp/<image>.bin`. Do NOT use the old firmware's Web sysupgrade.
           files: release-out/*
