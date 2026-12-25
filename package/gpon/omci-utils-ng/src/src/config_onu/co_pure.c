@@ -181,7 +181,6 @@ int co_ploam_bytes(const char *fmt, const char *val, u8 out[CO_PLOAM_LEN])
 		s += g;
 	}
 	if (!j) return CO_PW_EMPTY;
-	if (j != CO_PLOAM_LEN) { memset(out, 0, CO_PLOAM_LEN); return CO_PW_E_HEX_LEN; }
 	return CO_PW_SET;
 }
 
@@ -190,9 +189,9 @@ const char *co_ploam_error(int code)
 	switch (code) {
 	case CO_PW_E_FMT: return "ploam_password_fmt is neither text nor hex";
 	case CO_PW_E_TEXT_CHAR: return "text may hold only printable ASCII characters";
-	case CO_PW_E_TEXT_LONG: return "text is longer than 10 characters";
+	case CO_PW_E_TEXT_LONG: return "text is longer than 36 characters";
 	case CO_PW_E_HEX_CHAR: return "hex holds a character that is not a hex digit";
-	case CO_PW_E_HEX_LEN: return "hex is neither 20 hex digits (10 bytes) nor 0x followed by 1 to 19 hex digits";
+	case CO_PW_E_HEX_LEN: return "hex must be 1 to 36 bytes (up to 72 hex digits), or 0x followed by 1 to 71 hex digits";
 	default: return "invalid";
 	}
 }
@@ -247,7 +246,7 @@ int co_sn_boot_wire(const char *v, u8 out[8])
 int co_pw_boot_bytes(const char *v, u8 out[CO_PLOAM_LEN])
 {
 	u32 n = 0;
-	if (co_npassword_bytes(v, out, &n) == CO_NPW_TOKENS && n == CO_PLOAM_LEN) return 0;
+	if (co_npassword_bytes(v, out, &n) == CO_NPW_TOKENS && n >= 1 && n <= CO_PLOAM_LEN) return 0;
 	memset(out, 0, CO_PLOAM_LEN);
 	return -1;
 }

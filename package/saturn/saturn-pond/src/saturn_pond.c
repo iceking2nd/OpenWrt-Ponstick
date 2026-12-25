@@ -62,7 +62,7 @@ struct scfg_params {
 	uint32_t vssn;
 	uint8_t mac[6];
 	char loid[32];
-	char passwd[24];
+	char passwd[80];
 	char olt_type[24];
 };
 

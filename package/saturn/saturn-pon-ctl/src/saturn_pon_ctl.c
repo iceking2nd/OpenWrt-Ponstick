@@ -33,7 +33,7 @@ struct scfg_info {
 	char olt_type[32];
 	char mac_addr[32];
 	char loid[64];
-	char passwd[64];
+	char passwd[80];
 };
 
 static const char *pon_mode_name(int m)
