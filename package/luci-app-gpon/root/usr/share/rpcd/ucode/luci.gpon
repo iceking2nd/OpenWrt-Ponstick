@@ -1579,8 +1579,9 @@ function identity() {
 			r.omcid[k] = v;
 		r.library = ident_doc(omcid_doc(pid));         // TASKS #621: omcid applies the saved identity itself
 	}
-	const prx = prx300_pon_status();
-	if (prx.is_prx300) {
+	const sat = saturn_pon_status();
+	const prx = sat.is_saturn ? { is_prx300: false } : prx300_pon_status();
+	if (sat.is_saturn || prx.is_prx300) {
 		const vid = r.omcid.vendor_id ?? '00000000';
 		const eqid = r.omcid.equipment_id ?? hexbytes('', 0, 20);
 		const doc = jparse(readfile('/var/run/omci-ng/sfp_i2c.json'));
@@ -1598,6 +1599,24 @@ function identity() {
 				date_code: id.date_code ?? '',
 				stored: true
 			};
+		} else if (sat.is_saturn) {
+			const opt = (type(sat.raw) == 'object' && type(sat.raw.optic) == 'object' && sat.raw.optic.i2c_ok)
+				? sat.raw.optic : null;
+			if (opt) {
+				r.eeprom = {
+					vendor_id: vid,
+					equipment_id: eqid,
+					vendor: opt.vendor ?? '',
+					vendor_oui: '00:00:00',
+					part_number: opt.part_num ?? '',
+					revision: opt.revision ?? '',
+					vendor_sn: opt.serial ?? '',
+					date_code: opt.date ?? '',
+					stored: true
+				};
+			} else {
+				r.eeprom = { vendor_id: vid, equipment_id: eqid, stored: false };
+			}
 		} else {
 			const raw = readfile('/sys/bus/i2c/devices/0-0050/eeprom');
 			if (type(raw) == 'string' && length(raw) >= 96) {

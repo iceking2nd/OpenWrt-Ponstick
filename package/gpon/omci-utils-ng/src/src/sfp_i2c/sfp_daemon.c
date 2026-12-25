@@ -56,8 +56,10 @@
 #include "sfp_flt.h"
 #include "sfp_io.h"
 #include "gpon/prx300.h"
+#include "gpon/saturn.h"
 #include "sfp_rd.h"
 #include "sfp_chip.h"     /* the board's own chip: its write and the status object */ /*@ TASKS #893 b */
+#include "io/io.h"
 #include "ucf/ucf.h"
 #include "omng_status.h"
 #include "gpon_keys.h"   /* gk_flag, THE flag truth rule */ /*@ W1280 */
@@ -916,6 +918,13 @@ static void status_publish(bool force)
 	status_write(doc, (u32)(w - doc));
 }
 
+static void sat_sanitize_a2(u8 a2[256])
+{
+	/* MACOM M02180 A2h[128..255] is standard user EEPROM (0xff), not Lantiq's ToD/dying-gasp/auth registers. */
+	memset(a2 + 128, 0, 128);
+	memset(a2 + 233, 0xff, 8);
+}
+
 static void identity_take(const u8 *a0, const u8 *a2)
 {
 	memcpy(D.a0id, a0, sizeof D.a0id);
@@ -928,7 +937,11 @@ static void identity_take(const u8 *a0, const u8 *a2)
 static void identity_refresh(void)
 {
 	static u8 a0[sizeof D.a0id], a2[sizeof D.a2id];
-	if (dev_get(0, a0, sizeof a0, 0) >= 0 && dev_get(1, a2, sizeof a2, 0) >= 0) identity_take(a0, a2);
+	if (dev_get(0, a0, sizeof a0, 0) >= 0 && dev_get(1, a2, sizeof a2, 0) >= 0) {
+		if (saturn_is_active())
+			sat_sanitize_a2(a2);
+		identity_take(a0, a2);
+	}
 }
 
 /*@ TASKS #681 (W1047 F1): the published identity follows the EEPROM, whoever wrote it. A host write refreshes it at once
@@ -942,6 +955,8 @@ static bool identity_follow(void)
 {
 	static u8 a0[sizeof D.a0id], a2[sizeof D.a2id];
 	if (dev_get(0, a0, sizeof a0, 0) < 0 || dev_get(1, a2, sizeof a2, 0) < 0) return false;
+	if (saturn_is_active())
+		sat_sanitize_a2(a2);
 	if (D.id_valid && !memcmp(a0, D.a0id, sizeof a0) && !memcmp(a2, D.a2id, 40) && !memcmp(a2 + 230, D.a2id + 230, 11))
 		return false;
 	identity_take(a0, a2);
@@ -985,9 +1000,10 @@ static void status_tick(void)
 	}
 	if (identity_follow()) {                    /* a CLI write (no driver event) is published in this document */ /*@ #681 */
 		D.tail_dirty = true;
-		D.snap_at = D.now + SFP_SNAP_SETTLE_MS;   /*@ W1455 EE2b: what the module answers before the next boot's load may move */
+		if (!saturn_is_active() && !prx300_is_active())
+			D.snap_at = D.now + SFP_SNAP_SETTLE_MS;   /*@ W1455 EE2b: what the module answers before the next boot's load may move */
 	}
-	if (D.snap_at && D.now >= D.snap_at && D.processing_ok) {   /*@ W1455 EE2b: settled: one look, a write only on a change */
+	if (!saturn_is_active() && !prx300_is_active() && D.snap_at && D.now >= D.snap_at && D.processing_ok) {   /*@ W1455 EE2b: settled: one look, a write only on a change */
 		int r = sfp_snapshot_sync(D.addr);        /* the banks as the engine answers now (vpe1_sample, above) */
 		D.snap_at = r < 0 ? D.now + SFP_SNAP_SETTLE_MS : 0;   /* a failed attempt: again after the same wait */
 	}
@@ -1451,8 +1467,257 @@ static int prx300_sfp_daemon(int ctl)
 	return 0;
 }
 
+static u8 sat_a0_factory[256];
+static bool sat_a0_factory_ok;
+static bool sat_a0_factory_saved;
+
+static int sat_dir_sync(void)
+{
+	int fd = open(SFP_CHIP_DIR, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (fd < 0)
+		return -errno;
+	int r = fsync(fd) ? -errno : 0;
+	close(fd);
+	return r;
+}
+
+static bool sat_load_factory_a0(void)
+{
+	u8 buf[256];
+	int fd = open(SFP_CHIP_ORIGINAL, O_RDONLY | O_CLOEXEC);
+	if (fd >= 0) {
+		ssize_t n = read(fd, buf, sizeof buf);
+		close(fd);
+		if (n == (ssize_t)sizeof buf && buf[0] == 0x03u && buf[1] == 0x04u) {
+			memcpy(sat_a0_factory, buf, sizeof sat_a0_factory);
+			sat_a0_factory_ok = true;
+			sat_a0_factory_saved = true;
+			memcpy(D.a0orig, sat_a0_factory, sizeof D.a0orig);
+			D.a0orig_valid = true;
+			return true;
+		}
+	}
+
+	if (saturn_i2c_eeprom_read(0, 0, buf, sizeof buf) == 0 &&
+	    buf[0] == 0x03u && buf[1] == 0x04u) {
+		memcpy(sat_a0_factory, buf, sizeof sat_a0_factory);
+		sat_a0_factory_ok = true;
+		if (sfp_a0v_original(D.a0orig))
+			D.a0orig_valid = true;
+		else {
+			memcpy(D.a0orig, sat_a0_factory, sizeof D.a0orig);
+			D.a0orig_valid = true;
+		}
+		return true;
+	}
+	return false;
+}
+
+static int sat_save_factory_a0(void)
+{
+	struct stat st;
+	if (sat_a0_factory_saved)
+		return 0;
+	if (!sat_a0_factory_ok)
+		return -1;
+	if (stat(SFP_CHIP_ORIGINAL, &st) == 0 && st.st_size == 256) {
+		sat_a0_factory_saved = true;
+		sfp_a0v_record(sat_a0_factory);
+		return 0;
+	}
+	mkdir(SFP_CHIP_DIR, 0755);
+	int r = io_replace_file(SFP_CHIP_ORIGINAL, sat_a0_factory, sizeof sat_a0_factory, 0600);
+	if (!r)
+		r = sat_dir_sync();
+	if (r) {
+		slog(LOG_ERR, "Saturn A0h factory backup %s could not be saved (error %d): refusing hardware EEPROM write",
+		     SFP_CHIP_ORIGINAL, r);
+		return r;
+	}
+	sat_a0_factory_saved = true;
+	sfp_a0v_record(sat_a0_factory);
+	slog(LOG_NOTICE, "Saturn A0h factory EEPROM backed up to %s", SFP_CHIP_ORIGINAL);
+	return 0;
+}
+
+static void sat_apply_config(const char *why)
+{
+	u8 cur[96], img[96], base[64];
+	u8 want[SFP_A0V_N][SFP_A0V_MAXLEN];
+	u32 refused = 0, set;
+	u8 ovr = 0, want_br;
+	int src;
+
+	if (saturn_i2c_eeprom_read(0, 0, cur, sizeof cur) != 0) {
+		slog(LOG_WARNING, "%s: failed to read Saturn A0h EEPROM over /dev/i2c-0", why);
+		return;
+	}
+	if (!sat_a0_factory_ok)
+		(void)sat_load_factory_a0();
+
+	memcpy(img, sat_a0_factory_ok ? sat_a0_factory : cur, sizeof img);
+	sfp_cc_fix(img, 0, NULL);
+	memcpy(base, img, sizeof base);
+
+	memset(want, 0, sizeof want);
+	set = sfp_a0v_config(want, &refused, false);
+	if (set)
+		(void)sfp_a0v_apply(img, want, set);
+
+	src = sfp_br_config(&ovr, false);
+	want_br = (src == SFP_BR_SRC_OVERRIDE) ? ovr : base[SFP_BR_OFF];
+	(void)sfp_br_put(img, want_br, base);
+
+	if (memcmp(cur, img, sizeof cur) != 0) {
+		if (!sat_a0_factory_ok || cur[0] != 0x03u || cur[1] != 0x04u ||
+		    img[0] != 0x03u || img[1] != 0x04u) {
+			slog(LOG_ERR, "%s: refusing to write Saturn A0h EEPROM (invalid SFF-8472 header)", why);
+		} else if (sat_save_factory_a0() == 0) {
+			int nw = saturn_i2c_a0_write(img, cur, sizeof img);
+			if (nw < 0) {
+				slog(LOG_ERR, "%s: failed to write Saturn A0h EEPROM (ret=%d)", why, nw);
+			} else {
+				memcpy(cur, img, sizeof cur);
+				slog(LOG_NOTICE, "%s: updated Saturn A0h EEPROM (%d bytes written, BR=%u00 MBd)",
+				     why, nw, (unsigned)cur[SFP_BR_OFF]);
+			}
+		}
+	}
+
+	memset(&D.br, 0, sizeof D.br);
+	D.br.src = (src == SFP_BR_SRC_OVERRIDE) ? SFP_BR_SRC_OVERRIDE : SFP_BR_SRC_FACTORY;
+	D.br.lane = -1;
+	memcpy(D.br.base, base, sizeof D.br.base);
+	D.br.value = cur[SFP_BR_OFF];
+	D.br.applied = (D.br.value != base[SFP_BR_OFF]);
+	D.br_valid = true;
+
+	if (sat_a0_factory_ok) {
+		memcpy(D.a0orig, sat_a0_factory, sizeof D.a0orig);
+		D.a0orig_valid = true;
+	}
+
+	identity_refresh();
+	D.tail_dirty = true;
+	explicit_bzero(want, sizeof want);
+}
+
+static void sat_ddm_pass(void)
+{
+	u32 pst = 0;
+	u8 b[24];
+
+	if (saturn_ploam_state_get(&pst, NULL, NULL) == 0)
+		D.ploam = pst;
+
+	if (saturn_i2c_eeprom_read(1, 96u, b, sizeof b) == 0) {
+		if (!sat_a0_factory_ok && sat_load_factory_a0()) {
+			(void)sfp_read_thresholds(D.thr);
+			sat_apply_config("i2c_late_ready");
+		}
+		for (int i = 0; i < 5; i++)
+			D.ddm[i] = (u16)(b[2 * i] << 8 | b[2 * i + 1]);
+		D.b110 = b[14];
+		D.b110_valid = true;
+		D.alarms = (u16)(b[16] << 8 | b[17]);
+		D.warnings = (u16)(b[20] << 8 | b[21]);
+		D.ddm_valid = true;
+		D.ddm_fail = 0;
+
+		if (!D.quiet || D.print_once) {
+			sfp_print_values("Realtime Values", false, D.ddm);
+			if (D.alarms) OUT("Alarms:  \t0x%04X\n", D.alarms);
+			if (D.warnings) OUT("Warnings:\t0x%04X\n", D.warnings);
+			D.print_once = false;
+		}
+	} else {
+		if (++D.ddm_fail >= DDM_FAIL_NULL)
+			D.ddm_valid = false;
+	}
+	status_tick();
+}
+
+static int saturn_sfp_daemon(int ctl)
+{
+	struct pollfd pf[1];
+	u64 last_ddm;
+	bool due = true;
+
+	memset(&D, 0, sizeof D);
+	D.optic = -1;
+	D.onu = -1;
+	D.quiet = true;
+	D.run = true;
+	D.vpe1.state = -1;
+	D.t0 = mono_ms();
+	D.pid = getpid();
+	D.addr[0] = 0x50u;
+	D.addr[1] = 0x51u;
+	D.processing_ok = true;
+
+	mkdir("/var/run", 0755);
+	mkdir(OMNG_STATUS_DIR, 0755);
+
+	(void)sat_load_factory_a0();
+	(void)sfp_read_thresholds(D.thr);
+	sat_apply_config("start");
+	sat_ddm_pass();
+
+	D.now = mono_ms();
+	last_ddm = D.now;
+	due = false;
+	pf[0].fd = ctl;
+	pf[0].events = POLLIN;
+	pf[0].revents = 0;
+
+	slog(LOG_INFO, "Saturn SFP EEPROM monitoring started (i2c-0 A0@0x%02X A2@0x%02X)", D.addr[0], D.addr[1]);
+
+	while (D.run) {
+		if (due) {
+			sat_ddm_pass();
+			sio_reap();
+			last_ddm = D.now;
+			due = false;
+		}
+		u64 elapsed = D.now - last_ddm;
+		int tmo = elapsed >= 1000u ? 0 : (int)(1000u - elapsed);
+		int k = sio_poll(pf, 1, tmo);
+		D.now = mono_ms();
+		if (k > 0 && pf[0].revents) {
+			u8 b[16];
+			long nr;
+			while ((nr = read(ctl, b, sizeof b)) > 0) {
+				for (long i = 0; i < nr; i++) {
+					if (b[i] == SIGHUP) {
+						sat_apply_config("SIGHUP");
+						due = true;
+					} else if (b[i] == SIGUSR1) {
+						D.quiet = !D.quiet;
+					} else if (b[i] == SIGUSR2) {
+						D.print_once = true;
+						due = true;
+					} else {
+						D.run = false;
+					}
+				}
+			}
+			if (nr == 0)
+				D.run = false;
+		}
+		if (D.now - last_ddm >= 1000u)
+			due = true;
+	}
+
+	status_publish(true);
+	dev_close_all();
+	slog(LOG_INFO, "Saturn SFP EEPROM monitoring stopped");
+	return 0;
+}
+
 int sfp_daemon(int ctl)
 {
+	if (saturn_is_active())
+		return saturn_sfp_daemon(ctl);
 	if (prx300_is_active())
 		return prx300_sfp_daemon(ctl);
 	env_lock_wait_ms(ENV_LOCK_WAIT_CLI_MS);       /* W933: the start-up's env reads wait as the verbs do (the process's main set it) */

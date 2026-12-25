@@ -1063,11 +1063,13 @@ return view.extend({
 			]) ])
 		];
 		if (this.isPrx || this.isSaturn) {
-			boxes.push(ppg.box(_('EEPROM hardware'), [ ppg.kv([
+			const hwRows = [
 				[ _('I2C addresses'), this.isSaturn ? 'i2c-0 0x50 (A0h) · 0x51 (A2h)' : '0-0050 (A0h) · 0-0051 (A2h)' ],
-				[ _('Write protection'), (d.write_protect && d.write_protect.enabled) ? _('Enabled') : _('Disabled') ],
 				[ _('Nominal bit rate'), (d.br_nominal && typeof d.br_nominal.value === 'number') ? (d.br_nominal.value / 10).toFixed(1) + ' Gbit/s' : null ]
-			]) ]));
+			];
+			if (!this.isSaturn)
+				hwRows.splice(1, 0, [ _('Write protection'), (d.write_protect && d.write_protect.enabled) ? _('Enabled') : _('Disabled') ]);
+			boxes.push(ppg.box(_('EEPROM hardware'), [ ppg.kv(hwRows) ]));
 		}
 		else {
 			boxes.push(ppg.box(_('Writes by the router'), [ ppg.kv([

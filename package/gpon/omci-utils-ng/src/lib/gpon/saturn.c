@@ -503,6 +503,110 @@ static int saturn_i2c_read_a2(uint8_t a2[16])
 	return 0;
 }
 
+int saturn_i2c_eeprom_read(int minor, u32 off, u8 *buf, u32 len)
+{
+	if (!buf || (minor != 0 && minor != 1))
+		return -EINVAL;
+	if (len == 0u)
+		return 0;
+	if (off >= 256u) {
+		memset(buf, 0, len);
+		return 0;
+	}
+
+	uint16_t addr = (minor == 0) ? 0x50u : 0x51u;
+	u32 rlen = (off + len > 256u) ? (256u - off) : len;
+	int fd = open("/dev/i2c-0", O_RDWR | O_CLOEXEC);
+	if (fd < 0)
+		return -errno;
+
+	u32 pos = 0;
+	while (pos < rlen) {
+		u32 chunk = rlen - pos;
+		if (chunk > 32u)
+			chunk = 32u;
+		uint8_t reg = (uint8_t)(off + pos);
+		int rc = -EIO;
+		for (int attempt = 0; attempt < 3; attempt++) {
+			struct i2c_msg msgs[] = {
+				{ .addr = addr, .len = 1, .buf = &reg },
+				{ .addr = addr, .flags = I2C_M_RD, .len = (uint16_t)chunk, .buf = buf + pos },
+			};
+			struct i2c_rdwr_ioctl_data xfer = { .msgs = msgs, .nmsgs = 2 };
+			int r = ioctl(fd, I2C_RDWR, &xfer);
+			if (r == 2) {
+				rc = 0;
+				break;
+			}
+			rc = (r < 0) ? -errno : -EIO;
+			usleep(10000);
+		}
+		if (rc != 0) {
+			close(fd);
+			return rc;
+		}
+		pos += chunk;
+	}
+
+	close(fd);
+	if (rlen < len)
+		memset(buf + rlen, 0, len - rlen);
+	return 0;
+}
+
+int saturn_i2c_a0_write(const u8 *want, const u8 *cur, u32 len)
+{
+	if (!want || len == 0u || len > 96u)
+		return -EINVAL;
+
+	int fd = open("/dev/i2c-0", O_RDWR | O_CLOEXEC);
+	if (fd < 0)
+		return -errno;
+
+	int written = 0;
+	for (u32 i = 0; i < len; i++) {
+		if (cur && want[i] == cur[i])
+			continue;
+		uint8_t pair[2] = { (uint8_t)i, want[i] };
+		int rc = -EIO;
+		for (int attempt = 0; attempt < 3; attempt++) {
+			struct i2c_msg msg = {
+				.addr = 0x50u,
+				.flags = 0,
+				.len = 2,
+				.buf = pair,
+			};
+			struct i2c_rdwr_ioctl_data xfer = { .msgs = &msg, .nmsgs = 1 };
+			int r = ioctl(fd, I2C_RDWR, &xfer);
+			if (r == 1) {
+				rc = 0;
+				break;
+			}
+			rc = (r < 0) ? -errno : -EIO;
+			usleep(10000);
+		}
+		if (rc != 0) {
+			close(fd);
+			return rc;
+		}
+		/* MACOM M02180 internal EEPROM byte write cycle (~4 ms in stock Bosacali). */
+		usleep(5000);
+		written++;
+	}
+	close(fd);
+
+	if (written > 0) {
+		u8 verify[96];
+		usleep(5000);
+		int vr = saturn_i2c_eeprom_read(0, 0, verify, len);
+		if (vr != 0)
+			return vr;
+		if (memcmp(verify, want, len) != 0)
+			return -EIO;
+	}
+	return written;
+}
+
 static u32 saturn_ploam_state(void)
 {
 	(void)saturn_is_active();

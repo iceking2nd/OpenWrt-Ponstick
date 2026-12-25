@@ -1791,17 +1791,30 @@ function light_limits() {
 		return { los_set: q('los_threshold_set'), los_clear: q('los_threshold_clear'), overload: q('rx_overload_threshold'),
 			power_low: q('power_threshold_low'), power_high: q('power_threshold_high') };
 	}
+	const rx_lim = (raw) => (type(raw) == 'int' && raw > 0 && raw < 65535)
+		? { q17: int(raw * 100.0 * 131072 / 1000000.0), nw: raw * 100.0 } : null;
 	const a2 = readfile('/sys/bus/i2c/devices/0-0051/eeprom');
 	if (type(a2) == 'string' && length(a2) >= 40) {
 		const be16 = (off) => ((ord(a2, off) ?? 0) << 8) | (ord(a2, off + 1) ?? 0);
-		const rx_lim = (raw) => (raw > 0 && raw < 65535)
-			? { q17: int(raw * 100.0 * 131072 / 1000000.0), nw: raw * 100.0 } : null;
 		return {
 			los_set: rx_lim(be16(34)),
 			los_clear: null,
 			overload: rx_lim(be16(32)),
 			power_low: rx_lim(be16(38)),
 			power_high: rx_lim(be16(36))
+		};
+	}
+	const sfp = jparse(readfile('/var/run/omci-ng/sfp_i2c.json'));
+	const rxp = (type(sfp) == 'object' && type(sfp.sfp_i2c) == 'object' &&
+		type(sfp.sfp_i2c.thresholds) == 'object' && type(sfp.sfp_i2c.thresholds.rx_power) == 'object')
+		? sfp.sfp_i2c.thresholds.rx_power : null;
+	if (rxp) {
+		return {
+			los_set: rx_lim(rxp.low_alarm?.raw),
+			los_clear: null,
+			overload: rx_lim(rxp.high_alarm?.raw),
+			power_low: rx_lim(rxp.low_warning?.raw),
+			power_high: rx_lim(rxp.high_warning?.raw)
 		};
 	}
 	return { error: 'unread' };

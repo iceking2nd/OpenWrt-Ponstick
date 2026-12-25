@@ -1825,7 +1825,7 @@ return view.extend({
 		o.value('12', brWords(12));
 		o.validate = gpon.vKey('sfp_eeprom.default.a0_br_nominal');
 		o.readonly = a0ByChip;
-		T(o, (isPrx300
+		T(o, ((isPrx300 || isSaturn)
 			? _('The bit rate the module tells the router (EEPROM page A0h, in units of 100 Mbit/s).\nAutomatic / Factory (empty, the default): uses the factory value stored in the internal EEPROM chip (10.0 Gbit/s).\nChoose a specific value only if a router or switch expects another advertised rate.')
 			: _('The bit rate the module tells the router (EEPROM page A0h, in units of 100 Mbit/s). This module was made saying 1.2 Gbit/s although it runs at 2.5 Gbit/s, so a router that trusts that value links at 1 Gbit/s.\nAutomatic (empty, the default): 2.5 Gbit/s, unless the U-Boot setting sgmii_mode makes the link 1 Gbit/s.\nFactory: what the module was made with.\nIf the router does not link after a change, choose Factory.')) + '\n' + a0Apply);
 		if (isPhysical) {
@@ -1841,16 +1841,18 @@ return view.extend({
 		/* TASKS #624 (user 2026-10-15): the Lantiq SDK's write-protect set (A0h 0-127, A2h 0-127 except A2h 110's control bits;
 		 * the user area A2h 128-247 stays writable), enforced by our TC2 engine; '1' = on, absent / '0' = off (Huawei stock); live
 		 * (the daemon on an sfp_eeprom commit), never flash. sfp_i2c.json write_protect = what the driver holds now. */
-		const wpNow = sfpDoc.write_protect || null;
-		let wpDesc = _('Stop the router from changing what the module tells it.');
-		if (wpNow && wpNow.host_writes_refused != null)
-			wpDesc += '<br />' + _('Router writes refused so far: %d').format(wpNow.host_writes_refused);
-		o = s.taboption('sfp', form.Flag, 'write_protect', _('Write Protection'), wpDesc);
-		o.uciconfig = 'sfp_eeprom';
-		o.ucisection = 'default';
-		o.default = '0';
-		o.rmempty = true;
-		T(o, K('sfp_eeprom.default.write_protect') + '\n' + a0Apply);
+		if (!isSaturn) {
+			const wpNow = sfpDoc.write_protect || null;
+			let wpDesc = _('Stop the router from changing what the module tells it.');
+			if (wpNow && wpNow.host_writes_refused != null)
+				wpDesc += '<br />' + _('Router writes refused so far: %d').format(wpNow.host_writes_refused);
+			o = s.taboption('sfp', form.Flag, 'write_protect', _('Write Protection'), wpDesc);
+			o.uciconfig = 'sfp_eeprom';
+			o.ucisection = 'default';
+			o.default = '0';
+			o.rmempty = true;
+			T(o, K('sfp_eeprom.default.write_protect') + '\n' + a0Apply);
+		}
 
 		if (!isPrx300 && !isSaturn) {
 			/* W1244 (SFP-A0-SRC; DEVIATIONS §G): sfp_eeprom.default.a0_source — who answers the router at A0h: auto (absent, the

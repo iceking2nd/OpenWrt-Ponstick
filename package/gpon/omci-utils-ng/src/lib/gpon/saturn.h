@@ -11,6 +11,8 @@ bool saturn_is_active(void);
 int  saturn_ploam_state_get(u32 *curr, u32 *prev, u32 *elapsed_ms);
 int  saturn_gtc_status_get(u32 *onu_id, u32 *eqd, bool *ds_fec, bool *us_fec);
 int  saturn_ddm_read(u8 a2[16], bool *psds_rx_los, bool *laser_en);
+int  saturn_i2c_eeprom_read(int minor, u32 off, u8 *buf, u32 len);
+int  saturn_i2c_a0_write(const u8 *want, const u8 *cur, u32 len);
 int  saturn_tx_disable_write(bool dis);
 int  saturn_lan_status(bool *up, u32 *speed_mbps);
 int  saturn_omci_sock_open(bool *is_packet_sock);
