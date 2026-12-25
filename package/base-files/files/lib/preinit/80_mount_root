@@ -1,17 +1,19 @@
 # Copyright (C) 2006 OpenWrt.org
 # Copyright (C) 2010 Vertical Communications
 
+# the lines of FILE1 whose name, the text before the first colon, FILE2 does not have
 missing_lines() {
-	local file1 file2 line
-	file1="$1"
-	file2="$2"
-	oIFS="$IFS"
-	IFS=":"
-	while read line; do
-		set -- $line
-		grep -q "^$1:" "$file2" || echo "$line"
-	done < "$file1"
-	IFS="$oIFS"
+	local name rest names=:
+
+	while IFS=: read -r name rest || [ -n "$name" ]; do
+		names="$names$name:"
+	done < "$2"
+	while IFS= read -r rest; do
+		case "$names" in
+		*":${rest%%:*}:"*) ;;
+		*) echo "$rest" ;;
+		esac
+	done < "$1"
 }
 
 # Rootfs mount options can be passed by declaring in the kernel

@@ -1,7 +1,10 @@
 #!/bin/sh /etc/rc.common
 # Copyright (C) 2014 OpenWrt.org
 
-START=10
+# right after omcid.sh (14, by its name), before the log daemon (15): the PON line does not wait for the host name and the time
+# zone, and nothing that starts earlier reads either. For the same reason most of an image's one-time scripts run here: still before
+# the network and the services that read what they write
+START=14
 USE_PROCD=1
 
 validate_system_section() {
@@ -42,4 +45,14 @@ service_triggers() {
 
 start_service() {
 	reload_service
+}
+
+boot() {
+	start "$@"
+	# the first start of an image: the one-time scripts the PON line did not wait for
+	set -- /etc/uci-defaults/*
+	if [ -e "$1" ]; then
+		. /lib/functions/boot_once.sh
+		boot_once later
+	fi
 }

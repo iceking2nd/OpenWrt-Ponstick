@@ -17,6 +17,7 @@
  *     pipeline only where the exact value lies within ~1e-9 of an integer step (truncation boundary).
  */
 #include "omcid_equip.h"
+#include "omcid_alarm.h"   /* a transmit alarm kept back until its limits are right */
 #include "base/base.h"
 #include <string.h>
 
@@ -47,8 +48,12 @@ const struct omcid_equip_hooks *omcid_equip_hooks_get(void) { return &g_hooks; }
 
 /* the omci_api ctx fields of stock2 this group owns */
 static struct {
-	u8  traff_mgmt_opt;   /* api ctx+5168 (onu_g_update 0x43e4dc) */
-	u16 gem_blk_override; /* api ctx+15048: ONU2-G prio queue scale factor (0x43e808), read by ani_g_update (0x435c6a) */
+	u8  traff_mgmt_opt;   /* the ONU-G traffic management option, as onu_g_update stores it */
+	u16 gem_blk_override; /* ONU2-G prio queue scale factor, read by ani_g_update */
+	/* the transmit current's alarm limits wait for the laser's slope (omci_api_ani_g_tx_limits_tick) */
+	enum { TX_LIMITS_NEW, TX_LIMITS_DUE, TX_LIMITS_WRITTEN, TX_LIMITS_OK } tx_state;   /* NEW: none written since the reset */
+	u8 tx_upper, tx_lower, tx_tries, tx_held;
+	u64 tx_next_ms;
 } g_api;
 
 /* ================================================================================ the ioctl wrappers with explicit BE bytes */
@@ -519,19 +524,19 @@ u16 omcid_conv_bias(u16 bias)
 }
 
 /* ================================================================================ ANI-G (263) */
-/*@ stock2 0x435b88 (ctx, me_id, gem_block_len, sf, sd, lower_opt, upper_opt, lower_tx, upper_tx) — args (DATA) from the
- * caller ANI-G me_update 0x410690: a2 = BE16 data[3..4], a3 = data[7], then data[8], [13], [14], [19], [20]:
- *  1 FIO_GTC_CFG_GET (58 B) -> keep a copy; sf_threshold @4 = sf, sd_threshold @8 = sd; FIO_GTC_CFG_SET. Error -> return.
- *  2 FIO_GPE_CFG_GET (32 B) -> keep a copy; gem_blk_len @0 = ctx+15048 (the ONU2-G scale factor) if nonzero, else
- *    gem_block_len; FIO_GPE_CFG_SET. Error -> restore: FIO_GTC_CFG_SET(copy), FIO_GPE_CFG_SET(copy); return the error.
- *    ⛔ OMCID-FIX(ani-g gpe restore): when the GPE GET itself failed stock2 jumps to the same restore (0x435c5e -> 0x435c8e)
- *    and SETs its never-filled GPE copy (stack garbage, 0x435cac). Ours restores the GTC config only in that case.
- *  3 FIO_BOSA_TX_CFG_GET (34 B), 4 FIO_BOSA_RX_CFG_GET (22 B) on optic_fd. Error -> return (no restore).
- *  5 power_threshold_high @0xe = rx_threshold(upper_opt), power_threshold_low @0x12 = rx_threshold(lower_opt);
- *    FIO_BOSA_RX_CFG_SET. 6 FIO_BOSA_TX_STATUS_GET (24 B); slope = slope_efficiency @0xe.
- *  7 current_threshold_high @0x1e = tx_threshold(upper_tx, slope), current_threshold_low @0x20 = tx_threshold(lower_tx);
- *    FIO_BOSA_TX_CFG_SET; return its result.
- * = 4.5.0's order, CORRECTED: 4.5.0 had no ctx+15048 override, no GPE restore-on-GTC, and 7.5.1's threshold maths. */
+/* what the driver answers for the laser's slope (and its threshold current) until it has measured the laser's temperature */
+#define SLOPE_NOT_KNOWN 0xffffu
+#define TX_LIMITS_LOOK_MS 2500u        /* the driver has compared the current with new limits by then (it does every second) */
+
+/* the transmit current's two alarm limits, into a transmitter configuration as read; without a slope the widest there are: no current
+ * is above or below them, so no alarm is raised for a limit that says nothing about this laser */
+static void tx_limits_put(u8 *txc, u16 slope)
+{
+	bool known = slope != SLOPE_NOT_KNOWN;
+	set_be16(txc + 0x1e, known ? omcid_conv_tx_threshold(g_api.tx_upper, slope, true) : 0xffffu);
+	set_be16(txc + 0x20, known ? omcid_conv_tx_threshold(g_api.tx_lower, slope, false) : 0u);
+}
+
 int omci_api_ani_g_update(struct omci_ctx *ctx, u16 me_id, u16 gem_block_len, u8 sf_thr, u8 sd_thr,
 			  u8 lower_optical_thr, u8 upper_optical_thr, u8 lower_tx_thr, u8 upper_tx_thr)
 {
@@ -583,12 +588,67 @@ int omci_api_ani_g_update(struct omci_ctx *ctx, u16 me_id, u16 gem_block_len, u8
 	if (rc)
 		return rc;
 	slope = get_be16(txs + 0x0e);
-	set_be16(txc + 0x1e, omcid_conv_tx_threshold(upper_tx_thr, slope, true));
-	set_be16(txc + 0x20, omcid_conv_tx_threshold(lower_tx_thr, slope, false));
+	g_api.tx_upper = upper_tx_thr;
+	g_api.tx_lower = lower_tx_thr;
+	if (slope == SLOPE_NOT_KNOWN)
+		g_api.tx_state = TX_LIMITS_DUE;
+	else if (g_api.tx_state != TX_LIMITS_OK)
+		g_api.tx_state = TX_LIMITS_WRITTEN;
+	g_api.tx_tries = 0;
+	g_api.tx_next_ms = 0;
+	tx_limits_put(txc, slope);
 	return issue_optic(ctx, OMCID_IOC_BOSA_TX_CFG_SET, txc, sizeof txc);
 }
 
-/* 0x435f60: *v = 1, return 0 (no driver call) */
+/* The limits omci_api_ani_g_update could not work out: asked for every 100 ms, after five seconds once a second (a laser whose
+ * temperature never becomes known), written once. Until then, and until the driver has looked at the current with them (it does once a
+ * second), an alarm it raises is kept back: one that a look with the right limits takes away never reaches the OLT, one that still
+ * stands is passed on. Returns when to call again, 0 = nothing is due. */
+u64 omci_api_ani_g_tx_limits_tick(struct omci_ctx *ctx, u64 now_ms)
+{
+	u8 txc[OMCID_SZ_BOSA_TX_CFG], txs[OMCID_SZ_BOSA_TX_STATUS];
+	if (g_api.tx_state == TX_LIMITS_OK || g_api.tx_state == TX_LIMITS_NEW)
+		return 0;
+	if (now_ms < g_api.tx_next_ms)
+		return g_api.tx_next_ms;
+	if (g_api.tx_state == TX_LIMITS_WRITTEN) {
+		if (!g_api.tx_next_ms)
+			return g_api.tx_next_ms = now_ms + TX_LIMITS_LOOK_MS;
+		g_api.tx_state = TX_LIMITS_OK;
+		for (u32 code = 8; code <= 9; code++)
+			if (g_api.tx_held & 1u << (code - 8))
+				(void)omcid_alarm_set_by_id(ctx, 263, OMCID_ANIG_INSTANCE, code == 8 ? 5 : 4, true);
+		g_api.tx_held = 0;
+		return 0;
+	}
+	if (g_api.tx_tries < 50)
+		g_api.tx_tries++;
+	g_api.tx_next_ms = now_ms + (g_api.tx_tries < 50 ? 100 : 1000);
+	memset(txs, 0, sizeof txs);
+	memset(txc, 0, sizeof txc);
+	if (issue_optic(ctx, OMCID_IOC_BOSA_TX_STATUS_GET, txs, sizeof txs) != 0 || get_be16(txs + 0x0e) == SLOPE_NOT_KNOWN ||
+	    issue_optic(ctx, OMCID_IOC_BOSA_TX_CFG_GET, txc, sizeof txc) != 0)
+		return g_api.tx_next_ms;
+	tx_limits_put(txc, get_be16(txs + 0x0e));
+	if (issue_optic(ctx, OMCID_IOC_BOSA_TX_CFG_SET, txc, sizeof txc) != 0)
+		return g_api.tx_next_ms;
+	g_api.tx_state = TX_LIMITS_WRITTEN;
+	return g_api.tx_next_ms = now_ms + TX_LIMITS_LOOK_MS;
+}
+
+/* the driver's alarm 8 / 9 (transmit current above / below its limit): true = kept back, see above */
+bool omci_api_ani_g_tx_alarm_held(u32 code, bool active)
+{
+	u8 bit = (u8)(1u << (code - 8));
+	if (!active || g_api.tx_state == TX_LIMITS_OK || g_api.tx_state == TX_LIMITS_NEW) {
+		g_api.tx_held &= (u8)~bit;
+		return false;
+	}
+	g_api.tx_held |= bit;
+	return true;
+}
+
+/* *v = 1, return 0 (no driver call) */
 int omci_api_ani_g_sr_indication_get(struct omci_ctx *ctx, u16 me_id, u8 *v)
 {
 	(void)ctx; (void)me_id;

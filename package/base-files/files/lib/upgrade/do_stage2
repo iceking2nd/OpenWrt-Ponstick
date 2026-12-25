@@ -16,8 +16,6 @@ if [ -n "$UPGRADE_BACKUP" ] && type 'platform_copy_config' >/dev/null 2>/dev/nul
 fi
 
 v "Upgrade completed"
-sleep 1
-
 v "Rebooting system..."
 umount -a
 reboot -f

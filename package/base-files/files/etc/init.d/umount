@@ -8,6 +8,13 @@ restart() {
 }
 
 stop() {
+	# a restart into the other firmware slot (omng flash_map start): its last act, while the file systems are still there and
+	# every service has been told to stop. This stays the last stop script
+	[ -f /tmp/omci-ng/flash_map/start ] && /usr/sbin/omng flash_map finish
+	# procd ends the programs next. omcid, told so by this note (the uptime, in RAM), leaves the PON line and its services as they
+	# are, and the traffic runs until the driver says goodbye to the OLT, right before the reset
+	read -r up rest < /proc/uptime
+	echo "${up%%.*}" 2>/dev/null > /var/run/omci-ng/upgrade_begins
 	sync
 	/bin/umount -a -d -r
 }

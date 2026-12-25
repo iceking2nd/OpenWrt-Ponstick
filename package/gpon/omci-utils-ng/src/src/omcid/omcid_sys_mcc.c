@@ -11,7 +11,8 @@
  * Threads (INFERENCE): stock runs this in its "mcc_pkt" thread; ours is one more fd in the daemon's poll loop.
  */
 #include "omcid_mcc.h"
-#include "omcid_untag.h"   /* the router's DHCP / PPPoE discovery frames (observed, sent on unchanged) */ /*@ W1090 */
+#include "omcid_untag.h"   /* the router's DHCP / PPPoE discovery frames (observed, sent on unchanged) */
+#include "io/io.h"
 #include "mono/mono.h"
 #include <string.h>
 #include <errno.h>
@@ -70,6 +71,11 @@ int omci_mcc_sys_open(struct omci_ctx *ctx)
 	if (rc < 0)
 		goto fail;
 	for (int i = 0;; i++) {
+		/* The link is up as soon as the interface is, but the kernel's link worker reports a first link (IFF_RUNNING) at most once
+		 * a second for all interfaces together, so it could take that long to show here. Reading `carrier` makes the
+		 * kernel do that worker's step for this interface at once. */
+		char v[8];
+		(void)io_read_file("/sys/class/net/exc/carrier", v, sizeof v);
 		rc = ioctl(fd, SIOCGIFFLAGS, &ifr);
 		if (rc < 0) rc = -errno;
 		if (rc < 0)

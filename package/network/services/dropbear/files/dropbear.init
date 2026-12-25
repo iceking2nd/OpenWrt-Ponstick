@@ -14,12 +14,14 @@ NAME=dropbear
 
 extra_command "killclients" "Kill ${NAME} processes except servers and yourself"
 
-# most of time real_stat() will be failing
-# due to missing "stat" binary (by default)
-real_stat() { env stat -L "$@" 2>/dev/null ; }
-dumb_stat() { ls -Ldln "$1" | tr -s '\t ' ' ' ; }
-stat_perm()  { real_stat -c '%A' "$1" || dumb_stat "$1" | cut -d ' ' -f 1 ; }
-stat_owner() { real_stat -c '%u' "$1" || dumb_stat "$1" | cut -d ' ' -f 3 ; }
+# owner and permissions from one `ls`, its line split by the shell -> stat_perm, stat_owner
+file_stat()
+{
+	local links rest
+	read -r stat_perm links stat_owner rest <<-EOF
+		$(ls -Ldln "$1")
+	EOF
+}
 
 db_key_quiet() { dropbearkey "$@" </dev/null >/dev/null 2>&1 ; }
 db_key_types_int() {
@@ -34,16 +36,21 @@ db_key_types() {
 # $1 - file name (host key or config)
 file_verify()
 {
+	local stat_perm stat_owner
+
 	[ -f "$1" ] || return 1
+	file_stat "$1"
 	# checking file ownership
-	[ "$(stat_owner "$1")" = "0" ] || {
+	[ "$stat_owner" = "0" ] || {
 		chown 0 "$1"
-		[ "$(stat_owner "$1")" = "0" ] || return 2
+		file_stat "$1"
+		[ "$stat_owner" = "0" ] || return 2
 	}
 	# checking file permissions
-	[ "$(stat_perm "$1")" = "-rw-------" ] || {
+	[ "$stat_perm" = "-rw-------" ] || {
 		chmod 0600 "$1"
-		[ "$(stat_perm "$1")" = "-rw-------" ] || return 3
+		file_stat "$1"
+		[ "$stat_perm" = "-rw-------" ] || return 3
 	}
 	# file is host key or not?
 	# if $2 is empty string - file is "host key"
@@ -158,7 +165,12 @@ hk_generate_as_needed()
 # $1 - list with whitespace-separated elements
 normalize_list()
 {
-	printf '%s' "$1" | tr -s ' \r\n\t' ' ' | sed -E 's/^ //;s/ $//'
+	local IFS=$' \t\r\n'
+	set -f
+	set -- $1
+	set +f
+	IFS=' '
+	echo "$*"
 }
 
 warn_multiple_interfaces()
@@ -231,7 +243,7 @@ dropbear_instance()
 	fi
 
 	# handle 'DirectInterface'
-	iface=$(echo "${DirectInterface}" | awk '{print $1}')
+	iface="${DirectInterface%% *}"
 	case "${DirectInterface}" in
 	*\ *)
 		warn_multiple_interfaces DirectInterface "${DirectInterface}"
@@ -389,7 +401,7 @@ load_interfaces()
 	direct_iface=$(normalize_list "${direct_iface}")
 	# 'DirectInterface' takes precedence over 'Interface'
 	if [ -n "${direct_iface}" ] ; then
-		iface=$(echo "${direct_iface}" | awk '{print $1}')
+		iface="${direct_iface%% *}"
 	else
 		config_get iface "$1" Interface
 		iface=$(normalize_list "${iface}")
@@ -429,7 +441,7 @@ service_triggers()
 	config_load "${NAME}"
 	config_foreach load_interfaces "${NAME}"
 
-	[ -n "${interfaces}" ] && {
+	[ -n "${interfaces// }" ] && {
 		local n
 		for n in $(printf '%s\n' ${interfaces} | sort -u) ; do
 			procd_add_interface_trigger "interface.*" $n /etc/init.d/dropbear reload
@@ -443,8 +455,18 @@ service_triggers()
 }
 
 shutdown() {
-	# close all open connections
-	killall dropbear
+	# close all open connections. What was running in a session's terminal gets a SIGHUP then,
+	# which must not end it inside a write of the boot loader's environment: the lock such a
+	# program holds for all of the write is ours until the terminals are gone, a second at most.
+	# A write takes less than four seconds; procd has already waited longer for a holder that hangs
+	timeout 4 flock /var/lock/fw_printenv.lock sh -c '
+		killall dropbear
+		for i in 1 2 3 4 5 6 7 8 9 10; do
+			set -- /dev/pts/[0-9]*
+			[ -e "$1" ] || break
+			sleep 0.1
+		done
+	' || killall dropbear
 }
 
 killclients()

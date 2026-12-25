@@ -48,6 +48,23 @@ static int target_ino = 0;
 
 static void prep_eraseblock(void);
 
+/* mtd -u: the first block is kept here and written last. Until then the end marker stands in its place */
+static char *first;
+static bool update_failed;
+
+static void write_eraseblock(void)
+{
+	if (only_changes) {
+		if (!first && (first = malloc(erasesize)))
+			memcpy(first, buf, erasesize);
+		else if (!first || !mtd_update_block(outfd, mtdofs, buf, erasesize))
+			update_failed = true;
+		return;
+	}
+	mtd_erase_block(outfd, mtdofs);
+	write(outfd, buf, erasesize);
+}
+
 static void pad(int size)
 {
 	if ((ofs % size == 0) && (ofs < erasesize))
@@ -68,8 +85,7 @@ static void pad(int size)
 			/* Move the file pointer along over the bad block. */
 			lseek(outfd, erasesize, SEEK_CUR);
 		}
-		mtd_erase_block(outfd, mtdofs);
-		write(outfd, buf, erasesize);
+		write_eraseblock();
 		mtdofs += erasesize;
 	}
 }
@@ -236,6 +252,38 @@ static void add_file(const char *name, int parent)
 	close(fd);
 }
 
+/* mtd -u: clean blocks from mtdofs to the end of the partition, as jffs2 leaves a block it has erased, and then the first block. After
+ * an end marker the first mount erases every block behind it, over a second in the middle of that start; it is left only where a
+ * block does not take what it should, in front of whatever that one holds now */
+static void update_finish(int start)
+{
+	bool ok = true;
+
+	for (; ok && mtdofs < mtdsize; mtdofs += erasesize) {
+		memset(buf, 0xff, erasesize);
+		memcpy(buf, CLEANMARKER, sizeof(CLEANMARKER) - 1);
+		if (!first && (first = malloc(erasesize))) {
+			memcpy(first, buf, erasesize);
+			continue;
+		}
+		ok = first && mtd_update_block(outfd, mtdofs, buf, sizeof(CLEANMARKER) - 1);
+		if (!ok) {
+			memset(buf, 0xff, sizeof(CLEANMARKER) - 1);
+			memcpy(buf, JFFS2_EOF, sizeof(JFFS2_EOF) - 1);
+			ok = first && mtd_update_block(outfd, mtdofs, buf, sizeof(JFFS2_EOF) - 1);
+			update_failed |= !ok;
+			break;
+		}
+	}
+	mtdofs = mtdsize;
+	if (update_failed || !first || !mtd_update_block(outfd, start, first, erasesize)) {
+		fprintf(stderr, "\nError: the settings are not kept, the next start begins with the defaults\n");
+		memset(buf, 0xff, erasesize);
+		memcpy(buf, JFFS2_EOF, sizeof(JFFS2_EOF) - 1);
+		mtd_update_block(outfd, start, buf, sizeof(JFFS2_EOF) - 1);
+	}
+}
+
 int mtd_replace_jffs2(const char *mtd, int fd, int ofs, const char *filename)
 {
 	outfd = fd;
@@ -249,12 +297,18 @@ int mtd_replace_jffs2(const char *mtd, int fd, int ofs, const char *filename)
 	target_ino = 1;
 	if (!last_ino)
 		last_ino = 1;
-	add_file(filename, target_ino);
-	pad(erasesize);
+	if (filename) {
+		add_file(filename, target_ino);
+		pad(erasesize);
+	}
 
-	/* add eof marker, pad to eraseblock size and write the data */
-	add_data(JFFS2_EOF, sizeof(JFFS2_EOF) - 1);
-	pad(erasesize);
+	if (only_changes) {
+		update_finish(ofs);
+	} else {
+		/* add eof marker, pad to eraseblock size and write the data */
+		add_data(JFFS2_EOF, sizeof(JFFS2_EOF) - 1);
+		pad(erasesize);
+	}
 	free(buf);
 
 	return (mtdofs - ofs);

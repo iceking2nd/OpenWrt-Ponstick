@@ -16,15 +16,10 @@
 .DEFAULT_GOAL := all
 
 BRA_DIR       := src/boot_readahead
-ORDER_RESOLVE ?= $(BIG)/openwrt-build/openwrt/target/linux/lantiq/image/erofs_order_resolve.py
-
-TOOL_BINS += $(BM)/boot_readahead $(BH)/boot_readahead_host
-TOOL_TESTS += test-boot_readahead test-boot_order
-.PHONY: test-boot_readahead test-boot_order
-
-# (a release program, W1438: linked with the top Makefile's LTO_LD; LDDYN is src/omcid/tool.mk's, read when the recipe runs)
-$(BM)/boot_readahead: $(BRA_DIR)/boot_readahead.c
-	$(CC) $(STATICFL) $(LTO_LD) $(LDDYN) -o $@ $(BRA_DIR)/boot_readahead.c
+BRA_SRC       := $(BRA_DIR)/boot_readahead.c lib/crc32/crc32.c
+BRA_HDR       := src/common/omng_bootjob.h src/common/omng_envsafe.h lib/crc32/crc32.h
+$(BM)/boot_readahead: $(BRA_SRC) $(BRA_HDR)
+	$(CC) $(STATICFL) -Isrc/common $(LTO_LD) $(LDDYN) -o $@ $(BRA_SRC)
 
 $(BM)/boot_readahead.stripped: $(BM)/boot_readahead
 	$(STRIP) -o $@ $<

@@ -99,8 +99,19 @@ FALCON_SLOT_MARK=/tmp/.falcon_booted_slot
 # has it — W1186), when the env's is outside the bounds.
 FALCON_KSIZE_MARK=/tmp/.falcon_max_kernel_size
 
-# Read one U-Boot env var, or print nothing. Never fails the caller.
+# Read one U-Boot env var, or print nothing. Never fails the caller. platform_check_image asks for several: it reads the
+# environment once, into $falcon_env, with a line break in front of every variable.
 falcon_uboot_env_get() {
+	local v
+	if [ -n "$falcon_env" ]; then
+		case "$falcon_env" in *"
+$1="*) ;; *) return 0 ;; esac
+		v="${falcon_env#*"
+$1="}"
+		printf '%s\n' "${v%%"
+"*}"
+		return 0
+	fi
 	[ -x /usr/sbin/fw_printenv ] || return 0
 	[ -r /etc/fw_env.config ] || return 0
 	/usr/sbin/fw_printenv -n "$1" 2>/dev/null
@@ -118,7 +129,9 @@ falcon_uboot_env_get() {
 # backup — nothing written, no message (see etc/uci-defaults/97-rpcd-exec-timeout). A plain file is read in place:
 # `hexdump -s` seeks (busybox dump.c do_skip fseeks a regular file) and `ls -ln` stats it; busybox has no stat applet and
 # its `wc -c <file` still reads every byte (1.35 s, measured).
+# platform_check_image asks once and leaves the answer in $falcon_plain.
 falcon_image_plain() {
+	[ -n "$falcon_plain" ] && [ "$falcon_plain" = "$1" ] && return 0
 	[ -f "$1" ] && [ "$(dd if="$1" bs=2 count=1 2>/dev/null | hexdump -v -n 2 -e '1/1 "%02x"')" != 1f8b ]
 }
 
@@ -172,10 +185,10 @@ falcon_booted_slot() {
 	local d name ro rs po ps
 	grep -qsE '^/dev/root /rom (squashfs|erofs) ' /proc/mounts || return 0
 	for d in /sys/class/mtd/mtd*; do
-		[ -r "$d/name" ] || continue
-		name="$(cat "$d/name")"
-		[ "$name" = rootfs ] && { ro="$(cat "$d/offset" 2>/dev/null)"; rs="$(cat "$d/size" 2>/dev/null)"; }
-		[ "$name" = "$PART_NAME" ] && { po="$(cat "$d/offset" 2>/dev/null)"; ps="$(cat "$d/size" 2>/dev/null)"; }
+		case "${d##*/}" in *ro) continue ;; esac
+		[ -r "$d/name" ] && read -r name < "$d/name" || continue
+		[ "$name" = rootfs ] && [ -r "$d/offset" ] && [ -r "$d/size" ] && { read -r ro < "$d/offset"; read -r rs < "$d/size"; }
+		[ "$name" = "$PART_NAME" ] && [ -r "$d/offset" ] && [ -r "$d/size" ] && { read -r po < "$d/offset"; read -r ps < "$d/size"; }
 	done
 	case "$ro$rs$po$ps" in ""|*[!0-9]*) return 0 ;; esac
 	[ "$ro" -ge "$po" ] && [ $((ro + rs)) -le $((po + ps)) ] || return 0
@@ -189,7 +202,7 @@ falcon_other_kernel_span() {
 	local d name hdr
 	for d in /sys/class/mtd/mtd*; do
 		case "${d##*/}" in *ro) continue ;; esac
-		name="$(cat "$d/name" 2>/dev/null)"
+		[ -r "$d/name" ] && read -r name < "$d/name" || continue
 		case "$name" in image0|image1) ;; *) continue ;; esac
 		[ "$(falcon_uboot_env_get "${name}_is_valid")" = 1 ] || continue
 		hdr="$(hexdump -v -n 16 -e '1/1 "%02x"' "/dev/${d##*/}" 2>/dev/null)"
@@ -313,14 +326,17 @@ falcon_kernel_read_check() {
 
 platform_check_image() {
 	local part_size file_size magic ih_size rootfs_off rootfs_magic erofs_magic
-	local kernel_span
+	local kernel_span falcon_plain= falcon_env=
 
 	[ "$#" -gt 1 ] && return 1
+	falcon_image_plain "$1" && falcon_plain="$1"
+	[ -x /usr/sbin/fw_printenv ] && [ -r /etc/fw_env.config ] && falcon_env="
+$(/usr/sbin/fw_printenv 2>/dev/null)"
 
 	# ---- 0. we must have BOOTED FROM FLASH, and $PART_NAME must be that slot ----
-	# 74 (not forceable-by-design intent): a RAM boot has no slot of its own; write a slot from one with `mtd` directly
-	# (port_scoping/FLASHING_PROCEDURE.md Path B), naming the slot explicitly.
-	local booted committed slot
+	# 74 (not forceable-by-design intent): a RAM boot has no slot of its own; write a slot from one with `mtd` directly,
+	# naming the slot explicitly.
+	local booted committed slot set_by set_to
 	rm -f "$FALCON_SLOT_MARK"
 	booted="$(falcon_booted_slot)"
 	if [ -z "$booted" ]; then
@@ -336,13 +352,19 @@ platform_check_image() {
 	if falcon_one_slot; then
 		v "Writing the module's only firmware slot (\"$PART_NAME\", ${booted#* } bytes at ${booted%% *}): there is no other slot to fall back to while it is written."
 	else
-		slot="$(falcon_slot_label "${booted%% *}")"
-		committed="$(falcon_uboot_env_get committed_image)"
-		v "Writing the booted slot: $slot (\"$PART_NAME\", ${booted#* } bytes at ${booted%% *})."
+		slot="$(falcon_slot_label)"
+		# (a bootcmd that starts one slot directly: committed_image is not read)
+		committed="$(falcon_uboot_env_get bootcmd)"
+		case "$committed" in
+		"run boot_image"[01]) committed="${committed#run boot_image}"; set_by="bootcmd"; set_to="bootcmd 'run boot_image${slot#image}'" ;;
+		*) committed="$(falcon_uboot_env_get committed_image)"; set_by="committed_image=$committed"; set_to="committed_image ${slot#image}" ;;
+		esac
+		v "Writing the booted slot: ${slot:+$slot }(\"$PART_NAME\", ${booted#* } bytes at ${booted%% *})."
 		case "$slot:$committed" in
 		image0:1|image1:0)
-			v "NOTE: U-Boot's committed_image=$committed points at the OTHER slot (this boot was activated without saveenv),"
-			v "so the next reset boots the other slot; boot this one again the same way to run the new firmware." ;;
+			v "NOTE: U-Boot's $set_by selects the other slot, image$committed: the next restart starts the"
+			v "firmware in image$committed, not the one written now to $slot. To start the new firmware, select $slot"
+			v "(GPON > Flash, or: fw_setenv $set_to) and restart." ;;
 		esac
 	fi
 
@@ -366,7 +388,7 @@ platform_check_image() {
 	# ---- 2. it must start with a legacy U-Boot uImage header ---------------
 	# U-Boot bootm and mtdsplit_uimage both key on 0x27051956 at offset 0
 	# (mtdsplit_uimage.c uimage_verify_default(); IH_MAGIC).
-	magic="$(get_magic_long "$1")"
+	magic="$(falcon_image_be32 "$1" 0)"
 	if [ "$magic" != "27051956" ]; then
 		v "Invalid image: expected a uImage magic 27051956 at offset 0, got \"$magic\"."
 		notify_firmware_test_result uimage_magic 0
@@ -480,24 +502,12 @@ platform_do_upgrade() {
 	# an EROFS image, mtdsplit_erofs -- patches-6.12/904) creates
 	# inside "$PART_NAME" -- so PART_NAME must span kernel + rootfs +
 	# rootfs_data, i.e. the whole slot. It does.
-	# 🔴 FORCE A WHOLE-PARTITION ERASE. Added 2026-09-03.
-	#    default_do_upgrade runs `mtd $MTD_ARGS ... write - "$PART_NAME"`, and plain `mtd write`
-	#    erases only as much as it WRITES. Our image is 7,340,301 B in a 7,602,176 B slot, so
-	#    **261,875 bytes of the previous jffs2 tail would survive the upgrade.**
-	#    That is verbatim the failure the firmware author documents (changelog, 2023.10.11 item
-	#    8b): "my firmware does not contain a jffs2 partition and is smaller than the actual
-	#    partition, and the auto-flash tool erases only the firmware-sized region rather than the
-	#    whole partition, which can leave the jffs2 partition abnormal and therefore unable to
-	#    save configuration" — and he notes his own web sysupgrade already passes the full-erase
-	#    parameter. Symptom is NOT a failed flash: it boots fine and then silently will not
-	#    persist config, which is a miserable thing to debug after the fact.
-	# ⚠ MTD_ARGS is a plain (non-local) variable read by default_do_upgrade at
-	#   package/base-files/files/lib/upgrade/common.sh:313/315, so injecting it here is the
-	#   supported seam — no need to duplicate the mtd invocation.
-	# ⚠ `-e` composes with the `-j "$UPGRADE_BACKUP"` that default_do_upgrade adds when
-	#   SAVE_CONFIG=1: mtd's own usage lists them as independent options ("-e <device> erase
-	#   <device> before executing the command" / "-j <name> integrate <file> into jffs2 data").
-	#   Erase-then-write-then-append is the order we want.
+	# `mtd -u` leaves the whole slot as it is to be: the image, the settings and clean blocks behind them, whatever the slot held
+	#    before (an old overlay's data beyond a new image would let the module start and not keep its settings). It erases and
+	#    writes the blocks that differ and reads each back.
+	# MTD_ARGS is a plain (non-local) variable read by default_do_upgrade at
+	#   package/base-files/files/lib/upgrade/common.sh, so injecting it here is the supported seam — no need to duplicate
+	#   the mtd invocation.
 	# Safety net for `sysupgrade -F`, which ignores platform_check_image's verdict. ⛔ It CANNOT re-run falcon_booted_slot:
 	# this runs in stage2, after sysupgrade has pivoted to a ramfs and unmounted /rom, so /proc/mounts no longer shows the
 	# flash root and every upgrade would be refused (measured 2026-09-24: r559's first version of this line silently
@@ -520,8 +530,13 @@ platform_do_upgrade() {
 		[ "$got" = "$ks" ] || { v "Refusing to write: could not set U-Boot's max_kernel_size to $ks (read back \"$got\")."; exit 1; }
 		v "U-Boot's max_kernel_size is now $ks."
 	fi
-	MTD_ARGS="-e $PART_NAME"
-	default_do_upgrade "$1"
+	MTD_ARGS="-u"
+	# a failed write ends stage 2, and with it this system: upgraded restarts the module at once. (default_do_upgrade ends itself
+	# with 1 then; when all went well its last command, a test, returns 1 as well)
+	( default_do_upgrade "$1" ; exit 0 ) || {
+		echo "<2>upgrade: writing the firmware FAILED, the slot \"$PART_NAME\" is not whole. The module restarts now and cannot start from this slot." > /dev/kmsg
+		exit 1
+	}
 }
 
 # ⭐ A BACKUP RESTORE NEVER CHANGES THIS UNIT'S OPTICAL CALIBRATION (W839, TASKS #639; DEVIATIONS §G "a restore keeps this

@@ -33,31 +33,7 @@ supivot() { # <new_root> <old_root>
 }
 
 switch_to_ramfs() {
-	RAMFS_COPY_LOSETUP="$(command -v /usr/sbin/losetup)"
-	RAMFS_COPY_LVM="$(command -v lvm)"
-
-	for binary in \
-		/bin/busybox /bin/ash /bin/sh /bin/mount /bin/umount	\
-		pivot_root mount_root reboot sync kill sleep		\
-		md5sum hexdump cat zcat dd tar gzip			\
-		ls basename find cp mv rm mkdir rmdir mknod touch chmod \
-		'[' printf wc grep awk sed cut sort tail tr		\
-		mtd partx losetup mkfs.ext4 nandwrite flash_erase	\
-		ubiupdatevol ubiattach ubiblock ubiformat		\
-		ubidetach ubirsvol ubirmvol ubimkvol			\
-		snapshot snapshot_tool date logger			\
-		/usr/sbin/fw_printenv /usr/bin/fwtool			\
-		$RAMFS_COPY_LOSETUP $RAMFS_COPY_LVM			\
-		$RAMFS_COPY_BIN
-	do
-		local file="$(command -v "$binary" 2>/dev/null)"
-		[ -n "$file" ] && install_bin "$file"
-	done
-	install_file /etc/resolv.conf /lib/*.sh /lib/functions/*.sh	\
-		/lib/upgrade/*.sh /lib/upgrade/do_stage2 		\
-		/usr/share/libubox/jshn.sh /usr/sbin/fw_setenv		\
-		/etc/fw_env.config $RAMFS_COPY_DATA
-
+	ramfs_install
 	mkdir -p $RAM_ROOT/var/lock
 
 	[ -L "/lib64" ] && ln -s /lib $RAM_ROOT/lib64
@@ -81,81 +57,125 @@ switch_to_ramfs() {
 	}
 }
 
-kill_remaining() { # [ <signal> [ <loop> ] ]
-	local loop_limit=10
+# Sets $remaining to the processes that could still be at work: all but PID 1,
+# our parent, ourself, our children and the kernel's own threads.
+# A process inside a flash erase or write does not exit before that call has
+# returned, whatever signal it got. A zombie has exited: its files are closed and
+# its calls returned. With more than one thread only its first one has, and
+# another may still be inside a write. What cannot be read counts as remaining,
+# and so does a list of processes that this one is not on.
+find_remaining() {
+	local stat pid rest listed=
 
-	local sig="${1:-TERM}"
-	local loop="${2:-0}"
-	local run=true
-	local stat
-	local proc_ppid=$(cut -d' ' -f4  /proc/$$/stat)
+	remaining=
+	for stat in /proc/[0-9]*/stat; do
+		pid="${stat#/proc/}" ; pid="${pid%/stat}"
+		case "$pid" in
+			$$) listed=1 ; continue ;;
+			1|$PPID|*[!0-9]*) continue ;;
+		esac
 
-	v "Sending $sig to remaining processes ..."
-
-	while $run; do
-		run=false
-		for stat in /proc/[0-9]*/stat; do
-			[ -f "$stat" ] || continue
-
-			local pid name state ppid rest
-			read pid rest < $stat
-			name="${rest#\(}" ; rest="${name##*\) }" ; name="${name%\)*}"
-			set -- $rest ; state="$1" ; ppid="$2"
-
-			# Skip PID1, our parent, ourself and our children
-			[ $pid -ne 1 -a $pid -ne $proc_ppid -a $pid -ne $$ -a $ppid -ne $$ ] || continue
-
-			[ -f "/proc/$pid/cmdline" ] || continue
-
-			local cmdline
-			read cmdline < /proc/$pid/cmdline
-
-			# Skip kernel threads
-			[ -n "$cmdline" ] || continue
-
-			v "Sending signal $sig to $name ($pid)"
-			kill -$sig $pid 2>/dev/null
-
-			[ $loop -eq 1 ] && sleep 2 && run=true
-		done
-
-		let loop_limit--
-		[ $loop_limit -eq 0 ] && {
-			v "Failed to kill all processes."
-			exit 1
+		rest=
+		read -r rest 2>/dev/null < "$stat"
+		[ -n "$rest" ] || {
+			[ -e "$stat" ] && remaining="$remaining $pid"
+			continue
 		}
+
+		# "pid (name) state ppid ...": the name may hold spaces and parentheses
+		set -- ${rest##*\) }
+		# $1 state, $2 parent, $7 flags (0x200000: a kernel thread), $18 threads
+		[ $# -ge 18 ] && {
+			[ $2 -ne $$ ] || continue
+			[ $(($7 & 0x200000)) -eq 0 ] || continue
+			case "$1" in [ZX]) [ ${18} -gt 1 ] || continue ;; esac
+		}
+		remaining="$remaining $pid"
+	done
+	[ -n "$listed" ] || remaining="$remaining unknown"
+}
+
+# Go on as soon as no process remains; fail when one still does after <seconds>.
+wait_remaining() { # <seconds>
+	local start now _r
+
+	read -r start _r < /proc/uptime
+	while find_remaining; [ -n "$remaining" ]; do
+		read -r now _r < /proc/uptime
+		[ $((${now%.*}${now#*.} - ${start%.*}${start#*.})) -lt $(($1 * 100)) ] || return 1
+		sleep 0.1
+	done
+}
+
+# A write of the boot loader's environment is a row of calls: erase, program, the
+# checksum last. A signal that ends the writer between two of them leaves the copy
+# it was writing invalid, and a board that keeps a single copy without any. Every
+# writer holds this lock for all of the write, so the signals are sent while we
+# hold it. A write takes a few seconds at most: after ten the holder hangs, and we
+# go on without the lock, for good.
+env_lock() {
+	local start now _r lock=/var/lock/fw_printenv.lock
+
+	mkdir -p "${lock%/*}"
+	# without the file no program can hold the lock
+	true 2>/dev/null >> "$lock" || return 0
+	exec 8>> "$lock"
+
+	read -r start _r < /proc/uptime
+	while ! flock -n 8; do
+		[ -z "$env_lock_given_up" ] || return 0
+		read -r now _r < /proc/uptime
+		[ $((${now%.*}${now#*.} - ${start%.*}${start#*.})) -lt 1000 ] || {
+			v "$lock is still held, going on without it."
+			env_lock_given_up=1
+		}
+		sleep 0.1
+	done
+}
+
+env_unlock() {
+	exec 8>&-
+}
+
+kill_remaining() { # <signal>
+	local pid name
+
+	v "Sending $1 to remaining processes ..."
+
+	find_remaining
+	for pid in $remaining; do
+		name=
+		read -r name 2>/dev/null < /proc/$pid/comm
+		v "Sending signal $1 to $name ($pid)"
+		kill -$1 $pid 2>/dev/null
 	done
 }
 
 indicate_upgrade
 
-while read -r a b c; do
-	case "$a" in
-		MemT*) mem="$b" ;; esac
-done < /proc/meminfo
-
-[ "$mem" -gt 32768 ] && \
-	skip_services="dnsmasq log network"
-for service in /etc/init.d/*; do
-	service=${service##*/}
-
-	case " $skip_services " in
-		*" $service "*) continue ;; esac
-
-	ubus call service delete '{ "name": "'"$service"'" }' 2>/dev/null
-done
-
+env_lock
 killall -9 telnetd 2>/dev/null
 killall -9 dropbear 2>/dev/null
 killall -9 ash 2>/dev/null
+killall -9 ntpd 2>/dev/null	# deaf to SIGTERM while it looks a server's name up; it stores nothing
 
+# The flash is written next, so nothing may be left that could be inside a write
+# of its own. Each wait ends when that is so, and otherwise lasts as long as given.
 kill_remaining TERM
-sleep 4
-kill_remaining KILL 1
-
-sleep 6
-
-echo 3 > /proc/sys/vm/drop_caches
+# a program that stores something when it is told to stop still can
+env_unlock
+wait_remaining 4 || {
+	for loop in 1 2 3 4 5 6 7 8 9 10; do
+		env_lock
+		kill_remaining KILL
+		env_unlock
+		wait_remaining 2 && break
+	done
+	[ -z "$remaining" ] || {
+		v "Failed to kill all processes."
+		exit 1
+	}
+}
 
 if [ -n "$IMAGE" ] && type 'platform_pre_upgrade' >/dev/null 2>/dev/null; then
 	platform_pre_upgrade "$IMAGE"

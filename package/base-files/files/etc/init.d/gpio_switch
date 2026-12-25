@@ -2,7 +2,6 @@
 # Copyright (C) 2015 OpenWrt.org
 
 START=94
-STOP=10
 USE_PROCD=1
 
 

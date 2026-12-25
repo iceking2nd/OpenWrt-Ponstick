@@ -1,6 +1,11 @@
+# (one program for the four changes uci_toggle_state would start one each for)
 [ ifup = "$ACTION" ] && {
-	uci_toggle_state network "$INTERFACE" up 1
-	[ -n "$DEVICE" ] && {
-		uci_toggle_state network "$INTERFACE" ifname "$DEVICE"
-	}
+	{
+		echo "revert network.$INTERFACE.up"
+		echo "set network.$INTERFACE.up=1"
+		[ -n "$DEVICE" ] && {
+			echo "revert network.$INTERFACE.ifname"
+			echo "set network.$INTERFACE.ifname=$DEVICE"
+		}
+	} | /sbin/uci -q ${UCI_CONFIG_DIR:+-c $UCI_CONFIG_DIR} -P /var/state batch
 }

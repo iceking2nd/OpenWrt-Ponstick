@@ -90,10 +90,14 @@ static char *tpl_uboot_args_part;
 static int buflen = 0;
 int quiet;
 int no_erase;
-/* MA5671A (W736 Q4, user 2026-10-08): the write target was erased whole by -e just before, so the write loop does not erase each block
- * again (a kept-settings sysupgrade erased every written block twice: ~92 ms each on the spare's S25FL128S). The loop still walks the
- * blocks — `e` is the offset the jffs2 append is placed at — it only skips the erase command. */
-int pre_erased;
+/* -u: the device ends up holding the image, the jffs2 data and, behind them, clean jffs2 blocks. A block that holds what it is to
+ * hold is left alone, every other one is erased, written and read back: between two releases a few blocks are the same, and the
+ * free ones behind the settings nearly always are clean already.
+ * THE ORDER, for a power cut at any point: the image but for its last block; the jffs2 end marker in the first block behind it; the
+ * image's last block; the jffs2 data (jffs2.c), its first block at the very end. So a slot whose image is whole never holds jffs2
+ * data of the system before: it starts with all of the settings or, while the end marker stands, with none. */
+bool only_changes;
+static int blocks_written, blocks_kept;
 int mtdsize = 0;
 int erasesize = 0;
 int jffs2_skip_bytes=0;
@@ -183,6 +187,71 @@ int mtd_erase_block(int fd, int offset)
 		return -1;
 
 	return 0;
+}
+
+static bool block_holds(int fd, int offset, const char *data)
+{
+	static char part[4096];
+	int i;
+
+	for (i = 0; i < erasesize; i += sizeof(part))
+		if (pread(fd, part, sizeof(part), offset + i) != sizeof(part) || memcmp(part, data + i, sizeof(part)))
+			return false;
+	return true;
+}
+
+/* Makes the erase block at offset hold data, a whole block of which the bytes from len on are 0xff. A block that only looks erased is
+ * erased as well: its erase may have been cut short. The caller sees to it that a clean one carries the jffs2 marker, which is
+ * written after the erase. The first page comes last: in it stands what makes the block count, the kernel's header, or jffs2's
+ * marker and the name of the settings' archive. */
+bool mtd_update_block(int fd, int offset, const char *data, int len)
+{
+	int page = len > 256 ? 256 : len;
+	int try;
+
+	if (block_holds(fd, offset, data)) {
+		blocks_kept++;
+		return true;
+	}
+	for (try = 0; try < 2; try++) {
+		if (mtd_erase_block(fd, offset) == 0 && pwrite(fd, data + page, len - page, offset + page) == len - page &&
+		    pwrite(fd, data, page, offset) == page && block_holds(fd, offset, data)) {
+			blocks_written++;
+			return true;
+		}
+		fprintf(stderr, "\nError: the block at 0x%08x does not hold what was written to it\n", offset);
+	}
+	return false;
+}
+
+/* one block of the image is held back until it is known what follows it */
+static char *held;
+static int held_at = -1;
+
+static void write_held(int fd)
+{
+	if (held_at >= 0 && !mtd_update_block(fd, held_at, held, erasesize))
+		exit(1);
+	held_at = -1;
+}
+
+/* the image ends at offset: what comes behind it, in the order above */
+static int update_rest(const char *mtd, int fd, int offset)
+{
+	char *mark;
+
+	if (offset < mtdsize) {
+		mark = malloc(erasesize);
+		if (!mark)
+			exit(1);
+		memset(mark, 0xff, erasesize);
+		memcpy(mark, JFFS2_EOF, sizeof(JFFS2_EOF) - 1);
+		if (!mtd_update_block(fd, offset, mark, sizeof(JFFS2_EOF) - 1))
+			exit(1);
+		free(mark);
+	}
+	write_held(fd);
+	return offset < mtdsize ? mtd_replace_jffs2(mtd, fd, offset, jffs2file) : 0;
 }
 
 int mtd_write_buffer(int fd, const char *buf, int offset, int length)
@@ -334,7 +403,7 @@ mtd_unlock(const char *mtd)
 static int
 mtd_erase(const char *mtd)
 {
-	int fd, failed = 0;
+	int fd;
 	struct erase_info_user mtdEraseInfo;
 
 	if (quiet < 2)
@@ -356,16 +425,12 @@ mtd_erase(const char *mtd)
 				fprintf(stderr, "\nSkipping bad block at 0x%x   ", mtdEraseInfo.start);
 		} else {
 			ioctl(fd, MEMUNLOCK, &mtdEraseInfo);
-			if(ioctl(fd, MEMERASE, &mtdEraseInfo)) {
+			if(ioctl(fd, MEMERASE, &mtdEraseInfo))
 				fprintf(stderr, "Failed to erase block on %s at 0x%x\n", mtd, mtdEraseInfo.start);
-				failed = 1;
-			}
 		}
 	}
 
 	close(fd);
-	if (failed)
-		return -1;
 	return 0;
 
 }
@@ -582,6 +647,14 @@ resume:
 		fprintf(stderr, "Could not open mtd device: %s\n", mtd);
 		exit(1);
 	}
+	if (only_changes) {
+		struct mtd_info_user info;
+
+		if (part_offset || next || no_erase || ioctl(fd, MEMGETINFO, &info) || info.type != MTD_NORFLASH || info.writesize != 1) {
+			fprintf(stderr, "-u writes one whole device, a NOR flash that is written byte by byte\n");
+			exit(1);
+		}
+	}
 	if (part_offset > 0) {
 		fprintf(stderr, "Seeking on mtd device '%s' to: %zu\n", mtd, part_offset);
 		lseek(fd, part_offset, SEEK_SET);
@@ -642,14 +715,14 @@ resume:
 			continue;
 		}
 
-		if (jffs2file && w >= jffs2_skip_bytes) {
+		if ((jffs2file || only_changes) && w >= jffs2_skip_bytes) {
 			if (memcmp(buf, JFFS2_EOF, sizeof(JFFS2_EOF) - 1) == 0) {
 				if (!quiet)
 					fprintf(stderr, "\b\b\b   ");
-				if (quiet < 2)
+				if (quiet < 2 && jffs2file)
 					fprintf(stderr, "\nAppending jffs2 data from %s to %s..\n.", jffs2file, mtd);
 				/* got an EOF marker - this is the place to add some jffs2 data */
-				skip = mtd_replace_jffs2(mtd, fd, e, jffs2file);
+				skip = only_changes ? update_rest(mtd, fd, e) : mtd_replace_jffs2(mtd, fd, e, jffs2file);
 				jffs2_replaced = 1;
 
 				/* don't add it again */
@@ -657,6 +730,8 @@ resume:
 
 				w += skip;
 				e += skip;
+				if (only_changes)	/* the device is complete: the rest of the image is read and dropped */
+					skip = INT_MAX;
 				skip -= buflen;
 				buflen_raw = 0;
 				buflen = 0;
@@ -666,6 +741,20 @@ resume:
 			/* no EOF marker, make sure we figure out the last inode number
 			 * before appending some data */
 			mtd_parse_jffs2data(buf, jffs2dir);
+		}
+
+		if (only_changes) {
+			write_held(fd);
+			if (!held && !(held = malloc(erasesize)))
+				exit(1);
+			memcpy(held, buf, erasesize);
+			held_at = e;
+			w += erasesize;
+			e += erasesize;
+			buflen_raw = 0;
+			buflen = 0;
+			offset = 0;
+			continue;
 		}
 
 		/* need to erase the next block before writing data to it */
@@ -687,7 +776,7 @@ resume:
 					continue;
 				}
 
-				if (!pre_erased && mtd_erase_block(fd, e + part_offset) < 0) {
+				if (mtd_erase_block(fd, e + part_offset) < 0) {
 					if (next) {
 						if (w < e) {
 							write(fd, buf + offset, e - w);
@@ -739,6 +828,9 @@ resume:
 		offset = 0;
 	}
 
+	if (only_changes && !jffs2_replaced)	/* an image without an end marker of its own */
+		update_rest(mtd, fd, e);
+
 	if (jffs2_replaced) {
 		switch (imageformat) {
 		case MTD_IMAGE_FORMAT_TRX:
@@ -767,6 +859,8 @@ resume:
 
 	if (quiet < 2)
 		fprintf(stderr, "\n");
+	if (quiet < 2 && only_changes)
+		fprintf(stderr, "%d blocks written, %d left as they were\n", blocks_written, blocks_kept);
 
 #ifdef FIS_SUPPORT
 	if (fis_layout) {
@@ -828,6 +922,7 @@ static void usage(void)
 	"        -q                      quiet mode (once: no [w] on writing,\n"
 	"                                           twice: no status messages)\n"
 	"        -n                      write without first erasing the blocks\n"
+	"        -u                      write only the blocks that change, and leave clean jffs2 blocks behind the image\n"
 	"        -r                      reboot after successful command\n"
 	"        -f                      force write without trx checks\n"
 	"        -e <device>             erase <device> before executing the command\n"
@@ -910,7 +1005,7 @@ int main (int argc, char **argv)
 #ifdef FIS_SUPPORT
 			"F:"
 #endif
-			"frnqe:d:s:j:p:o:c:t:l:M:")) != -1)
+			"frnuqe:d:s:j:p:o:c:t:l:M:")) != -1)
 		switch (ch) {
 			case 'f':
 				force = 1;
@@ -920,6 +1015,9 @@ int main (int argc, char **argv)
 				break;
 			case 'n':
 				no_erase = 1;
+				break;
+			case 'u':
+				only_changes = true;
 				break;
 			case 'j':
 				jffs2file = optarg;
@@ -1075,9 +1173,7 @@ int main (int argc, char **argv)
 	unlocked = 0;
 	while (erase[i] != NULL) {
 		mtd_unlock(erase[i]);
-		/* pre_erased only for a write to exactly that partition (no "a:b" list, no offset) whose every block erased */
-		if (mtd_erase(erase[i]) == 0 && strcmp(erase[i], device) == 0 && cmd == CMD_WRITE && part_offset == 0)
-			pre_erased = 1;
+		mtd_erase(erase[i]);
 		if (strcmp(erase[i], device) == 0)
 			unlocked = 1;
 		i++;

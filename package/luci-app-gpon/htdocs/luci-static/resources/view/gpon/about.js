@@ -70,7 +70,7 @@ function CREDITS() {
 
 function injectStyle() {
 	ppt.css('about', [
-		'.ppa { min-width:0; max-width:980px }',
+		'.ppa { min-width:0; max-width:1240px; margin:0 auto }',
 		'.ppa-hero { position:relative; overflow:hidden; border-radius:calc(var(--fs-radius-base, 12px) * 16 / 12); padding:1.4em 1.5em 1.2em; margin:0 0 1.4em; ' +
 			'border:1px solid var(--border-color-medium, rgba(127,127,127,.28)); ' +
 			'background:linear-gradient(135deg, color-mix(in srgb, var(--ppa-ds, #0891b2) 10%, transparent), transparent 55%), var(--background-color-high, transparent) }',

@@ -2,7 +2,6 @@
 # Copyright (C) 2013-2014 OpenWrt.org
 
 START=00
-STOP=90
 
 RTC_DEV=/dev/rtc0
 HWCLOCK=/sbin/hwclock
@@ -34,10 +33,13 @@ hwclock_save(){
 		logger -t sysfixtime "saved '$(date)' to $RTC_DEV"
 }
 
+# the newest file of /etc: every file of the image has one date, the image's own, so one of them stands for all, and beside it
+# only the files this unit wrote (the overlay's) are looked at
 find_max_time() {
-	local file newest
+	local file newest dirs="/etc"
 
-	for file in $( find /etc -type f ) ; do
+	[ -d /overlay/upper/etc ] && dirs="/etc/init.d/sysfixtime /overlay/upper/etc"
+	for file in $( find $dirs -type f ) ; do
 		[ -z "$newest" -o "$newest" -ot "$file" ] && newest=$file
 	done
 	[ "$newest" ] && date -r "$newest" +%s

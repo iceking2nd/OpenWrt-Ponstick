@@ -7,6 +7,8 @@ boot() {
 	rm -f /sysupgrade.tgz && sync
 	rm -f /tmp/sysupgrade.tar && sync
 
+	[ -f /var/run/config.md5 ] || /sbin/reload_config
+
 	# process user commands
 	[ -f /etc/rc.local ] && {
 		sh /etc/rc.local

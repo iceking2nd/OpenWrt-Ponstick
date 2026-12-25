@@ -193,7 +193,7 @@ endef
 # TASKS #498 §14.6 / #657 A6 — the image's identity, /etc/peterpon_release: omng, pon_watch and the LuCI pages read it, so the
 # package every reader depends on writes it (luci-app-gpon did until 2026-10-24). bless.sh exports the values and rebuilds this
 # package at every bless (BLESS_PKGS); a build outside a bless says "dev". The repository URL is set below (the public repo, 2026-11-13).
-PETERPON_LABEL ?= dev r707
+PETERPON_LABEL ?= dev r708
 # The vendor userland's version, the "IOP version" the LuCI pages show: stock2's falcon_version_get constant (the donor's
 # /lib/falcon.sh echoed it; rpcd luci.gpon reads it HERE since TASKS #658 D3 / W909, falcon.sh leaving the image).
 PETERPON_IOP_VERSION := Final_v2021_12_28_c2 / $(shell date +%Y.%m.%d)
@@ -305,7 +305,9 @@ define Package/omci-utils-ng/install
 	# loader settings in one transaction, erases rootfs_data and removes the marker; without one it returns at once
 	$(INSTALL_DIR) $(1)/lib/preinit
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/unit_env/files/unit_env-preinit.sh $(1)/lib/preinit/79_unit_env_reset
-	# W950: the image0 / image1 boundary's shrink, second half — `omng flash_map preinit` before 80_mount_root (and before
+	# asked before both: does a job wait at all? Then omng is not started
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/boot_readahead/files/boot_jobs-preinit.sh $(1)/lib/preinit/78_boot_jobs
+	# the image0 / image1 boundary's shrink, second half — `omng flash_map preinit` before 80_mount_root (and before
 	# 79_unit_env_reset: "79_f" sorts first): with a pending pp_layout marker it carries the settings into the new layout's overlay;
 	# without one it returns after one read of the env
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/flash_map/files/flash_map-preinit.sh $(1)/lib/preinit/79_flash_layout

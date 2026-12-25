@@ -1,9 +1,9 @@
 #!/bin/sh /etc/rc.common
 # Copyright (C) 2013 OpenWrt.org
 
-# start after and stop before networking
-START=12
-STOP=89
+# start before networking, behind the hardware set-up and omcid (13, 14): the PON line does not wait for the log. What is
+# written before goes to the kernel log, which logd reads from its start
+START=15
 PIDCOUNT=0
 
 USE_PROCD=1

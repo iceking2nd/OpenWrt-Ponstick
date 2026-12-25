@@ -14,7 +14,7 @@ PKG_NAME:=gpon_onu_drv
 # PKG_VERSION names build_dir's gpon_onu_drv-4.5.0 directory, the path every tool reads: keep it.
 PKG_VERSION:=4.5.0
 PKG_RELEASE:=108
-PP_DRIVER_REV:=r706
+PP_DRIVER_REV:=r708
 
 PKG_MAINTAINER:=Peter Pon <336728588+metal-stress@users.noreply.github.com>
 PKG_LICENSE:=BSD-2-Clause-Patent GPL-2.0

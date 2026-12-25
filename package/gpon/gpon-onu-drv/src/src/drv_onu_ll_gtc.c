@@ -56,23 +56,8 @@ static uint8_t tx_num = 0;
 static uint8_t rx_num = 0;
 static uint8_t tx_full = 0;
 
-/*@ #FAITHFUL-DEVIATION(gtc latch shadow) — DEVIATIONS §B, user decision 2026-09-24 (TASKS #421 D4,
-   W410 G-03, W423). GTC_USSTAT (+0x10c: FSTART/BWM_RDY/PLOAMU "cleared by reading the register"),
-   GTC_USESTAT (+0x110: every bit "cleared by reading") and GTC_DSCNTRSTAT (+0x078: "All bits are
-   cleared upon read access") are hardware read-to-clear latches (drv_onu_reg_gtc.h). The oracle
-   reads them in gtc_ll_init (+0x110/+0x10c @0x56a24/@0x56a34), gtc_ll_status_get (+0x10c @0x56cf4),
-   gtc_ll_alarm_get (+0x10c @0x57500), gtc_dump (@0x57b58/@0x57d58/@0x57d84) and through the raw
-   FIO_ONU_REGISTER_GET, and each read destroys what the previous reader had not seen — so a
-   `cat /proc/driver/onu/gtc` (0444) consumed state for everyone. Every driver read of the three now
-   goes through the helpers below, which OR the value read into a per-register shadow: the shadow
-   holds every bit latched since the last /proc/driver/onu/gtc_clear. /proc/driver/onu/gtc prints
-   the shadows (after folding in a fresh read, so nothing latched is lost and nothing is consumed
-   that the shadow does not keep); gtc_clear keeps the old one-shot behaviour and zeroes them.
-   ⚠ USSTAT also carries LEVEL bits (USFEC bit 0, MINSST bit 6); in the shadow they read "was set at
-   some read since the last clear". Every live consumer (gtc_ll_status_get's us_fec_enable) still
-   uses the FRESH value the helper returns, never the shadow.
-   Contexts: ioctl, the COUNTER kthread, /proc — all process context on this UP, PREEMPT_NONE
-   kernel, and none of the helpers' callers runs in IRQ context, so the OR needs no lock. */
+static bool ploam_tx_left;
+
 static uint32_t gtc_usstat_shadow, gtc_usestat_shadow, gtc_dscntrstat_shadow;
 
 static uint32_t gtc_usstat_rd(void)
@@ -572,6 +557,8 @@ int gtc_ploam_wr(union ploam_up_msg *msg, uint8_t repeat_factor)
 	uint8_t i;
 
 	if (msg == NULL) {
+		if (rx_num == tx_num)
+			ploam_tx_left = true;
 		tx_full = 0;
 		while (rx_num != tx_num) {
 			ONU_DEBUG_MSG("PLOAM TX - %08x %08x %08x",
@@ -654,13 +641,26 @@ err:
 	return ret;
 }
 
-	/*@ #FAITHFUL-PORT: oracle gtc_no_message_set @0x554a8, 164 B.
-	   Writes GTC_MTX_3/MTX_2/MTX_1 (0xBDC00134/130/12c) from msg->data[2]/[1]/[0]
-	   (lw $5,0x8/0x4/0x0($17) @0x554c4/0x554d4/0x554e4), then a two-step RMW on
-	   GTC_MTX_CTRL (0xBDC00128): clear REPEAT[2:0]+NM_WR and set NM_WR
-	   (`and $2,$2,-0x1008` @0x55504 = ~0x1007, `ori $5,$2,0x1000` @0x55510 in the
-	   jal delay slot), then clear NM_WR alone (`and $5,$2,-0x1001` @0x55528).
-	   Returns literal 0 (`move $2,$zero` @0x55540). No lock. */
+/** Hand a message to the transmitter so that gtc_ploam_left() says when it has gone.
+
+    An "empty" that is already pending belongs to an earlier message: it is dropped here, unless it is still needed to queue
+    what waits in tx_fifo. Runs without sleeping on the drivers' CPU, so the interrupt's thread cannot come in between.
+*/
+int gtc_ploam_last_wr(union ploam_up_msg *msg)
+{
+	ploam_tx_left = false;
+	if (!tx_full && rx_num == tx_num)
+		gtc_w32(GTC_USISTAT_EMPTY_INT, upstr_gtc_usistat);
+
+	return ploam_msg_send(NULL, msg, 1);
+}
+
+/** Has everything handed to the transmitter left its message buffer? */
+bool gtc_ploam_left(void)
+{
+	return READ_ONCE(ploam_tx_left);
+}
+
 int gtc_no_message_set(union ploam_up_msg *msg)
 {
 	gtc_w32(msg->data[2], upstr_gtc_mtx_3);

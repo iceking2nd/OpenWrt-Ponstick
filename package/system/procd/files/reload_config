@@ -1,10 +1,12 @@
 #!/bin/sh
+# the settings as they are now: the files themselves, in one program; `uci show` only for a package that has more than its file,
+# a part in /var/run/uci or changes not committed yet
 rm -rf /var/run/config.check
 mkdir -p /var/run/config.check
-for config in /var/run/uci/* /etc/config/*; do
-	[ -f "$config" ] || continue
+cp /etc/config/* /var/run/config.check/ 2>/dev/null
+for config in /var/run/uci/* /tmp/.uci/*; do
+	[ -f "$config" ] && [ -s "$config" ] || continue
 	file=${config##*/}
-	[ -f "/var/run/config.check/$file" ] && continue
 	uci show "$file" > /var/run/config.check/$file 2>/dev/null
 done
 MD5FILE=/var/run/config.md5

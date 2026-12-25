@@ -1,3 +1,6 @@
+# no such variable, as on nearly every device: no copy of the whole environment and no pass over the board file
+fw_printenv 2>/dev/null | grep -q '^owrt_' || exit 0
+
 . /lib/functions/uci-defaults.sh
 
 fw_loadenv

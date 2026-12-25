@@ -1160,7 +1160,7 @@ return view.extend({
 			const v = hs.filter(function(x) { return x.slot === s; })[0] || hs[s] || {};   /* the verdict: see above */
 			const tags = [];
 			if (st.running_slot === s) tags.push(tag(_('running'), 'ok'));
-			if (String(env.committed_image) === String(s)) tags.push(tag(_('boots next')));
+			if (p.committed) tags.push(tag(_('boots next')));
 			tags.push(env['image' + s + '_is_valid'] === '1' ? tag(_('marked valid')) : tag(_('marked invalid'), 'warn'));
 			return E('div', { 'class': 'pph-slot' }, [ E('h4', {}, [ 'image' + s ].concat(tags)), ppg.kv([
 				[ _('Holds'), f.present ? gpon.slotKindText(v.kind) : _('not found') ],

@@ -5,34 +5,100 @@ export BACKUP_FILE=sysupgrade.tgz	# file extracted by preinit
 [ -x /usr/bin/ldd ] || ldd() { LD_TRACE_LOADED_OBJECTS=1 $*; }
 libs() { ldd $* 2>/dev/null | sed -E 's/(.* => )?(.*) .*/\2/'; }
 
+# Copy files into one directory of the ramdisk, with one program for all of them.
+ramfs_copy() { # <directory/> <cp option or ""> [ <file> ... ]
+	local file opt="$2" dir="$RAM_ROOT$1"
+
+	shift 2
+	[ $# -gt 0 ] || return 0
+	[ -d "$dir" ] || mkdir -p "$dir"
+	cp $opt "$@" "$dir" && return 0
+	for file in "$@"; do rm -f "$dir${file##*/}"; done
+	ramfs_failed=1
+}
+
+# Directory by directory: a few programs started for each file made this the
+# longest part of an upgrade's preparation (some 400 of them).
 install_file() { # <file> [ <file> ... ]
-	local target dest dir
-	for file in "$@"; do
-		if [ -L "$file" ]; then
-			target="$(readlink -f "$file")"
-			dest="$RAM_ROOT/$file"
-			[ ! -f "$dest" ] && {
-				dir="$(dirname "$dest")"
-				mkdir -p "$dir"
-				ln -s "$target" "$dest"
-			}
-			file="$target"
-		fi
-		dest="$RAM_ROOT/$file"
-		[ -f "$file" -a ! -f "$dest" ] && {
-			dir="$(dirname "$dest")"
-			mkdir -p "$dir"
-			cp "$file" "$dest"
-		}
+	local file target dir copy links rest="$*"
+
+	while [ -n "$rest" ]; do
+		set -- $rest
+		dir= rest= copy= links=
+		for file in "$@"; do
+			case "$file" in /*) ;; *) continue ;; esac
+			[ -n "$dir" ] || dir="${file%/*}/"
+			[ "$dir${file##*/}" = "$file" ] || { rest="$rest $file" ; continue ; }
+			[ -L "$RAM_ROOT$file" ] || [ -e "$RAM_ROOT$file" ] && continue
+			if [ ! -L "$file" ]; then
+				[ ! -f "$file" ] || copy="$copy $file"
+			elif [ "$file" -ef /bin/busybox ]; then
+				links="$links $file"
+			else
+				target="$(readlink -f "$file")"
+				mkdir -p "$RAM_ROOT$dir"
+				ln -s "$target" "$RAM_ROOT$file" || ramfs_failed=1
+				rest="$rest $target"
+			fi
+		done
+		ramfs_copy "$dir" "" $copy
+		[ -z "$links" ] || [ -e "$RAM_ROOT/bin/busybox" ] || ramfs_copy /bin/ "" /bin/busybox
+		ramfs_copy "$dir" -P $links
+		for file in $links; do
+			# not by way of another link, which would be missing
+			[ "$RAM_ROOT$file" -ef "$RAM_ROOT/bin/busybox" ] ||
+				ln -sf /bin/busybox "$RAM_ROOT$file" || ramfs_failed=1
+		done
 	done
 }
 
-install_bin() {
-	local src files
-	src=$1
-	files=$1
-	[ -x "$src" ] && files="$src $(libs $src)"
-	install_file $files
+install_bin() { # <program> [ <program> ... ]
+	local file bins=
+
+	for file in "$@"; do
+		# busybox itself is always among the programs
+		[ -x "$file" ] && ! { [ -L "$file" ] && [ "$file" -ef /bin/busybox ] ; } && bins="$bins $file"
+	done
+	install_file "$@" $(for file in $bins; do libs "$file"; done)
+}
+
+# Copy what the upgrade runs from once the root file system is gone: sysupgrade
+# does it while the system still runs, and stage2 again only when that failed.
+ramfs_install() {
+	local binary dir bins=
+	local PATH=/usr/sbin:/usr/bin:/sbin:/bin	# not the caller's: a program not found is not copied
+
+	RAMFS_COPY_LOSETUP="$(command -v /usr/sbin/losetup)"
+	RAMFS_COPY_LVM="$(command -v lvm)"
+	[ -e "$RAM_ROOT/.complete" ] && return 0
+	ramfs_failed=
+
+	for binary in \
+		/bin/busybox /bin/ash /bin/sh /bin/mount /bin/umount	\
+		pivot_root mount_root reboot sync kill sleep		\
+		md5sum hexdump cat zcat dd tar gzip			\
+		ls basename find cp mv rm mkdir rmdir mknod touch chmod \
+		'[' printf wc grep awk sed cut sort tail		\
+		mtd partx losetup mkfs.ext4 nandwrite flash_erase	\
+		ubiupdatevol ubiattach ubiblock ubiformat		\
+		ubidetach ubirsvol ubirmvol ubimkvol			\
+		snapshot snapshot_tool date logger			\
+		/usr/sbin/fw_printenv /usr/bin/fwtool			\
+		$RAMFS_COPY_LOSETUP $RAMFS_COPY_LVM			\
+		$RAMFS_COPY_BIN
+	do
+		case "$binary" in /*) bins="$bins $binary" ; continue ;; esac
+		for dir in /usr/sbin /usr/bin /sbin /bin; do
+			[ -x "$dir/$binary" ] && { bins="$bins $dir/$binary" ; break ; }
+		done
+	done
+	install_bin $bins
+	install_file /etc/resolv.conf /lib/*.sh /lib/functions/*.sh	\
+		/lib/upgrade/*.sh /lib/upgrade/do_stage2 		\
+		/usr/share/libubox/jshn.sh /usr/sbin/fw_setenv		\
+		/etc/fw_env.config $RAMFS_COPY_DATA
+
+	[ -n "$ramfs_failed" ] || touch "$RAM_ROOT/.complete"
 }
 
 run_hooks() {

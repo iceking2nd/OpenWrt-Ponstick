@@ -44,10 +44,11 @@ CONFIG_MTD_SPLIT_FIRMWARE_NAME="linux"
 #     the kernel never tries erofs and a flashed EROFS image cannot mount its root.
 #   · EROFS_FS itself comes from menuconfig (TARGET_ROOTFS_EROFS selects KERNEL_EROFS_FS).
 #   · SQUASHFS off: nothing mounts a squashfs once the rootfs is EROFS (the stock slot is never mounted);
-#     EROFS needs only lib/xz (XZ_DEC, shared) from the squashfs xz path.
+#     XZ_DEC off with it: EROFS unpacks with lib/lzma, JFFS2's decoder.
 CONFIG_MTD_SPLIT_EROFS_ROOT=y
 # CONFIG_MTD_SPLIT_SQUASHFS_ROOT is not set
 # CONFIG_SQUASHFS is not set
+# CONFIG_XZ_DEC is not set
 # CONFIG_NET_SWITCHDEV is not set
 # Built-in Falcon GPON drivers (drv_ifxos, mod_sfp_i2c + sfp_i2c_tc.bin, mod_optic, mod_onu*)
 CONFIG_FALCON_GPON_BUILTIN=y
@@ -258,3 +259,5 @@ CONFIG_REED_SOLOMON_ENC8=y
 # CONFIG_FIXED_PHY is not set
 # CONFIG_NET_SCHED is not set
 # CONFIG_SYSVIPC is not set
+# CONFIG_MFD_SYSCON is not set
+# CONFIG_POWER_RESET is not set

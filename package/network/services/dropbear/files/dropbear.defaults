@@ -1,5 +1,7 @@
 [ ! -s /etc/dropbear/authorized_keys ] || exit 0
 
+grep -qs '"credentials"' /etc/board.json || exit 0
+
 . /usr/share/libubox/jshn.sh
 
 json_init

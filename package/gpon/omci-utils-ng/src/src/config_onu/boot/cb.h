@@ -20,6 +20,7 @@
 #include "../../common/omng_paths.h"
 
 /* config_onu.c: the verbs the boot steps run in process */
+void co_report_retired(void);          /* the retired options that are set, said in the log (a detached child) */
 int co_cmd_init(void);                 /* `config_onu init` (its exit code) */
 void co_cmd_lct_env(void);             /* the U-Boot env's LCT address made equal to network.lct (apply_lct_net) */ /*@ W1036 */
 int co_boot_verb(int argc, char **argv);
@@ -83,9 +84,10 @@ void cb_refused(const char *key, const char *value, const char *used, const char
 /*@ W898 N3: the driver reply buffer zeroed (after a verb that carried a credential) */
 void cb_wipe_reply(void);
 
-/* ---- cb_steps.c: one per replaced script; each returns its exit code (cb_step_rc) ---- */ /*@ W884 §4.2 */
-int cb_step_agent(void);              /*@ A  the agent API's journal (TASKS #669; new — replaces no script) */
-int cb_step_unaligned(void);          /* U  unaligned_action.sh (S15 -> S11, D-3) */
+/* ---- cb_steps.c: one per replaced script; each returns its exit code (cb_step_rc) ---- */
+bool cb_agent_pending(void);          /* step A has something to do: an open experiment, or a history not masked yet */
+int cb_step_agent(void);
+int cb_step_unaligned(void);          /* U  unaligned_action.sh (S15 -> gpon_early) */
 int cb_step_eeprom_early(void);       /* E0 sfp_eeprom_early */
 int cb_step_model(void);              /* M the system's model from the detection */ /*@ W1291 */
 int cb_step_recover_goi(void);        /* R  recover_goi.sh */

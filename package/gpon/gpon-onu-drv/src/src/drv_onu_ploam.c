@@ -163,6 +163,7 @@ void ploam_sn_pl_exit(void)
 }
 
 #include "drv_onu_ploam_pl.h"
+#include "drv_onu_o1.h"
 
 STATIC bool pl_keep0;	/* the switch: false = olt (the default), true = normal; written on the island */
 
@@ -3793,60 +3794,11 @@ STATIC void ploam_fsm_cleanup(struct ploam_context *ploam_ctx)
 
 void link_data_request(const uint8_t idx);
 
-void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
+/* noinline: else the compiler puts the two tests at its head into every caller and the rest into a function of another name */
+noinline void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 			 enum ploam_state new_state)
 {
-	/*@ 🔴 #FAITHFUL-DEVIATION(ploam state bound) — ONE SITE, and it removes an
-	   ATTACKER-REACHABLE OUT-OF-BOUNDS FUNCTION-POINTER CALL from an unprivileged
-	   ioctl. Same family as the six sanctioned memory-safety deviations CLAUDE.md
-	   already records; this is the seventh.
-
-	   THE CHAIN, measured end to end:
-	     FIO_PLOAM_STATE_SET (0x80040605, 4 bytes in from userland, LIVE in
-	     drv_onu_abi751_tables.c) -> ploam_state_set() passes param->state through
-	     with NO clamp -> this function stores it -> ploam_fsm() then evaluates
-	     `ploam_fsm_handler[ploam_ctx->curr_state](...)` on an EIGHT-entry table with
-	     no bounds check at either of its two dispatch sites.
-	   ⇒ state = 0x41414141 reads a function pointer from ploam_fsm_handler + 4*state,
-	     anywhere in the 4 GB space, and calls it. Unprivileged, one ioctl, no fibre.
-
-	   THE ORACLE HAS THE SAME HOLE — verified instruction by instruction, which is
-	   why this is a DEVIATION and not a restoration:
-	     69fc0  sw    $17,0x0($16)      <- stores the state UNCONDITIONALLY
-	     6a000  sltiu $2,$3,0x8         <- the bound, applied AFTER the store
-	     6a004  beqz  $2,0x6a098
-	     6a01c  jr    $2                <- and it guards only this LOCAL entry-action
-	                                       jump table, NOT ploam_fsm's handler[] call.
-	   So 7.5.1 writes an unbounded state and bounds only its own local dispatch.
-
-	   ⭐ THE FIX IS THE ORACLE'S OWN CHECK, MOVED EARLIER. Same constant (8, from its
-	   `sltiu ...,0x8`), same function, applied before the store instead of after it.
-	   Nothing else changes: this is `void`, so no return value moves, and
-	   ploam_state_set still returns ONU_STATUS_OK exactly as the oracle does.
-	   ⛔ Do NOT "restore faithfulness" by deleting this. In-range behaviour is
-	   byte-identical; the only difference is that an out-of-range state is refused
-	   instead of dispatched through.
-	   ⚠ RESIDUAL, stated rather than hidden: stock accepts an out-of-range state and
-	   then jumps through whatever pointer it finds. We refuse it. That IS the
-	   divergence, and it is the point.
-
-	   ⛔ THE REFUSAL IS SILENT ON PURPOSE — DO NOT ADD A PRINT BACK. It had an
-	   ONU_DEBUG_ERR until 2026-09-05 and that cost two separate false alarms:
-	     · The oracle's own out-of-range arm @0x6a098 is a BARE EPILOGUE — `lw $ra` /
-	       `lw $17` / `lw $16` / `jr $ra` — with NO onu_debug_print. A print here is
-	       therefore an ours-only call on a path stock keeps silent, and ko_audit
-	       correctly reported it as [HIGH] OURS-EXTRA-CALLEE. Same family as the
-	       ssb_data_write pair CLAUDE.md already records.
-	     · Worse, the print was the only COLD code in the function, so GCC outlined the
-	       hot body into `ploam_fsm_state_set.part.0` and left a 40-byte GLOBAL stub.
-	       Calls into a LOCAL symbol relocate against the SECTION (`R_MIPS_26 .text` +
-	       addend) with the name absent, so FOUR name-keyed gate clauses and one
-	       ko_audit row went blind at once and reported a dropped 1 s PLOAM re-sync
-	       tick and a dropped O7 laser-off. All five were phantoms; every call was
-	       present. (The harness is now clone- and LOCAL-aware regardless — see
-	       build_verify.sh `_reloc_count` — but silence keeps the shape from arising.)
-	   ⇒ A bound that must never fire in correct operation does not need a voice, and
-	     the oracle agrees. */
+	bool fast;
 	if ((unsigned int)new_state >= ARRAY_SIZE(ploam_fsm_handler))
 		return;
 
@@ -3861,6 +3813,7 @@ void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 	ploam_ctx->previous_state = ploam_ctx->curr_state;
 	ploam_ctx->curr_state = new_state;
 	ploam_ctx->elapsed_msec = IFXOS_ElapsedTimeMSecGet(0);
+	onu_o1_state(&onu_o1, ploam_ctx->previous_state, new_state, (uint32_t)jiffies, HZ);
 
 	if ((ploam_ctx->curr_state == PLOAM_STATE_O5 &&
 		ploam_ctx->previous_state != PLOAM_STATE_O5) ||
@@ -3935,10 +3888,10 @@ void ploam_fsm_state_set(struct ploam_context *ploam_ctx,
 		   here called the mechanism unported; since 999v/999y onu_gtc_ds_handle
 		   reads and sets it, and it now lives in ploam_ctx->sync_latch.) */
 		onu_timer_stop(ONU_TIMER_TO0);
-		onu_timer_start(ONU_TIMER_TO0, ONU_TIMER_SYNC_VALUE);
-		ploam_ctx->sync_latch = 0;		/*@ @0x6a07c */
-		/*@ FALLTHROUGH — oracle 0x6a07c is a plain sb, not a branch */
-		/*@ #FAITHFUL-FIX(fallthrough marker) — INTENTIONAL, verified per-site; emits NO code. */
+		fast = onu_o1_fast(&onu_o1, (uint32_t)jiffies, HZ);
+		onu_timer_start(ONU_TIMER_TO0, fast ? ONU_O1_LOOK_MS : ONU_TIMER_SYNC_VALUE);
+		onu_o1_note_enter(fast);
+		ploam_ctx->sync_latch = 0;
 		fallthrough;
 	case PLOAM_STATE_O0:
 	case PLOAM_STATE_O2:

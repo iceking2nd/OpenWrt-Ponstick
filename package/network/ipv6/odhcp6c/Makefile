@@ -8,7 +8,9 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=odhcp6c
-PKG_RELEASE:=1
+PKG_RELEASE:=2
+# netifd's helpers and the host's jshn, for scripts/netifd-proto-dump.sh
+PKG_BUILD_DEPENDS:=netifd libubox/host
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL=$(PROJECT_GIT)/project/odhcp6c.git
@@ -41,6 +43,8 @@ define Package/odhcp6c/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/odhcp6c $(1)/usr/sbin/
 	$(INSTALL_DIR) $(1)/lib/netifd/proto
 	$(INSTALL_BIN) ./files/dhcpv6.sh $(1)/lib/netifd/proto/dhcpv6.sh
+	PATH="$(STAGING_DIR_HOST)/bin:$$$$PATH" $(SCRIPT_DIR)/netifd-proto-dump.sh ./files/dhcpv6.sh $(STAGING_DIR)/usr/share/netifd \
+		$(STAGING_DIR)/usr/share/libubox/jshn.sh > $(1)/lib/netifd/proto/dhcpv6.sh.dump
 	$(INSTALL_BIN) ./files/dhcpv6.script $(1)/lib/netifd/
 	$(INSTALL_DIR) $(1)/etc/odhcp6c.user.d/
 	$(INSTALL_CONF) ./files/odhcp6c.user $(1)/etc/
