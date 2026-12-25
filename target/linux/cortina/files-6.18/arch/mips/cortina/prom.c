@@ -26,7 +26,7 @@ static const void *saturn_fdt __initdata;
 
 const char *get_system_type(void)
 {
-	return "Cortina Access Saturn SFP+";
+	return "Cortina Access CA8271S (MIPS Taroko)";
 }
 
 void prom_putchar(char c)

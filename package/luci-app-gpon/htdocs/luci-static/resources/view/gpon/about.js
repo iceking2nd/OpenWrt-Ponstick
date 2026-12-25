@@ -166,7 +166,7 @@ return view.extend({
 			const model = gpon.stickModel(d, boardData) || b.model;
 			const fam = model ? _('%s (board family: %s)').format(model, b.name || '?')
 				: (b.name && known.length > 1) ? _('%s (the board of: %s)').format(b.name, known.join(', ')) : (b.name || '?');
-			const boardText = (b.verdict === 'certain') ? (isSaturn ? _('Certain: device tree and kernel hardware identity match Cortina Access Saturn (CA8271S / Nokia XS-010S-Q).') : (isPrx ? _('Certain: device tree and kernel hardware identity match MaxLinear PRX126.') : _('%s — certain: the boot loader and the flash layout both match.').format(fam)))
+			const boardText = (b.verdict === 'certain') ? (isSaturn ? _('%s — certain: Cortina Access Saturn (CA8271S) hardware identity confirmed.').format(model || 'Cortina Access Saturn SFP+ (CA8271S)') : (isPrx ? _('Certain: device tree and kernel hardware identity match MaxLinear PRX126.') : _('%s — certain: the boot loader and the flash layout both match.').format(fam)))
 				: (b.verdict === 'likely') ? _('%s — likely: the boot loader or the flash layout matches.').format(fam)
 				: (b.verdict === 'converted_layout') ? _('%s — its own boot loader, with this firmware\'s flash layout.').format(fam)
 				: (b.verdict === 'conflicting') ? _('The boot loader and the flash layout point to two different modules.')
@@ -175,7 +175,7 @@ return view.extend({
 				: (e.verdict === 'emulated') ? _('No EEPROM chip: the GPON chip emulates the SFP EEPROM.')
 				: (e.verdict === 'undecided') ? _('Not decided yet: the router\'s I2C bus gave no clear answer at boot. The emulated EEPROM listens and decides on the router\'s first read.')
 				: _('Not measured since boot.');
-			const makerText = (m.verdict === 'factory') ? ((isPrx || isSaturn) ? _('%s (detected from device tree and hardware platform).') : _('%s (its factory marks are in the boot loader settings).')).format(m.name || m.vendor || '?')
+			const makerText = (m.verdict === 'factory') ? (isSaturn ? _('%s (detected from SFP+ EEPROM / factory mfginfo).') : isPrx ? _('%s (detected from device tree and hardware platform).') : _('%s (its factory marks are in the boot loader settings).')).format(m.name || m.vendor || '?')
 				: (m.verdict === 'probably') ? _('Probably %s (one factory mark).').format(m.name || m.vendor || '?')
 				: (m.verdict === 'conflicting') ? _('Marks of two makers: cannot tell.')
 				: _('Unknown: no factory marks (also the case for a module that never ran its maker\'s firmware).');
@@ -220,8 +220,8 @@ return view.extend({
 					? _('The operating system: this is OpenWrt, for the MaxLinear PRX300 (Lantiq PRX126) target.')
 					: _('The operating system: this is OpenWrt, for the Lantiq FALC ON target.')) ],
 			[ _('Hardware'), stick || '—', isSaturn
-				? ((flash && flash.label) ? _('Cortina Access Saturn (CA8271S / Nokia XS-010S-Q), Taroko V0.2 500 MHz, 128 MB RAM, %s, multi-mode XG-PON / XGS-PON / GPON / 10G-EPON BOSA.').format(flash.label)
-					: _('Cortina Access Saturn (CA8271S / Nokia XS-010S-Q), Taroko V0.2 500 MHz, 128 MB RAM, 128 MB SPI-NAND, multi-mode XG-PON / XGS-PON / GPON / 10G-EPON BOSA.'))
+				? ((flash && flash.label) ? _('Cortina Access Saturn (CA8271S), Taroko V0.2 500 MHz, 128 MB RAM, %s, multi-mode XG-PON / XGS-PON / GPON / 10G-EPON BOSA.').format(flash.label)
+					: _('Cortina Access Saturn (CA8271S), Taroko V0.2 500 MHz, 128 MB RAM, 128 MB SPI-NAND, multi-mode XG-PON / XGS-PON / GPON / 10G-EPON BOSA.'))
 				: (isPrx
 					? ((flash && flash.label) ? _('MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 1 GB RAM, %s, XGS-PON / XG-PON BOSA.').format(flash.label)
 						: _('MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 1 GB RAM, 128 MB SPI-NAND, XGS-PON / XG-PON BOSA.'))

@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Detect the exact CA8271S SFP+ stick model from SFF-8472 EEPROM A0h
+# (falling back to mfginfo1 MTD) and write it to /tmp/sysinfo/model
+# before 82_config_generate (board_detect) and procd start.
+# /tmp/sysinfo/board_name stays unchanged (rtk,sheipa) for sysupgrade compatibility.
+
+saturn_mknod_sys() {
+	local devnode="$1" sysdev="$2" dev
+	[ -c "$devnode" ] && return 0
+	[ -r "$sysdev" ] || return 1
+	dev="$(cat "$sysdev" 2>/dev/null)" || return 1
+	[ -n "$dev" ] || return 1
+	mknod -m 600 "$devnode" c "${dev%:*}" "${dev#*:}" 2>/dev/null || [ -c "$devnode" ]
+}
+
+do_saturn_sysinfo() {
+	local mfg_num
+	[ -x /usr/sbin/omng ] || return 0
+	mkdir -p /tmp/sysinfo
+
+	# DEVTMPFS is off; create i2c-0 and mfginfo1 char nodes if absent.
+	saturn_mknod_sys /dev/i2c-0 /sys/class/i2c-dev/i2c-0/dev || true
+	mfg_num="$(awk -F: '/"mfginfo1"/ { sub(/^mtd/, "", $1); print $1; exit }' /proc/mtd 2>/dev/null)"
+	if [ -n "$mfg_num" ]; then
+		saturn_mknod_sys "/dev/mtd${mfg_num}ro" "/sys/class/mtd/mtd${mfg_num}ro/dev" || \
+		saturn_mknod_sys "/dev/mtd${mfg_num}" "/sys/class/mtd/mtd${mfg_num}/dev" || true
+	fi
+
+	/usr/sbin/omng stick_id --write-model >/dev/null 2>&1 || true
+}
+
+boot_hook_add preinit_main do_saturn_sysinfo

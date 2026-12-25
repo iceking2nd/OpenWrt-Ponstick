@@ -327,7 +327,7 @@ return view.extend({
 		const page = E('div', { 'class': 'gpon-goi' }, [
 			E('h2', {}, [ _('Optical Calibration') ]),
 			E('p', { 'class': 'cbi-map-descr' }, [ isSat
-				? _('On Cortina Access Saturn (CA8271S / Nokia XS-010S-Q), optical calibration is managed by the transceiver\'s hardware PMD I2C EEPROM (SFF-8472, 0x50 / 0x51), rather than a Falcon U-Boot goi_config variable.')
+				? _('On Cortina Access Saturn (CA8271S), optical calibration is managed by the transceiver\'s hardware PMD I2C EEPROM (SFF-8472, 0x50 / 0x51), rather than a Falcon U-Boot goi_config variable.')
 				: _('On MaxLinear PRX126, optical calibration is stored in the SPI-NAND factory calibration partition (mtd4) and the transceiver\'s hardware PMD I2C EEPROM (SFF-8472, 0x50 / 0x51), rather than a Falcon U-Boot goi_config variable.') ]),
 			gpon.notice('info', E('p', {}, [ isSat
 				? _('Factory optical calibration on Saturn is managed directly by the SFP+ BOSA transceiver firmware and its hardware SFF-8472 EEPROM (i2c-0 0x50 / 0x51).')

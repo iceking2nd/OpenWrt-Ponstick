@@ -359,7 +359,7 @@ return view.extend({
 		const liveStatus = data[12] || {};
 		const pmRaw = liveStatus.pon_mode ? String(liveStatus.pon_mode).toLowerCase() : '';
 		const ponTag = (pmRaw === 'xgspon') ? 'XGS-PON'
-			: (pmRaw === 'xgpon' || pmRaw === 'xgpon1') ? 'XG-PON1'
+			: (pmRaw === 'xgpon' || pmRaw === 'xgpon1') ? 'XG-PON'
 			: (pmRaw === '10g-epon') ? '10G-EPON'
 			: (pmRaw === '10g1g-epon') ? '10G/1G-EPON'
 			: (pmRaw === '1g-epon') ? '1G-EPON'

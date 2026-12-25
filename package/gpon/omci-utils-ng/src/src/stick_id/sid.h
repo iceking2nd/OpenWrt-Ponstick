@@ -108,8 +108,10 @@ struct sid_in {
 	/* mod_sfp_i2c's view */ /*@ S3; W1291 */
 	const char *sfp_stats;             /* /proc/driver/sfp_i2c/stats (may be NULL) */
 	u32 sfp_stats_len;
-	const u8 *chip_a0;                 /* /proc/driver/sfp_i2c/chip_a0: the A0h bytes the census read at 0x50 (may be NULL) */
+	const u8 *chip_a0;                 /* /proc/driver/sfp_i2c/chip_a0 or Saturn /dev/i2c-0 0x50 A0h (may be NULL) */
 	u32 chip_a0_len;
+	const u8 *saturn_mfginfo;          /* Saturn mfginfo1 MTD first 256 bytes, fallback when A0h is absent/spoofed */
+	u32 saturn_mfginfo_len;
 	const char *errs[SID_MAX_ERRS];    /* the caller's error codes (static strings) */
 	u32 nerrs;
 };
@@ -151,6 +153,7 @@ struct sid_out {
 	/* maker */
 	const char *maker_verdict;         /* factory | probably | conflicting | unknown */
 	const char *maker_vendor;          /* the vendor id of the verdict (factory/probably), else NULL */
+	const char *maker_name_override;   /* display name for Saturn makers absent from Falcon SID_VENDORS */
 	u32 mark_hit[8];                   /* SID_MARKS index -> 1 when it matched */
 	const char *gserial_code;          /* the gSerial vendor code when readable (4 printable alnum), points into a static */
 	char gserial_code_buf[5];

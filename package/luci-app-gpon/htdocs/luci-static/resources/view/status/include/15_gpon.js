@@ -89,7 +89,7 @@ function injectStyle() {
 /* ---------------------------------------------------------------- the card */
 const card = {
 	node: null, stick: null, rows: null, P: null, off: null, rendered: false, status: null, statusAt: 0, rev: undefined,
-	hideBtn: null, down: false,
+	stickModel: null, hideBtn: null, down: false,
 
 	build: function() {
 		injectStyle();
@@ -97,8 +97,11 @@ const card = {
 		this.stick = gsvg.stick({ small: true, global: true });   /* built once per document: its theme watcher too */
 		/* #531, W1063: the stick as stick_id identifies it (the device tree's model only when stick_id cannot be read), and its EEPROM */
 		Promise.all([ gpon.board(), gpon.stickId() ]).then(function(r) {
-			self.stick.model(gpon.stickTitle(r[1], r[0]));
+			self.stickModel = gpon.stickTitle(r[1], r[0]);
+			self.stick.model(self.stickModel);
 			self.stick.eeprom(gpon.stickEeprom(r[1]));
+			if (self.brand && self.status && self.status.platform === 'saturn' && self.stickModel)
+				self.brand.textContent = self.stickModel;
 		});
 		const row = function(key, label) {
 			const dot = E('span', { 'class': 'ppo-dot none' });
@@ -384,7 +387,7 @@ const card = {
 			if (S.active_bank) this.det.appendChild(E('span', {}, [ _('Active Partition') + ': ' + (S.platform === 'saturn' ? saturn.bank(S.active_bank) : S.active_bank) ]));
 			if (S.platform !== 'saturn' && S.iop_version) this.det.appendChild(E('span', {}, [ _('IOP Version') + ': ' + S.iop_version ]));
 		}
-		this.brand.textContent = S && S.platform === 'saturn' ? 'Nokia XS-010S-Q' : this.rev ? 'Peter-Pon ' + this.rev : 'Peter-Pon';
+		this.brand.textContent = S && S.platform === 'saturn' ? (this.stickModel || 'Cortina Saturn (CA8271S)') : this.rev ? 'Peter-Pon ' + this.rev : 'Peter-Pon';
 		this.paintTitle();
 		this.paintHide();
 	}

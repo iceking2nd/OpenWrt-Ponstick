@@ -796,11 +796,14 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 
 	case GPON_FIO_ONU_VERSION_GET: /* 0x41e00104 (480 B) */
 		if (b && size >= 480u) {
+			char model[80] = "CA8271S";
+			if (sat_read_sysfs("/tmp/sysinfo/model", model, sizeof(model)) != 0 || !model[0])
+				snprintf(model, sizeof(model), "CA8271S");
 			memset(b, 0, size);
 			snprintf((char *)b + 0,   80, "Saturn-CA8271S");
 			snprintf((char *)b + 80,  80, g_sat_native ? "6.18-saturn" : "4.14.172-saturn");
 			snprintf((char *)b + 320, 80, "CA8271S");
-			snprintf((char *)b + 400, 80, "XS-010S-Q");
+			snprintf((char *)b + 400, 80, "%.79s", model);
 		}
 		return 0;
 

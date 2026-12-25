@@ -116,6 +116,29 @@ apply_uci_native() {
 	fi
 }
 
+reconcile_luci_pon_menu() {
+	local sys_mode cur_mode title menu="/usr/share/luci/menu.d/zz-luci-app-gpon-ponmode.json" cur
+	[ -d /usr/share/luci/menu.d ] || return 0
+	sys_mode=$(awk '{ print $1; exit }' /sys/class/saturn-pon/pon0/mode 2>/dev/null)
+	cur_mode="${sys_mode:-$(uci -q get gpon.onu.pon_mode)}"
+	case "$cur_mode" in
+		xgspon)     title="XGS-PON" ;;
+		xgpon|xgpon1) title="XG-PON" ;;
+		gpon)       title="GPON" ;;
+		10g-epon)   title="10G-EPON" ;;
+		10g1g-epon) title="10G/1G-EPON" ;;
+		1g-epon)    title="1G-EPON" ;;
+		*)          title="GPON" ;;
+	esac
+	cur=$(sed -n 's/.*"title"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$menu" 2>/dev/null)
+	if [ "$cur" != "$title" ]; then
+		printf '{\n\t"admin/gpon": {\n\t\t"title": "%s"\n\t}\n}\n' "$title" > "$menu.tmp" && \
+			mv -f "$menu.tmp" "$menu"
+		rm -f /tmp/luci-indexcache* 2>/dev/null
+	fi
+	return 0
+}
+
 start_service() {
 	local saturn_mode mode
 	if [ ! -c /dev/saturn_omci ] || [ ! -d /sys/class/saturn-pon/pon0 ]; then
@@ -124,6 +147,7 @@ start_service() {
 	mkdir -p /var/run/saturn-pon
 
 	apply_uci_native || return 1
+	reconcile_luci_pon_menu
 	mode=$saturn_mode
 
 	if [ "$mode" -le 2 ]; then

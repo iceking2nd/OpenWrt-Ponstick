@@ -364,6 +364,216 @@ static bool sid_bytes_have(const char *buf, u32 len, const char *needle)
 	return false;
 }
 
+static bool ci_has_mem(const char *buf, u32 len, const char *needle)
+{
+	if (!buf || !len || !needle || !*needle) return false;
+	u32 nlen = (u32)strlen(needle);
+	if (nlen > len) return false;
+	for (u32 i = 0; i + nlen <= len; i++) {
+		u32 j = 0;
+		while (j < nlen && upper(buf[i + j]) == upper(needle[j])) j++;
+		if (j == nlen) return true;
+	}
+	return false;
+}
+
+static bool ci_has(const char *s, const char *needle)
+{
+	return s ? ci_has_mem(s, (u32)strlen(s), needle) : false;
+}
+
+static const char *const SATURN_KNOWN_MODELS[] = {
+	"Nokia XS-010S-Q",
+	"CIG XG-99S",
+	"CIG XE-99S",
+	"FS XGS-ONU-25-20NI",
+	"ECIN EN-XGSFPP-OMAC-V1",
+	"Raisecom ISCOM HT801-XSFP",
+	"Raisecom ISCOM HT801-XGSFP",
+	"Hisense LTF7263-BH+",
+	"Hisense LTF7267-BH+",
+	"Hisense LTF7267-BHA+",
+	"NATYWISH LTF7267-BH+",
+	"XGS800E",
+	"ZTE E910F",
+};
+
+static bool saturn_match_text(const char *vend, const char *pn,
+                              const char **model, const char **maker_vendor, const char **maker_name)
+{
+	if (ci_has(pn, "EN-XGSFPP-OMAC") || ci_has(pn, "XGSFPP-OMAC")) {
+		*model = "ECIN EN-XGSFPP-OMAC-V1"; *maker_vendor = "ECIN"; *maker_name = "ECIN"; return true;
+	}
+	if (ci_has(pn, "XGS-ONU-25-20NI") || ci_has(pn, "XGS-SFP-ONU") || ci_has(pn, "185594") ||
+	    ((ci_has(vend, "FS") && (strlen(vend) <= 6)) && (ci_has(pn, "XGS") || ci_has(pn, "ONU")))) {
+		*model = "FS XGS-ONU-25-20NI"; *maker_vendor = "FS"; *maker_name = "FS.com"; return true;
+	}
+	if (ci_has(pn, "HT801-XGSFP")) {
+		*model = "Raisecom ISCOM HT801-XGSFP"; *maker_vendor = "RSCM"; *maker_name = "Raisecom"; return true;
+	}
+	if (ci_has(pn, "HT801-XSFP")) {
+		*model = "Raisecom ISCOM HT801-XSFP"; *maker_vendor = "RSCM"; *maker_name = "Raisecom"; return true;
+	}
+	if (ci_has(pn, "3FE49327") || ci_has(pn, "XS-010S-Q") || ci_has(pn, "XS010SQ")) {
+		*model = "Nokia XS-010S-Q"; *maker_vendor = "ALCL"; *maker_name = NULL; return true;
+	}
+	if (ci_has(pn, "XE-99S") || ci_has(pn, "XE99S")) {
+		*model = "CIG XE-99S"; *maker_vendor = "CIGG"; *maker_name = NULL; return true;
+	}
+	if (ci_has(pn, "XG-99S") || ci_has(pn, "XG99S")) {
+		*model = "CIG XG-99S"; *maker_vendor = "CIGG"; *maker_name = NULL; return true;
+	}
+	if (ci_has(pn, "XGS800E")) {
+		*model = "XGS800E"; *maker_vendor = "HSNS"; *maker_name = "Hisense (OEM)"; return true;
+	}
+	if (ci_has(pn, "E910F")) {
+		*model = "ZTE E910F"; *maker_vendor = "ZTEG"; *maker_name = NULL; return true;
+	}
+	if (ci_has(vend, "NATYWISH") || ci_has(pn, "NATYWISH")) {
+		*model = "NATYWISH LTF7267-BH+"; *maker_vendor = "NTWS"; *maker_name = "NATYWISH"; return true;
+	}
+	if (ci_has(pn, "LTF7267-BHA") || ci_has(pn, "LTF-7267-BHA")) {
+		*model = "Hisense LTF7267-BHA+"; *maker_vendor = "HSNS"; *maker_name = "Hisense"; return true;
+	}
+	if (ci_has(pn, "LTF7267") || ci_has(pn, "LTF-7267")) {
+		*model = "Hisense LTF7267-BH+"; *maker_vendor = "HSNS"; *maker_name = "Hisense"; return true;
+	}
+	if (ci_has(pn, "LTF7263") || ci_has(pn, "LTF-7263")) {
+		*model = "Hisense LTF7263-BH+"; *maker_vendor = "HSNS"; *maker_name = "Hisense"; return true;
+	}
+	if (ci_has(vend, "NOKIA") || ci_has(vend, "ALCL") || ci_has(vend, "ALCATEL")) {
+		*model = "Nokia XS-010S-Q"; *maker_vendor = "ALCL"; *maker_name = NULL; return true;
+	}
+	return false;
+}
+
+static bool saturn_match_mfginfo(const u8 *mfg, u32 len,
+                                 const char **model, const char **maker_vendor, const char **maker_name)
+{
+	if (!mfg || len < 0x80) return false;
+	const char *s = (const char *)mfg;
+	if (ci_has_mem(s, len, "3FE49327") || ci_has_mem(s, len, "XS010SQ") || ci_has_mem(s, len, "XS-010S-Q")) {
+		*model = "Nokia XS-010S-Q"; *maker_vendor = "ALCL"; *maker_name = NULL; return true;
+	}
+	if (ci_has_mem(s, len, "EN-XGSFPP-OMAC")) {
+		*model = "ECIN EN-XGSFPP-OMAC-V1"; *maker_vendor = "ECIN"; *maker_name = "ECIN"; return true;
+	}
+	if (ci_has_mem(s, len, "XGS-ONU-25-20NI")) {
+		*model = "FS XGS-ONU-25-20NI"; *maker_vendor = "FS"; *maker_name = "FS.com"; return true;
+	}
+	if (ci_has_mem(s, len, "HT801-XGSFP")) {
+		*model = "Raisecom ISCOM HT801-XGSFP"; *maker_vendor = "RSCM"; *maker_name = "Raisecom"; return true;
+	}
+	if (ci_has_mem(s, len, "HT801-XSFP")) {
+		*model = "Raisecom ISCOM HT801-XSFP"; *maker_vendor = "RSCM"; *maker_name = "Raisecom"; return true;
+	}
+	if (ci_has_mem(s, len, "XE-99S") || ci_has_mem(s, len, "XE99S")) {
+		*model = "CIG XE-99S"; *maker_vendor = "CIGG"; *maker_name = NULL; return true;
+	}
+	if (ci_has_mem(s, len, "XG-99S") || ci_has_mem(s, len, "XG99S")) {
+		*model = "CIG XG-99S"; *maker_vendor = "CIGG"; *maker_name = NULL; return true;
+	}
+	if (ci_has_mem(s, len, "XGS800E")) {
+		*model = "XGS800E"; *maker_vendor = "HSNS"; *maker_name = "Hisense (OEM)"; return true;
+	}
+	if (ci_has_mem(s, len, "E910F")) {
+		*model = "ZTE E910F"; *maker_vendor = "ZTEG"; *maker_name = NULL; return true;
+	}
+	if (ci_has_mem(s, len, "LTF7267-BHA") || ci_has_mem(s, len, "LTF-7267-BHA")) {
+		*model = "Hisense LTF7267-BHA+"; *maker_vendor = "HSNS"; *maker_name = "Hisense"; return true;
+	}
+	if (ci_has_mem(s, len, "LTF7267") || ci_has_mem(s, len, "LTF-7267")) {
+		*model = "Hisense LTF7267-BH+"; *maker_vendor = "HSNS"; *maker_name = "Hisense"; return true;
+	}
+	if (ci_has_mem(s, len, "LTF7263") || ci_has_mem(s, len, "LTF-7263")) {
+		*model = "Hisense LTF7263-BH+"; *maker_vendor = "HSNS"; *maker_name = "Hisense"; return true;
+	}
+	if (len >= 0x68 && memcmp(mfg + 0x60, "ALCL", 4) == 0) {
+		*model = "Nokia XS-010S-Q"; *maker_vendor = "ALCL"; *maker_name = NULL; return true;
+	}
+	return false;
+}
+
+static void eval_saturn(const struct sid_in *in, struct sid_out *o)
+{
+	o->is_saturn = true;
+	o->uboot_row = o->map_row = o->board_row = -1;
+	o->uboot_known = in->uboot_read;
+	o->nparts = sid_mtdparts(in->cmdline, in->cmdline_len, o->parts, SID_MAX_PARTS,
+				 &o->mtdparts, &o->mtdparts_len);
+	o->map_source = o->nparts ? "uboot" : "none";
+	o->board_verdict = "certain";
+	o->eeprom_verdict = "chip";
+	o->eeprom_basis = "census";
+	o->chip_valid = -1;
+	o->chip_cc_ok = -1;
+	o->chip_br = o->chip_diag = o->chip_compl = -1;
+	o->safety = "ok";
+
+	if (in->chip_a0 && in->chip_a0_len >= 96) {
+		u8 base = 0, ext = 0;
+		for (u32 i = 0; i < 63; i++) base = (u8)(base + in->chip_a0[i]);
+		for (u32 i = 64; i < 95; i++) ext = (u8)(ext + in->chip_a0[i]);
+		o->chip_valid = in->chip_a0[0] == 0x03 && in->chip_a0[1] == 0x04;
+		o->chip_cc_ok = base == in->chip_a0[63] && ext == in->chip_a0[95];
+		sfp_a0v_render(SFP_A0V_NAME, in->chip_a0, o->chip_vendor, sizeof o->chip_vendor);
+		sfp_a0v_render(SFP_A0V_PN, in->chip_a0, o->chip_pn, sizeof o->chip_pn);
+		sfp_a0v_render(SFP_A0V_REV, in->chip_a0, o->chip_rev, sizeof o->chip_rev);
+		sfp_a0v_render(SFP_A0V_SN, in->chip_a0, o->chip_sn, sizeof o->chip_sn);
+		sfp_a0v_render(SFP_A0V_DATE, in->chip_a0, o->chip_date, sizeof o->chip_date);
+		if (in->chip_a0[37] | in->chip_a0[38] | in->chip_a0[39])
+			sfp_a0v_render(SFP_A0V_OUI, in->chip_a0, o->chip_oui, sizeof o->chip_oui);
+		o->chip_text = true;
+		o->chip_br = in->chip_a0[12];
+		o->chip_diag = in->chip_a0[92];
+		o->chip_compl = in->chip_a0[94];
+	}
+
+	const char *model = NULL, *mvendor = NULL, *mname = NULL;
+	if (o->chip_text && saturn_match_text(o->chip_vendor, o->chip_pn, &model, &mvendor, &mname)) {
+		o->model = model;
+		o->model_basis = "eeprom";
+		o->maker_verdict = "factory";
+		o->maker_vendor = mvendor;
+		o->maker_name_override = mname;
+	} else if (saturn_match_mfginfo(in->saturn_mfginfo, in->saturn_mfginfo_len, &model, &mvendor, &mname)) {
+		o->model = model;
+		o->model_basis = "mfginfo";
+		o->maker_verdict = "factory";
+		o->maker_vendor = mvendor;
+		o->maker_name_override = mname;
+	} else if (o->chip_text && ci_has(o->chip_vendor, "HISENSE")) {
+		o->model = "Hisense LTF7267-BH+";
+		o->model_basis = "eeprom";
+		o->maker_verdict = "probably";
+		o->maker_vendor = "HSNS";
+		o->maker_name_override = "Hisense";
+	} else if (o->chip_text && ci_has(o->chip_vendor, "CIG")) {
+		o->model = "CIG XG-99S";
+		o->model_basis = "eeprom";
+		o->maker_verdict = "probably";
+		o->maker_vendor = "CIGG";
+	} else if (o->chip_text && ci_has(o->chip_vendor, "RAISECOM")) {
+		o->model = "Raisecom ISCOM HT801-XSFP";
+		o->model_basis = "eeprom";
+		o->maker_verdict = "probably";
+		o->maker_vendor = "RSCM";
+		o->maker_name_override = "Raisecom";
+	} else if (o->chip_text && ci_has(o->chip_vendor, "ECIN")) {
+		o->model = "ECIN EN-XGSFPP-OMAC-V1";
+		o->model_basis = "eeprom";
+		o->maker_verdict = "probably";
+		o->maker_vendor = "ECIN";
+		o->maker_name_override = "ECIN";
+	} else {
+		o->model = "Cortina Access Saturn SFP+ (CA8271S)";
+		o->model_basis = "board";
+		o->maker_verdict = "unknown";
+		o->maker_vendor = NULL;
+	}
+	eval_user(in, o);
+}
+
 void sid_eval(const struct sid_in *in, struct sid_out *o)
 {
 	memset(o, 0, sizeof *o);
@@ -371,22 +581,7 @@ void sid_eval(const struct sid_in *in, struct sid_out *o)
 	if (in->env_cut) sid_error(o, "env_truncated");
 	if (sid_bytes_have(in->cmdline, in->cmdline_len, "ca_spinand_flash") ||
 	    sid_bytes_have(in->cmdline, in->cmdline_len, "saturn")) {
-		o->is_saturn = true;
-		o->uboot_row = o->map_row = o->board_row = -1;
-		o->uboot_known = in->uboot_read;
-		o->nparts = sid_mtdparts(in->cmdline, in->cmdline_len, o->parts, SID_MAX_PARTS,
-					 &o->mtdparts, &o->mtdparts_len);
-		o->map_source = o->nparts ? "uboot" : "none";
-		o->board_verdict = "certain";
-		o->model = "Nokia XS-010S-Q (CA8271S)";
-		o->model_basis = "board";
-		o->eeprom_verdict = "chip";
-		o->eeprom_basis = "census";
-		o->chip_valid = -1;
-		o->safety = "ok";
-		o->maker_verdict = "factory";
-		o->maker_vendor = "ALCL";
-		eval_user(in, o);
+		eval_saturn(in, o);
 		return;
 	}
 	if (sid_bytes_have(in->cmdline, in->cmdline_len, "machtype=PRX126") ||
@@ -492,9 +687,12 @@ void sid_render_json(const struct sid_in *in, const struct sid_out *o, const str
 	sb_puts(sb, ",\"name\":");
 	jstr(sb, b ? b->name : (o->is_saturn ? "Cortina Access Saturn SFP+ (CA8271S)" : (o->is_prx300 ? "MaxLinear PRX126 SFP PON" : NULL)));
 	sb_puts(sb, ",\"models\":[");
-	if (o->is_saturn)
-		omng_json_str(sb, "Nokia XS-010S-Q (CA8271S)");
-	else if (o->is_prx300)
+	if (o->is_saturn) {
+		for (u32 i = 0; i < ARRAY_LEN(SATURN_KNOWN_MODELS); i++) {
+			if (i) sb_putc(sb, ',');
+			omng_json_str(sb, SATURN_KNOWN_MODELS[i]);
+		}
+	} else if (o->is_prx300)
 		omng_json_str(sb, "MaxLinear PRX126 SFP PON");
 	else
 		for (u32 i = 0; b && i < b->nmodels; i++) {
@@ -503,7 +701,7 @@ void sid_render_json(const struct sid_in *in, const struct sid_out *o, const str
 		}
 	sb_puts(sb, "],\"fits\":[");
 	if (o->is_saturn)
-		omng_json_str(sb, "Nokia XS-010S-Q (CA8271S)");
+		omng_json_str(sb, o->model ? o->model : "Cortina Access Saturn SFP+ (CA8271S)");
 	else if (o->is_prx300)
 		omng_json_str(sb, "MaxLinear PRX126 SFP PON");
 	else
@@ -584,7 +782,7 @@ void sid_render_json(const struct sid_in *in, const struct sid_out *o, const str
 	jstr(sb, o->maker_vendor);
 	const struct sid_vendor_row *mv = o->maker_vendor ? vendor_row(o->maker_vendor, (u32)strlen(o->maker_vendor)) : NULL;
 	sb_puts(sb, ",\"name\":");
-	jstr(sb, mv ? mv->name : NULL);
+	jstr(sb, mv ? mv->name : o->maker_name_override);
 	sb_puts(sb, ",\"aka\":");
 	jstr(sb, mv ? mv->aka : NULL);
 	sb_puts(sb, ",\"marks\":[");
@@ -662,7 +860,10 @@ void sid_render_text(const struct sid_in *in, const struct sid_out *o, strbuf *s
 {
 	const struct sid_board_row *b = o->board_row >= 0 ? &SID_BOARDS[o->board_row] : NULL;
 	sb_puts(sb, "Board:   ");
-	if (o->is_prx300) {
+	if (o->is_saturn) {
+		sb_printf(sb, "Cortina Access Saturn SFP+ (CA8271S) (%s) - certain (Saturn devicetree/cmdline)\n",
+			  o->model ? o->model : "Cortina Access Saturn SFP+ (CA8271S)");
+	} else if (o->is_prx300) {
 		sb_puts(sb, "MaxLinear PRX126 SFP PON (MaxLinear PRX126 SFP PON) - certain (PRX300 devicetree/cmdline)\n");
 	} else if (b) {
 		sb_printf(sb, "%s (", b->name);
@@ -684,9 +885,12 @@ void sid_render_text(const struct sid_in *in, const struct sid_out *o, strbuf *s
 	else
 		sb_puts(sb, "an unknown FALC ON stick (neither U-Boot nor the flash map is one we know)\n");
 	if (o->model)                                       /*@ W1169 */
-		sb_printf(sb, "Model:   %s - %s\n", o->model, str_eq(o->model_basis, "board") ?
-			  "MaxLinear PRX126 board" : str_eq(o->model_basis, "maker") ?
-			  "the board's model whose maker the factory marks name" : "the only model of this board its EEPROM fits");
+		sb_printf(sb, "Model:   %s - %s\n", o->model,
+			  str_eq(o->model_basis, "board") ? (o->is_saturn ? "Cortina Access Saturn CA8271S board" : "MaxLinear PRX126 board") :
+			  str_eq(o->model_basis, "mfginfo") ? "factory mfginfo1 partition" :
+			  str_eq(o->model_basis, "maker") ? "the board's model whose maker the factory marks name" :
+			  o->is_saturn ? "SFP+ EEPROM A0h vendor/part number" :
+			  "the only model of this board its EEPROM fits");
 	sb_puts(sb, "EEPROM:  ");
 	if (str_eq(o->eeprom_verdict, "chip")) {
 		sb_printf(sb, "a physical EEPROM chip on the module (it answers the router at 0x50%s",
@@ -710,7 +914,9 @@ void sid_render_text(const struct sid_in *in, const struct sid_out *o, strbuf *s
 	else sb_puts(sb, "not measured: the EEPROM driver reports no census of the router's I2C bus");
 	if (o->census[1] && str_eq(o->census[1], "occupied")) sb_puts(sb, "; another device answers at 0x51 too: A2h is off");
 	sb_puts(sb, "\n");
-	if (o->is_prx300) {
+	if (o->is_saturn) {
+		sb_printf(sb, "Fits:    %s\n", o->model ? o->model : "Cortina Access Saturn SFP+ (CA8271S)");
+	} else if (o->is_prx300) {
 		sb_puts(sb, "Fits:    MaxLinear PRX126 SFP PON\n");
 	} else if (b) {
 		sb_puts(sb, "Fits:    ");
@@ -722,7 +928,7 @@ void sid_render_text(const struct sid_in *in, const struct sid_out *o, strbuf *s
 	const struct sid_vendor_row *mv = o->maker_vendor ? vendor_row(o->maker_vendor, (u32)strlen(o->maker_vendor)) : NULL;
 	if (str_eq(o->maker_verdict, "factory") || str_eq(o->maker_verdict, "probably")) {
 		sb_printf(sb, "%s %s%s%s%s", str_eq(o->maker_verdict, "factory") ? "factory:" : "probably",
-			  mv ? mv->name : (o->is_prx300 ? "MaxLinear" : o->maker_vendor),
+			  mv ? mv->name : (o->maker_name_override ? o->maker_name_override : (o->is_prx300 ? "MaxLinear" : o->maker_vendor)),
 			  mv && mv->aka ? " (" : "", mv && mv->aka ? mv->aka : "", mv && mv->aka ? ")" : "");
 	} else if (str_eq(o->maker_verdict, "conflicting"))
 		sb_puts(sb, "conflicting factory marks");

@@ -26,12 +26,76 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/mman.h>
+#ifdef __linux__
+#include <sys/ioctl.h>
+#include <linux/i2c.h>
+#include <linux/i2c-dev.h>
+#endif
 
 static const char *g_root = "";
 static char g_cmdline[4096], g_sfp[4096];
-static u8 g_chip[257];
+static u8 g_chip[257], g_mfginfo[256];
 static struct sid_kv g_kv[SID_MAX_ENV];
 static char g_dev[160], g_release[64];
+
+static bool cmdline_is_saturn(const char *cmd, u32 len)
+{
+	if (!cmd || !len) return false;
+	for (u32 i = 0; i + 6 <= len; i++) {
+		if (i + 16 <= len && memcmp(cmd + i, "ca_spinand_flash", 16) == 0) return true;
+		if (memcmp(cmd + i, "saturn", 6) == 0) return true;
+	}
+	return false;
+}
+
+static long read_saturn_a0(u8 *buf, u32 cap)
+{
+	if (cap < 256) return -1;
+	/* Under --root (or if at24 sysfs exists), accept a sysfs/mock EEPROM image directly. */
+	long n = sid_read_small(g_root, "/sys/bus/i2c/devices/0-0050/eeprom", (char *)buf, cap);
+	if (n >= 96) return n;
+#ifdef __linux__
+	if (g_root[0]) return -1; /* never touch host /dev/i2c-0 during --root tests */
+	int fd = open("/dev/i2c-0", O_RDWR | O_CLOEXEC);
+	if (fd < 0) return -1;
+	u8 reg = 0x00;
+	struct i2c_msg msgs[2] = {
+		{ .addr = 0x50, .flags = 0, .len = 1, .buf = &reg },
+		{ .addr = 0x50, .flags = I2C_M_RD, .len = 256, .buf = buf },
+	};
+	struct i2c_rdwr_ioctl_data xfer = { .msgs = msgs, .nmsgs = 2 };
+	int r = ioctl(fd, I2C_RDWR, &xfer);
+	close(fd);
+	return r == 2 ? 256 : -1;
+#else
+	return -1;
+#endif
+}
+
+static long read_saturn_mfginfo(u8 *buf, u32 cap)
+{
+	static char mtd[4096];
+	long n = sid_read_small(g_root, "/proc/mtd", mtd, sizeof mtd);
+	if (n <= 0) return -1;
+	struct mtd_row r[32];
+	u32 k = mtd_rows(mtd, (size_t)n, r, ARRAY_LEN(r));
+	if (k > ARRAY_LEN(r)) return -1;
+	int i = mtd_row_find(r, k, "mfginfo1");
+	if (i < 0) return -1;
+	char p[256];
+	int ln = snprintf(p, sizeof p, "%s/dev/mtd%uro", g_root, r[i].idx);
+	if (ln <= 0 || (size_t)ln >= sizeof p) return -1;
+	int fd = open(p, O_RDONLY | O_CLOEXEC);
+	if (fd < 0) {
+		ln = snprintf(p, sizeof p, "%s/dev/mtd%u", g_root, r[i].idx);
+		if (ln <= 0 || (size_t)ln >= sizeof p) return -1;
+		fd = open(p, O_RDONLY | O_CLOEXEC);
+		if (fd < 0) return -1;
+	}
+	long got = io_pread_full(fd, buf, cap, 0);
+	close(fd);
+	return got > 0 ? got : -1;
+}
 
 static void usage_fd(int fd);
 static void usage(void) { usage_fd(2); }
@@ -84,6 +148,12 @@ int main(int argc, char **argv, char **envp)
 	if (n > 0) { in.sfp_stats = g_sfp; in.sfp_stats_len = (u32)n; }
 	n = rd("/proc/driver/sfp_i2c/chip_a0", (char *)g_chip, sizeof g_chip);
 	if (n > 0) { in.chip_a0 = g_chip; in.chip_a0_len = (u32)n; }
+	else if (cmdline_is_saturn(in.cmdline, in.cmdline_len)) {
+		n = read_saturn_a0(g_chip, sizeof g_chip);
+		if (n > 0) { in.chip_a0 = g_chip; in.chip_a0_len = (u32)n; }
+		n = read_saturn_mfginfo(g_mfginfo, sizeof g_mfginfo);
+		if (n > 0) { in.saturn_mfginfo = g_mfginfo; in.saturn_mfginfo_len = (u32)n; }
+	}
 	/* S4: the env (names and the factory values; the reduction to codes happens in the core) */
 	struct omng_uenv x = { .mem = NULL };
 	sid_read_env(&in, &x, envcfg, envlock, g_kv);

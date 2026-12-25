@@ -33,8 +33,8 @@ define Device/Default
 endef
 
 define Device/nokia_xs-010s-q
-  DEVICE_VENDOR := Nokia
-  DEVICE_MODEL := XS-010S-Q (Cortina Saturn CA8271S)
+  DEVICE_VENDOR := Cortina
+  DEVICE_MODEL := Saturn CA8271S SFP+ (Nokia XS-010S-Q / CIG / Hisense)
   SUPPORTED_DEVICES := nokia,xs-010s-q rtk,sheipa
   DEVICE_PACKAGES := omci-utils-ng omci-utils-ng-assist gpon-pon-watch \
 	luci-app-gpon luci-theme-footstrap uboot-envtools saturn-pon-ctl saturn-pond \
