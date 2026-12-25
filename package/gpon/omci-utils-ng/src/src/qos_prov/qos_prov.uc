@@ -1,47 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// qos_prov.uc — which provider LIMIT programmed which shaper / meter (TASKS #531, W764; document
-// port_scoping/omci_utils/STATUS_SCHEMA.md §20, rule port_scoping/a4_specs/W764_531_shaper_provenance.md §2).
-//
-//   const QP = loadfile('/usr/share/omci-ng/assist/qos_prov.uc')();      a SCRIPT, not a module (rpcd may load it once)
-//   QP.mib_from_doc(doc)        mib.json (STATUS_SCHEMA §17, the whole envelope or its `mib` section) -> a MIB view
-//   QP.mib_from_doc_text(txt)   the same from mib.json's TEXT, one ME at a time (TASKS #636: rpcd's qos_prov_get)
-//   QP.mib_from_text(text)      a logger MIB file: its mib.json line (since #523) or the retired text dump (`me <class> 0x<inst> …`
-//                               / `  attr <n> … = 0x<hex>`), the LAST in the file -> a MIB view (TASKS #632 (a))
-//   QP.trace_from_text(text)    omci_trace's printed text (a tester's run-omci_trace) -> { events, reset_seq } for QP.join
-//   QP.join({ mib, qos_hw, iop_mask, trace })  -> the `qos_prov` section (prov_join: ucode's own join() stays usable here)
-//   QP.document(section, pid, uptime_s)        -> the omci-ng/1 envelope (tool `qos_prov`)
-//   QP.text(section)            -> English text (the CLI)
-//   QP.meter_readback(td) · QP.shaper_readback(td)   -> what the hardware reads back after omcid programs a TD (tests)
-//
-// THE RULE (stock2's omcid, decoded from the binary — W764 §2; every address there):
-//   ME 280 Create/Set -> omci_api_traffic_descriptor_update: refused (nothing stored, nothing programmed) when PBS > 0xFFFFF,
-//     CBS > 0xFFFFF, PIR > 312,500,000 or CIR > 312,500,000, CIR and PIR first scaled x125 when omcid's IOP mask has 0x10;
-//     a Set re-programs every shaper / meter the TD is attached to.
-//   ME 268 (GEM port network CTP), upstream (direction & 1): ONU-G attr 4 (traffic management option) 2 -> the TD (attr 5)
-//     becomes the METER of that GEM port (US GEM port table row: w1[8:0] meter, w0[31] enable); 1 -> the SHAPER of the priority
-//     queue omcid assigned (the queue's scheduler input); 0 -> nothing. Downstream (direction & 2, any option): the DS TD (attr 9)
-//     becomes the METER of the GEM port's DS row (w2[8:0], w2[9]). A TD that did not exist when the GEM port was created or last
-//     set is never applied (omcid looks the TD up then, and a TD create attaches nothing).
-//   ME 47 attrs 12 inbound / 11 outbound TD -> a bridge-port ingress / egress METER (its table is not read here: matched by value).
-//   Values in hardware are QUANTISED (the oracle's formulas, W710 §3-§5 for meters, W119 / W124 for shapers): compared after the
-//   same conversion, never as sent.
-// Every shipped MIB template sets option 2 (W764 §2.3): the provider's limits are GEM-port meters, and no OLT limit programs a
-// token-bucket shaper on this userland.
-//
-// INPUTS are documents, never omcid: the MIB comes from mib.json (or a text dump), the hardware from `omng qos_hw`'s section, the
-// recording from mib.json's per-ME history (or omci_trace's text). Pure: no file, no process, no clock here (the CLI does those).
 'use strict';
 
 const VERSION = 1;
-const MAX_RATE = 312500000;                 // ONU_GPE_TBS_*_MAX = ONU_GPE_METER_*_MAX, and omcid's own limit (0x12a05f20)
-const TD_BURST_MAX = 0xFFFFF;               // omcid's acceptance limit for CBS / PBS (0x442388)
+const MAX_RATE = 312500000;
+const TD_BURST_MAX = 0xFFFFF;
 
 // ---------------------------------------------------------------------------------------------------- exact integer maths
 // ucode's `/` turns a non-exact integer quotient into a double; every operand here stays below 2^53, and the remainder makes the
 // quotient exact first
 function idiv(a, b) { return int((a - a % b) / b); }
 
-// the oracle's meter conversion (W710 §3: tbm_meter_cfg_set @0x618e4; §5: tbm_meter_cfg_get @0x619f4)
 function meter_rate_rb(rate) {
 	const D = 19531250;
 	let qd = idiv(rate, D), rd = rate % D;
@@ -51,15 +19,12 @@ function meter_rate_rb(rate) {
 	let mrm = n >> k, mre = 22 - k;
 	return idiv(mrm * D, 1 << (mre + 4));
 }
-// find_meter_mode @0x61aac: meter type 1 -> MOD 0 / 1 (colour blind / aware); 0 or 2 -> MOD 2 / 3; else -1 (the driver: -5)
 function meter_mod(meter_type, color_mode) {
 	if (color_mode != 0 && color_mode != 1) return -1;
 	if (meter_type == 1) return color_mode;
 	if (meter_type == 0 || meter_type == 2) return 2 + color_mode;
 	return -1;
 }
-// what `gpemcg` reads after omcid's meter_set(td) (gpe_meter_cfg_set worker @0x26e48 + the reader @0x26c50); null = the driver
-// refuses it (-5)
 function meter_readback(td) {
 	let cir = td.cir < 3 ? 3 : td.cir, pir = td.pir == 0 ? MAX_RATE : (td.pir < 3 ? 3 : td.pir);
 	let cbs = td.cbs == 0 ? 0xFFFFF : td.cbs, pbs = td.pbs == 0 ? 0xFFFFF : td.pbs;
@@ -69,19 +34,16 @@ function meter_readback(td) {
 		 color_aware: (mod == 1 || mod == 3) ? 1 : 0 };
 }
 
-// the oracle's shaper conversion (W119 / W124: tmu_token_bucket_shaper_cfg_set @0x645d4, _cfg_get @0x64924)
 const TBS_T = [ 1, 16, 256, 1024 ];
 function shaper_rate_rb(rate) {
 	let kbps = idiv((rate * 8) % 4294967296, 1000);
-	if (kbps == 0) return null;                               // rate < 125: the TMU divides by zero (W119); never from a TD (>= 2500)
+	if (kbps == 0) return null;                               // rate < 125: the TMU divides by zero; never from a TD (>= 2500)
 	let sel = kbps < 501 ? 0 : (kbps < 8001 ? 1 : (kbps < 128001 ? 2 : 3));
 	let t = TBS_T[sel];
 	let f = idiv(t * 625000, 2 * kbps) & 0x3FFF;
-	if (f == 0) return null;                                  // unreachable after the 2500 floor (W119: q >= 128)
+	if (f == 0) return null;
 	return (idiv(t * 625000, 2 * f) * 125) & 0x1FFFFFFF;
 }
-// what `gpetbscg` reads after omcid's tbs_from_td(td) (gpe_token_bucket_shaper_cfg_set @0x24498: CBS / PBS 0 -> 16,000,000 —
-// ours too since 999zzzzzzzzz881, `#FAITHFUL-PORT(473 shaper cbs default)`, the W574 §24 row)
 function shaper_readback(td) {
 	let cir = td.cir < 2500 ? 2500 : td.cir, pir = td.pir == 0 ? MAX_RATE : (td.pir < 2500 ? 2500 : td.pir);
 	let cbs = td.cbs == 0 ? 16000000 : td.cbs, pbs = td.pbs == 0 ? 16000000 : td.pbs;
@@ -90,8 +52,6 @@ function shaper_readback(td) {
 		 color_aware: null };
 }
 
-// omcid's ME 280 me_update @0x424254 + the acceptance check of traffic_descriptor_update @0x44211a: the values it stores, or
-// { reject } (u32 arithmetic: MIPS16 mult / mflo keep the low word)
 function td_effective(a, iop) {
 	let scale = (iop != null && (iop & 0x10)) ? 125 : 1;
 	let cir = (a.cir * scale) % 4294967296, pir = (a.pir * scale) % 4294967296;
@@ -152,12 +112,6 @@ function mib_from_doc(doc) {
 	return view_of(m, (cb) => { for (let me in m.mes) cb(me); });
 }
 
-// TASKS #636 (W824): mib.json as TEXT -> the SAME view as mib_from_doc(json(text)), parsing the document ONE ME at a time and only
-// the MEs of the classes read here — rpcd's qos_prov_get parsed the whole 177-274 KB document into objects in a long-lived process
-// (VmHWM 5.6-6.4 MB on the spare, W824). The text is the producer's (mib.uc writes `%J` of the document, W822): the ME list sits
-// between `"mes": [` and `], "links": [`, one ME per `}, { "class": ` boundary (a string cannot hold it: JSON escapes its quotes).
-// Any other shape, or a piece that does not parse (the boundary inside an ME: a nested object whose first key is "class"), is read
-// the whole way as before: the view is the same by construction (qos_prov_test `mib_text`).
 function mib_text_parts(txt) {
 	if (type(txt) != 'string') return null;
 	let a = index(txt, '"mes": ['), b = index(txt, '], "links": [');
@@ -174,6 +128,8 @@ function mib_text_parts(txt) {
 	return { head, items };
 }
 
+// (compiled once: a regular expression written inside the loop is compiled again for every ME)
+const ME_CLASS_RE = /^\{ "class": ([0-9]+),/;
 function mib_from_doc_text(txt) {
 	let whole = () => { let d = null; try { d = json(txt ?? ''); } catch (e) { d = null; } return mib_from_doc(d); };
 	let p = mib_text_parts(txt);
@@ -183,7 +139,7 @@ function mib_from_doc_text(txt) {
 	try {
 		v = view_of(m, (cb) => {
 			for (let k = 0; k < length(p.items); k++) {
-				let t = p.items[k], c = match(t, /^\{ "class": ([0-9]+),/);
+				let t = p.items[k], c = match(t, ME_CLASS_RE);
 				p.items[k] = null;                                // (each ME's text released once read)
 				if (c && !WANT[c[1]]) continue;                    // a class never read here: not parsed (view_of skips it too)
 				cb(json(t));                                       // (a text that does not parse throws: the whole way below)
@@ -215,11 +171,6 @@ function mib_from_text_dump(lines) {
 	return v;
 }
 
-// a logger MIB file (a tester's run-mib.scrubbed.txt): the LAST dump in it wins, in either of the forms the logger has written —
-// since TASKS #523 (W746) the mib.json document itself, one JSON line under its "===== omci-ng mib.json (tool mib; …) =====" header
-// (stripped of personal values without consent; every value this reads is classed diagnostic), and before that the retired text
-// form (pon_watch "omci-mib: dump …"). TASKS #632 (a): until N1.2 only the text form was read, so every recording the logger
-// wrote since #523 (the JSON form) gave qos_prov no MIB.
 function mib_from_text(text) {
 	let lines = split(text ?? '', '\n'), last_doc = -1, last_txt = -1;
 	for (let k = 0; k < length(lines); k++) {
@@ -282,8 +233,6 @@ function last_ev(v, c, i, types) {
 		if (types[h.type] && (h.result == null || h.result == 0) && h.from != 'onu') return { seq: h.seq, t: h.t };
 	return null;
 }
-// the NEWEST accepted Create since the last MIB reset: a TD deleted and created again starts with nothing attached (its destroy
-// @0x44240c clears every slot and leaves the meters at their last values — W764 §2.1)
 function last_create(v, c, i) {
 	let e = last_ev(v, c, i, { Create: true });
 	return (e != null && (v.reset_seq == null || e.seq > v.reset_seq)) ? e : null;
@@ -356,7 +305,7 @@ function prov_join(opts) {
 		return { class: c, inst: i, attr, dir, td: td_inst, gem_port, applied: 'yes', why_not: null, target: null, expect: null,
 			 hw: null, match: null, candidates: [], order_known: false };
 	}
-	// a TD is applied only when it existed at the user ME's newest create / set (W764 §2.4)
+	// a TD is applied only when it existed at the user ME's newest create / set
 	function order_check(u, c, i, d) {
 		let tdc = d.created, uc = last_ev(v, c, i, { Create: true, Set: true });
 		if (tdc != null && uc != null) {
@@ -575,5 +524,16 @@ function text(S) {
 	return join('\n', o) + '\n';
 }
 
+// The IOP mask omcid reads the traffic descriptors with, from its status document's `omcid` section (o; null or any other shape
+// -> null): iop_mask.value with bit 0x10 following td_unit.unit ('kbit' sets it, 'bytes' clears it, anything else keeps the
+// mask's own bit), so a prediction scales x125 exactly where omcid does. The CLI and rpcd's qos_prov_get both read it here.
+function iop_from_omcid(o) {
+	let im = (type(o) == 'object') ? o.iop_mask : null;
+	if (type(im) != 'object' || type(im.value) != 'int')
+		return null;
+	let u = (type(o.td_unit) == 'object') ? o.td_unit.unit : null;
+	return (u == 'kbit') ? (im.value | 0x10) : (u == 'bytes') ? (im.value & ~0x10) : im.value;
+}
+
 return { join: prov_join, document, text, mib_from_doc, mib_from_doc_text, mib_from_text, trace_from_text, meter_readback, shaper_readback,
-	 meter_rate_rb, shaper_rate_rb, td_effective };
+	 meter_rate_rb, shaper_rate_rb, td_effective, iop_from_omcid };
