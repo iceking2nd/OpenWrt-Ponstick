@@ -2201,6 +2201,50 @@ static void t_mcc_ptin_808(void)
 }
 OMCID_UTEST(t_mcc_ptin_808);
 
+/* Owner synthetic DACL (mc_vlan='A[@P]:M') on a Huawei OLT whose ME 309 sends no DACL:
+ * mop_owner_dacl() must follow up with mcc_mode_follow(ctx) so MCC switches to VLAN-AWARE and
+ * installs the filter row under FID(M), while still respecting IOP mask 0x01 (UNAWARE). */
+static void t_mcc_owner_dacl_mode(void)
+{
+	struct mib mib;
+	struct omci_ctx ctx;
+	static u8 f[2048];
+	const struct mlog *l;
+	u8 ig[8] = { 0x16, 100, 0, 0, 0, 0, 0, 0 };
+	u32 n;
+
+	/* (a) IOP mask 0, HWTC OLT with empty ME 309 DACL + owner mc_vlan 43@4:40 -> VLAN-AWARE, FID(40) */
+	mfix(&ctx, &mib);
+	omci_mcast_owner_vlan_set(&ctx, &mib, 43, 4, 40);
+	ptin_808(&ctx, &mib);
+	omcid_test_olt_row(&mib, "HWTC", NULL);
+	expect(omci_mcast_mop(3) && omci_mcast_mop(3)->nd == 1 && M.sce[4] == 0 &&
+	       omci_mcc_vlan_mode_get() == OMCI_MCC_VLAN_AWARE,
+	       "owner dacl A:M (iop=0): synthetic DACL switches MCC to VLAN-AWARE (SCE vlan_unaware_l3_mc 0)");
+	set_be32(ig + 4, IP4(239, 49, 1, 2));
+	n = mk_igmp(f, 0, true, 0, 43, IP4(192, 168, 1, 2), IP4(239, 49, 1, 2), ig, 8);
+	expect(omci_mcc_rx(&ctx, f, n) == 1 && mcc_port_groups(0) == 1,
+	       "owner dacl A:M (iop=0): IGMPv2 join accepted");
+	l = nth(OMCID_IOC_GPE_IPV4_MC_FILTER_ADD, 0);
+	expect(l && lw(l, 4) == 40u + 16u,
+	       "owner dacl A:M (iop=0): filter row uses FID(40) (fake VID + 16), not FID 0");
+
+	/* (b) IOP mask 0x01 keeps VLAN-UNAWARE even with synthetic DACL -> FID 0 */
+	mfix(&ctx, &mib);
+	ctx.iop_mask = 0x01u;
+	omci_mcast_owner_vlan_set(&ctx, &mib, 43, 4, 40);
+	ptin_808(&ctx, &mib);
+	expect(omci_mcast_mop(3) && omci_mcast_mop(3)->nd == 1 && M.sce[4] == 1 &&
+	       omci_mcc_vlan_mode_get() == OMCI_MCC_VLAN_UNAWARE,
+	       "owner dacl A:M (iop=1): IOP mask 0x01 keeps MCC VLAN-UNAWARE (SCE vlan_unaware_l3_mc 1)");
+	n = mk_igmp(f, 0, true, 0, 43, IP4(192, 168, 1, 2), IP4(239, 49, 1, 2), ig, 8);
+	expect(omci_mcc_rx(&ctx, f, n) == 1 && (l = nth(OMCID_IOC_GPE_IPV4_MC_FILTER_ADD, 0)) != NULL && lw(l, 4) == 0,
+	       "owner dacl A:M (iop=1): filter row uses FID 0");
+
+	omci_mcast_owner_vlan_set(&ctx, &mib, 0, -1, 0);
+}
+OMCID_UTEST(t_mcc_owner_dacl_mode);
+
 #if !defined(__mips__)
 /*@ =================================================================== W871: sudo's RECORDED DACL session through OUR ME 309
  * OMCID_MOP_RECORDINGS=<trace>[:<trace>…] (make test-omcid-mop-rows: sudo's scrubbed B trace, port_scoping/tester_logs/

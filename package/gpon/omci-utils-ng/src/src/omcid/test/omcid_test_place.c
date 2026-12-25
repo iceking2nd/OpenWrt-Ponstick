@@ -2537,6 +2537,41 @@ static void t_svc_tv(void)
 }
 OMCID_UTEST(t_svc_tv);
 
+/* mc_vlan A[@P]:M with tvlan A:B@Q when OLT ME 309 passes upstream IGMP transparently (us_ctrl 0):
+ * lan_mc_ingress replaces lan_ingress for IGMP, so it must carry tvlan's upstream VID and PCP (us_ctrl 2)
+ * instead of stripping PCP back to the router's default (us_ctrl 3). */
+static void t_svc_tv_am_tvlan_pcp(void)
+{
+	struct omcid_intent in;
+	mc_line(0, 1, 0, -1, false, 1, false, 0);   /* Huawei shape: us_ctrl 0, ds_ctrl 1 (strip), no OLT DACL */
+	/* Case 1: tvlan 43:43@5 + mc_vlan 43@4:40 -> DS 43@4 (ctrl 3), US 43@5 (ctrl 2) */
+	(void)omcid_svc_intent_parse(NULL, "43:43@5,11:11", NULL, &in);
+	(void)omcid_svc_intent_parse_mc("43@4:40", &in);
+	(void)compile(&in);
+	expect(tv_ctl(2, (5u << 13) | 43u, 3, (4u << 13) | 43u) && omcid_place_map()->tv_join == 43,
+	       "tv A:M + tvlan 43:43@5: DS 43@4 (ctrl 3), US IGMP inherits tvlan PCP 5 -> 43@5 (ctrl 2)");
+	/* Case 2: tvlan 85:43@5 + mc_vlan 85@4:40 -> DS 85@4 (ctrl 3), US 43@5 (ctrl 2) */
+	(void)omcid_svc_intent_parse(NULL, "85:43@5", NULL, &in);
+	(void)omcid_svc_intent_parse_mc("85@4:40", &in);
+	(void)compile(&in);
+	expect(tv_ctl(2, (5u << 13) | 43u, 3, (4u << 13) | 85u) && omcid_place_map()->tv_join == 43,
+	       "tv A:M + tvlan 85:43@5: DS 85@4 (ctrl 3), US IGMP translates to 43@5 (ctrl 2)");
+	/* Case 3: no tvlan PCP (43:43) + mc_vlan 43@4:40 -> DS 43@4 (ctrl 3), US 43 copy PCP (ctrl 3) */
+	(void)omcid_svc_intent_parse(NULL, "43:43", NULL, &in);
+	(void)omcid_svc_intent_parse_mc("43@4:40", &in);
+	(void)compile(&in);
+	expect(tv_ctl(3, 43u, 3, (4u << 13) | 43u) && omcid_place_map()->tv_join == 43,
+	       "tv A:M + tvlan 43:43 (no PCP): US IGMP keeps ctrl 3 (copy PCP), does not force DS PCP 4");
+	/* Case 4: without :M (mc_vlan 43) on OLT ds_ctrl 0 / VID 43 + tvlan 43:43@5 -> US 43@5 (ctrl 2) */
+	mc_line(0, 0, 0, 43, false, 1, false, 0);
+	(void)omcid_svc_intent_parse(NULL, "43:43@5", NULL, &in);
+	(void)omcid_svc_intent_parse_mc("43", &in);
+	(void)compile(&in);
+	expect(tv_ctl(2, (5u << 13) | 43u, 4, 43u) && omcid_place_map()->tv_join == 43,
+	       "tv without :M + tvlan 43:43@5: US IGMP inherits tvlan PCP 5 -> 43@5 (ctrl 2)");
+}
+OMCID_UTEST(t_svc_tv_am_tvlan_pcp);
+
 /*@ TASKS #740 follow-up (W1160): the DRY evaluation (tv.json `choosable`) — with NO choice set it must say what a choice WOULD
  * meet: ok exactly where a choice is then in force, else the very reason the choice is refused with; `now` = what the router gets
  * as the OLT set it. Every shape of t_svc_tv's, plus no bridge yet. Mutants: the checks run only with a choice; ok inverted */
