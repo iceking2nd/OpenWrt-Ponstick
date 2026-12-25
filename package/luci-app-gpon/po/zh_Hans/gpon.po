@@ -28055,3 +28055,267 @@ msgstr "未注册"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Expected CLASS.INSTANCE.ATTR=VALUE with a supported card field and a value that fits it."
 msgstr "格式应为 CLASS.INSTANCE.ATTR=VALUE，且须使用支持的板卡字段及符合长度要求的值。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "No physical EEPROM chip was detected on this module."
+msgstr "未检测到此模块上的实体 EEPROM 芯片。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The file is empty or not a text file."
+msgstr "文件为空或不是文本文件。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The file is too large to be an EEPROM backup."
+msgstr "文件过大，不是有效的 EEPROM 备份。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The file is not JSON."
+msgstr "文件不是 JSON 格式。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "This file is not an EEPROM backup made by this firmware."
+msgstr "该文件不是本固件生成的 EEPROM 备份。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The EEPROM image in the file has the wrong size (256 bytes are expected for A0h and A2h)."
+msgstr "文件中的 EEPROM 映像大小不正确（A0h 和 A2h 均应为 256 字节）。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The EEPROM image in the file is not valid base64 data."
+msgstr "文件中的 EEPROM 映像不是有效的 base64 数据。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The EEPROM image in the file does not match its own SHA-256 checksum."
+msgstr "文件中的 EEPROM 映像与自身的 SHA-256 校验值不一致。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The A0h image is not an SFP EEPROM (identifier byte is not 0x03)."
+msgstr "A0h 映像不是 SFP EEPROM（标识字节不是 0x03）。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The A0h checksum is invalid: the backup is damaged."
+msgstr "A0h 校验和无效：备份文件已损坏。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The A2h checksum is invalid: the backup is damaged."
+msgstr "A2h 校验和无效：备份文件已损坏。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The confirmation word is missing."
+msgstr "缺少确认词。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "A temporary file could not be created."
+msgstr "无法创建临时文件。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Writing the EEPROM failed (chip %s, rc %s)."
+msgstr "写入 EEPROM 失败（芯片 %s，返回码 %s）。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The data read back from chip %s does not match the backup."
+msgstr "从芯片 %s 读回的数据与备份不一致。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "S/N %s"
+msgstr "序列号 %s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "%s nm"
+msgstr "%s nm"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "vendor name"
+msgstr "厂商名称"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "vendor OUI"
+msgstr "厂商 OUI"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "part number"
+msgstr "型号"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "revision"
+msgstr "版本"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "wavelength"
+msgstr "波长"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "date code"
+msgstr "日期代码"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "SFP EEPROM (A0h / A2h)"
+msgstr "SFP EEPROM（A0h / A2h）"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The EEPROM state could not be read (%s)."
+msgstr "无法读取 EEPROM 状态（%s）。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "No physical EEPROM chip was detected on this module: EEPROM backup and restore are not available."
+msgstr "未检测到此模块上的实体 EEPROM 芯片：EEPROM 备份与恢复功能不可用。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Physical I2C EEPROM chip: %s (A0h, identity) and %s (A2h, thresholds and calibration), 256 bytes each."
+msgstr "实体 I2C EEPROM 芯片：%s（A0h，身份信息）和 %s（A2h，阈值与校准），各 256 字节。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Module identity: %s"
+msgstr "模块身份：%s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The EEPROM data currently on this module fails its checksum: it may be damaged."
+msgstr "本模块当前的 EEPROM 数据未通过校验：可能已损坏。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Download EEPROM backup"
+msgstr "下载 EEPROM 备份"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Restore EEPROM from backup…"
+msgstr "从备份恢复 EEPROM…"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Restoring the EEPROM is a one-way operation: it overwrites this module's identity (A0h) and optical thresholds and calibration (A2h bytes 0–95). Wrong data or another module's backup can stop the optical link and the line. Only restore a backup made on this module."
+msgstr "恢复 EEPROM 是单向操作：它会覆盖本模块的身份信息（A0h）以及光阈值与校准（A2h 第 0–95 字节）。错误的数据或其他模块的备份可能导致光链路中断和掉线。请只恢复在本模块上制作的备份。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Restoring is an Expert-mode action: switch to Expert mode to restore an EEPROM backup."
+msgstr "恢复属于专家模式操作：请切换到专家模式后再恢复 EEPROM 备份。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Reading the EEPROM…"
+msgstr "正在读取 EEPROM…"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "EEPROM backup downloaded: %s"
+msgstr "EEPROM 备份已下载：%s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Restore SFP EEPROM from backup"
+msgstr "从备份恢复 SFP EEPROM"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Backup identity: %s"
+msgstr "备份身份：%s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "This module: %s"
+msgstr "本模块：%s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "identity unreadable (the current EEPROM fails its checksum)"
+msgstr "无法读取身份（当前 EEPROM 未通过校验）"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The backup was made at %s."
+msgstr "备份创建于 %s。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "This backup belongs to another module."
+msgstr "此备份属于另一支模块。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Its identity differs from this module in: %s."
+msgstr "其身份与本模块在以下字段不同：%s。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Restoring it would copy that module's identity and optical calibration onto this module. Only continue if you are certain this is the right file."
+msgstr "恢复它会将另一支模块的身份与光校准复制到本模块。仅在确认这就是正确文件时才继续。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The EEPROM currently on this module fails its checksum; its identity cannot be compared with the backup."
+msgstr "本模块当前的 EEPROM 未通过校验，无法与备份比较身份信息。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The backup is identical to the EEPROM on this module: there is nothing to write."
+msgstr "备份与本模块当前的 EEPROM 完全相同：无需写入。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "A0h (identity, 256 bytes): %s"
+msgstr "A0h（身份信息，256 字节）：%s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "will be written"
+msgstr "将写入"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "A2h bytes 0–95 (thresholds and calibration, 96 bytes): %s"
+msgstr "A2h 第 0–95 字节（阈值与校准，96 字节）：%s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "A2h bytes 96–255 are live diagnostics written by the hardware and are not restored."
+msgstr "A2h 第 96–255 字节是硬件持续写入的实时诊断数据，不会被恢复。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Risks of writing the EEPROM"
+msgstr "写入 EEPROM 的风险"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Wrong or damaged data can stop the optical link: the module may not register with the OLT."
+msgstr "错误或损坏的数据可能导致光链路中断：模块可能无法向 OLT 注册。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Never restore another module's backup: it clones that module's identity and optical calibration."
+msgstr "切勿恢复其他模块的备份：这会克隆那支模块的身份和光校准。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The module writes the data, reads it back and checks it. If the check fails, it tries to write the previous data back."
+msgstr "模块会写入数据并读回校验；若校验失败，会尝试写回原有数据。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Do not cut power while writing. The module must restart afterwards to use the new EEPROM."
+msgstr "写入期间请勿断电。写入后必须重启模块才能使用新的 EEPROM。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "If you have not backed up this module's EEPROM yet, cancel and use \"Download EEPROM backup\" first."
+msgstr "如果尚未备份本模块的 EEPROM，请先取消并使用“下载 EEPROM 备份”。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "I understand the risk and want to write this backup to the EEPROM"
+msgstr "我已了解风险，并希望将此备份写入 EEPROM"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Restore SFP EEPROM from backup?"
+msgstr "从备份恢复 SFP EEPROM？"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Restore EEPROM"
+msgstr "恢复 EEPROM"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Writing the EEPROM…"
+msgstr "正在写入 EEPROM…"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Writing and verifying the EEPROM…"
+msgstr "正在写入并校验 EEPROM…"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The EEPROM was written and verified."
+msgstr "EEPROM 已写入并通过校验。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Restart to use the restored EEPROM"
+msgstr "重启以使用已恢复的 EEPROM"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The restored EEPROM is used after the module restarts."
+msgstr "模块重启后将使用已恢复的 EEPROM。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The previous EEPROM data was written back and verified."
+msgstr "原有 EEPROM 数据已写回并通过校验。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The previous EEPROM data could not be written back. Restore a backup before restarting the module."
+msgstr "原有 EEPROM 数据未能写回。请在重启模块前恢复备份。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "EEPROM restore failed"
+msgstr "EEPROM 恢复失败"

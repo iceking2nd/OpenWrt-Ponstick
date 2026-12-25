@@ -2,6 +2,7 @@
 //                                       STICK-ID-BEGIN
 //                                       UNIT-ENV-RESTORE-BEGIN
 
+
 'use strict';
 
 import { popen, readfile, writefile, readlink, open, stat, lstat, lsdir, statvfs, mkdtemp, mkdir, rmdir, unlink, rename, chmod } from 'fs';
@@ -2919,6 +2920,18 @@ function tools_call(name, a) {
 function clock_info(...a) {
 	return tools_call('clock_info', a);
 }
+function eeprom_backup(...a) {
+	return tools_call('eeprom_backup', a);
+}
+function eeprom_info(...a) {
+	return tools_call('eeprom_info', a);
+}
+function eeprom_restore(...a) {
+	return tools_call('eeprom_restore', a);
+}
+function eeprom_restore_plan(...a) {
+	return tools_call('eeprom_restore_plan', a);
+}
 function flash_backup_plan(...a) {
 	return tools_call('flash_backup_plan', a);
 }
@@ -3637,6 +3650,19 @@ const methods = {
 	},
 	flash_job_status: { call: function() { return flash_job_status(); } },
 	flash_backup_plan: { call: function() { return flash_backup_plan(); } },
+
+	// the SFP EEPROM card of the GPON › Flash page (EEPROM-BACKUP-BEGIN block): read ACL = eeprom_info, eeprom_backup,
+	// eeprom_restore_plan; write ACL = eeprom_restore (it writes the physical EEPROM chips)
+	eeprom_info: { call: function() { return eeprom_info(); } },
+	eeprom_backup: { call: function() { return eeprom_backup(); } },
+	eeprom_restore_plan: {
+		args: { text: 'text' },
+		call: function(req) { return eeprom_restore_plan((req.args ?? {}).text); }
+	},
+	eeprom_restore: {
+		args: { text: 'text', confirm: 'confirm' },
+		call: function(req) { const a = req.args ?? {}; return eeprom_restore(a.text, a.confirm); }
+	},
 
 	// which stick this is, read only (STICK-ID-BEGIN block): read ACL = stick_id
 	stick_id: { call: function() { return stick_id(); } },

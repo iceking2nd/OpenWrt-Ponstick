@@ -22,6 +22,10 @@
  * A module with ONE firmware partition (layout.kind 'one_slot': a Zyxel PMG3000-D20B, W1435 Z6) is drawn as the kernel's table
  * has it; its firmware partition has no slot actions and the slot sizes are not offered.
  * The jobs (copy, a layout change) run detached: flash_job_status every 1.5 s until they end; a layout change ends in a restart.
+ * Below the map: the SFP EEPROM card (the physical 24C02 chips on the I2C bus: A0h identity, A2h thresholds and calibration).
+ * It exists only when a chip answers (eeprom_info: 256 bytes readable from both nodes); Download EEPROM backup is always
+ * offered then, Restore (Expert mode, confirmed, with the backup validated, compared with this module and the result read
+ * back) writes A0h and A2h bytes 0-95 and needs a restart. No chip = the card says so and offers nothing.
  */
 
 const callMap = rpc.declare({ object: 'luci.gpon', method: 'flash_map' });
@@ -32,6 +36,10 @@ const callLayoutStart = rpc.declare({ object: 'luci.gpon', method: 'flash_layout
 	params: [ 'boundary_kib', 'factory', 'single', 'confirm' ], nobatch: true });
 const callJob = rpc.declare({ object: 'luci.gpon', method: 'flash_job_status' });
 const callBackupPlan = rpc.declare({ object: 'luci.gpon', method: 'flash_backup_plan' });
+const callEepromInfo = rpc.declare({ object: 'luci.gpon', method: 'eeprom_info' });
+const callEepromBackup = rpc.declare({ object: 'luci.gpon', method: 'eeprom_backup' });
+const callEepromPlan = rpc.declare({ object: 'luci.gpon', method: 'eeprom_restore_plan', params: [ 'text' ] });
+const callEepromRestore = rpc.declare({ object: 'luci.gpon', method: 'eeprom_restore', params: [ 'text', 'confirm' ], nobatch: true });
 
 const OMNG = '/usr/sbin/omng';
 
@@ -111,6 +119,55 @@ function saveBlob(blob, name) {
 	window.setTimeout(function() { URL.revokeObjectURL(url); }, 10000);
 }
 
+/* ---------------------------------------------------------------- SFP EEPROM (A0h / A2h) backup and restore */
+function eepromErrorText(r) {
+	const e = (r && r.error) || 'failed';
+	const chip = (r && r.failed_chip) === 'a0' ? 'A0h' : (r && r.failed_chip) === 'a2' ? 'A2h' : '?';
+	switch (e) {
+	case 'no_chip': return _('No physical EEPROM chip was detected on this module.');
+	case 'bad_file': return _('The file is empty or not a text file.');
+	case 'too_large': return _('The file is too large to be an EEPROM backup.');
+	case 'bad_json': return _('The file is not JSON.');
+	case 'bad_schema': return _('This file is not an EEPROM backup made by this firmware.');
+	case 'bad_size': return _('The EEPROM image in the file has the wrong size (256 bytes are expected for A0h and A2h).');
+	case 'bad_data': return _('The EEPROM image in the file is not valid base64 data.');
+	case 'bad_sha256': return _('The EEPROM image in the file does not match its own SHA-256 checksum.');
+	case 'bad_a0_id': return _('The A0h image is not an SFP EEPROM (identifier byte is not 0x03).');
+	case 'bad_a0_checksum': return _('The A0h checksum is invalid: the backup is damaged.');
+	case 'bad_a2_checksum': return _('The A2h checksum is invalid: the backup is damaged.');
+	case 'bad_confirm': return _('The confirmation word is missing.');
+	case 'tmp_failed': return _('A temporary file could not be created.');
+	case 'write_failed': return _('Writing the EEPROM failed (chip %s, rc %s).').format(chip, r.rc != null ? r.rc : '?');
+	case 'verify_failed': return _('The data read back from chip %s does not match the backup.').format(chip);
+	}
+	return _('The module could not do it (%s).').format(e);
+}
+
+function eepromIdText(id, empty) {
+	if (!id)
+		return empty || '?';
+	const a = [];
+	if (id.vendor) a.push(id.vendor);
+	if (id.part_number) a.push(id.part_number);
+	if (id.serial) a.push(_('S/N %s').format(id.serial));
+	if (id.date_code) a.push(id.date_code);
+	if (id.wavelength_nm) a.push(_('%s nm').format(id.wavelength_nm));
+	return a.length ? a.join(' · ') : (empty || '?');
+}
+
+function eepromFieldText(k) {
+	switch (k) {
+	case 'vendor': return _('vendor name');
+	case 'oui': return _('vendor OUI');
+	case 'part_number': return _('part number');
+	case 'revision': return _('revision');
+	case 'wavelength_nm': return _('wavelength');
+	case 'serial': return _('serial number');
+	case 'date_code': return _('date code');
+	}
+	return k;
+}
+
 let styled = false;
 function injectStyle() {
 	if (styled)
@@ -137,7 +194,8 @@ function injectStyle() {
 
 return view.extend({
 	load: function() {
-		return Promise.all([ L.resolveDefault(callMap(), null), gpon.loadMode(), L.resolveDefault(gpon.callStatus(), null) ]);
+		return Promise.all([ L.resolveDefault(callMap(), null), gpon.loadMode(), L.resolveDefault(gpon.callStatus(), null),
+			L.resolveDefault(callEepromInfo(), null) ]);
 	},
 
 	slotLabel: function(s) {
@@ -411,6 +469,145 @@ return view.extend({
 		}).then(function() { return self.reload(); });
 	},
 
+	/* ---------------------------------------------------------------- SFP EEPROM (A0h / A2h) */
+	eepromSection: function() {
+		const self = this, e = this.eeprom || {};
+		const kids = [ E('h3', {}, [ _('SFP EEPROM (A0h / A2h)') ]) ];
+		if (!e.available) {
+			kids.push(P(e.error ? _('The EEPROM state could not be read (%s).').format(e.error)
+				: _('No physical EEPROM chip was detected on this module: EEPROM backup and restore are not available.'), 'gfm-sub'));
+			return E('section', { 'class': 'gpa-card gpa-s-info gfm-panel gfm-eeprom' }, kids);
+		}
+		const c = e.chips || {}, a0 = c.a0 || {}, a2 = c.a2 || {};
+		kids.push(P(_('Physical I2C EEPROM chip: %s (A0h, identity) and %s (A2h, thresholds and calibration), 256 bytes each.')
+			.format(a0.addr || '?', a2.addr || '?'), 'gfm-sub'));
+		kids.push(P(_('Module identity: %s').format(eepromIdText(e.identity, _('unreadable')))));
+		if (!e.valid)
+			kids.push(gpon.notice('warn', P(_('The EEPROM data currently on this module fails its checksum: it may be damaged.'))));
+		const dl = btn('cbi-button-neutral', 'download', _('Download EEPROM backup'), ui.createHandlerFn(this, 'downloadEeprom'));
+		const file = E('input', { 'type': 'file', 'accept': '.json,application/json', 'style': 'display:none' });
+		file.addEventListener('change', function() {
+			const f = file.files && file.files[0];
+			file.value = '';
+			if (!f)
+				return;
+			if (f.size > 16384) {
+				gpon.notify(false, eepromErrorText({ error: 'too_large' }));
+				return;
+			}
+			const rd = new FileReader();
+			rd.onload = function() { self.eepromPlan(String(rd.result || '')); };
+			rd.onerror = function() { gpon.notify(false, _('The file could not be read.')); };
+			rd.readAsText(f);
+		});
+		const row = [ dl, file ];
+		if (this.expert)
+			row.push(btn('cbi-button-negative', 'upload', _('Restore EEPROM from backup…'), function() { file.click(); }));
+		kids.push(E('div', { 'class': 'gfm-row' }, row));
+		if (this.expert)
+			kids.push(gpon.notice('warn', P(_('Restoring the EEPROM is a one-way operation: it overwrites this module\'s identity (A0h) and optical thresholds and calibration (A2h bytes 0–95). Wrong data or another module\'s backup can stop the optical link and the line. Only restore a backup made on this module.'))));
+		else
+			kids.push(P(_('Restoring is an Expert-mode action: switch to Expert mode to restore an EEPROM backup.'), 'gfm-sub'));
+		return E('section', { 'class': 'gpa-card gpa-s-info gfm-panel gfm-eeprom' }, kids);
+	},
+
+	downloadEeprom: function() {
+		const wait = gpon.dialog({ title: _('Preparing the download'), body: E('p', { 'class': 'spinning' }, [ _('Reading the EEPROM…') ]) });
+		return L.resolveDefault(callEepromBackup(), { error: 'rpc' }).then(function(r) {
+			wait.close();
+			if (!r || r.ok !== true || !r.backup) {
+				gpon.notify(false, eepromErrorText(r));
+				return;
+			}
+			const name = r.filename || 'eeprom-backup.json';
+			gpon.saveFile(name, JSON.stringify(r.backup, null, 2) + '\n', 'application/json');
+			gpon.notify(true, _('EEPROM backup downloaded: %s').format(name));
+		});
+	},
+
+	eepromPlan: function(text) {
+		const self = this;
+		return L.resolveDefault(callEepromPlan(text), { error: 'rpc' }).then(function(r) {
+			if (!r || r.ok !== true) {
+				gpon.dialog({ title: _('Restore SFP EEPROM from backup'), body: [ gpon.notice('err', P(eepromErrorText(r))) ],
+					actions: [ { label: _('Close'), cancel: true } ] });
+				return;
+			}
+			const p = r.plan || {}, kids = [];
+			const li = function(t) { return E('li', { 'style': 'color:inherit' }, [ t ]); };
+			kids.push(P(_('Backup identity: %s').format(eepromIdText(p.identity))));
+			kids.push(P(_('This module: %s').format(p.current_identity ? eepromIdText(p.current_identity)
+				: _('identity unreadable (the current EEPROM fails its checksum)'))));
+			if (p.created)
+				kids.push(P(_('The backup was made at %s.').format(p.created), 'gfm-sub'));
+			if (p.foreign)
+				kids.push(gpon.notice('err', [
+					E('p', {}, [ E('strong', {}, [ _('This backup belongs to another module.') ]), ' ',
+						_('Its identity differs from this module in: %s.').format((p.diff_fields || []).map(eepromFieldText).join(', ')) ]),
+					P(_('Restoring it would copy that module\'s identity and optical calibration onto this module. Only continue if you are certain this is the right file.'))
+				]));
+			if (!p.current_valid)
+				kids.push(gpon.notice('warn', P(_('The EEPROM currently on this module fails its checksum; its identity cannot be compared with the backup.'))));
+			if (p.same)
+				kids.push(gpon.notice('info', P(_('The backup is identical to the EEPROM on this module: there is nothing to write.'))));
+			else
+				kids.push(E('ul', {}, [
+					li(_('A0h (identity, 256 bytes): %s').format(p.same_a0 ? _('unchanged') : _('will be written'))),
+					li(_('A2h bytes 0–95 (thresholds and calibration, 96 bytes): %s').format(p.same_a2 ? _('unchanged') : _('will be written'))),
+					li(_('A2h bytes 96–255 are live diagnostics written by the hardware and are not restored.'))
+				]));
+			kids.push(gpon.notice('warn', [
+				E('p', {}, [ E('strong', {}, [ _('Risks of writing the EEPROM') ]) ]),
+				E('ul', {}, [
+					li(_('Wrong or damaged data can stop the optical link: the module may not register with the OLT.')),
+					li(_('Never restore another module\'s backup: it clones that module\'s identity and optical calibration.')),
+					li(_('The module writes the data, reads it back and checks it. If the check fails, it tries to write the previous data back.')),
+					li(_('Do not cut power while writing. The module must restart afterwards to use the new EEPROM.')),
+					li(_('If you have not backed up this module\'s EEPROM yet, cancel and use "Download EEPROM backup" first.'))
+				])
+			]));
+			const ack = E('input', { 'type': 'checkbox', 'id': 'gfm-eeprom-ack' });
+			kids.push(E('label', { 'for': 'gfm-eeprom-ack', 'style': 'display:inline-flex; gap:.5em; align-items:flex-start; margin-top:.6em' },
+				[ ack, _('I understand the risk and want to write this backup to the EEPROM') ]));
+			const dlg = gpon.dialog({ title: _('Restore SFP EEPROM from backup?'), body: kids,
+				actions: [ { label: _('Cancel'), cancel: true },
+					{ label: _('Restore EEPROM'), cls: 'cbi-button-negative important', disabled: true, fn: function(d) { d.close(); self.startEepromRestore(text); } } ] });
+			const btns = dlg.node ? dlg.node.querySelectorAll('.gpa-dlg-actions button') : [];
+			const go = btns.length ? btns[btns.length - 1] : null;
+			ack.addEventListener('change', function() { if (go) go.disabled = !ack.checked || !!p.same; });
+		});
+	},
+
+	startEepromRestore: function(text) {
+		const self = this;
+		const wait = gpon.dialog({ title: _('Writing the EEPROM…'), body: E('p', { 'class': 'spinning' }, [ _('Writing and verifying the EEPROM…') ]) });
+		return L.resolveDefault(callEepromRestore(text, 'eeprom-restore'), { error: 'rpc' }).then(function(r) {
+			wait.close();
+			if (r && r.ok === true && r.result === 'ok') {
+				gpon.notify(true, _('The EEPROM was written and verified.'));
+				return self.refreshEeprom().then(function() {
+					return gpon.rebootDialog(_('Restart to use the restored EEPROM'), _('The restored EEPROM is used after the module restarts.'), 'calibration');
+				});
+			}
+			const kids = [ gpon.notice('err', P(eepromErrorText(r))) ];
+			if (r && r.rollback && r.rollback.attempted)
+				kids.push(gpon.notice(r.rollback.ok ? 'warn' : 'err', P(r.rollback.ok
+					? _('The previous EEPROM data was written back and verified.')
+					: _('The previous EEPROM data could not be written back. Restore a backup before restarting the module.'))));
+			gpon.dialog({ title: _('EEPROM restore failed'), body: kids, actions: [ { label: _('Close'), cancel: true } ] });
+			return self.refreshEeprom();
+		});
+	},
+
+	refreshEeprom: function() {
+		return L.resolveDefault(callEepromInfo(), null).then(L.bind(function(r) {
+			if (r && r.available !== undefined)
+				this.eeprom = r;
+			if (this.eepromBox)
+				ppt.content(this.eepromBox, this.eepromSection());
+		}, this));
+	},
+
 	/* ---------------------------------------------------------------- the slot sizes (Expert mode) */
 	layoutBox: function() {
 		const self = this, m = this.map || {}, lay = m.layout || {}, fit = m.fit || {};
@@ -552,6 +749,7 @@ return view.extend({
 		this.map = (r && r.flash_map && r.flash_map.map) || null;
 		const m = this.map || {};
 		this.isPrx = (m.platform === 'prx300');
+		this.eeprom = data[3] || { available: false, error: 'rpc' };
 		const running = (m.running === 0 || m.running === 1) ? m.running : null;
 		this.insp = pps.inspector({ slotText: function(s) { return self.slotLabel(s); } });
 		this.ft = ppf.tools({ running: running, isPrx: this.isPrx, slotText: function(s) { return self.slotLabel(s); },
@@ -569,6 +767,7 @@ return view.extend({
 		const mapBox = E('div', { 'class': 'gfm-map' });
 		this.panelBox = E('div', {});
 		this.jobBox = E('div', {});
+		this.eepromBox = E('div', {}, [ this.eepromSection() ]);
 		this.layoutNode = this.isPrx ? null : E('div', {}, [ this.layoutBox() ]);
 		this.paintPanel();
 		const descr = this.isPrx
@@ -590,6 +789,7 @@ return view.extend({
 			this.jobBox,
 			mapBox,
 			this.panelBox,
+			this.eepromBox,
 			this.isPrx ? gpon.details(_('SPI-NAND partitions and UBI volumes'), this.prxTables())
 				: (this.expert ? gpon.details(_('Slot sizes'), this.layoutNode) : ''),
 			gpon.details(_('Flash chip health'), this.ft.health())

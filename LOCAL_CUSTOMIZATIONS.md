@@ -129,6 +129,21 @@
 - **`tools/pp_chart.js` / `view/gpon/logger.js`**：合并时同样执行 3-way merge。
 - **PON 模式与菜单名**：PRX126 移除 GPON 模式，菜单名称同步为 `XG-PON` / `XGS-PON`。
 
+### 4. SFP EEPROM 备份/恢复（GPON › Flash 页面，`EEPROM-BACKUP` 块）
+
+- **后端**（`package/luci-app-gpon/root/usr/share/ucode/luci/gpon_tools.uc` 的 `EEPROM-BACKUP-BEGIN … EEPROM-BACKUP-END`，
+  经 `luci.gpon` 的 `eeprom_info` / `eeprom_backup` / `eeprom_restore_plan` / `eeprom_restore` 暴露；ACL 读三项、写一项）：
+  - 只操作物理 I2C EEPROM 芯片（`0x50/0x51`，EVA_PON 板为 `0x4e/0x4f`）的 at24 sysfs 节点；探测以 A0h/A2h 各成功读出 256 字节为准
+    （at24 在芯片不应答时也会建节点）；无芯片时所有入口返回 `no_chip`，页面不提供按钮。
+  - 备份为 JSON（`peterpon-eeprom/1`）：A0h/A2h 各 256 字节 base64 + SHA-256，附身份字段；另含 `decoded`（从 A2h 解码的
+    SFF-8472 阈值与外部校准系数，仅供人类阅读，恢复时仅读取 `chips.a0`/`chips.a2` 的 size/data/sha256，不使用 `decoded`）。恢复只写 A0h 256 字节与 A2h 第 0–95 字节
+    （A2h 第 96–255 字节是硬件持续写入的实时诊断，不恢复）。
+  - 上传的备份严格校验 schema / 大小 / base64 规范性 / SHA-256 / SFF-8472 标识字节与 CC_BASE、CC_DMI 校验和；与本机当前 EEPROM 比较
+    身份（`foreign`）、A0h 与 A2h 静态区差异；`eeprom_restore` 需 `confirm="eeprom-restore"`，写入后读回校验，失败时尽力写回原数据。
+  - 路径常量在 `EEPROM-BACKUP-PATHS` 标记块内，供沙箱测试改写。
+- **前端**（`htdocs/luci-static/resources/view/gpon/flash_map.js`）：闪存页地图下方新增 SFP EEPROM 卡片；仅检测到芯片时显示操作按钮；
+  下载备份任意模式可用，恢复仅在专家模式出现，需确认对话框（展示身份对比、外来模块告警、写入范围与风险）并勾选风险确认。
+
 ---
 
 ## 四、合并上游后一键自检脚本

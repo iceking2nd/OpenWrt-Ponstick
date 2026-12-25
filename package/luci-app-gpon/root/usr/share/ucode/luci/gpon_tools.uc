@@ -1582,6 +1582,394 @@ function flash_backup_plan() {
 }
 // FLASH-MAP-END
 
+// EEPROM-BACKUP-BEGIN (the GPON › Flash page's SFP EEPROM card): the physical I2C EEPROM chips (24C02 at 0x50/0x51, or at
+// 0x4e/0x4f on the EVA_PON boards) hold this module's SFP identity (A0h, 256 bytes) and its optical thresholds and calibration
+// (A2h bytes 0-95; A2h bytes 96-255 are live diagnostics the hardware keeps writing, so they are backed up but never restored).
+// The feature exists ONLY when a chip answers: an at24 sysfs node exists even when the chip NACKs, so a full 256-byte read of
+// both nodes is what counts (eb_probe). eeprom_info reports the chip; eeprom_backup returns both images as one JSON document
+// (base64, SHA-256 each); eeprom_restore_plan validates an uploaded document WITHOUT writing (schema, size, base64, SHA-256,
+// SFF-8472 identifier and checksums) and compares it with the module's current EEPROM; eeprom_restore writes A0h (256 bytes)
+// and A2h bytes 0-95 through /bin/dd (fixed argv, the data in a private temp file), reads both back, verifies them, and on
+// failure writes the previous data back (best effort). Nothing is written without confirm "eeprom-restore".
+//   ubus call luci.gpon eeprom_info           READ: { available, reason: 'no_chip'|null, valid, chips: { a0: { addr, path,
+//        size, checksum_ok }, a2: { addr, path, size, restore_size, checksum_ok } }, identity: { vendor, oui, part_number,
+//        revision, wavelength_nm, serial, date_code } | null }
+//   ubus call luci.gpon eeprom_backup         READ: { ok, backup: { schema, created, chips{ a0, a2 }, identity, checks,
+//        decoded{ thresholds, calibration }, … }, filename } | { ok: false, error } — `decoded` is informational only (derived
+//        from chips.a2.data for human reading); a restore reads only chips.a0/a2 (size, data, sha256), never `decoded`
+//   ubus call luci.gpon eeprom_restore_plan '{"text":"…"}'   READ: { ok, plan: { schema, created, identity, current_identity,
+//        diff_fields, foreign, current_valid, current_checks, same_a0, same_a2, same, restore_bytes, chips, hashes } } |
+//        { ok: false, error }
+//   ubus call luci.gpon eeprom_restore '{"text":"…","confirm":"eeprom-restore"}'   WRITE: { ok, result: 'ok'|'write_failed'|
+//        'verify_failed', failed_chip, rc, rollback: { attempted, ok }|null, written, reboot_required } | { ok: false, error }
+// EEPROM-BACKUP-PATHS BEGIN (a sandbox test may rewrite exactly these lines)
+const EB_SCHEMA = 'peterpon-eeprom/1';
+const EB_CHIPS = [
+	{ a0: { path: '/sys/bus/i2c/devices/0-0050/eeprom', addr: '0x50' }, a2: { path: '/sys/bus/i2c/devices/0-0051/eeprom', addr: '0x51' } },
+	{ a0: { path: '/sys/bus/i2c/devices/0-004e/eeprom', addr: '0x4e' }, a2: { path: '/sys/bus/i2c/devices/0-004f/eeprom', addr: '0x4f' } }
+];
+const EB_TMP = '/tmp';
+const EB_DD = '/bin/dd';
+const EB_A0_BYTES = 256;
+const EB_A2_BYTES = 96;
+const EB_MAX_TEXT = 16384;
+// EEPROM-BACKUP-PATHS END
+
+let eb_digest_mod = null;
+function eb_sha(s) {
+	if (eb_digest_mod == null) {
+		try { eb_digest_mod = require('digest'); } catch (e) { eb_digest_mod = false; }
+	}
+	if (!eb_digest_mod)
+		return null;
+	try { return eb_digest_mod.sha256(s); } catch (e) { return null; }
+}
+
+// the chip answers only when a full 256-byte read succeeds (an at24 sysfs node exists even when the chip does not answer)
+function eb_read(path) {
+	try {
+		const s = readfile(path);
+		return (type(s) == 'string' && length(s) == 256) ? s : null;
+	} catch (e) {
+		return null;
+	}
+}
+
+function eb_probe() {
+	for (let c in EB_CHIPS) {
+		const a0 = eb_read(c.a0.path), a2 = eb_read(c.a2.path);
+		if (a0 != null && a2 != null)
+			return { found: true, a0: { path: c.a0.path, addr: c.a0.addr, data: a0 }, a2: { path: c.a2.path, addr: c.a2.addr, data: a2 } };
+	}
+	return { found: false };
+}
+
+function eb_sum(b, n) {
+	let s = 0;
+	for (let i = 0; i < n; i++)
+		s += ord(b, i) ?? 0;
+	return s & 0xff;
+}
+function eb_a0_id_ok(b) { return ord(b, 0) == 3; }                                   // SFF-8472 A0h identifier: SFP
+function eb_a0_checksum(b) { return eb_sum(b, 63) == (ord(b, 63) ?? -1); }            // SFF-8472 CC_BASE (bytes 0-62)
+function eb_a2_checksum(b) { return eb_sum(b, 95) == (ord(b, 95) ?? -1); }            // SFF-8472 CC_DMI (bytes 0-94)
+
+// a fixed-width printable string field of the A0h table (NUL-terminated, trailing blanks trimmed)
+function eb_field(b, off, len) {
+	let s = '';
+	for (let i = off; i < off + len; i++) {
+		const c = ord(b, i);
+		if (c == null || c == 0)
+			break;
+		if (c >= 32 && c < 127)
+			s += chr(c);
+	}
+	return trim(s);
+}
+
+function eb_identity(a0) {
+	return {
+		vendor: eb_field(a0, 20, 16),
+		oui: sprintf('%02X:%02X:%02X', ord(a0, 37) ?? 0, ord(a0, 38) ?? 0, ord(a0, 39) ?? 0),
+		part_number: eb_field(a0, 40, 16),
+		revision: eb_field(a0, 56, 4),
+		wavelength_nm: ((ord(a0, 60) ?? 0) << 8) | (ord(a0, 61) ?? 0),
+		serial: eb_field(a0, 68, 16),
+		date_code: eb_field(a0, 84, 8)
+	};
+}
+const EB_ID_FIELDS = [ 'vendor', 'oui', 'part_number', 'revision', 'wavelength_nm', 'serial', 'date_code' ];
+function eb_id_diff(a, b) {
+	const out = [];
+	for (let k in EB_ID_FIELDS)
+		if (a[k] !== b[k])
+			push(out, k);
+	return out;
+}
+
+// ---- decoded A2h (informational only: written into a backup document for a person to read, never used by a restore) ----
+let eb_math_mod = null;
+function eb_math() {
+	if (eb_math_mod == null) {
+		try { eb_math_mod = require('math'); } catch (e) { eb_math_mod = false; }
+	}
+	return eb_math_mod || null;
+}
+function eb_u16(b, off) { return ((ord(b, off) ?? 0) << 8) | (ord(b, off + 1) ?? 0); }
+function eb_s16(b, off) { const u = eb_u16(b, off); return (u & 0x8000) ? u - 0x10000 : u; }
+function eb_hex32(b, off) {
+	return sprintf('0x%02x%02x%02x%02x', ord(b, off) ?? 0, ord(b, off + 1) ?? 0, ord(b, off + 2) ?? 0, ord(b, off + 3) ?? 0);
+}
+function eb_pow2(k) {
+	let v = 1.0;
+	if (k >= 0) { for (let i = 0; i < k; i++) v *= 2.0; }
+	else { for (let i = 0; i < -k; i++) v /= 2.0; }
+	return v;
+}
+// SFF-8472 stores the Rx_PWR(4..0) coefficients as IEEE-754 single precision, big-endian; inf/NaN -> null (not JSON numbers)
+function eb_f32(b, off) {
+	const u = ((ord(b, off) ?? 0) * 16777216) + ((ord(b, off + 1) ?? 0) << 16) + ((ord(b, off + 2) ?? 0) << 8) + (ord(b, off + 3) ?? 0);
+	const sign = (u & 0x80000000) ? -1 : 1;
+	const exp = (u >> 23) & 0xff;
+	const frac = u & 0x7fffff;
+	if (exp == 0xff)
+		return null;
+	if (exp == 0)
+		return frac ? sign * frac * eb_pow2(-149) : 0;
+	return sign * (1 + frac / 8388608) * eb_pow2(exp - 127);
+}
+function eb_round(v, n) {
+	const m = [ 1, 10, 100, 1000, 10000 ][n] ?? 1;
+	return (v < 0 ? -int(-v * m + 0.5) : int(v * m + 0.5)) / (m + 0.0);
+}
+// dBm of a power word (0.1 uW units), as sfp_i2c.json's thresholds read it: 10*log10(raw/10000 mW), 2 decimals; 0 -> null
+function eb_dbm(raw) {
+	if (!raw)
+		return null;
+	const m = eb_math();
+	if (!m)
+		return null;
+	return eb_round(10 * (m.log(raw / 10000.0) / m.log(10)), 2);
+}
+// SFF-8472 A2h bytes 0-39 (alarm/warning thresholds) and 56-94 (external calibration constants) as readable values. Same
+// conversions as sfp_i2c.json's thresholds: temperature s16/256 C; Vcc u16/10000 V; Tx bias u16/500 mA; power u16/10 uW.
+function eb_decode_a2(a2) {
+	const names = [ 'temperature', 'vcc', 'tx_bias', 'tx_power', 'rx_power' ];
+	const units = [ 'C', 'V', 'mA', 'uW', 'uW' ];
+	const lims = [ 'high_alarm', 'low_alarm', 'high_warning', 'low_warning' ];
+	const thresholds = {};
+	for (let q = 0; q < 5; q++) {
+		const t = { unit: units[q] };
+		for (let k = 0; k < 4; k++) {
+			const off = q * 8 + k * 2, raw = eb_u16(a2, off);
+			if (q == 0)
+				t[lims[k]] = { raw: raw, value: eb_round(eb_s16(a2, off) / 256.0, 2) };
+			else if (q == 1)
+				t[lims[k]] = { raw: raw, value: eb_round(raw / 10000.0, 4) };
+			else if (q == 2)
+				t[lims[k]] = { raw: raw, value: eb_round(raw / 500.0, 4) };
+			else
+				t[lims[k]] = { raw: raw, value: eb_round(raw / 10.0, 1), dbm: eb_dbm(raw) };
+		}
+		thresholds[names[q]] = t;
+	}
+	const f32 = function(off) { return { raw: eb_hex32(a2, off), value: eb_f32(a2, off) }; };
+	return {
+		informational_only: true,
+		note: 'Decoded from chips.a2.data (SFF-8472 thresholds and calibration constants) for human reading only; a restore uses chips.a0.data and chips.a2.data, never this block.',
+		thresholds: thresholds,
+		calibration: {
+			rx_pwr: {
+				rx_pwr4: f32(56),
+				rx_pwr3: f32(60),
+				rx_pwr2: f32(80),
+				rx_pwr1: f32(84),
+				rx_pwr0: f32(88)
+			},
+			tx_i: { slope: eb_u16(a2, 64), offset: eb_s16(a2, 66), unit: '0.1 uA' },
+			tx_pwr: { slope: eb_u16(a2, 68), offset: eb_s16(a2, 70), unit: '0.1 uW' },
+			temperature: { slope: eb_u16(a2, 72), offset: eb_s16(a2, 74), unit: '1/256 C' },
+			vcc: { slope: eb_u16(a2, 76), offset: eb_s16(a2, 78), unit: '0.1 mV' },
+			ddm_type: ord(a2, 92) ?? 0,
+			enhanced_options: ord(a2, 93) ?? 0,
+			sff8472_compliance: ord(a2, 94) ?? 0
+		}
+	};
+}
+
+// the backup document -> { schema, created, a0, a2, identity } or { error: CODE }. Only schema and chips.a0/a2 (size, data,
+// sha256) are read: `identity`, `checks` and the human-readable `decoded` block are informational and never trusted here.
+function eb_parse_backup(text) {
+	if (type(text) != 'string' || length(text) == 0)
+		return { error: 'bad_file' };
+	if (length(text) > EB_MAX_TEXT)
+		return { error: 'too_large' };
+	let d;
+	try { d = json(text); } catch (e) { return { error: 'bad_json' }; }
+	if (type(d) != 'object' || d.schema != EB_SCHEMA || type(d.chips) != 'object')
+		return { error: 'bad_schema' };
+	const raw = {};
+	for (let name in [ 'a0', 'a2' ]) {
+		const c = d.chips[name];
+		if (type(c) != 'object')
+			return { error: 'bad_schema' };
+		if (type(c.size) != 'int' || c.size != 256)
+			return { error: 'bad_size' };
+		if (type(c.data) != 'string' || length(c.data) > 512 || !match(c.data, /^[A-Za-z0-9+\/]+={0,2}$/))
+			return { error: 'bad_data' };
+		const b = b64dec(c.data);
+		if (b == null)
+			return { error: 'bad_data' };
+		if (length(b) != 256)
+			return { error: 'bad_size' };
+		if (b64enc(b) != c.data)                 // the canonical form: no padding or character the encoder would not make
+			return { error: 'bad_data' };
+		const sha = eb_sha(b);
+		if (sha == null || type(c.sha256) != 'string' || c.sha256 != sha)
+			return { error: 'bad_sha256' };
+		raw[name] = b;
+	}
+	if (!eb_a0_id_ok(raw.a0))
+		return { error: 'bad_a0_id' };
+	if (!eb_a0_checksum(raw.a0))
+		return { error: 'bad_a0_checksum' };
+	if (!eb_a2_checksum(raw.a2))
+		return { error: 'bad_a2_checksum' };
+	return { schema: d.schema, created: (type(d.created) == 'string') ? d.created : null,
+		a0: raw.a0, a2: raw.a2, identity: eb_identity(raw.a0) };
+}
+
+function eeprom_info() {
+	const p = eb_probe();
+	if (!p.found)
+		return { available: false, reason: 'no_chip', platform: is_prx300_nand() ? 'prx300' : null };
+	const a0ok = eb_a0_id_ok(p.a0.data) && eb_a0_checksum(p.a0.data);
+	const a2ok = eb_a2_checksum(p.a2.data);
+	return {
+		available: true,
+		reason: null,
+		platform: is_prx300_nand() ? 'prx300' : null,
+		valid: a0ok && a2ok,
+		chips: {
+			a0: { addr: p.a0.addr, path: p.a0.path, size: 256, checksum_ok: a0ok },
+			a2: { addr: p.a2.addr, path: p.a2.path, size: 256, restore_size: EB_A2_BYTES, checksum_ok: a2ok }
+		},
+		identity: a0ok ? eb_identity(p.a0.data) : null
+	};
+}
+
+function eeprom_backup() {
+	const p = eb_probe();
+	if (!p.found)
+		return { ok: false, error: 'no_chip' };
+	const sha0 = eb_sha(p.a0.data), sha2 = eb_sha(p.a2.data);
+	if (sha0 == null || sha2 == null)
+		return { ok: false, error: 'failed' };
+	const t = gmtime(time());
+	const doc = {
+		schema: EB_SCHEMA,
+		created: sprintf('%04d-%02d-%02dT%02d:%02d:%02dZ', t.year, t.mon, t.mday, t.hour, t.min, t.sec),
+		chips: {
+			a0: { addr: p.a0.addr, size: 256, sha256: sha0, data: b64enc(p.a0.data) },
+			a2: { addr: p.a2.addr, size: 256, sha256: sha2, data: b64enc(p.a2.data) }
+		},
+		identity: eb_identity(p.a0.data),
+		checks: { a0: eb_a0_checksum(p.a0.data), a2: eb_a2_checksum(p.a2.data) },
+		decoded: eb_decode_a2(p.a2.data),
+		restore_bytes: { a0: EB_A0_BYTES, a2: EB_A2_BYTES },
+		note: 'A2h bytes 96-255 hold live diagnostics written by the hardware and are not restored.'
+	};
+	return { ok: true, backup: doc,
+		filename: sprintf('eeprom-backup-%04d%02d%02d-%02d%02d.json', t.year, t.mon, t.mday, t.hour, t.min) };
+}
+
+function eeprom_restore_plan(text) {
+	const p = eb_probe();
+	if (!p.found)
+		return { ok: false, error: 'no_chip' };
+	const b = eb_parse_backup(text);
+	if (b.error)
+		return { ok: false, error: b.error };
+	const cur_a0 = p.a0.data, cur_a2 = p.a2.data;
+	const cur_a0_ok = eb_a0_id_ok(cur_a0) && eb_a0_checksum(cur_a0);
+	const cur_a2_ok = eb_a2_checksum(cur_a2);
+	const cur_id = cur_a0_ok ? eb_identity(cur_a0) : null;
+	const b_a2 = substr(b.a2, 0, EB_A2_BYTES), c_a2 = substr(cur_a2, 0, EB_A2_BYTES);
+	const same_a0 = (b.a0 == cur_a0);
+	const same_a2 = (b_a2 == c_a2);
+	const diff = cur_id ? eb_id_diff(b.identity, cur_id) : [];
+	return {
+		ok: true,
+		plan: {
+			schema: b.schema,
+			created: b.created,
+			identity: b.identity,
+			current_identity: cur_id,
+			diff_fields: diff,
+			foreign: (cur_id != null) && (length(diff) > 0),
+			current_valid: cur_a0_ok && cur_a2_ok,
+			current_checks: { a0: cur_a0_ok, a2: cur_a2_ok },
+			same_a0: same_a0,
+			same_a2: same_a2,
+			same: same_a0 && same_a2,
+			restore_bytes: { a0: EB_A0_BYTES, a2: EB_A2_BYTES },
+			chips: { a0: p.a0.addr, a2: p.a2.addr },
+			hashes: { backup_a0: eb_sha(b.a0), backup_a2: eb_sha(b_a2), current_a0: eb_sha(cur_a0), current_a2: eb_sha(c_a2) }
+		}
+	};
+}
+
+// write `data` to a fixed sysfs EEPROM node through dd: a private temp file (the data never reaches a shell word) and fixed argv
+function eb_write_chip(path, data, bytes, dir, tag) {
+	const f = dir + '/' + tag + '.bin';
+	const h = open(f, 'w', 0600);
+	if (!h)
+		return { rc: -1 };
+	const w = h.write(data), c = h.close();
+	if (w != length(data) || !c)
+		return { rc: -1 };
+	const r = exec_argv(EB_DD, [ 'if=' + f, 'of=' + path, 'bs=' + bytes, 'count=1', 'conv=notrunc' ], { secs: 20 });
+	return { rc: (r.rc == 0) ? 0 : (r.rc || -1) };
+}
+
+function eeprom_restore(text, confirm) {
+	if (confirm !== 'eeprom-restore')
+		return { ok: false, error: 'bad_confirm' };
+	const p = eb_probe();
+	if (!p.found)
+		return { ok: false, error: 'no_chip' };
+	const b = eb_parse_backup(text);
+	if (b.error)
+		return { ok: false, error: b.error };
+	const orig_a0 = p.a0.data, orig_a2s = substr(p.a2.data, 0, EB_A2_BYTES);
+	const b_a2s = substr(b.a2, 0, EB_A2_BYTES);
+	const dir = tmp_new(EB_TMP, 'eeprom');
+	if (!dir)
+		return { ok: false, error: 'tmp_failed' };
+
+	// put the previous data back after a failed write or verification (best effort)
+	const rollback = function() {
+		const r1 = eb_write_chip(p.a0.path, orig_a0, EB_A0_BYTES, dir, 'rollback-a0');
+		const r2 = eb_write_chip(p.a2.path, orig_a2s, EB_A2_BYTES, dir, 'rollback-a2');
+		const v1 = eb_read(p.a0.path), v2 = eb_read(p.a2.path);
+		return { attempted: true,
+			ok: r1.rc == 0 && r2.rc == 0 && v1 == orig_a0 && v2 != null && substr(v2, 0, EB_A2_BYTES) == orig_a2s };
+	};
+	const failed = function(chip, kind, rc, rb) {
+		tmp_free(dir);
+		return { ok: false, result: kind, error: kind, failed_chip: chip, rc: rc ?? null, rollback: rb ?? null,
+			reboot_required: !(rb && rb.ok) };
+	};
+
+	let r = eb_write_chip(p.a0.path, b.a0, EB_A0_BYTES, dir, 'write-a0');
+	if (r.rc != 0)
+		return failed('a0', 'write_failed', r.rc, rollback());
+	const v_a0 = eb_read(p.a0.path);
+	if (v_a0 !== b.a0)
+		return failed('a0', 'verify_failed', 0, rollback());
+
+	r = eb_write_chip(p.a2.path, b_a2s, EB_A2_BYTES, dir, 'write-a2');
+	if (r.rc != 0)
+		return failed('a2', 'write_failed', r.rc, rollback());
+	const v_a2 = eb_read(p.a2.path);
+	if (v_a2 == null || substr(v_a2, 0, EB_A2_BYTES) !== b_a2s)
+		return failed('a2', 'verify_failed', 0, rollback());
+
+	tmp_free(dir);
+	return {
+		ok: true,
+		result: 'ok',
+		error: null,
+		written: {
+			a0: { bytes: EB_A0_BYTES, verified: true, sha256: eb_sha(v_a0) },
+			a2: { bytes: EB_A2_BYTES, verified: true, sha256: eb_sha(substr(v_a2, 0, EB_A2_BYTES)) }
+		},
+		rollback: null,
+		reboot_required: true
+	};
+}
+// EEPROM-BACKUP-END
+
 // STICK-ID-BEGIN (TASKS #640, W847; omci-utils-ng src/stick_id, STATUS_SCHEMA.md §33; design port_scoping/STICK_IDENTIFICATION.md
 // §5). Which FALC ON SFP stick this is, as THREE separate verdicts — board family (the U-Boot partition's sha256 + U-Boot's flash
 // map), EEPROM (a physical chip or the SoC's emulation, from the record of this boot's `sfp_i2c -d yes` check — the bus is never
@@ -2159,5 +2547,5 @@ function profile_remove(name) {
 	return profile_reply(exec_argv(BIN_OMNG, [ 'profile', 'remove', name, '--json' ], { secs: 10 }), 'the removal');
 }
 // PROFILE-END
-return { clock_info, flash_backup_plan, flash_copy_plan, flash_copy_start, flash_health, flash_job_status, flash_layout_plan, flash_layout_start, flash_map, flash_part, flash_start, flash_start_plan, flash_test_call, flash_test_status, flash_upgrade_plan, flash_upgrade_start, goi_decode, light_limits, mac_table, profile_doc_get, profile_doc_put, profile_export, profile_import_plan, profile_import_try, profile_remove, profile_try, slot_inspect, slot_state, slot_verify_result, slot_verify_start, stick_id, uboot_apply, uboot_inspect, uboot_state, uboot_undo, uboot_value, unit_env_calgate_download, unit_env_calgate_verify, unit_env_envtest_go, unit_env_envtest_plan, unit_env_reset_cancel, unit_env_reset_go, unit_env_reset_plan, unit_env_restore_plan, unit_env_restore_report };
+return { clock_info, eeprom_backup, eeprom_info, eeprom_restore, eeprom_restore_plan, flash_backup_plan, flash_copy_plan, flash_copy_start, flash_health, flash_job_status, flash_layout_plan, flash_layout_start, flash_map, flash_part, flash_start, flash_start_plan, flash_test_call, flash_test_status, flash_upgrade_plan, flash_upgrade_start, goi_decode, light_limits, mac_table, profile_doc_get, profile_doc_put, profile_export, profile_import_plan, profile_import_try, profile_remove, profile_try, slot_inspect, slot_state, slot_verify_result, slot_verify_start, stick_id, uboot_apply, uboot_inspect, uboot_state, uboot_undo, uboot_value, unit_env_calgate_download, unit_env_calgate_verify, unit_env_envtest_go, unit_env_envtest_plan, unit_env_reset_cancel, unit_env_reset_go, unit_env_reset_plan, unit_env_restore_plan, unit_env_restore_report };
 };
