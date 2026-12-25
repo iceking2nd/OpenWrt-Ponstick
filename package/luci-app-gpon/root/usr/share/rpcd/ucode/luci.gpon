@@ -2,7 +2,6 @@
 //                                       STICK-ID-BEGIN
 //                                       UNIT-ENV-RESTORE-BEGIN
 
-
 'use strict';
 
 import { popen, readfile, writefile, readlink, open, stat, lstat, lsdir, statvfs, mkdtemp, mkdir, rmdir, unlink, rename, chmod } from 'fs';

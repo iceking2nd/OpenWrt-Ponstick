@@ -1715,8 +1715,8 @@ function eb_f32(b, off) {
 	if (exp == 0xff)
 		return null;
 	if (exp == 0)
-		return frac ? sign * frac * eb_pow2(-149) : 0;
-	return sign * (1 + frac / 8388608) * eb_pow2(exp - 127);
+		return frac ? sign * frac * eb_pow2(-149) : 0.0;
+	return sign * (1.0 + frac / 8388608.0) * eb_pow2(exp - 127);
 }
 function eb_round(v, n) {
 	const m = [ 1, 10, 100, 1000, 10000 ][n] ?? 1;
@@ -1731,9 +1731,10 @@ function eb_dbm(raw) {
 		return null;
 	return eb_round(10 * (m.log(raw / 10000.0) / m.log(10)), 2);
 }
-// SFF-8472 A2h bytes 0-39 (alarm/warning thresholds) and 56-94 (external calibration constants) as readable values. Same
-// conversions as sfp_i2c.json's thresholds: temperature s16/256 C; Vcc u16/10000 V; Tx bias u16/500 mA; power u16/10 uW.
-function eb_decode_a2(a2) {
+// SFF-8472 A2h bytes 0-39 (alarm/warning thresholds) and 56-91 (external calibration constants) plus A0h bytes 92-94
+// (DDM type / enhanced options / compliance) as readable values. Same conversions as sfp_i2c.json's thresholds:
+// temperature s16/256 C; Vcc u16/10000 V; Tx bias u16/500 mA; power u16/10 uW.
+function eb_decode_a2(a0, a2) {
 	const names = [ 'temperature', 'vcc', 'tx_bias', 'tx_power', 'rx_power' ];
 	const units = [ 'C', 'V', 'mA', 'uW', 'uW' ];
 	const lims = [ 'high_alarm', 'low_alarm', 'high_warning', 'low_warning' ];
@@ -1756,23 +1757,23 @@ function eb_decode_a2(a2) {
 	const f32 = function(off) { return { raw: eb_hex32(a2, off), value: eb_f32(a2, off) }; };
 	return {
 		informational_only: true,
-		note: 'Decoded from chips.a2.data (SFF-8472 thresholds and calibration constants) for human reading only; a restore uses chips.a0.data and chips.a2.data, never this block.',
+		note: 'Decoded from chips.a0.data / chips.a2.data (SFF-8472 thresholds, calibration constants and DDM flags) for human reading only; a restore uses chips.a0.data and chips.a2.data, never this block.',
 		thresholds: thresholds,
 		calibration: {
 			rx_pwr: {
 				rx_pwr4: f32(56),
 				rx_pwr3: f32(60),
-				rx_pwr2: f32(80),
-				rx_pwr1: f32(84),
-				rx_pwr0: f32(88)
+				rx_pwr2: f32(64),
+				rx_pwr1: f32(68),
+				rx_pwr0: f32(72)
 			},
-			tx_i: { slope: eb_u16(a2, 64), offset: eb_s16(a2, 66), unit: '0.1 uA' },
-			tx_pwr: { slope: eb_u16(a2, 68), offset: eb_s16(a2, 70), unit: '0.1 uW' },
-			temperature: { slope: eb_u16(a2, 72), offset: eb_s16(a2, 74), unit: '1/256 C' },
-			vcc: { slope: eb_u16(a2, 76), offset: eb_s16(a2, 78), unit: '0.1 mV' },
-			ddm_type: ord(a2, 92) ?? 0,
-			enhanced_options: ord(a2, 93) ?? 0,
-			sff8472_compliance: ord(a2, 94) ?? 0
+			tx_i: { slope: eb_u16(a2, 76), offset: eb_s16(a2, 78), unit: '0.1 uA' },
+			tx_pwr: { slope: eb_u16(a2, 80), offset: eb_s16(a2, 82), unit: '0.1 uW' },
+			temperature: { slope: eb_u16(a2, 84), offset: eb_s16(a2, 86), unit: '1/256 C' },
+			vcc: { slope: eb_u16(a2, 88), offset: eb_s16(a2, 90), unit: '0.1 mV' },
+			ddm_type: ord(a0, 92) ?? 0,
+			enhanced_options: ord(a0, 93) ?? 0,
+			sff8472_compliance: ord(a0, 94) ?? 0
 		}
 	};
 }
@@ -1855,7 +1856,7 @@ function eeprom_backup() {
 		},
 		identity: eb_identity(p.a0.data),
 		checks: { a0: eb_a0_checksum(p.a0.data), a2: eb_a2_checksum(p.a2.data) },
-		decoded: eb_decode_a2(p.a2.data),
+		decoded: eb_decode_a2(p.a0.data, p.a2.data),
 		restore_bytes: { a0: EB_A0_BYTES, a2: EB_A2_BYTES },
 		note: 'A2h bytes 96-255 hold live diagnostics written by the hardware and are not restored.'
 	};
@@ -1902,7 +1903,7 @@ function eeprom_restore_plan(text) {
 // write `data` to a fixed sysfs EEPROM node through dd: a private temp file (the data never reaches a shell word) and fixed argv
 function eb_write_chip(path, data, bytes, dir, tag) {
 	const f = dir + '/' + tag + '.bin';
-	const h = open(f, 'w', 0600);
+	const h = open(f, 'w', 0o600);
 	if (!h)
 		return { rc: -1 };
 	const w = h.write(data), c = h.close();

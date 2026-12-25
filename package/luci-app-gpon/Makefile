@@ -77,7 +77,7 @@ LUCI_DESCRIPTION:=ONU identity/VLAN/interoperability, optical calibration and mo
 	the Lantiq Falcon / MaxLinear PRX300 PON ONU stack, as a JavaScript LuCI app.
 # +gpon-stack-config pulls gpon-stack-bin and the kmods transitively (#325) on Falcon; on PRX300
 # all kernel drivers (sfp_i2c, pon_mbox, pon_eth) are built-in and omci-utils-ng provides omcid/omng.
-LUCI_DEPENDS:=+luci-base +TARGET_lantiq_falcon:gpon-stack-config +TARGET_lantiq_prx300:omci-utils-ng +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-math +ucode-mod-ubus +uclient-fetch
+LUCI_DEPENDS:=+luci-base +TARGET_lantiq_falcon:gpon-stack-config +TARGET_lantiq_prx300:omci-utils-ng +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-math +ucode-mod-digest +ucode-mod-ubus +uclient-fetch
 LUCI_PKGARCH:=all
 
 PKG_LICENSE:=Apache-2.0
