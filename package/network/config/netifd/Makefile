@@ -1,7 +1,9 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=netifd
-PKG_RELEASE:=2
+PKG_RELEASE:=5
+# the host's jshn, for scripts/netifd-proto-dump.sh
+PKG_BUILD_DEPENDS:=libubox/host
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL=$(PROJECT_GIT)/project/netifd.git
@@ -39,6 +41,12 @@ CMAKE_OPTIONS += \
 	-DLIBNL_LIBS=-lnl-tiny \
 	-DDEBUG=1
 
+# netifd's helpers of the shell handlers, for the packages that install one (scripts/netifd-proto-dump.sh)
+define Build/InstallDev
+	$(INSTALL_DIR) $(1)/usr/share/netifd
+	$(CP) $(PKG_BUILD_DIR)/scripts/utils.sh $(PKG_BUILD_DIR)/scripts/netifd-proto.sh $(1)/usr/share/netifd/
+endef
+
 define Package/netifd/install
 	$(INSTALL_DIR) $(1)/sbin
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/netifd $(1)/sbin/
@@ -48,6 +56,8 @@ define Package/netifd/install
 		$(PKG_BUILD_DIR)/scripts/utils.sh \
 		$(PKG_BUILD_DIR)/scripts/netifd-proto.sh \
 		$(1)/lib/netifd/
+	PATH="$(STAGING_DIR_HOST)/bin:$$$$PATH" $(SCRIPT_DIR)/netifd-proto-dump.sh $(1)/lib/netifd/proto/dhcp.sh $(PKG_BUILD_DIR)/scripts \
+		$(STAGING_DIR)/usr/share/libubox/jshn.sh > $(1)/lib/netifd/proto/dhcp.sh.dump
 endef
 
 $(eval $(call BuildPackage,netifd))

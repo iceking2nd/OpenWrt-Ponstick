@@ -8,7 +8,6 @@
 #include "co_cred.h"
 #include "co_knobs.h"
 #include "boot/cb.h"
-#include "../common/omng_flashbad.h"
 #include "../common/omng_lct.h"
 #include "base/base.h"
 #include "str/str.h"
@@ -24,11 +23,11 @@
 #include <stdio.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <unistd.h>
 #include <signal.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
-#include <sys/file.h>
 #include <dirent.h>
 #include "../common/omng_reboot.h"
 #include "../common/gpon_keys.h"
@@ -902,7 +901,7 @@ static void apply_mgmt_vlan(void)
 	co_fw_zones("mgmt", true);
 }
 
-/* ========================================================================== update / switch / asc / mod */
+/* ========================================================================== update / asc / mod */
 static struct co_goi g_goi_cur, g_goi_new;
 static u8 g_goi_arena[64 * 1024] __attribute__((aligned(8)));
 static char g_goival[16384];
@@ -1016,9 +1015,7 @@ static bool goi_import_pending(void)
 }
 
 /* the flash jobs' locks — `omng flash_map` (copy, layout change: src/flash_map/fm.h FM_LOCK_PATH) and `omng
- * flash_test` (ft.h FT_LOCK_PATH). A switch while one runs could commit a copy its job has not verified yet (the slot checker passes
- * once the firmware is written, before the settings and the verify), or a slot a test is erasing. Both taken for the switch's env
- * write (a job starting meanwhile finds them held and refuses as busy); -1 = one is held. */ /*@ W1039 (W1034 F5) */
+ * flash_test` (ft.h FT_LOCK_PATH). */
 static const char *const SWITCH_LOCKS[2] = { "/var/lock/omng_flash_map.lock", "/var/lock/omng_flash_test.lock" };
 static int switch_locks_take(int fds[2])
 {
@@ -1114,47 +1111,15 @@ static int cmd_switch_prx300(char cur_bank)
 
 static int cmd_switch_image(void)
 {
-	char mtd[4096];
-	co_dbg_exec("cat /proc/mtd | grep image | cut -c 31");
-	long n = io_read_file("/proc/mtd", mtd, sizeof mtd);
-	char c = n > 0 ? co_mtd_slot_char(mtd, (size_t)n) : 0;
-	if (!c || (c != '0' && c != '1')) {
-		char cmd[1024];
-		long cn = io_read_file("/proc/cmdline", cmd, sizeof cmd - 1);
-		if (cn > 0) {
-			cmd[cn] = 0;
-			if (strstr(cmd, "rootfsname=rootfsB")) return cmd_switch_prx300('B');
-			if (strstr(cmd, "rootfsname=rootfsA")) return cmd_switch_prx300('A');
-		}
-		if (!c) {
-			/* the single-slot layout (`omng flash_map layout --single`): one partition, both slot definitions name it */ /*@ W950 */
-			if (n > 0) co_log("switch: this module has one flash slot (the single-slot layout); nothing changed.");
-			return 0;
-		}
-		/* FIX F12: committed_image is 0 or 1 on this U-Boot */
-		co_log("switch: /proc/mtd names no image0/image1 slot; nothing changed.");
-		return 0;
+	char cmd[1024];
+	long cn = io_read_file("/proc/cmdline", cmd, sizeof cmd - 1);
+	if (cn > 0) {
+		cmd[cn] = 0;
+		if (strstr(cmd, "rootfsname=rootfsB")) return cmd_switch_prx300('B');
+		if (strstr(cmd, "rootfsname=rootfsA")) return cmd_switch_prx300('A');
 	}
-	int fds[2] = { -1, -1 };
-	if (switch_locks_take(fds)) {
-		co_log("switch: a flash job (a copy, a layout change or a flash test) is running; nothing changed.");
-		dprintf(2, "config_onu switch: a flash job is running; nothing changed\n");
-		for (int i = 0; i < 2; i++) if (fds[i] >= 0) close(fds[i]);
-		return 1;
-	}
-	/*@ W840 (TASKS #638): a slot a flash test RETIRED (env flash_bad, omng_flashbad.h) is never started again — stock2's switch
-	 * had no such state (DEVIATIONS §G "flash test and retired slots") */
-	if (omng_flash_bad_names(co_env_peek(OMNG_FLASH_BAD_VAR), c - '0')) {
-		co_log("switch: image%c was retired after a flash failure (flash_bad); nothing changed.", c);
-		close(fds[0]), close(fds[1]);
-		return 0;
-	}
-	char ci[2] = { c, 0 }, valid[20];
-	snprintf(valid, sizeof valid, "image%c_is_valid", c);
-	const char *names[3] = { "committed_image", valid, "next_active" }, *vals[3] = { ci, "1", ci };
-	co_env_set(names, vals, co_board()->env_next_active ? 3 : 2);      /* FIX F4: one write for the batch */
-	close(fds[0]), close(fds[1]);
-	return 0;
+	co_log("switch: PRX300 bank not identified in /proc/cmdline; nothing changed.");
+	return 2;
 }
 
 #if defined(__mips__)
@@ -1447,7 +1412,6 @@ static int cmd_prx_console(const char *sub)
 	return 1;
 }
 #endif
-
 static void cmd_switch_asc(void)
 {
 #if defined(__mips__)
@@ -3204,12 +3168,7 @@ static bool init_creds_stored(void)
 	return same;
 }
 
-/*@ W1457 UC: A RETIRED OPTION THAT IS SET IS SAID AT EVERY START — the migration table removes a retired option once, at the first
- * boot of an upgrade or after a restore; one set by hand later (old advice, a forum post: the Huawei-line testers' omci_iop_mask
- * of 2026-12-06) stayed in /etc/config/gpon and was ignored without a word. The table's own read-only mode says each one, with
- * the place its job lives now (files/gpon_config_migrate --report-retired: ONE table, nothing changed). Started detached: the
- * boot does not wait for it (one shell, one uci read per configuration); init reaps it. */
-static void report_retired(void)
+void co_report_retired(void)
 {
 #ifndef CONFIG_ONU_SANDBOX
 	static const char *const argv[] = { "/usr/libexec/omci-ng/gpon_config_migrate", "--report-retired", NULL };
@@ -3237,7 +3196,6 @@ static void cmd_init(void)
 	cmd_init_asc();
 	apply_mgmt_vlan();      /* reconcile network.mgmt at boot so a preset mgmt_vlan (or a lost interface) is restored */
 	intent_save();
-	report_retired();
 }
 
 /* what a start stores from the settings, and into them (the identity's and the credentials' other homes) */
@@ -3291,7 +3249,6 @@ static const char co_usage[] =
 	"                      one line per item of a list option;\n"
 	"                      prints one line per value the module would refuse (exit 1), nothing when all pass;\n"
 	"                      exit 2 = nothing checked (a line that is not KEY=VALUE, over 1024 lines or 128 KiB)\n"
-	"  switch              boot the other flash slot at the next reboot\n"
 	"  factoryreset        clear the GPON identity (serial number, PLOAM password, LOID, LOID password,\n"
 	"                      vendor id, equipment id, versions, the ONT model) from /etc/config/gpon, the EEPROM and the\n"
 	"                      U-Boot environment, and put the LCT address back to 192.168.1.1, no gateway, in\n"
@@ -3409,15 +3366,15 @@ int main(int argc, char **argv, char **envp)
 	if (sr >= 0) return sr;
 #endif
 	/* what the owner asks for has the environment's flash tried again, whatever failed earlier in this start (omng_env.h 8.) */
-	static const char *const OWNER[] = { "reload", "switch", "factoryreset", "uboot_set", "uboot_undo" };
+	static const char *const OWNER[] = { "reload", "factoryreset", "uboot_set", "uboot_undo" };
 	for (u32 i = 0; i < ARRAY_LEN(OWNER); i++) if (str_eq(c, OWNER[i])) omng_env_failed_forget();
 	if (str_eq(c, "load")) apply_env_to_uci();                    /* by hand: the env's credentials into the config */
 	else if (str_eq(c, "init")) { cmd_init(); return g_rc; }      /* 1 = the identity was refused */ /*@ #493 */
 	else if (str_eq(c, "reload")) { cmd_reload(); return g_rc; }
 	else if (str_eq(c, "update")) cmd_update_goi();
-	else if (str_eq(c, "switch")) return cmd_switch_image();       /* 1 = flash job, 2 = PRX300 bank error */ /*@ W1039 */
-	else if (str_eq(c, "factoryreset")) { cmd_factory_reset(); return g_rc; }   /* 1 = nothing changed */ /*@ W1036 */
-	else if (str_eq(c, "mac")) return cmd_mac(argc > 2 ? argv[2] : NULL);   /* the unit's MAC for the shell */ /*@ W908 */
+	else if (str_eq(c, "switch")) return cmd_switch_image();       /* 1 = flash job, 2 = PRX300 bank error */
+	else if (str_eq(c, "factoryreset")) { cmd_factory_reset(); return g_rc; }   /* 1 = nothing changed */
+	else if (str_eq(c, "mac")) return cmd_mac(argc > 2 ? argv[2] : NULL);   /* the unit's MAC for the shell */
 	else if (str_eq(c, "fw_zones")) return argc == 2 ? co_fw_zones(NULL, false) : (dprintf(2, "usage: config_onu fw_zones\n"), 2);
 	else if (str_eq(c, "fw_reach")) return cmd_fw_reach(argc, argv);   /* where ssh / the web are reachable from */ /*@ W1005 */
 	else if (str_eq(c, "mac_home"))                                /* N3: the MACs' one home (the migration table's row 10) */

@@ -1,7 +1,8 @@
 #!/bin/sh /etc/rc.common
 # Copyright (C) 2010 Jo-Philipp Wich
 
-START=50
+# right after rpcd (35), which every page asks: the web interface is what is waited for, before ssh, cron and the rest
+START=36
 
 USE_PROCD=1
 
@@ -133,9 +134,9 @@ start_instance()
 
 	config_get config "$cfg" config
 	if [ -z "$config" ]; then
-		mkdir -p /var/etc/uhttpd
+		[ -d /var/etc/uhttpd ] || mkdir -p /var/etc/uhttpd
 		httpdconf="/var/etc/uhttpd/httpd.${cfg}.conf"
-		rm -f ${httpdconf}
+		[ -e "${httpdconf}" ] && rm -f ${httpdconf}
 		config_list_foreach "$cfg" httpauth create_httpauth
 		if [ "$haveauth" = "1" ]; then
 			procd_append_param command -c ${httpdconf}
@@ -258,8 +259,7 @@ uhttpd_interfaces()
 			;;
 		esac
 	done
-	ips="$( echo "$ips" | sort -u )"
-	echo "$ips"
+	[ -z "$ips" ] || echo "$ips" | sort -u
 }
 
 resolve_iface()
@@ -298,7 +298,7 @@ service_triggers()
 	procd_add_reload_trigger "uhttpd"
 	procd_add_raw_trigger acme.renew 5000 /etc/init.d/uhttpd reload
 
-	config_load uhttpd
+	# (start_service, which runs first, has loaded /etc/config/uhttpd)
 	ips="$(config_foreach uhttpd_interfaces uhttpd)"
 	config_foreach uhttpd_vrf_trigger uhttpd
 	[ -z "$ips" ] && [ "$all" = 0 ] && return 0

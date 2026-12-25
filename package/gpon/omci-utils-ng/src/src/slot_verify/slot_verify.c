@@ -161,8 +161,7 @@ static void gather(void)
 	fl |= UENV_FORCE_BOOLEAN;
 #endif
 	if (!omng_uenv_open(&x, SV_ENV_CFG, SV_ENV_LOCK, fl, false, 10000, "slot_verify")) {
-		const char *c = uenv_getvar(&x.e, "committed_image");
-		F.committed = str_eq(c, "0") ? 0 : str_eq(c, "1") ? 1 : -1;
+		F.committed = omng_boot_slot(uenv_getvar(&x.e, "bootcmd"), uenv_getvar(&x.e, "committed_image"));
 		if (F.committed < 0) {
 			const char *cb = uenv_getvar(&x.e, "commit_bank");
 			if (!cb || !cb[0]) cb = uenv_getvar(&x.e, "active_bank");

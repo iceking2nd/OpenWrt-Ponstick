@@ -5,6 +5,7 @@
 'require ui';
 'require tools.pp_theme as ppt';
 'require tools.gpon as gpon';
+'require tools.pp_slotjob as ppj';
 
 /*
  * System → Backup / Flash Firmware, Peter-Pon's (TASKS #637 / #639; design port_scoping/omci_utils/DESIGN_FACTORY_RESET_FLASH_TOOLS.md
@@ -37,7 +38,7 @@ const callRestorePlan = rpc.declare({ object: 'luci.gpon', method: 'unit_env_res
 const callRestoreReport = rpc.declare({ object: 'luci.gpon', method: 'unit_env_restore_report' });
 const callSlot = rpc.declare({ object: 'luci.gpon', method: 'slot' });
 
-const OWN = { load: 1, render: 1, handleFirstboot: 1, handleRestore: 1 };
+const OWN = { load: 1, render: 1, handleFirstboot: 1, handleRestore: 1, handleSysupgrade: 1 };
 
 /* LuCI's flash view's prototype, loaded without letting its instance render itself (see the header) */
 let stockP = null;
@@ -151,7 +152,9 @@ function goReset(other, address) {
 		const d = r && r.unit_env_reset;
 		if (d && d.result === 'pending') {
 			gpon.dialog({ title: _('Resetting…'), body: E('p', { 'class': 'spinning' }, [
-				_('The module restarts, resets itself and comes back at %s in about 2 minutes.').format(address) ]) });
+				_('The module restarts, resets itself and comes back at %s in about 2 minutes.').format(address),
+				/* the reset module has a new certificate: a page opened over HTTPS may wait for it in vain */
+				location.protocol === 'https:' ? E('a', { 'href': 'http://' + address, 'style': 'display:block; margin-top:.6em' }, [ 'http://' + address ]) : '' ]) });
 			ui.awaitReconnect(address);
 			return;
 		}
@@ -239,6 +242,26 @@ return view.extend({
 		return resetDialog(false);
 	},
 
+	handleSysupgrade: function(storage_size, has_rootfs_data, ev) {
+		const self = this, b = ev.target;
+		/* LuCI's own flow with the reply of an upload already made: it asks ui.uploadFile once, first thing */
+		const stockFlow = function(reply) {
+			const up = ui.uploadFile;
+			ui.uploadFile = function() { return Promise.resolve(reply); };
+			try { return self.stock.handleSysupgrade.call(self, storage_size, has_rootfs_data, { target: b }); }
+			finally { ui.uploadFile = up; }
+		};
+		return ui.uploadFile('/tmp/firmware.bin', b.firstChild).then(function(reply) {
+			b.firstChild.data = _('Checking image…');
+			gpon.dialog({ title: _('Checking image…'), body: E('p', { 'class': 'spinning' }, [ _('Reading the uploaded image…') ]) });
+			return L.resolveDefault(ppj.callUpgradePlan(true, false), null).then(function(plan) {
+				return ppj.upgradeDialog({ plan: plan, over: function() { return stockFlow(reply); },
+					cancel: function() { return fs.remove('/tmp/firmware.bin'); }, left: function() { ppj.jobNotice(self.jobBox); } });
+			}).then(function(asked) { return asked === false ? stockFlow(reply) : asked; });
+		}).catch(function(e) { ui.addNotification(null, E('p', {}, [ e.message ])); })
+			.finally(function() { b.firstChild.data = _('Flash image...'); });
+	},
+
 	handleRestore: function(ev) {
 		if (this.isPrx)
 			return this.stock.handleRestore.call(this, ev);
@@ -269,7 +292,7 @@ return view.extend({
 
 	render: function(data) {
 		const self = this;
-		const top = E('div', { 'class': 'ppfl-top' });
+		const top = E('div', { 'class': 'ppfl-top' }), job = this.jobBox = E('div', {});
 		if (this.isPrx) {
 			const s = this.slotInfo || {};
 			const cur = (s.current === 'bankA') ? 'Bank A' : (s.current === 'bankB' ? 'Bank B' : (s.current || '?'));
@@ -283,6 +306,7 @@ return view.extend({
 			]);
 		}
 		else {
+			ppj.jobNotice(job);
 			Promise.all([ L.resolveDefault(callResetPlan(false), null), L.resolveDefault(callRestoreReport(), null) ]).then(function(x) {
 				const kids = [];
 				const p = x[0] && x[0].plan && x[0].plan.unit_env_reset, last = x[0] && x[0].last && x[0].last.unit_env_reset;
@@ -291,12 +315,11 @@ return view.extend({
 					kids.push(gpon.notice(failed ? 'err' : 'warn', [
 						E('p', {}, [ failed ? _('A reset to defaults is pending and could not finish: %s').format(last.refused ? resetRefusal(last.refused)
 							: _('the boot loader settings could not be written'))
-							: _('A reset to defaults is pending: it runs at the next start of the module.') ]),
+							: _('A reset to defaults is pending: it runs at the next boot of the module.') ]),
 						(failed && !last.refused && last.env_write) ? detail(last.env_write.why) : '',
 						E('div', {}, [ btn(_('Cancel the reset'), function() { cancelReset(); }, 'cbi-button-negative') ]) ], { title: _('Reset to defaults') }));
 				}
 				kids.push(restoreReportNode(x[1]));
-				/* TASKS #671: the flash images, the full backup and which image starts are GPON › Flash — one line, the user 2026-10-28 */
 				kids.push(E('p', {}, [ _('A full backup of the flash, the two firmware images and which one starts:'), ' ',
 					E('a', { 'href': L.url('admin/gpon/flash') }, [ _('GPON › Flash') ]) ]));
 				ppt.content(top, kids);
@@ -310,8 +333,7 @@ return view.extend({
 			else
 				node.insertBefore(top, node.firstChild);
 			if (!self.isPrx) {
-				/* r659 nosy pass: LuCI's Restore description says the reset is "only possible with squashfs images"; this image is EROFS
-				   and the reset is ours (the dialog above) — the element showing LuCI's sentence, in the page's language, says so */
+				top.parentNode.insertBefore(job, top);
 				/* looked up through an alias on purpose: i18n-scan must not copy LuCI's msgid into our catalogue — a second translation of
 				   it would make the lookup depend on which catalogue LuCI loads first (po_work's one-translation rule), and this match
 				   needs exactly the text LuCI's own view shows */

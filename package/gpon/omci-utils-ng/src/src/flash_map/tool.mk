@@ -20,9 +20,7 @@
 .DEFAULT_GOAL := all
 
 FM_DIR  := src/flash_map
-# the applet's files — the ONE list (W917): omng links it; co_uboot.c (the U-Boot templates, the validator, the slot checker)
-# is OMNG_SHARED
-OMNG_SRC_flash_map := $(FM_DIR)/flash_map.c $(FM_DIR)/fm_core.c
+OMNG_SRC_flash_map := $(FM_DIR)/flash_map.c $(FM_DIR)/fm_core.c $(FM_DIR)/fm_models.c
 OMNG_FL_flash_map  := -DFLASH_MAP_MTD_WRITE=1
 FM_INC  := -I$(FM_DIR) -Isrc/config_onu -Isrc/flash_health -Isrc/common
 FM_WORK ?= $(abspath $(SCRATCH))/flash_map

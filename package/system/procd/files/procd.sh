@@ -47,9 +47,30 @@
 PROCD_RELOAD_DELAY=1000
 _PROCD_SERVICE=
 
+# the name of $initscript in /etc/init.d -> _PROCD_SCRIPT_NAME. Every start asks several times: a link of /etc/rc.d that
+# leads to the script its own name says needs no program, and the answer is kept
+_procd_script_name() {
+	local link
+
+	[ -n "$initscript" ] && [ "$initscript" = "$_PROCD_SCRIPT_OF" ] && return
+	case "$initscript" in
+	*/rc.d/[SK][0-9][0-9]?*)
+		link="${initscript##*/}"
+		link="${initscript%/rc.d/*}/init.d/${link#???}"
+		[ "$initscript" -ef "$link" ] || link="$(readlink "$initscript")"
+		;;
+	*)
+		[ -L "$initscript" ] && link="$(readlink "$initscript")"
+		;;
+	esac
+	link="${link:-$initscript}"
+	_PROCD_SCRIPT_OF="$initscript"
+	_PROCD_SCRIPT_NAME="${link##*/}"
+}
+
 procd_lock() {
-	local basescript=$(readlink "$initscript")
-	local service_name; if type __rc_basename >/dev/null 2>&1; then __rc_basename ${basescript:-$initscript} || true; service_name="$__rc_bn"; else service_name="$(basename ${basescript:-$initscript})"; fi
+	_procd_script_name
+	local service_name="$_PROCD_SCRIPT_NAME"
 
 	if { true >&1000; } 2>/dev/null; then flock -n 1000 &> /dev/null; else false; fi
 	if [ "$?" != "0" ]; then
@@ -303,8 +324,8 @@ _procd_add_interface_trigger() {
 }
 
 _procd_add_reload_interface_trigger() {
-	local script=$(readlink "$initscript")
-	local name; if type __rc_basename >/dev/null 2>&1; then __rc_basename ${script:-$initscript} || true; name="$__rc_bn"; else name=$(basename ${script:-$initscript}); fi
+	_procd_script_name
+	local name="$_PROCD_SCRIPT_NAME"
 
 	_procd_open_trigger
 	_procd_add_interface_trigger "interface.*" $1 /etc/init.d/$name reload
@@ -333,8 +354,8 @@ _procd_add_data_trigger() {
 }
 
 _procd_add_reload_data_trigger() {
-	local script=$(readlink "$initscript")
-	local name; if type __rc_basename >/dev/null 2>&1; then __rc_basename ${script:-$initscript} || true; name="$__rc_bn"; else name=$(basename ${script:-$initscript}); fi
+	_procd_script_name
+	local name="$_PROCD_SCRIPT_NAME"
 
 	_procd_open_trigger
 	for t in "$@"; do
@@ -404,8 +425,8 @@ _procd_add_action_mount_trigger() {
 	shift
 	local mountpoints="$(procd_get_mountpoints "$@")"
 	[ "${mountpoints//[[:space:]]}" ] || return 0
-	local script=$(readlink "$initscript")
-	local name; if type __rc_basename >/dev/null 2>&1; then __rc_basename ${script:-$initscript} || true; name="$__rc_bn"; else name=$(basename ${script:-$initscript}); fi
+	_procd_script_name
+	local name="$_PROCD_SCRIPT_NAME"
 
 	_procd_open_trigger
 	_procd_add_mount_trigger mount.add $action "$mountpoints"
@@ -503,8 +524,8 @@ _procd_add_raw_trigger() {
 }
 
 _procd_add_reload_trigger() {
-	local script=$(readlink "$initscript")
-	local name; if type __rc_basename >/dev/null 2>&1; then __rc_basename ${script:-$initscript} || true; name="$__rc_bn"; else name=$(basename ${script:-$initscript}); fi
+	_procd_script_name
+	local name="$_PROCD_SCRIPT_NAME"
 	local file
 
 	_procd_open_trigger
@@ -514,10 +535,10 @@ _procd_add_reload_trigger() {
 	_procd_close_trigger
 }
 
+# procd would keep a service's option types for whoever asks `ubus call service validate`: nothing in this firmware does,
+# and each costs its start a program. A script checks its own settings with uci_validate_section as before
 _procd_add_validation() {
-	_procd_open_validate
-	$@
-	_procd_close_validate
+	return 0
 }
 
 _procd_append_param() {
@@ -543,15 +564,30 @@ _procd_append_param() {
 	json_select ..
 }
 
+# does /etc/config/system (or a change to it not committed yet) name a respawn option at all? Read by the shell: three programs
+# asked for it at every service's start
+_procd_respawn_set() {
+	local line
+
+	[ -s /tmp/.uci/system ] && return 0
+	while read -r line || [ -n "$line" ]; do
+		case "$line" in *respawn_*) return 0 ;; esac
+	done 2>/dev/null < "${UCI_CONFIG_DIR:-/etc/config}/system"
+	return 1
+}
+
 _procd_close_instance() {
 	local respawn_vals
 	_json_no_warning=1
 	if json_select respawn ; then
 		json_get_values respawn_vals
 		if [ -z "$respawn_vals" ]; then
-			local respawn_threshold=$(uci_get system.@service[0].respawn_threshold)
-			local respawn_timeout=$(uci_get system.@service[0].respawn_timeout)
-			local respawn_retry=$(uci_get system.@service[0].respawn_retry)
+			local respawn_threshold respawn_timeout respawn_retry
+			if _procd_respawn_set; then
+				respawn_threshold=$(uci_get system.@service[0].respawn_threshold)
+				respawn_timeout=$(uci_get system.@service[0].respawn_timeout)
+				respawn_retry=$(uci_get system.@service[0].respawn_retry)
+			fi
 			_procd_add_array_data ${respawn_threshold:-3600} ${respawn_timeout:-5} ${respawn_retry:-5}
 		fi
 		json_select ..

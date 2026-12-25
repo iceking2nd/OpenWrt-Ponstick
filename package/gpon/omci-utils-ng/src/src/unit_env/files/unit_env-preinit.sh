@@ -16,6 +16,7 @@
 # ("unit_env:") and in /var/run/omci-ng/unit_env_reset.json.
 
 unit_env_reset_preinit() {
+	[ -z "$no_boot_job" ] || return 0      # 78_boot_jobs
 	/usr/sbin/omng unit_env reset --preinit
 	return 0
 }

@@ -21,6 +21,7 @@
 # log ("flash_map:").
 
 flash_map_preinit() {
+	[ -z "$no_boot_job" ] || return 0      # 78_boot_jobs
 	/usr/sbin/omng flash_map preinit
 	return 0
 }
