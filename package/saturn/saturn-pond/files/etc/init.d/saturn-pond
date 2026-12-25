@@ -97,8 +97,8 @@ apply_uci_native() {
 		reg="$pw"
 		[ -n "$reg" ] || reg="$loid"
 
-		printf '%s' "$sn" > "$sys/serial" 2>/dev/null
-		[ -n "$reg" ] && printf '%s' "$reg" > "$sys/reg_id" 2>/dev/null
+		printf '%s\n' "$sn" > "$sys/serial" 2>/dev/null
+		printf '%s\n' "$reg" > "$sys/reg_id" 2>/dev/null
 	fi
 	mname=$(mode_num_to_sysfs "$m")
 	printf '%s' "$mname" > "$sys/mode" || return 1

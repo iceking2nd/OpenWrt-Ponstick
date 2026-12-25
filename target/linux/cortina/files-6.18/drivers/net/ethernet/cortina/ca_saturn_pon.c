@@ -205,8 +205,10 @@ static void saturn_pdc_puc_init(struct saturn_pon *p, enum saturn_pon_mode mode)
 
 	if (!is_epon) {
 		/* PUC US OMCI HEADER_A override: en=1, tcont_grp=15 (VOQ 120..127), cos=7, gemid=6 */
-		pon_wr(p, PUC_US_OMCI_HDR_A_CFG, BIT(31) | (15U << 16) | (7U << 8) | 6U);
-		pon_wr(p, PUC_US_OMCI_HP_HDR_A, (15U << 16) | (7U << 8) | 7U);
+		pon_wr(p, PUC_US_OMCI_HDR_A_CFG,
+		       BIT(31) | (15U << 16) | (7U << 8) | SATURN_OMCI_US_GEM_IDX);
+		pon_wr(p, PUC_US_OMCI_HP_HDR_A,
+		       (15U << 16) | (7U << 8) | SATURN_OMCI_HP_GEM_IDX);
 
 		val = pon_rd(p, PUC_BTC_CFG) & ~0xf800113fU;
 		if (mode == SATURN_PON_MODE_GPON)
@@ -495,6 +497,7 @@ static int saturn_pon_set_mode(struct saturn_pon *p, enum saturn_pon_mode mode)
 	p->onu_state = 0;
 	p->onu_id = 0xffff;
 	p->eqd = 0;
+	p->usbg_omci_reg = 0;
 	p->llid_reg_mask = 0;
 	memset(p->tconts, 0, sizeof(p->tconts));
 	memset(p->gems, 0, sizeof(p->gems));

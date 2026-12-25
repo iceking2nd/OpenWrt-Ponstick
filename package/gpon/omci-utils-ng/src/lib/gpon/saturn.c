@@ -747,7 +747,7 @@ int saturn_lan_status(bool *up, u32 *speed_mbps)
 	return 0;
 }
 
-/* Native slot zero is the OMCC. The legacy SDK has a larger table. */
+/* Native slot 0 is DS OMCI; slots 6 & 7 are PUC US OMCI / HP-OMCI. */
 static int saturn_gem_limit(void)
 {
 	return g_sat_native ? g_native_gem_slots : 256;
@@ -755,12 +755,18 @@ static int saturn_gem_limit(void)
 
 static int saturn_gem_alloc_slot(u32 gid)
 {
-	for (int i = 1; i < saturn_gem_limit(); i++)
+	for (int i = 1; i < saturn_gem_limit(); i++) {
+		if (g_sat_native && (i == 6 || i == 7))
+			continue;
 		if (g_sat_gems[i].used && g_sat_gems[i].gem_id == gid)
 			return i;
-	for (int i = 1; i < saturn_gem_limit(); i++)
+	}
+	for (int i = 1; i < saturn_gem_limit(); i++) {
+		if (g_sat_native && (i == 6 || i == 7))
+			continue;
 		if (!g_sat_gems[i].used)
 			return i;
+	}
 	return -1;
 }
 

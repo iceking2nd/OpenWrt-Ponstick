@@ -105,6 +105,9 @@ static int gpon_set_gem(struct saturn_pon *p, u8 idx, u16 gem_id,
 
 	if (idx >= 64)
 		return -EINVAL;
+	/* Slots 6 & 7 are reserved for PUC upstream OMCI / HP-OMCI */
+	if (idx == SATURN_OMCI_US_GEM_IDX || idx == SATURN_OMCI_HP_GEM_IDX)
+		return -EBUSY;
 
 	/* 1. Downstream GEM port table (0xb4036134/6138, indexed by gem_id << 16) */
 	pon_wr(p, GPON_DS_GEM_ACCESS, BIT(31) | ((u32)(gem_id & 0xfffU) << 16));

@@ -71,6 +71,8 @@ enum saturn_pon_mode {
 #define PDC_MAP_MEM_DATA1	0x9028	/* cos[2:0] | ldpid[8:3] | lspid[14:9] | fe_bypass[15] */
 
 #define SATURN_WAN_LSPID	0x18
+#define SATURN_OMCI_US_GEM_IDX	6
+#define SATURN_OMCI_HP_GEM_IDX	7
 #define SATURN_MAX_TCONTS	32
 #define SATURN_MAX_GEMS		128
 #define SATURN_MAX_LLIDS	32
@@ -147,6 +149,7 @@ struct saturn_pon {
 	bool omci_ik_valid;
 	u16 onu_id;
 	u32 eqd;
+	u32 usbg_omci_reg;	/* Read-back of XGPN_USBG_XGEM[6] (US OMCI slot) */
 	u8 onu_state;		/* 0=O1/UNREG, 1=O2-3, 2=O4, 3=O5, 4=O6, 5=O7 */
 	u32 llid_reg_mask;	/* EPON registered LLID bitmask (bits 0..31) */
 	u16 llid_val[SATURN_MAX_LLIDS];

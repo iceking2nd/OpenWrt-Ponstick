@@ -410,13 +410,73 @@ static int xgpon_set_tcont(struct saturn_pon *p, u8 idx, u16 alloc_id,
 	return 0;
 }
 
+static int xgpon_write_usbg_xgem(struct saturn_pon *p, u8 idx, u16 gem_id,
+				 bool valid, bool aes, u32 *out_val)
+{
+	u32 us_val;
+
+	pon_wr(p, XGPN_USBG_XGEM_ACCESS, BIT(31) | idx);
+	if (xgpon_poll_indirect(p, XGPN_USBG_XGEM_ACCESS))
+		return -ETIMEDOUT;
+
+	us_val = pon_rd(p, XGPN_USBG_XGEM_DATA);
+	us_val &= ~(0xffffU | BIT(16) | BIT(17) | BIT(18));
+	us_val |= (gem_id & 0xffffU);
+	if (valid)
+		us_val |= BIT(16);
+	if (aes)
+		us_val |= BIT(18) | BIT(17);
+
+	pon_wr(p, XGPN_USBG_XGEM_DATA, us_val);
+	pon_wr(p, XGPN_USBG_XGEM_ACCESS, BIT(31) | BIT(30) | idx);
+	if (xgpon_poll_indirect(p, XGPN_USBG_XGEM_ACCESS))
+		return -ETIMEDOUT;
+
+	if (out_val) {
+		pon_wr(p, XGPN_USBG_XGEM_ACCESS, BIT(31) | idx);
+		if (!xgpon_poll_indirect(p, XGPN_USBG_XGEM_ACCESS))
+			*out_val = pon_rd(p, XGPN_USBG_XGEM_DATA);
+		else
+			*out_val = us_val;
+	}
+	return 0;
+}
+
+/*
+ * Program OMCI downstream XGEM[0] and upstream USBG XGEM[6].
+ * PUC_US_OMCI_HDR_A_CFG (0x8128) routes every upstream OMCI packet (0xfff1)
+ * to USBG XGEM index 6. Hardware ACTP populates BWMP T-CONT 0 and DSFP
+ * XGEM[0], but does NOT populate USBG XGEM[6] — verified against Saturn
+ * ca-ne.ko (ploam_ngpon2_proc_assign_onuid & __xgpn_active_deactive_proc).
+ */
+static void xgpon_sync_omci_xgem(struct saturn_pon *p, u16 onu_id)
+{
+	u32 ds_val = (onu_id & 0xffffU) | BIT(17);
+	u32 us_val = 0;
+
+	pon_wr(p, XGPN_DSFP_XGEM_BASE, ds_val);
+	if (xgpon_write_usbg_xgem(p, SATURN_OMCI_US_GEM_IDX, onu_id, true, false,
+				  &us_val) == 0)
+		p->usbg_omci_reg = us_val;
+
+	p->gems[0].valid = true;
+	p->gems[0].gem_id = onu_id;
+	p->gems[0].tcont_idx = 0;
+	p->gems[0].mc = false;
+	p->gems[0].aes = false;
+}
+
 static int xgpon_set_gem(struct saturn_pon *p, u8 idx, u16 gem_id,
 			 u8 tcont_idx, bool valid, bool mc, bool aes)
 {
-	u32 ds_val, us_val;
+	u32 ds_val;
+	int ret;
 
 	if (idx >= SATURN_MAX_GEMS)
 		return -EINVAL;
+	/* Slots 6 & 7 are reserved for PUC upstream OMCI / HP-OMCI */
+	if (idx == SATURN_OMCI_US_GEM_IDX || idx == SATURN_OMCI_HP_GEM_IDX)
+		return -EBUSY;
 
 	/*
 	 * 1. Downstream XGEM table (0xb403412c + idx*4):
@@ -432,22 +492,9 @@ static int xgpon_set_gem(struct saturn_pon *p, u8 idx, u16 gem_id,
 	 *    bits[15:0]=gem_id, BIT(16)=valid, BIT(17)=aes_mode, BIT(18)=aes_en.
 	 */
 	if (!mc) {
-		pon_wr(p, XGPN_USBG_XGEM_ACCESS, BIT(31) | idx);
-		if (xgpon_poll_indirect(p, XGPN_USBG_XGEM_ACCESS))
-			return -ETIMEDOUT;
-
-		us_val = pon_rd(p, XGPN_USBG_XGEM_DATA);
-		us_val &= ~(0xffffU | BIT(16) | BIT(17) | BIT(18));
-		us_val |= (gem_id & 0xffffU);
-		if (valid)
-			us_val |= BIT(16);
-		if (aes)
-			us_val |= BIT(18) | BIT(17);
-
-		pon_wr(p, XGPN_USBG_XGEM_DATA, us_val);
-		pon_wr(p, XGPN_USBG_XGEM_ACCESS, BIT(31) | BIT(30) | idx);
-		if (xgpon_poll_indirect(p, XGPN_USBG_XGEM_ACCESS))
-			return -ETIMEDOUT;
+		ret = xgpon_write_usbg_xgem(p, idx, gem_id, valid, aes, NULL);
+		if (ret)
+			return ret;
 	}
 
 	/* 3. PDC mapping: idx 0 (OMCI) -> CPU0 (0x10, cos=0) fe_bypass=1; data -> Port 6 */
@@ -470,6 +517,7 @@ static void xgpon_refresh_state(struct saturn_pon *p)
 {
 	u32 actp_sts = pon_rd(p, XGPN_ACTP_STATUS);
 	u32 eqd_reg = pon_rd(p, XGPN_BWMP_EQD_STS);
+	u8 prev_state = p->onu_state;
 	u8 new_state = actp_sts & 0x7U;
 	u16 new_onu_id = 0xffff;
 
@@ -499,6 +547,16 @@ static void xgpon_refresh_state(struct saturn_pon *p)
 	p->onu_state = new_state;
 	p->onu_id = new_onu_id;
 	p->eqd = eqd_reg & 0xffffffU;
+
+	if ((new_state == 2 || new_state == 3) && new_onu_id < 0x3ffU) {
+		if (!p->gems[0].valid || p->gems[0].gem_id != new_onu_id ||
+		    (new_state == 3 && prev_state != 3))
+			xgpon_sync_omci_xgem(p, new_onu_id);
+	} else if (new_state < 2 || new_onu_id >= 0x3ffU) {
+		p->gems[0].valid = false;
+		p->gems[0].gem_id = 0xffff;
+		p->usbg_omci_reg = 0;
+	}
 }
 
 static int xgpon_init(struct saturn_pon *p, enum saturn_pon_mode mode)
@@ -650,14 +708,11 @@ static void xgpon_irq(struct saturn_pon *p)
 				     "saturn-pon: XG-PON state %u -> %u (onu_id=%u eqd=%u actp_chg=0x%08x)\n",
 				     prev_state, p->onu_state, p->onu_id, p->eqd, actp_chg);
 
-		/* Sync OMCI shadow on O5 entry (HW ACTP already populates T-CONT0/XGEM0) */
-		if (p->onu_state == 3 && p->onu_id < 0x3ffU) {
-			p->gems[0].valid = true;
-			p->gems[0].gem_id = p->onu_id;
-			p->gems[0].tcont_idx = 0;
-			p->gems[0].mc = false;
-			p->gems[0].aes = false;
-		}
+		if (p->onu_state == 3 && p->onu_id < 0x3ffU)
+			dev_info_ratelimited(p->parent_dev,
+					     "saturn-pon: XG-PON OMCI XGEM bound (onu_id=%u dsfp0=0x%08x usbg6=0x%08x)\n",
+					     p->onu_id, pon_rd(p, XGPN_DSFP_XGEM_BASE),
+					     p->usbg_omci_reg);
 	}
 
 	pon_wr(p, XGPN_TOP_INT_ENABLE, top_en);
@@ -668,7 +723,7 @@ static int xgpon_dump_regs(struct saturn_pon *p, char *buf, size_t max_len)
 	return scnprintf(buf, max_len,
 		"XGPN: glb=0x%08x usbg=0x%08x top_sts=0x%08x actp_ctrl=0x%08x actp_sts=0x%08x\n"
 		"      onu_id=%u eqd=0x%08x vid=0x%08x vssn=0x%08x ploam_sts=0x%08x\n"
-		"      dsfp_xgem0=0x%08x pon_tag=%*phN (%s) omci_ik=%s\n",
+		"      dsfp_xgem0=0x%08x usbg_xgem6=0x%08x pon_tag=%*phN (%s) omci_ik=%s\n",
 		pon_rd(p, XGPN_GLB_CTRL),
 		pon_rd(p, XGPN_USBG_GLB_CTRL),
 		pon_rd(p, XGPN_TOP_INT_STATUS),
@@ -680,6 +735,7 @@ static int xgpon_dump_regs(struct saturn_pon *p, char *buf, size_t max_len)
 		pon_rd(p, XGPN_PLOAM_VSSN),
 		pon_rd(p, XGPN_PLOAM_INT_STATUS),
 		pon_rd(p, XGPN_DSFP_XGEM_BASE),
+		p->usbg_omci_reg,
 		8, p->pon_tag, p->pon_tag_valid ? "valid" : "none",
 		p->omci_ik_valid ? "ready" : "none");
 }
