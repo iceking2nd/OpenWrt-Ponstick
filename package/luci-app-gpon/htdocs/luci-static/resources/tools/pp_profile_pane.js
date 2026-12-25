@@ -70,6 +70,24 @@ const PROFILE_OPTS = {
 const callProfileSchema = rpc.declare({ object: 'luci.gpon', method: 'profile_schema' });
 const callProfileDocGet = rpc.declare({ object: 'luci.gpon', method: 'profile_doc_get', params: [ 'name' ] });
 const callProfileDocPut = rpc.declare({ object: 'luci.gpon', method: 'profile_doc_put', params: [ 'name', 'doc', 'dry_run' ] });
+/* luci.gpon profile_schema with its two documents parsed (the module sends schema_doc and layouts_doc as text) -> Promise({ ok,
+ * schema, layouts, model, unit_cells, error } | null) */
+function schemaGet() {
+	return L.resolveDefault(callProfileSchema(), null).then(function(a) {
+		if (!a || a.ok !== true)
+			return a ? { ok: false, error: a.error } : null;
+		try {
+			const sc = (typeof a.schema_doc === 'string') ? JSON.parse(a.schema_doc) : a.schema;
+			const lo = (typeof a.layouts_doc === 'string') ? JSON.parse(a.layouts_doc) : a.layouts;
+			if (!sc || typeof sc !== 'object')
+				return { ok: false, error: _('The editor\'s schema cannot be read.') };
+			return { ok: true, schema: sc, layouts: lo || {}, model: a.model,
+				unit_cells: a.unit_cells, error: null };
+		} catch (e) {
+			return { ok: false, error: _('The editor\'s schema cannot be read.') };
+		}
+	});
+}
 /* door 1 compares a file of the original ONT with what the module presents (the MIB page's call: the model in force's MIB) */
 const callMibGet = rpc.declare({ object: 'luci.gpon', method: 'mib_get', params: [ 'share', 'format', 'known_key' ] });
 const callAgentConfirm = rpc.declare({ object: 'omci.agent', method: 'confirm', params: [ 'args' ] });
@@ -644,7 +662,7 @@ const VIEW_SPEC = {
 		this.doc = { from: o.from, label: o.label || '', create: !!o.create, loading: true, error: null };
 		this.drawProfiles();
 		this.drawRows();
-		const schema = this.schemaAns ? Promise.resolve(this.schemaAns) : L.resolveDefault(callProfileSchema(), null);
+		const schema = this.schemaAns ? Promise.resolve(this.schemaAns) : schemaGet();
 		const get = o.from ? L.resolveDefault(callProfileDocGet(o.from), null) : Promise.resolve(null);
 		return Promise.all([ schema, get ]).then(function(r) {
 			if (seq !== self.docSeq || !self.doc)
@@ -1513,7 +1531,7 @@ const VIEW_SPEC = {
 		const first = this.running ? this.refreshPreview(true) : Promise.resolve();
 		Promise.resolve(first).then(function() { window.setTimeout(function() { self.fromHash(); }, 0); });
 		/* the editor's schema after the page (the words "From this line" answers with; the editor reads it again only if this failed) */
-		L.resolveDefault(callProfileSchema(), null).then(function(sc) {
+		schemaGet().then(function(sc) {
 			if (sc && sc.ok === true) {
 				self.schemaAns = self.schemaAns || sc;
 				self.drawLine();
