@@ -2652,7 +2652,7 @@ enum { CR_NONE, CR_SET, CR_CLEAR };
 struct crstep {
 	int kind, idx;
 	const char *key, *name, *envname;
-	u8 field[24];
+	u8 field[CO_PLOAM_LEN];
 	char text[CO_V];
 	bool tail;                                   /* PLOAM password: a non-zero byte after a 0x00 (-X, hex) */
 };
@@ -3022,16 +3022,17 @@ static int host_field(u32 b, const u8 *img, char *v, size_t cap)
 		}
 	} else if (b == SFP_ID_PLOAM) {
 		if (img[232] == 2) {
-			u8 cb[CO_PLOAM_LEN], zero[CO_PLOAM_LEN] = { 0 };
+			u8 cb[CO_PLOAM_LEN], imgpw[CO_PLOAM_LEN] = { 0 }, zero[CO_PLOAM_LEN] = { 0 };
+			memcpy(imgpw, img + 191, 10);
 			co_uci_get_raw("gpon.onu.ploam_password", raw, sizeof raw);
 			co_uci_get("gpon.onu.ploam_password_fmt", fmt, sizeof fmt);
 			int c = co_ploam_bytes(fmt, raw, cb);
-			bool same = c == CO_PW_SET ? !memcmp(cb, img + 191, CO_PLOAM_LEN)
-						   : c == CO_PW_EMPTY && !memcmp(zero, img + 191, CO_PLOAM_LEN);
+			bool same = c == CO_PW_SET ? !memcmp(cb, imgpw, CO_PLOAM_LEN)
+						   : c == CO_PW_EMPTY && !memcmp(zero, imgpw, CO_PLOAM_LEN);
 			explicit_bzero(cb, sizeof cb);
 			r = same ? 0 : 1;
 			if (r) {
-				bool hex = co_ploam_notation(img + 191, v, cap) == 1;
+				bool hex = co_ploam_notation(imgpw, v, cap) == 1;
 				if (!v[0]) {
 					co_uci_delete("gpon.onu.ploam_password");
 					co_uci_delete("gpon.onu.ploam_password_fmt");
@@ -3041,6 +3042,7 @@ static int host_field(u32 b, const u8 *img, char *v, size_t cap)
 					else co_uci_delete("gpon.onu.ploam_password_fmt");
 				}
 			}
+			explicit_bzero(imgpw, sizeof imgpw);
 		}
 	} else if (b == SFP_ID_LOID || b == SFP_ID_LPWD) {
 		int i = b == SFP_ID_LPWD;
@@ -3151,7 +3153,7 @@ static bool init_creds_stored(void)
 			int r = co_ploam_bytes(f11, v[i], pw);
 			if (r == CO_PW_EMPTY) continue;
 			if (r < 0) { bad = true; break; }      /* apply_ploam_password says why */
-			memcpy(want + f->off, pw, CO_PLOAM_LEN);
+			memcpy(want + f->off, pw, f->len);
 		} else {
 			co_uci_get(key[i], v[i], sizeof v[i]);
 			if (!v[i][0]) continue;
@@ -3300,7 +3302,7 @@ static int cmd_hw_cred(void)
 	u8 sn[8], reg[36], mode = 0;
 	if (prx300_cred_hw_read(sn, reg, &mode) != 0)
 		return 1;
-	char sn_s[20], pw_s[64], pw_hex[24];
+	char sn_s[20], pw_s[96], pw_hex[80];
 	bool ascii_ven = true;
 	for (int i = 0; i < 4; i++) {
 		if (!((sn[i] >= 'A' && sn[i] <= 'Z') || (sn[i] >= '0' && sn[i] <= '9')))
@@ -3312,12 +3314,14 @@ static int cmd_hw_cred(void)
 	else
 		snprintf(sn_s, sizeof sn_s, "%02X%02X%02X%02X%02X%02X%02X%02X",
 			 sn[0], sn[1], sn[2], sn[3], sn[4], sn[5], sn[6], sn[7]);
-	snprintf(pw_hex, sizeof pw_hex, "%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
-		 reg[0], reg[1], reg[2], reg[3], reg[4],
-		 reg[5], reg[6], reg[7], reg[8], reg[9]);
+	u32 plen = (mode == 1u) ? 10u : (u32)CO_PLOAM_LEN;
+	size_t hn = 0;
+	for (u32 i = 0; i < plen && hn + 2 < sizeof pw_hex; i++)
+		hn += (size_t)snprintf(pw_hex + hn, sizeof pw_hex - hn, "%02x", reg[i]);
+	pw_hex[hn] = 0;
 	int fmt = co_ploam_notation(reg, pw_s, sizeof pw_s);
 	const char *mstr = mode == 1u ? "gpon" : mode == 2u ? "xgpon" : "xgspon";
-	char out[256];
+	char out[384];
 	size_t n = (size_t)snprintf(out, sizeof out,
 				    "{\"source\":\"pon_fw\",\"mode\":\"%s\",\"sn\":\"%s\",\"pw_hex\":\"%s\",",
 				    mstr, sn_s, pw_hex);

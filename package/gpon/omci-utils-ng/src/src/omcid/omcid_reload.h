@@ -42,13 +42,13 @@ struct omcid_cred {
 	bool asked;                  /* the caller asked (ubus reload {"credentials": true}) */
 	bool sn, pw;                 /* differs from the driver: to be set */
 	bool sn_form, pw_form;       /* the next boot's value has a certain driver form (else left to the boot) */
-	u8   snb[8], pwb[10];
+	u8   snb[8], pwb[36];
 	u8   outcome;                /* OMCID_CRED_* */
 };
 #define OMCID_IOC_GTC_SN_SET   0x80080313u   /* gtc_func_tbl nr 19 gtc_serial_number_set, 8 B in (7.5.1 abi; config_onu.c) */
 #define OMCID_IOC_GTC_SN_GET   0x40080314u   /* nr 20 gtc_serial_number_get, 8 B out */
-#define OMCID_IOC_GTC_PW_SET   0x800a0315u   /* nr 21 gtc_password_set, 10 B in */
-#define OMCID_IOC_GTC_PW_GET   0x400a0316u   /* nr 22 gtc_password_get, 10 B out */
+#define OMCID_IOC_GTC_PW_SET   0x80240315u   /* nr 21 gtc_password_set, 36 B in (XG-PON/XGS-PON Registration ID) */
+#define OMCID_IOC_GTC_PW_GET   0x40240316u   /* nr 22 gtc_password_get, 36 B out (XG-PON/XGS-PON Registration ID) */
 #define OMCID_IOC_PLOAM_STATE_GET 0x400c0604u   /* {curr, previous, elapsed_ms}, 12 B (gpon/gpon.h GPON_FIO_PLOAM_STATE_GET) */
 void omcid_cred_plan(struct omci_ctx *ctx, const struct omcid_cfg_io *io, struct omcid_cred *c);
 /* set the differing ones and read them back; c->outcome = how (OMCID_CRED_SET / _SET_LINE_OFF) or OMCID_CRED_FAILED */

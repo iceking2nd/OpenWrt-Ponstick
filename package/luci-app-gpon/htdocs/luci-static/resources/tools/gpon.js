@@ -198,7 +198,7 @@ function vSafe(maxlen) {
  * Nokia's short SLID: the whole value ONE group "0x" + 1-19 digits, padded with 0x00 (an odd last digit the high nibble). An
  * empty value is no password. Not vSafe: our config_onu hands the value to sfp_i2c as ONE argv word (no shell anywhere,
  * IMPL_CONFIG_ONU.md §2), so a space, a quote or a $ is an ordinary character of the password. */
-const PLOAM_LEN = 10;
+const PLOAM_LEN = 36;
 
 /* (fmt, value) -> { bytes: [10 numbers] } | { empty: true } | { error: 'fmt' | 'text_char' | 'text_long' | 'hex_char' | 'hex_len' } */
 function ploamBytes(fmt, value) {
@@ -277,7 +277,9 @@ function ploamBytes(fmt, value) {
 	}
 	if (!out.length)
 		return { empty: true };
-	return (out.length === PLOAM_LEN) ? { bytes: out } : { error: 'hex_len' };
+	while (out.length < PLOAM_LEN)
+		out.push(0);
+	return { bytes: out };
 }
 
 /* bytes as lower-case hex pairs joined by sep (default ' ': "31 32 33 00 …", the line under the field; '' = the hex value) */
@@ -1108,9 +1110,9 @@ function keyRefusal(spec, r) {
 	case 'ident_zero': return _('"\\0" is allowed only as padding at the end.');
 	case 'serial': return _('Expected 4 characters followed by 8 hex digits (e.g. HWTC1234ABCD), or 16 hex digits.');
 	case 'ploam_text_char': return _('Text: only printable ASCII characters (letters, digits, space and symbols). Use Hex for other bytes.');
-	case 'ploam_text_long': return _('Text: at most 10 characters.');
+	case 'ploam_text_long': return _('Text: at most 36 characters.');
 	case 'ploam_hex_char': return _('Hex: only the digits 0-9 and a-f, in pairs that may be separated by spaces or colons.');
-	case 'ploam_hex_len': return _('Hex: 20 hex digits (10 bytes), or 0x followed by fewer, padded with zeros.');
+	case 'ploam_hex_len': return _('Hex: up to 72 hex digits (1-36 bytes), or 0x followed by fewer, padded with zeros.');
 	/* TASKS #707 (W1109): what the stock firmware sent for any other code — the refusal's second sentence (gpon_keys.c's too) */
 	case 'omcc': return _('Enter a known OMCC version: 128-134, 150, 160-164 or 176-180.');
 	case 'uvlan': return a[2] === 'x' ? _('Enter a VLAN ID from 0 to 4094, "u", or "x".') : _('Enter a VLAN ID from 0 to 4094, or "u".');

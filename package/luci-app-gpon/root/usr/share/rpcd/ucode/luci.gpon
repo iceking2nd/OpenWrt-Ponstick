@@ -169,24 +169,24 @@ function npw_bytes(v) {
 		form = 'tokens';
 		for (let t in split(s, /[ \t]+/)) {
 			const m = match(t, /^0[xX]([0-9a-fA-F]{1,2})$/);
-			if (!m || length(out) == 10)
+			if (!m || length(out) == 36)
 				return null;
 			push(out, hex(m[1]));
 		}
 	}
 	else if (s != '') {
 		form = 'pairs';
-		if (!match(s, /^([0-9a-fA-F][0-9a-fA-F])+$/) || length(s) > 20)
+		if (!match(s, /^([0-9a-fA-F][0-9a-fA-F])+$/) || length(s) > 72)
 			return null;
 		for (let i = 0; i < length(s); i += 2)
 			push(out, hex(substr(s, i, 2)));
 	}
-	while (length(out) < 10)
+	while (length(out) < 36)
 		push(out, 0);
 	return { form: form, bytes: out };
 }
 
-// -> { fmt: 'text', value } (printable ASCII followed only by 0x00) | { fmt: 'hex', value: 20 hex digits } | null (absent / bad)
+// -> { fmt: 'text', value } (printable ASCII followed only by 0x00) | { fmt: 'hex', value: 72 hex digits } | null (absent / bad)
 function npw_show(v) {
 	if (v == null || v == '')
 		return null;
@@ -195,12 +195,12 @@ function npw_show(v) {
 		return null;
 	const b = r.bytes;
 	let n = 0;
-	while (n < 10 && b[n] >= 0x20 && b[n] <= 0x7e)
+	while (n < 36 && b[n] >= 0x20 && b[n] <= 0x7e)
 		n++;
 	let z = n;
-	while (z < 10 && b[z] == 0)
+	while (z < 36 && b[z] == 0)
 		z++;
-	if (z == 10)
+	if (z == 36)
 		return { fmt: 'text', value: join('', map(slice(b, 0, n), (c) => chr(c))) };
 	return { fmt: 'hex', value: join('', map(b, (c) => sprintf('%02x', c))) };
 }

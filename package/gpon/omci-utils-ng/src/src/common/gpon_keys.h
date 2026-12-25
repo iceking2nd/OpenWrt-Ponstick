@@ -879,13 +879,12 @@ const struct gpon_key GPON_KEYS[] = {
 	/*@ #526 IO7 (#597): the conventions for "no password" */
 	{ .key = "gpon.onu.ploam_password", .trigger = "change", .effect = "reregister", .owner = "config_onu", .reader = GK_CO,
 	  .flags = GK_DECL | GK_LUCI | GK_SECRET, .judge = GKJ_CREDENTIAL, .kind = GKF_PLOAM, .side = GKS_OLT,
-	  .meaning = GK_T("The PLOAM password the module registers with (10 bytes): as text (up to 10 printable characters) or as hex (20 hex digits), per ploam_password_fmt"),
-	  .detail = GK_T("The registration password (also called SLID or registration ID) some operators check when the module"
-		  " connects. Enter it as the operator supplied it; the line under the field shows the 10 bytes sent.\nA"
+	  .meaning = GK_T("The PLOAM password / Registration ID the module registers with (up to 36 bytes): as text (up to 36 printable characters) or as hex (up to 72 hex digits), per ploam_password_fmt"),
+	  .detail = GK_T("The registration password (also called SLID or Registration ID) some operators check when the module"
+		  " connects. Enter it as the operator supplied it; the line under the field shows the 36 bytes sent.\nA"
 		  " password the router writes into the module replaces this setting." GK_PART
-		  "No password from the operator: leave it empty, and the module sends ten zero bytes. Some OLTs expect ten"
-		  " \"0\" characters (0x30, the module's factory value) or ten spaces (0x20) instead: if registration fails"
-		  " with an empty password, try those."),
+		  "No password from the operator: leave it empty, and the module sends zero bytes. Some OLTs expect"
+		  " \"0\" characters (0x30) or spaces (0x20) instead: if registration fails with an empty password, try those."),
 	  .when = GK_T("Request_Password followed by Deactivate_ONU-ID or Disable_Serial_Number (events --kinds ploam_msg; assistant "
 		  "id.password)"),
 	  .verify = GK_T("events --kinds ploam_msg: no Deactivate after Request_Password; the line reaches O5"),
@@ -894,11 +893,11 @@ const struct gpon_key GPON_KEYS[] = {
 	{ .key = "gpon.onu.ploam_password_fmt", .trigger = "change", .effect = "reregister", .owner = "config_onu", .reader = GK_CO,
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_ENUM, .arg = "text|hex", .side = GKS_OLT,
 	  .meaning = GK_T("How ploam_password is written: text (or empty) or hex"),
-	  .detail = GK_T("Text: the password as typed, up to 10 characters; a shorter one is padded with zero bytes.\nHex: 20 hex"
-		  " digits, for a password the operator supplies in hex or one with bytes that cannot be typed. 0x followed by"
+	  .detail = GK_T("Text: the password as typed, up to 36 characters; a shorter one is padded with zero bytes.\nHex: up to 72 hex"
+		  " digits (1-36 bytes), for a password the operator supplies in hex or one with bytes that cannot be typed. 0x followed by"
 		  " fewer digits (for example 0x1234) is padded with zeros.\nSwitching the format keeps the same bytes; the"
-		  " line under the password shows the 10 bytes sent."),
-	  .when = GK_T("the password the operator gave is in the other notation (text, or the 10 bytes as 20 hex digits)"),
+		  " line under the password shows the 36 bytes sent."),
+	  .when = GK_T("the password the operator gave is in the other notation (text, or up to 36 bytes as hex digits)"),
 	  .verify = GK_T("as for gpon.onu.ploam_password: the line reaches O5"),
 	  .risk = GK_T("changing the format alone changes the bytes sent: convert the password in the same change") },
 	/*@ network.lct.ifname, the legacy name of network.lct.device (90-gpon-network no longer writes it — W911; a restored stock2 /

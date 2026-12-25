@@ -379,10 +379,10 @@ static int cenv(const struct omcid_cfg_io *io, const char *name, char *out, u32 
 	return 0;
 }
 
-static bool drv_get(struct omci_ctx *ctx, u8 sn[8], u8 pw[10])
+static bool drv_get(struct omci_ctx *ctx, u8 sn[8], u8 pw[CO_PLOAM_LEN])
 {
 	return omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GTC_SN_GET, sn, 8) == 0 &&
-	       omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GTC_PW_GET, pw, 10) == 0;
+	       omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GTC_PW_GET, pw, CO_PLOAM_LEN) == 0;
 }
 
 void omcid_cred_wipe(struct omcid_cred *c)
@@ -395,7 +395,7 @@ void omcid_cred_plan(struct omci_ctx *ctx, const struct omcid_cfg_io *io, struct
 {
 	static char v[256], fmt[64];
 	char sn[CO_SN_TEXT_LEN];
-	u8 dsn[8], dpw[10];
+	u8 dsn[8], dpw[CO_PLOAM_LEN];
 	bool asked = c->asked;
 	memset(c, 0, sizeof *c);
 	c->asked = asked;
@@ -435,7 +435,7 @@ void omcid_cred_plan(struct omci_ctx *ctx, const struct omcid_cfg_io *io, struct
 		explicit_bzero(b, sizeof b);
 	}
 	c->pw_form = co_pw_boot_bytes(v, c->pwb) == 0;
-	c->pw = c->pw_form && memcmp(c->pwb, dpw, 10) != 0;
+	c->pw = c->pw_form && memcmp(c->pwb, dpw, CO_PLOAM_LEN) != 0;
 	explicit_bzero(v, sizeof v);
 	explicit_bzero(dsn, sizeof dsn);
 	explicit_bzero(dpw, sizeof dpw);
@@ -457,13 +457,13 @@ void omcid_cred_plan(struct omci_ctx *ctx, const struct omcid_cfg_io *io, struct
 void omcid_cred_set(struct omci_ctx *ctx, struct omcid_cred *c, u8 how)
 {
 	bool ok = true;
-	u8 sn[8], pw[10];
+	u8 sn[8], pw[CO_PLOAM_LEN];
 	if (c->sn)
 		ok = omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GTC_SN_SET, c->snb, 8) == 0 && ok;
 	if (c->pw)
-		ok = omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GTC_PW_SET, c->pwb, 10) == 0 && ok;
+		ok = omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GTC_PW_SET, c->pwb, CO_PLOAM_LEN) == 0 && ok;
 	/* verify the EFFECT, not the return code */
-	if (!drv_get(ctx, sn, pw) || (c->sn && memcmp(sn, c->snb, 8)) || (c->pw && memcmp(pw, c->pwb, 10)))
+	if (!drv_get(ctx, sn, pw) || (c->sn && memcmp(sn, c->snb, 8)) || (c->pw && memcmp(pw, c->pwb, CO_PLOAM_LEN)))
 		ok = false;
 	explicit_bzero(sn, sizeof sn);
 	explicit_bzero(pw, sizeof pw);

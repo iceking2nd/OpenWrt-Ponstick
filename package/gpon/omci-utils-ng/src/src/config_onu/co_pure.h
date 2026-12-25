@@ -29,7 +29,7 @@ void co_hex_to_ascii(const char *hex, char *out, size_t cap);
  * The SAME rules run in LuCI (luci-app-gpon tools/gpon.js, the PLOAM-PURE block); both are tested on ONE vector file,
  * omci-utils-ng/src/config_onu/test/ploam_vectors.json (co_test here, port_scoping/scripts/luci_apply_check.py [ploam]
  * there). IMPL_CONFIG_ONU.md §3 F6. */
-#define CO_PLOAM_LEN 10
+#define CO_PLOAM_LEN 36
 /* co_ploam_bytes results: */
 #define CO_PW_SET 0              /* out = the 10 bytes */
 #define CO_PW_EMPTY 1            /* no password configured (an empty value in either notation) */
@@ -116,7 +116,7 @@ int co_pw_boot_bytes(const char *v, u8 out[CO_PLOAM_LEN]);
 #define CO_ID_BLANK 1
 #define CO_ID_UNUSABLE (-1)
 #define CO_SN_TEXT_LEN 13
-#define CO_PW_WORDS_LEN 50
+#define CO_PW_WORDS_LEN 192
 void co_sn_normalise(const char *ns, char *sn, size_t sncap, char *vendor, size_t vcap);
 int co_sn_config(const char *cfg, char out[CO_SN_TEXT_LEN]);
 int co_pw_config(const char *fmt, const char *raw, char *words, size_t cap, u8 b[CO_PLOAM_LEN]);

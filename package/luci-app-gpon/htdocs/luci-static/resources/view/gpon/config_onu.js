@@ -521,8 +521,8 @@ return view.extend({
 		o = s.taboption('basic', form.ListValue, 'ploam_password_fmt', _('PLOAM Password Format'), _('How the PLOAM password below is written.'));
 		o.depends('_auth_mode', 'ploam');
 		const pwFmt = o;
-		o.value('', _('Text (up to 10 characters)'));
-		o.value('hex', _('Hex (20 hex digits)'));
+		o.value('', _('Text (up to 36 characters)'));
+		o.value('hex', _('Hex (up to 72 hex digits)'));
 		T(o, K('gpon.onu.ploam_password_fmt') + '\n' +
 			gpon.applyText(caps, 'gpon.onu.ploam_password_fmt'));
 
@@ -538,7 +538,7 @@ return view.extend({
 			const r = gpon.ploamBytes(fmt === 'hex' ? 'hex' : 'text', value);
 			if (r.bytes)
 				return [ _('Bytes sent to the OLT:') + ' ', E('code', {}, [ gpon.ploamHex(r.bytes, ' ') ]) ];
-			return [ r.empty ? _('No password: 10 bytes of 0x00.') : '\u2014' ];   /* invalid: the field says why */
+			return [ r.empty ? _('No password: 36 bytes of 0x00.') : '\u2014' ];   /* invalid: the field says why */
 		};
 		const ploamRefresh = function(section_id) {
 			const el = document.querySelector('[data-ploam-preview="' + section_id + '"]');

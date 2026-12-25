@@ -28319,3 +28319,23 @@ msgstr "原有 EEPROM 数据未能写回。请在重启模块前恢复备份。"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "EEPROM restore failed"
 msgstr "EEPROM 恢复失败"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Text (up to 36 characters)"
+msgstr "文本（最多 36 个字符）"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Hex (up to 72 hex digits)"
+msgstr "十六进制（最多 72 位十六进制数字）"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "No password: 36 bytes of 0x00."
+msgstr "无密码：36 个 0x00 字节。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Text: at most 36 characters."
+msgstr "文本：最多 36 个字符。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "Hex: up to 72 hex digits (1-36 bytes), or 0x followed by fewer, padded with zeros."
+msgstr "十六进制：最多 72 位十六进制数字（1–36 字节），或 0x 加更少的位数，不足部分补零。"

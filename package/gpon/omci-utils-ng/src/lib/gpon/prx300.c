@@ -3154,7 +3154,7 @@ static bool prx300_extract_uci_val(const char *line, const char *key, char *out,
 
 static bool prx300_parse_npassword_env(const char *s, u8 out[36])
 {
-	char buf[128];
+	char buf[256];
 	size_t len;
 
 	if (!s || !out)
@@ -3176,7 +3176,7 @@ static bool prx300_parse_npassword_env(const char *s, u8 out[36])
 		u32 cnt = 0u;
 		while (*p) {
 			int v;
-			if (cnt >= 10u || p[0] != '0' || (p[1] != 'x' && p[1] != 'X'))
+			if (cnt >= 36u || p[0] != '0' || (p[1] != 'x' && p[1] != 'X'))
 				break;
 			v = prx300_hex_nibble(p[2]);
 			if (v < 0)
@@ -3200,9 +3200,9 @@ static bool prx300_parse_npassword_env(const char *s, u8 out[36])
 		memset(out, 0, 36u);
 	}
 
-	if (len == 20u) {
+	if (len >= 2u && len <= 72u && (len % 2u) == 0u) {
 		bool all_hex = true;
-		for (size_t i = 0u; i < 10u; i++) {
+		for (size_t i = 0u; i < len / 2u; i++) {
 			int hi = prx300_hex_nibble(buf[i * 2u]);
 			int lo = prx300_hex_nibble(buf[i * 2u + 1u]);
 			if (hi < 0 || lo < 0) {
@@ -3216,7 +3216,7 @@ static bool prx300_parse_npassword_env(const char *s, u8 out[36])
 		memset(out, 0, 36u);
 	}
 
-	if (len <= 10u) {
+	if (len <= 36u) {
 		memcpy(out, buf, len);
 		return true;
 	}
@@ -4574,8 +4574,9 @@ int prx300_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 			prx300_cred_get(b, NULL);
 		return 0;
 	case 0x400a0316u: /* OMCID_IOC_GTC_PW_GET (10 B) */
+	case 0x40240316u: /* OMCID_IOC_GTC_PW_GET (36 B) */
 		if (b && size >= 10u)
-			memcpy(b, g_prx300_reg, 10u);
+			memcpy(b, g_prx300_reg, size >= sizeof g_prx300_reg ? sizeof g_prx300_reg : 10u);
 		return 0;
 	case 0x40040108u: /* OMCID_IOC_ONU_LINE_ENABLE_GET (4 B) */
 		if (b && size >= 4u)
