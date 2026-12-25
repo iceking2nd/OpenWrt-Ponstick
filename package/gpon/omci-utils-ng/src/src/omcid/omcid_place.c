@@ -3771,9 +3771,29 @@ static void place_tv(const struct omcid_intent *in)
 	R = e.R;
 	/* Explicit multicast-to-auth VLAN (mc_vlan='A[@P]:M', in->mc_olt_vid != 0): when OLT ME 309 passes upstream
 	 * IGMP transparently (us_ctrl == 0), keep upstream IGMP on the auth/router VLAN A (in->mc_vid) rather than
-	 * letting plain_us(untagged) rewrite it into an unrelated default untagged VLAN (e.g. VLAN 22). */
-	if (in->mc_olt_vid && !in->mc_untag && e.g.us_ctrl == 0)
-		J = (struct tv_tag){ TV_ONE, in->mc_vid, -1 };
+	 * letting plain_us(untagged) rewrite it into an unrelated default untagged VLAN (e.g. VLAN 22). When tvlan
+	 * maps A (e.g. 43:43@5 or 85:43@5), carry its upstream target VID/PCP into lan_mc_ingress so IGMP frames hit
+	 * the same 802.1p mapper GEM port instead of being overridden with PCP 0. */
+	if (!in->mc_untag && e.g.us_ctrl == 0) {
+		const struct omcid_vid_map *tr = NULL;
+		for (u32 i = 0; i < in->n_tr; i++) {
+			const struct omcid_vid_map *m = &in->tr[i];
+			if (omcid_vid_map_off(m) || omcid_vid_map_stacked(m) || omcid_vid_map_nested(m) ||
+			    omcid_vid_map_wrapped(m) || m->to_pcp == 15)
+				continue;
+			if (m->from_vid == in->mc_vid) {
+				tr = m;
+				break;
+			}
+		}
+		if (in->mc_olt_vid) {
+			J = (struct tv_tag){ TV_ONE, tr ? tr->to_vid : in->mc_vid,
+					     (tr && tr->to_pcp >= 0 && tr->to_pcp <= 7) ? tr->to_pcp : (s8)-1 };
+		} else if (J.kind == TV_ONE && J.pcp < 0 && tr && tr->to_vid == J.vid &&
+			   tr->to_pcp >= 0 && tr->to_pcp <= 7) {
+			J.pcp = tr->to_pcp;
+		}
+	}
 	/* downstream to X — the multicast egress set always ON while the choice is in force (a control 0 would hand the frames
 	 * to P's plain VLAN handling): strip (a no-op on an untagged frame), or replace the VID (an untagged frame gets the tag) */
 	if (in->mc_untag) {

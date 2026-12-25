@@ -1303,7 +1303,8 @@ static void mop_owner_dacl(struct omci_ctx *ctx, struct mib *mib, u16 prof_id)
 	set_be16(row + 4, mc_own_olt);
 	row[10] = 0xe0; row[12] = 0x01;                                  /* 224.0.1.0 */
 	row[14] = 0xef; row[15] = 0xff; row[16] = 0xff; row[17] = 0xff;  /* 239.255.255.255 */
-	(void)mop_acl_set(ctx, mib, in, false, row);
+	if (mop_acl_set(ctx, mib, in, false, row) == 0)
+		(void)mcc_mode_follow(ctx);
 }
 
 static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
