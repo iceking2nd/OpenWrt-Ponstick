@@ -895,6 +895,9 @@ return view.extend({
 		const uniModel = (uniRow && uniRow.model && uniRow.model.state === 'value') ? String(uniRow.model.value) : null;
 		const UNI_WORDS = { pptp: _('PPTP (Bridge ONT)'), veip: _('VEIP (Router ONT)') };
 		o = s.taboption('ident', form.ListValue, 'uni_type', _('UNI Type'));
+		o.depends('mib_file', '');
+		o.depends('mib_file', 'auto.ini');
+		o.retain = true;
 		o.widget = 'radio';
 		o.orientation = 'vertical';
 		o.value('pptp', UNI_WORDS.pptp);

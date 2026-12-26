@@ -3287,11 +3287,14 @@ function moduleWords(m) {
 		return '';
 	switch (w) {
 	case 'the EEPROM\'s, else SPGA': return _('EEPROM / fallback SPGA');
+	case 'the EEPROM\'s, else SPGMAC': return _('EEPROM / fallback SPGMAC');
 	case 'the EEPROM\'s': return _('EEPROM');
 	case 'the boot loader\'s image0_version': return _('U-Boot image0_version');
 	case 'the boot loader\'s image1_version': return _('U-Boot image1_version');
 	case 'the template\'s': return _('MIB template');
 	case 'the unit\'s': return _('Device runtime');
+	case 'the placement\'s own rule': return _('Placement rule');
+	case 'the default policy': return _('Default policy');
 	default: return w;
 	}
 }

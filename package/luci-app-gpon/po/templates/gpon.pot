@@ -24421,6 +24421,15 @@ msgstr ""
 msgid "EEPROM / fallback SPGA"
 msgstr ""
 
+msgid "EEPROM / fallback SPGMAC"
+msgstr ""
+
+msgid "Placement rule"
+msgstr ""
+
+msgid "Default policy"
+msgstr ""
+
 msgid "EEPROM"
 msgstr ""
 
