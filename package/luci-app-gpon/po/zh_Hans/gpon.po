@@ -29722,6 +29722,15 @@ msgstr "（在线路自动适配）"
 msgid "EEPROM / fallback SPGA"
 msgstr "EEPROM / 默认 SPGA"
 
+msgid "EEPROM / fallback SPGMAC"
+msgstr "EEPROM / 默认 SPGMAC"
+
+msgid "Placement rule"
+msgstr "位置默认规则"
+
+msgid "Default policy"
+msgstr "默认策略"
+
 msgid "EEPROM"
 msgstr "EEPROM"
 
