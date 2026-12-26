@@ -21,8 +21,8 @@
 #define vmb_msg_size (sizeof(struct VMB_fw_msg_t) + sizeof(struct FW_vmb_msg_t))
 #define CPU_LAUNCH 0xa0000000
 
-/* REVERT BACK TO 10 */
-#define QUEUE_TIMEOUT (100 * HZ)
+/* VMB ACK timeout: normal MPEFW bringup completes in <200 ms */
+#define QUEUE_TIMEOUT (5 * HZ)
 
 #define get_cpu_id(core, vpe) ((core * 2) + vpe)
 #define which_core(cpu) (cpu / 2)

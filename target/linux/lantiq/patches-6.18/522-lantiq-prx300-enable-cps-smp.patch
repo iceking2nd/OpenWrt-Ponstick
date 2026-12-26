@@ -190,7 +190,7 @@ Fix 4-VPE SMP bringup on PRX300:
  
  	/* Ensure the core can access the GCRs */
  	if (mips_cm_revision() < CM_REV_CM3)
-@@ -557,19 +562,60 @@ static void boot_core(unsigned int clust
+@@ -557,19 +562,62 @@ static void boot_core(unsigned int clust
  		/* Reset the core */
  		mips_cpc_lock_other(core);
  
@@ -244,6 +244,8 @@ Fix 4-VPE SMP bringup on PRX300:
 +			change_gic_trig(vmb_intr, GIC_TRIG_EDGE);
 +			change_gic_dual(vmb_intr, GIC_DUAL_SINGLE);
 +			write_gic_smask(vmb_intr);
++			/* Ensure a clean 0->1 rising edge on GIC_SH_WEDGE */
++			write_gic_wedge(vmb_intr);
 +			wmb();
 +			write_gic_wedge(GIC_WEDGE_RW | vmb_intr);
 +		} else {

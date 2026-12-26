@@ -605,6 +605,8 @@ static void gic_trigger(int8_t cpu)
 	change_gic_trig(vmb_intr, GIC_TRIG_EDGE);
 	change_gic_dual(vmb_intr, GIC_DUAL_SINGLE);
 	write_gic_smask(vmb_intr);
+	/* Ensure a clean 0->1 rising edge on GIC_SH_WEDGE */
+	write_gic_wedge(vmb_intr);
 	wmb();
 	write_gic_wedge(GIC_WEDGE_RW | vmb_intr);
 }
@@ -638,6 +640,13 @@ int8_t vmb_cpu_alloc(int8_t cpu, char *fw_name)
 			}
 		}
 
+		if (c_id > 0 && v_id > 0 && !cpu_online(get_cpu_id(c_id, 0))) {
+			pr_err("VMB: Core %d primary CPU %d is offline, refusing %s on CPU %d\n",
+			       c_id, get_cpu_id(c_id, 0), fw_name, cpu);
+			ret = -VMB_EAVAIL;
+			goto fin_alloc;
+		}
+
 		if ((vpet->bl_status == IBL_ACTIVE) &&
 		    ((vpet->cpu_status & CPU_INACTIVE) == CPU_INACTIVE)) {
 			ret = cpu;
@@ -667,6 +676,13 @@ int8_t vmb_cpu_alloc(int8_t cpu, char *fw_name)
 					ret = -VMB_EAVAIL;
 					continue;
 				}
+			}
+
+			if (i > 0 && j > 0 && !cpu_online(get_cpu_id(i, 0))) {
+				pr_err("VMB: Core %d primary CPU %d is offline, refusing %s on CPU %d\n",
+				       i, get_cpu_id(i, 0), fw_name, get_cpu_id(i, j));
+				ret = -VMB_EAVAIL;
+				continue;
 			}
 
 			if ((vpet[j].bl_status == IBL_ACTIVE) &&
@@ -730,7 +746,6 @@ int8_t vmb_cpu_force_stop(int8_t cpu)
 {
 	int c_id, v_id;
 	struct VMB_vpe_t *vpet;
-	int ret, ret1;
 
 	c_id = which_core(cpu);
 	v_id = vpe_in_core(cpu);
@@ -738,36 +753,17 @@ int8_t vmb_cpu_force_stop(int8_t cpu)
 
 	vpet->bl_status &= ~IBL_ACTIVE;
 	vpet->bl_status |= IBL_INACTIVE;
-
-	/* Generate a NMI for that VPE*/
-
-	/* Wait for IBL_IN_WAIT or timeout */
-	ret1 = wait_event_interruptible_timeout(vpet->v_wq.vmb_wq,
-						(vpet->v_wq.wakeup_vpe == 1),
-						QUEUE_TIMEOUT);
-	if (ret1 <= 0) {
-		pr_info("[%s]:[%d] wait_event timeout occured for CPU = %d\n",
-			__func__, __LINE__, cpu);
-		pr_info("Consider reseting the CPU using vmb_cpu_force_stop.\n");
-		vpet->v_wq.wakeup_vpe = 0;
-
-		ret = -VMB_ETIMEOUT;
-		goto fin_fstop;
-	}
-
 	vpet->v_wq.wakeup_vpe = 0;
 
-	if (vpet->fw_vmb.status == (uint32_t)IBL_IN_WAIT) {
-		ret = VMB_SUCCESS;
-		pr_err("[%s]:[%d] ret=%d\n", __func__, __LINE__, ret);
-	} else {
-		ret = -VMB_ENACK;
-		pr_err("[%s]:[%d] -ENACK recieved from FW. Resetting\n",
-		       __func__, __LINE__);
-	}
+	/*
+	 * NMI reset for a single VPE is not implemented on PRX300/GRX500;
+	 * do not stall boot for another QUEUE_TIMEOUT waiting for a reset
+	 * interrupt that can never arrive.
+	 */
+	pr_err("[%s]:[%d] CPU = %d marked IBL_INACTIVE (no VPE NMI reset)\n",
+	       __func__, __LINE__, cpu);
 
-fin_fstop:
-	return ret;
+	return -VMB_ETIMEOUT;
 }
 
 int8_t vmb_cpu_stop(int8_t cpu)

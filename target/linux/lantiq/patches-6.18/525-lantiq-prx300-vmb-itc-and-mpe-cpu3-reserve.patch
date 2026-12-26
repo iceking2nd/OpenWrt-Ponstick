@@ -95,7 +95,7 @@ Subject: [PATCH] lantiq: prx300: wire VMB/ITC and reserve non-LINUX VPEs (MPEFW)
  		set_cpu_possible(v, true);
  		set_cpu_present(v, true);
  		__cpu_number_map[v] = v;
-@@ -754,6 +775,9 @@ static void cps_init_secondary(void)
+@@ -756,6 +777,9 @@ static void cps_init_secondary(void)
  		unsigned int vmb_intr = 200 + (core * 2 - 1);
  
  		write_gic_rmask(vmb_intr);
