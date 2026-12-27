@@ -43,6 +43,7 @@ endef
 
 define Package/firewall4/install
 	$(CP) -a $(PKG_BUILD_DIR)/root/* $(1)/
+	find $(1) -name '*.orig' -delete
 endef
 
 define Build/Compile
