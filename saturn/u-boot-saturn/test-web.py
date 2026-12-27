@@ -40,10 +40,10 @@ def csum(data, init=0):
     return (~s) & 0xffff
 
 
-def wrap_ipv4(dst_mac, src_ip, dst_ip, proto, payload):
+def wrap_ipv4(dst_mac, src_ip, dst_ip, proto, payload, src_mac=PC_MAC):
     ip = bytearray(struct.pack('>BBHHHBBH4s4s', 0x45, 0, 20 + len(payload), 1, 0x4000, 64, proto, 0, src_ip, dst_ip))
     struct.pack_into('>H', ip, 10, csum(ip))
-    return dst_mac + PC_MAC + b'\x08\x00' + bytes(ip) + payload
+    return dst_mac + src_mac + b'\x08\x00' + bytes(ip) + payload
 
 
 def wrap_udp(dst_mac, src_ip, dst_ip, sport, dport, payload):
@@ -54,11 +54,11 @@ def wrap_udp(dst_mac, src_ip, dst_ip, sport, dport, payload):
     return wrap_ipv4(dst_mac, src_ip, dst_ip, 17, bytes(u))
 
 
-def wrap_tcp(sport, dport, seq, ack, flags, payload=b''):
+def wrap_tcp(sport, dport, seq, ack, flags, payload=b'', src_ip=PC_IP, dst_ip=WEB_IP, src_mac=PC_MAC):
     t = bytearray(struct.pack('>HHIIBBHHH', sport, dport, seq, ack, 0x50, flags, 65535, 0, 0)) + payload
-    ph = struct.pack('>4s4sBBH', PC_IP, WEB_IP, 0, 6, len(t))
+    ph = struct.pack('>4s4sBBH', src_ip, dst_ip, 0, 6, len(t))
     struct.pack_into('>H', t, 16, csum(ph + t))
-    return wrap_ipv4(STK_MAC, PC_IP, WEB_IP, 6, bytes(t))
+    return wrap_ipv4(STK_MAC, src_ip, dst_ip, 6, bytes(t), src_mac=src_mac)
 
 
 def make_dhcp(msg_type, req_ip=None, srv_id=None):
@@ -154,6 +154,8 @@ def run_test(which):
         'uboot2=spi_nand read 0x85100000 0x7a00000 0x60000 && bootm 0x85100000 || spi_nand read 0x85100000 0x7b00000 0x60000 && bootm 0x85100000',
         'web_wait=3',
     ]
+    if which == '2':
+        env_parts += ['ipaddr=192.168.11.33', 'netmask=255.255.255.0', 'gatewayip=192.168.11.1']
     edata = '\0'.join(env_parts).encode().ljust(131072 - 5, b'\0')
     eblk = struct.pack('<IB', zlib.crc32(edata) & 0xffffffff, 1) + edata
     flash[0x400000] = bytearray(eblk)
@@ -314,6 +316,9 @@ def run_test(which):
         if etype == 0x0806:
             assert struct.unpack_from('>H', pkt, 20)[0] == 2
             assert pkt[28:32] == WEB_IP and pkt[22:28] == STK_MAC
+            if pkt[:6] == BCAST:
+                state['results']['garp'] = True
+                return
             state['results']['arp'] = True
             # Next: ICMP ping
             ic = bytearray(struct.pack('>BBHHH', 8, 0, 0, 1, 1) + b'saturn')
@@ -366,7 +371,7 @@ def run_test(which):
                 inject(wrap_tcp(state['sport'], 80, state['cseq'], state['sseq'], 0x11))
                 resp = bytes(state['resp'])
                 if state['phase'] == 'http_get':
-                    assert b'200 OK' in resp and b'Nokia XS-010S-Q' in resp and b'Slot A' in resp
+                    assert b'200 OK' in resp and b'Nokia XS-010S-Q' in resp and b'Slot A' in resp and resp.endswith(b'</html>')
                     state['results']['http_get'] = True
                     state['phase'] = 'http_uboot2'
                     start_http(make_multipart('uboot2', 'bl33.uimage', uimg))
@@ -414,11 +419,14 @@ def run_test(which):
         # Run 1: DHCP + ARP + ICMP + GET / + POST /upload (bl33.uimage -> mtd12 dual copy) + WDT reset
         m.emu_start(0x84000000, 0, timeout=120000000)
         assert wdt_reset['fired'], f"WDT reset did not fire! output:\n{output.decode('latin1','replace')[-1000:]}"
-        assert state['results'] == {'dhcp_offer': True, 'dhcp_ack': True, 'arp': True, 'icmp': True, 'http_get': True, 'http_uboot2': True}
-        print('Web Failsafe test 1 (3s probe + DHCP + ARP + ICMP + GET / + bl33.uimage mtd12 dual flash + WDT reset) PASSED!')
+        assert state['results'] == {'garp': True, 'dhcp_offer': True, 'dhcp_ack': True, 'arp': True, 'icmp': True, 'http_get': True, 'http_uboot2': True}
+        print('Web Failsafe test 1 (default 192.168.1.1 + GARP + DHCP + ARP + ICMP + GET / + bl33.uimage mtd12 dual flash + WDT reset) PASSED!')
         return
 
-    # Run 2: Direct TCP SYN trigger during 3s probe + POST /upload (sysupgrade tar -> Slot B + env + bootcount armed + WDT reset)
+    # Run 2: Env ipaddr=192.168.11.33 / gatewayip=192.168.11.1 + cross-subnet routed TCP (192.168.1.2 via router MAC) + sysupgrade tar -> Slot B + WDT reset
+    GW_MAC = bytes.fromhex('02aabbccddee')
+    REM_IP = socket.inet_aton('192.168.1.2')
+    STK_IP2 = socket.inet_aton('192.168.11.33')
     m2 = m
     wdt_reset['fired'] = False
     buffers.clear(); rx_queue.clear(); output.clear(); ticks[0] = 0
@@ -438,17 +446,23 @@ def run_test(which):
     def start_http2(raw_req):
         state['sport'] += 1; state['cseq'] = 1000; state['resp'] = bytearray()
         state['send_buf'] = raw_req; state['send_off'] = 0
-        inject2(wrap_tcp(state['sport'], 80, state['cseq'], 0, 0x02))
+        inject2(wrap_tcp(state['sport'], 80, state['cseq'], 0, 0x02, src_ip=REM_IP, dst_ip=STK_IP2, src_mac=GW_MAC))
         state['cseq'] += 1
 
     def pump2():
         if state['send_off'] < len(state['send_buf']):
             chunk = state['send_buf'][state['send_off']:state['send_off'] + 1400]
-            inject2(wrap_tcp(state['sport'], 80, state['cseq'], state['sseq'], 0x18, chunk))
+            inject2(wrap_tcp(state['sport'], 80, state['cseq'], state['sseq'], 0x18, chunk, src_ip=REM_IP, dst_ip=STK_IP2, src_mac=GW_MAC))
             state['cseq'] += len(chunk); state['send_off'] += len(chunk)
 
     def on_tx2(pkt):
-        if struct.unpack_from('>H', pkt, 12)[0] != 0x0800 or pkt[23] != 6: return
+        etype = struct.unpack_from('>H', pkt, 12)[0]
+        if etype == 0x0806 and pkt[:6] == BCAST:
+            assert pkt[28:32] == STK_IP2 and pkt[22:28] == STK_MAC
+            state['results']['garp2'] = True
+            return
+        if etype != 0x0800 or pkt[23] != 6: return
+        assert pkt[:6] == GW_MAC and pkt[26:30] == STK_IP2 and pkt[30:34] == REM_IP
         sport, dport, seq, ack, off_b, flags = struct.unpack_from('>HHIIBB', pkt, 34)
         if sport != 80 or dport != state['sport']: return
         thl = (off_b >> 4) * 4
@@ -456,13 +470,13 @@ def run_test(which):
         data = pkt[14 + 20 + thl:14 + ip_len]
         if flags & 0x02:
             state['sseq'] = seq + 1
-            inject2(wrap_tcp(state['sport'], 80, state['cseq'], state['sseq'], 0x10))
+            inject2(wrap_tcp(state['sport'], 80, state['cseq'], state['sseq'], 0x10, src_ip=REM_IP, dst_ip=STK_IP2, src_mac=GW_MAC))
             pump2(); return
         if data:
             state['resp'].extend(data); state['sseq'] = seq + len(data)
         if flags & 0x01:
             state['sseq'] += 1
-            inject2(wrap_tcp(state['sport'], 80, state['cseq'], state['sseq'], 0x11))
+            inject2(wrap_tcp(state['sport'], 80, state['cseq'], state['sseq'], 0x11, src_ip=REM_IP, dst_ip=STK_IP2, src_mac=GW_MAC))
             assert b'200 OK' in state['resp'] and b'Flashed Slot B' in state['resp']
             state['results']['http_sysupg'] = True; return
         if (flags & 0x10) and state['send_off'] < len(state['send_buf']):
@@ -491,7 +505,7 @@ def run_test(which):
     m2.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, engine2, begin=NE, end=NE + 65535)
     m2.emu_start(0x84000000, 0, timeout=120000000)
 
-    assert wdt_reset['fired'] and state['results'].get('http_sysupg')
+    assert wdt_reset['fired'] and state['results'].get('garp2') and state['results'].get('http_sysupg')
     assert bytes(flash[0x3500000]) == exp_kb
     assert bytes(flash[0x3b00000]) == exp_root
     a, b = bytes(flash[0x400000]), bytes(flash[0x7900000])

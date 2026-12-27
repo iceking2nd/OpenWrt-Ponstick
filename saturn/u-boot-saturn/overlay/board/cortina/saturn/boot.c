@@ -483,7 +483,7 @@ static int slotboot(struct cmd_tbl *cmd, int flag, int argc, char *const argv[])
 	}
 #ifdef CONFIG_SATURN_BL33
 	if (automatic && env_get_ulong("web_failsafe", 10, 1)) {
-		puts("Both slots failed; entering Web Failsafe (192.168.1.1)\n");
+		puts("Both slots failed; entering Web Failsafe\n");
 		saturn_httpd(0);
 	}
 #endif

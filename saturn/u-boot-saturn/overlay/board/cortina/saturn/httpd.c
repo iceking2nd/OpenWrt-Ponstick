@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0+
 /* Self-contained Web Failsafe (ARP + ICMP + DHCP Server + HTTP/1.1 Upload)
- * on 192.168.1.1/24 (DHCP pool 192.168.1.100..150) for Nokia XS-010S-Q.
+ * using U-Boot env ipaddr/netmask/gatewayip (default 192.168.1.1/24) for Nokia XS-010S-Q.
  * Never touches mtd0 (ssb) or mtd9/mtd10 (mfginfo). */
 #include <config.h>
 #include <command.h>
@@ -21,19 +21,89 @@
 #include <u-boot/crc.h>
 #include "boot.h"
 
-#define WEB_IP		0xc0a80101U	/* 192.168.1.1 */
-#define WEB_MASK	0xffffff00U	/* 255.255.255.0 */
-#define DHCP_POOL_START	0xc0a80164U	/* 192.168.1.100 */
-#define DHCP_POOL_COUNT	51U		/* .100 .. .150 */
+#define DEFAULT_WEB_IP	0xc0a80101U	/* 192.168.1.1 */
+#define DEFAULT_MASK	0xffffff00U	/* 255.255.255.0 */
 #define MAX_LEASES	8
 #define MAX_UBOOT2_IMG	0x60000U
 #define UPLOAD_BUF	((u8 *)CONFIG_SYS_LOAD_ADDR)
 #define VERIFY_BUF	((u8 *)0xa2920000UL)
 
+static u32 web_ip = DEFAULT_WEB_IP;
+static u32 web_mask = DEFAULT_MASK;
+static u32 web_gw = DEFAULT_WEB_IP;
+static u32 dhcp_pool_start;
+static u32 dhcp_pool_end;
+static char web_ip_str[16];
+static char web_mask_str[16];
+static char web_gw_str[16];
 static u8 my_mac[6];
 static u8 tx_pkt[1600];
 static u16 ip_id_seq = 1;
 static struct udevice *net_dev;
+
+static u32 parse_ipv4(const char *s)
+{
+	u32 ip = 0;
+	int i;
+
+	if (!s || !*s)
+		return 0;
+	for (i = 0; i < 4; i++) {
+		char *end;
+		ulong v;
+
+		if (!isdigit(*s))
+			return 0;
+		v = simple_strtoul(s, &end, 10);
+		if (end == s || v > 255)
+			return 0;
+		ip = (ip << 8) | (u32)v;
+		if (i < 3) {
+			if (*end != '.')
+				return 0;
+			s = end + 1;
+		} else if (*end != '\0') {
+			return 0;
+		}
+	}
+	return ip;
+}
+
+static void fmt_ip(u32 ip, char out[16])
+{
+	snprintf(out, 16, "%u.%u.%u.%u",
+		 (ip >> 24) & 0xff, (ip >> 16) & 0xff,
+		 (ip >> 8) & 0xff, ip & 0xff);
+}
+
+static void load_net_config(void)
+{
+	u32 ip = parse_ipv4(env_get("ipaddr"));
+	u32 mask = parse_ipv4(env_get("netmask"));
+	u32 gw = parse_ipv4(env_get("gatewayip"));
+	u32 net, bcast;
+
+	web_ip = ip ? ip : DEFAULT_WEB_IP;
+	web_mask = (mask && (mask & 0x80000000U) && mask != 0xffffffffU) ?
+		   mask : DEFAULT_MASK;
+	web_gw = (gw && (gw & web_mask) == (web_ip & web_mask)) ? gw : web_ip;
+
+	net = web_ip & web_mask;
+	bcast = net | ~web_mask;
+	if (bcast > net + 200) {
+		dhcp_pool_start = net + 100;
+		dhcp_pool_end = net + 150;
+	} else if (bcast > net + 3) {
+		dhcp_pool_start = net + 2;
+		dhcp_pool_end = bcast - 1;
+	} else {
+		dhcp_pool_start = 0;
+		dhcp_pool_end = 0;
+	}
+	fmt_ip(web_ip, web_ip_str);
+	fmt_ip(web_mask, web_mask_str);
+	fmt_ip(web_gw, web_gw_str);
+}
 
 struct dhcp_lease {
 	u8 mac[6];
@@ -62,7 +132,7 @@ struct tcp_conn {
 	bool req_done;
 	bool want_reboot;
 	/* HTTP response buffer */
-	char resp[4096];
+	char resp[22528];
 	u32 resp_len;
 	u32 resp_sent;
 	bool fin_sent;
@@ -117,10 +187,27 @@ static void send_ipv4(const u8 *dst_mac, u32 dst_ip, u8 proto, u32 l4_len)
 	ip[8] = 64;
 	ip[9] = proto;
 	put_unaligned_be16(0, ip + 10);
-	put_unaligned_be32(WEB_IP, ip + 12);
+	put_unaligned_be32(web_ip, ip + 12);
 	put_unaligned_be32(dst_ip, ip + 16);
 	put_unaligned_be16(inet_csum_add(0, ip, 20), ip + 10);
 	send_eth(dst_mac, 0x0800, tot);
+}
+
+static void send_garp(void)
+{
+	static const u8 bcast[6] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+	u8 *a = tx_pkt + 14;
+
+	put_unaligned_be16(1, a + 0);
+	put_unaligned_be16(0x0800, a + 2);
+	a[4] = 6;
+	a[5] = 4;
+	put_unaligned_be16(2, a + 6);
+	memcpy(a + 8, my_mac, 6);
+	put_unaligned_be32(web_ip, a + 14);
+	memcpy(a + 18, bcast, 6);
+	put_unaligned_be32(web_ip, a + 24);
+	send_eth(bcast, 0x0806, 28);
 }
 
 static void handle_arp(const u8 *rx, u32 len)
@@ -134,7 +221,7 @@ static void handle_arp(const u8 *rx, u32 len)
 	    rx[18] != 6 || rx[19] != 4 ||
 	    get_unaligned_be16(rx + 20) != 1)
 		return;
-	if (get_unaligned_be32(rx + 38) != WEB_IP)
+	if (get_unaligned_be32(rx + 38) != web_ip)
 		return;
 	put_unaligned_be16(1, a + 0);
 	put_unaligned_be16(0x0800, a + 2);
@@ -142,7 +229,7 @@ static void handle_arp(const u8 *rx, u32 len)
 	a[5] = 4;
 	put_unaligned_be16(2, a + 6);
 	memcpy(a + 8, my_mac, 6);
-	put_unaligned_be32(WEB_IP, a + 14);
+	put_unaligned_be32(web_ip, a + 14);
 	memcpy(a + 18, rx + 22, 6);
 	memcpy(a + 24, rx + 28, 4);
 	send_eth(rx + 22, 0x0806, 28);
@@ -169,7 +256,10 @@ static void handle_icmp(const u8 *rx, u32 ip_off, u32 ihl, u32 ip_len)
 static u32 dhcp_alloc_ip(const u8 *mac)
 {
 	int i, empty = -1;
+	u32 cand;
 
+	if (!dhcp_pool_start || dhcp_pool_end < dhcp_pool_start)
+		return 0;
 	for (i = 0; i < MAX_LEASES; i++) {
 		if (leases[i].used && !memcmp(leases[i].mac, mac, 6))
 			return leases[i].ip;
@@ -178,10 +268,20 @@ static u32 dhcp_alloc_ip(const u8 *mac)
 	}
 	if (empty < 0)
 		empty = 0;
-	memcpy(leases[empty].mac, mac, 6);
-	leases[empty].ip = DHCP_POOL_START + (u32)empty;
-	leases[empty].used = true;
-	return leases[empty].ip;
+	for (cand = dhcp_pool_start; cand <= dhcp_pool_end; cand++) {
+		bool taken = (cand == web_ip || cand == web_gw);
+
+		for (i = 0; !taken && i < MAX_LEASES; i++)
+			if (leases[i].used && leases[i].ip == cand)
+				taken = true;
+		if (!taken) {
+			memcpy(leases[empty].mac, mac, 6);
+			leases[empty].ip = cand;
+			leases[empty].used = true;
+			return cand;
+		}
+	}
+	return 0;
 }
 
 static void handle_dhcp(const u8 *rx, const u8 *udp, u32 ulen)
@@ -225,12 +325,17 @@ static void handle_dhcp(const u8 *rx, const u8 *udp, u32 ulen)
 	if (msg_type == 1) {
 		reply_type = 2; /* DHCPOFFER */
 		yiaddr = dhcp_alloc_ip(d + 28);
+		if (!yiaddr)
+			return;
 	} else if (msg_type == 3) {
-		if (srv_id && srv_id != WEB_IP)
+		if (srv_id && srv_id != web_ip)
 			return;
 		yiaddr = dhcp_alloc_ip(d + 28);
-		if (req_ip && req_ip >= DHCP_POOL_START &&
-		    req_ip < DHCP_POOL_START + DHCP_POOL_COUNT)
+		if (!yiaddr)
+			return;
+		if (req_ip && req_ip >= dhcp_pool_start &&
+		    req_ip <= dhcp_pool_end &&
+		    req_ip != web_ip && req_ip != web_gw)
 			yiaddr = req_ip;
 		reply_type = 5; /* DHCPACK */
 		dhcp_acked = true;
@@ -247,16 +352,16 @@ static void handle_dhcp(const u8 *rx, const u8 *udp, u32 ulen)
 	flags = get_unaligned_be16(d + 10);
 	put_unaligned_be16(flags, out + 10);
 	put_unaligned_be32(yiaddr, out + 16);
-	put_unaligned_be32(WEB_IP, out + 20); /* siaddr */
+	put_unaligned_be32(web_ip, out + 20); /* siaddr */
 	memcpy(out + 28, d + 28, 6); /* chaddr */
 	put_unaligned_be32(0x63825363U, out + 236);
 	opt = out + 240;
 	*opt++ = 53; *opt++ = 1; *opt++ = reply_type;
-	*opt++ = 54; *opt++ = 4; put_unaligned_be32(WEB_IP, opt); opt += 4;
+	*opt++ = 54; *opt++ = 4; put_unaligned_be32(web_ip, opt); opt += 4;
 	*opt++ = 51; *opt++ = 4; put_unaligned_be32(3600, opt); opt += 4;
-	*opt++ = 1;  *opt++ = 4; put_unaligned_be32(WEB_MASK, opt); opt += 4;
-	*opt++ = 3;  *opt++ = 4; put_unaligned_be32(WEB_IP, opt); opt += 4;
-	*opt++ = 6;  *opt++ = 4; put_unaligned_be32(WEB_IP, opt); opt += 4;
+	*opt++ = 1;  *opt++ = 4; put_unaligned_be32(web_mask, opt); opt += 4;
+	*opt++ = 3;  *opt++ = 4; put_unaligned_be32(web_gw, opt); opt += 4;
+	*opt++ = 6;  *opt++ = 4; put_unaligned_be32(web_ip, opt); opt += 4;
 	*opt++ = 255;
 	olen = (u32)(opt - out);
 	if (olen < 300)
@@ -270,7 +375,7 @@ static void handle_dhcp(const u8 *rx, const u8 *udp, u32 ulen)
 		bool use_bcast = (flags & 0x8000) || !get_unaligned_be32(d + 12);
 		u32 dst_ip = use_bcast ? 0xffffffffU : yiaddr;
 		const u8 *dst_mac = use_bcast ? bcast : (rx + 6);
-		u16 csum = tcp_udp_csum(WEB_IP, dst_ip, 17, tx_pkt + 34, tot);
+		u16 csum = tcp_udp_csum(web_ip, dst_ip, 17, tx_pkt + 34, tot);
 
 		put_unaligned_be16(csum ? csum : 0xffff, tx_pkt + 40);
 		send_ipv4(dst_mac, dst_ip, 17, tot);
@@ -709,12 +814,147 @@ static void build_http_resp(int code, const char *status, const char *body)
 	conn.resp_sent = 0;
 }
 
+static const char ui_head[] =
+	"<!doctype html><html lang=zh-CN><head><meta charset=utf-8>"
+	"<meta name=viewport content='width=device-width,initial-scale=1'>"
+	"<title>Nokia XS-010S-Q &middot; U-Boot Web Failsafe</title><style>"
+	":root{--bg:#f1f5f9;--card:#fff;--bd:#e2e8f0;--tx:#0f172a;--mu:#64748b;--ac:#2563eb;--ac2:#0ea5e9;--ok:#16a34a;--warn:#d97706;--err:#dc2626;--sh:0 4px 20px rgba(15,23,42,.06)}"
+	"@media(prefers-color-scheme:dark){:root{--bg:#0b1120;--card:#111827;--bd:#1f2937;--tx:#f1f5f9;--mu:#94a3b8;--sh:0 4px 24px rgba(0,0,0,.35)}}"
+	"*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}"
+	".top{background:linear-gradient(135deg,#0f172a,#1e3a8a 60%,#0284c7);color:#fff;padding:18px 20px}"
+	".top-in{max-width:740px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}"
+	".brand{display:flex;align-items:center;gap:12px}.logo{width:38px;height:38px;border-radius:10px;background:rgba(255,255,255,.14);display:grid;place-items:center}"
+	".brand h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.2px}.brand p{margin:2px 0 0;font-size:12px;opacity:.82}"
+	".acts{display:flex;align-items:center;gap:8px}.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(22,163,74,.22);border:1px solid rgba(74,222,128,.45);color:#bbf7d0}"
+	".dot{width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 8px #4ade80}"
+	".lang{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer}"
+	".lang:hover{background:rgba(255,255,255,.24)}.wrap{max-width:740px;margin:18px auto 32px;padding:0 16px;display:grid;gap:16px}"
+	".card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:18px 20px;box-shadow:var(--sh)}"
+	".ct{margin:0 0 14px;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}"
+	".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}"
+	".stat{background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:10px 12px}"
+	".stat .k{font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:.4px}.stat .v{margin-top:4px;font-size:14px;font-weight:700;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}"
+	".bdg{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:600}"
+	".b-blue{background:rgba(37,99,235,.14);color:var(--ac)}.b-ok{background:rgba(22,163,74,.14);color:var(--ok)}.b-warn{background:rgba(217,119,6,.16);color:var(--warn)}.b-mu{background:rgba(100,116,139,.14);color:var(--mu)}"
+	".net{margin-top:12px;padding-top:12px;border-top:1px dashed var(--bd);display:flex;flex-wrap:wrap;gap:10px 18px;font-size:12px;color:var(--mu)}"
+	".net code{color:var(--tx);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:600}"
+	".seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:14px}"
+	".seg label{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1.5px solid var(--bd);border-radius:10px;cursor:pointer;transition:.15s}"
+	".seg input{display:none}.seg label.on{border-color:var(--ac);background:rgba(37,99,235,.07)}"
+	".seg .st{font-weight:700;font-size:13px}.seg .sd{font-size:11px;color:var(--mu)}"
+	".drop{border:2px dashed var(--bd);border-radius:12px;padding:22px 16px;text-align:center;cursor:pointer;transition:.15s;background:var(--bg)}"
+	".drop.over,.drop:hover{border-color:var(--ac);background:rgba(37,99,235,.05)}.drop svg{color:var(--ac);margin-bottom:6px}"
+	".drop .fn{margin-top:6px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;color:var(--ac);font-weight:600;word-break:break-all}"
+	".btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 16px;border:0;border-radius:9px;font-size:14px;font-weight:600;cursor:pointer;transition:.15s}"
+	".btn:disabled{opacity:.5;cursor:not-allowed}.btn-p{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;width:100%;margin-top:14px}"
+	".btn-p:hover:not(:disabled){filter:brightness(1.06)}.btn-s{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}"
+	".btn-s:hover:not(:disabled){border-color:var(--ac);color:var(--ac)}.btn-s.act{border-color:var(--ok);color:var(--ok);background:rgba(22,163,74,.08)}"
+	".btn-d{background:var(--err);color:#fff}.btn-d:hover:not(:disabled){filter:brightness(1.08)}"
+	".pbox{display:none;margin-top:14px}.pbar{height:10px;border-radius:999px;background:var(--bd);overflow:hidden}"
+	".pfill{height:100%;width:0;background:linear-gradient(90deg,var(--ac),var(--ac2));transition:width .15s}"
+	".pmeta{display:flex;justify-content:space-between;font-size:12px;color:var(--mu);margin-top:6px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}"
+	".alert{display:none;margin-top:12px;padding:11px 14px;border-radius:10px;font-size:13px;font-weight:500;white-space:pre-wrap}"
+	".a-ok{display:block;background:rgba(22,163,74,.12);border:1px solid rgba(22,163,74,.35);color:var(--ok)}"
+	".a-err{display:block;background:rgba(220,38,38,.12);border:1px solid rgba(220,38,38,.35);color:var(--err)}"
+	".a-info{display:block;background:rgba(37,99,235,.1);border:1px solid rgba(37,99,235,.3);color:var(--ac)}"
+	".safe{margin-top:14px;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--bd);font-size:12px;color:var(--mu);display:flex;gap:8px;align-items:flex-start}"
+	".row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.sp{flex:1}.ft{text-align:center;font-size:12px;color:var(--mu)}"
+	"</style></head><body>"
+	"<header class=top><div class=top-in><div class=brand><div class=logo>"
+	"<svg width=22 height=22 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2><rect x=4 y=4 width=16 height=16 rx=2/><path d='M9 9h6v6H9zM9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3'/></svg>"
+	"</div><div><h1>Nokia XS-010S-Q</h1><p>U-Boot 2026.10 &middot; Saturn BL33 Web Failsafe</p></div></div>"
+	"<div class=acts><span class=pill><span class=dot></span><span data-i=ready>Failsafe 就绪</span></span>"
+	"<button class=lang id=lbtn type=button>EN</button></div></div></header>"
+	"<main class=wrap>"
+	"<section class=card><h2 class=ct data-i=s_tit>系统与分区状态</h2><div class=grid>"
+	"<div class=stat><div class=k data-i=k_act>当前启动槽位</div><div class=v id=v_act></div></div>"
+	"<div class=stat><div class=k>Slot A (mtd3/4)</div><div class=v id=v_a></div></div>"
+	"<div class=stat><div class=k>Slot B (mtd6/7)</div><div class=v id=v_b></div></div>"
+	"<div class=stat><div class=k data-i=k_bc>启动计数 / 状态</div><div class=v id=v_bc></div></div></div>"
+	"<div class=net><span>IP: <code id=v_ip></code></span><span>Mask: <code id=v_mk></code></span><span>GW: <code id=v_gw></code></span><span>MAC: <code id=v_mac></code></span></div></section>"
+	"<section class=card><h2 class=ct data-i=u_tit>固件 / U-Boot 刷写</h2>"
+	"<form id=f method=post action=/upload enctype=multipart/form-data>"
+	"<div class=seg id=seg>"
+	"<label class=on><input type=radio name=target value=auto checked><span class=st data-i=t_auto>自动切换槽位</span><span class=sd data-i=t_autod>写入非活动 A/B 槽并切换</span></label>"
+	"<label><input type=radio name=target value=A><span class=st>Slot A</span><span class=sd>KernelA + RootfsA</span></label>"
+	"<label><input type=radio name=target value=B><span class=st>Slot B</span><span class=sd>KernelB + RootfsB</span></label>"
+	"<label><input type=radio name=target value=uboot2><span class=st>U-Boot (mtd12)</span><span class=sd data-i=t_u2d>主备双副本安全更新</span></label></div>"
+	"<div class=drop id=dz><input id=fi type=file name=firmware hidden>"
+	"<svg width=30 height=30 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=1.8><path d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/><polyline points='17 8 12 3 7 8'/><line x1=12 y1=3 x2=12 y2=15'/></svg>"
+	"<div id=dh data-i=drop>点击选择或拖拽固件文件至此（*-sysupgrade.bin / bl33.uimage）</div><div class=fn id=fn></div></div>"
+	"<button class='btn btn-p' id=ubtn type=submit data-i=btn_up>上传并校验刷写</button>"
+	"<div class=pbox id=pb><div class=pbar><div class=pfill id=pf></div></div><div class=pmeta><span id=pt>0%</span><span id=ps></span></div></div>"
+	"<div class=alert id=msg></div></form>"
+	"<div class=safe><span>&#128737;</span><span data-i=safe>写入保护已启用：严禁触碰 mtd0(ssb)、DtbA/B、Userdata 与 mfginfo1/2。所有固件先在 RAM 完成 SHA-256/CRC32 校验，写入后逐块回读比对，失败自动拒绝切换。</span></div></section>"
+	"<section class=card><h2 class=ct data-i=c_tit>槽位切换与设备控制</h2><div class=row>"
+	"<button class='btn btn-s' id=ba type=button data-i=sw_a>切换至 Slot A</button>"
+	"<button class='btn btn-s' id=bb type=button data-i=sw_b>切换至 Slot B</button>"
+	"<span class=sp></span>"
+	"<button class='btn btn-d' id=br type=button data-i=btn_rb>重启设备</button></div>"
+	"<div class=alert id=cmsg></div></section>"
+	"<div class=ft>Cortina Access CA8271S &middot; Mirrored ENV (mtd1 / mtd11) &middot; Zero-TTL Recovery</div></main><script>";
+
+static const char ui_tail[] =
+	"var L='zh',T={"
+	"zh:{ready:'Failsafe 就绪',s_tit:'系统与分区状态',k_act:'当前启动槽位',k_bc:'启动计数 / 状态',u_tit:'固件 / U-Boot 刷写',"
+	"t_auto:'自动切换槽位',t_autod:'写入非活动 A/B 槽并切换',t_u2d:'主备双副本安全更新',drop:'点击选择或拖拽固件文件至此（*-sysupgrade.bin / bl33.uimage）',"
+	"btn_up:'上传并校验刷写',safe:'写入保护已启用：严禁触碰 mtd0(ssb)、DtbA/B、Userdata 与 mfginfo1/2。所有固件先在 RAM 完成 SHA-256/CRC32 校验，写入后逐块回读比对，失败自动拒绝切换。',"
+	"c_tit:'槽位切换与设备控制',sw_a:'切换至 Slot A',sw_b:'切换至 Slot B',btn_rb:'重启设备',norm:'正常',test:'升级验证中',empty:'空',"
+	"pick:'请先选择要刷写的固件文件',up:'正在上传',fl:'上传完成，正在校验 SHA-256 并写入 SPI-NAND，请勿断电...',ok:'刷写成功，设备正在重启...',rbc:'确认立即重启设备？',rbm:'设备正在重启，请稍候重新连接...',swm:'正在切换槽位...'},"
+	"en:{ready:'Failsafe Ready',s_tit:'System & Partition Status',k_act:'Active Boot Slot',k_bc:'Bootcount / State',u_tit:'Firmware / U-Boot Flash',"
+	"t_auto:'Auto A/B Slot',t_autod:'Flash inactive slot & switch',t_u2d:'Dual-copy update in mtd12',drop:'Click or drag firmware here (*-sysupgrade.bin / bl33.uimage)',"
+	"btn_up:'Upload, Verify & Flash',safe:'Write protection active: mtd0(ssb), DtbA/B, Userdata and mfginfo1/2 are strictly read-only. Images are verified in RAM (SHA-256/CRC32) and read back block-by-block.',"
+	"c_tit:'Slot Control & Power',sw_a:'Switch to Slot A',sw_b:'Switch to Slot B',btn_rb:'Reboot',norm:'Normal',test:'Testing',empty:'empty',"
+	"pick:'Please select a firmware file first',up:'Uploading',fl:'Upload complete. Verifying SHA-256 & flashing SPI-NAND, do not power off...',ok:'Flash succeeded. Device is rebooting...',rbc:'Reboot the device now?',rbm:'Device is rebooting, please wait...',swm:'Switching slot...'}};"
+	"function $(i){return document.getElementById(i)}"
+	"function fsz(n){return n>=1048576?(n/1048576).toFixed(2)+' MiB':(n/1024).toFixed(1)+' KiB'}"
+	"function render(){var t=T[L];document.querySelectorAll('[data-i]').forEach(function(e){var k=e.getAttribute('data-i');if(t[k])e.textContent=t[k]});"
+	"$('lbtn').textContent=L==='zh'?'EN':'中文';"
+	"$('v_act').innerHTML='<span class=\"bdg b-blue\">Slot '+S.slot+'</span>';"
+	"$('v_a').innerHTML='<span class=\"bdg '+(S.a!=='none'?'b-ok':'b-mu')+'\">'+(S.a!=='none'?S.a:t.empty)+'</span>';"
+	"$('v_b').innerHTML='<span class=\"bdg '+(S.b!=='none'?'b-ok':'b-mu')+'\">'+(S.b!=='none'?S.b:t.empty)+'</span>';"
+	"$('v_bc').innerHTML=S.bc+' / '+S.bl+' <span class=\"bdg '+(S.ua?'b-warn':'b-ok')+'\">'+(S.ua?t.test:t.norm)+'</span>';"
+	"$('v_ip').textContent=S.ip;$('v_mk').textContent=S.mask;$('v_gw').textContent=S.gw;$('v_mac').textContent=S.mac;"
+	"$('ba').classList.toggle('act',S.slot==='A');$('bb').classList.toggle('act',S.slot==='B');}"
+	"$('lbtn').onclick=function(){L=L==='zh'?'en':'zh';render()};"
+	"document.querySelectorAll('#seg input').forEach(function(r){r.onchange=function(){document.querySelectorAll('#seg label').forEach(function(l){l.classList.toggle('on',l.firstChild.checked)})}});"
+	"var fi=$('fi'),dz=$('dz');dz.onclick=function(){fi.click()};"
+	"function setFile(f){if(!f)return;$('fn').textContent=f.name+' ('+fsz(f.size)+')';"
+	"if(/uimage|uboot|bl33/i.test(f.name)){var u=document.querySelector('#seg input[value=uboot2]');u.checked=true;u.onchange();}}"
+	"fi.onchange=function(){setFile(fi.files[0])};"
+	"dz.ondragover=function(e){e.preventDefault();dz.classList.add('over')};"
+	"dz.ondragleave=function(){dz.classList.remove('over')};"
+	"dz.ondrop=function(e){e.preventDefault();dz.classList.remove('over');if(e.dataTransfer.files.length){fi.files=e.dataTransfer.files;setFile(fi.files[0]);}};"
+	"function show(el,cls,txt){el.className='alert '+cls;el.textContent=txt}"
+	"$('f').onsubmit=function(e){e.preventDefault();var t=T[L];if(!fi.files.length){show($('msg'),'a-err',t.pick);return}"
+	"var x=new XMLHttpRequest(),t0=Date.now();$('ubtn').disabled=true;$('pb').style.display='block';$('pf').style.width='0%';show($('msg'),'a-info',t.up+'...');"
+	"x.upload.onprogress=function(v){if(!v.lengthComputable)return;var pc=Math.round(v.loaded*100/v.total),dt=(Date.now()-t0)/1000,sp=dt>0.1?(v.loaded/1048576/dt).toFixed(2)+' MB/s':'';"
+	"$('pf').style.width=pc+'%';$('pt').textContent=pc+'% ('+fsz(v.loaded)+' / '+fsz(v.total)+')';$('ps').textContent=sp;"
+	"if(v.loaded>=v.total)show($('msg'),'a-info',t.fl);};"
+	"x.onload=function(){var txt=x.responseText.replace(/<[^>]+>/g,' ').replace(/\\s+/g,' ').trim();"
+	"if(x.status===200){$('pf').style.width='100%';show($('msg'),'a-ok',txt+' — '+t.ok);}else{show($('msg'),'a-err',txt);$('ubtn').disabled=false;}};"
+	"x.onerror=function(){show($('msg'),'a-err','Network error');$('ubtn').disabled=false;};"
+	"x.open('POST','/upload');x.send(new FormData($('f')));};"
+	"function post(u,d,cb){var x=new XMLHttpRequest();x.onload=function(){cb(x.status,x.responseText.replace(/<[^>]+>/g,' ').replace(/\\s+/g,' ').trim())};"
+	"x.onerror=function(){cb(0,'Network error')};x.open('POST',u);x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');x.send(d)}"
+	"function sw(s){show($('cmsg'),'a-info',T[L].swm);post('/slot','slot='+s,function(c,m){show($('cmsg'),c===200?'a-ok':'a-err',m);if(c===200){S.slot=s;S.ua=0;S.bc=0;render();}})}"
+	"$('ba').onclick=function(){sw('A')};$('bb').onclick=function(){sw('B')};"
+	"$('br').onclick=function(){if(!confirm(T[L].rbc))return;show($('cmsg'),'a-info',T[L].rbm);post('/reboot','',function(c,m){show($('cmsg'),c===200?'a-ok':'a-err',m+' — '+T[L].rbm)})};"
+	"render();</script></body></html>";
+
 static void handle_http_request(void)
 {
-	static char html[3600];
+	static char html[20480];
+	char state_js[256];
 	char msg[200];
 	const char *req = (const char *)UPLOAD_BUF;
 
+	if (!strncmp(req, "GET /favicon.ico", 16) || !strncmp(req, "HEAD /favicon.ico", 17)) {
+		conn.resp_len = snprintf(conn.resp, sizeof(conn.resp),
+					 "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
+		conn.resp_sent = 0;
+		return;
+	}
 	if (!strncmp(req, "GET / ", 6) || !strncmp(req, "GET /index", 10)) {
 		int cur = -1;
 		const char *fs_a = "none", *fs_b = "none";
@@ -728,38 +968,14 @@ static void handle_http_request(void)
 			fs_b = saturn_root_type(1) ?: "none";
 			flash_close_quiet();
 		}
-		snprintf(html, sizeof(html),
-			 "<!doctype html><html><head><meta charset=utf-8>"
-			 "<meta name=viewport content='width=device-width,initial-scale=1'>"
-			 "<title>Saturn U-Boot Web Failsafe</title>"
-			 "<style>body{font-family:sans-serif;max-width:560px;margin:24px auto;padding:0 12px;color:#222}"
-			 ".c{border:1px solid #ddd;border-radius:8px;padding:16px;margin:12px 0}"
-			 "button,select,input{font-size:14px;padding:6px 10px;margin:4px 0}"
-			 "button{background:#1677ff;color:#fff;border:0;border-radius:4px;cursor:pointer}"
-			 "#p{width:100%%;height:14px;display:none}</style></head><body>"
-			 "<h2>Nokia XS-010S-Q &middot; U-Boot 2026.10 Web Failsafe</h2>"
-			 "<div class=c><b>Active Slot:</b> %s &nbsp;|&nbsp; <b>Slot A:</b> %s &nbsp;|&nbsp; <b>Slot B:</b> %s<br>"
-			 "<b>Bootcount:</b> %lu / %lu (upgrade_available=%lu)<br>"
-			 "<b>MAC:</b> %02x:%02x:%02x:%02x:%02x:%02x</div>"
-			 "<div class=c><h3>Firmware / U-Boot Upload</h3>"
-			 "<form id=f method=post action=/upload enctype=multipart/form-data>"
-			 "Target: <select name=target><option value=auto>Auto (inactive A/B slot)</option>"
-			 "<option value=A>Slot A</option><option value=B>Slot B</option>"
-			 "<option value=uboot2>U-Boot (mtd12 uboot2)</option></select><br>"
-			 "<input type=file name=firmware required><br>"
-			 "<button type=submit>Upload &amp; Flash</button></form>"
-			 "<progress id=p max=100 value=0></progress><pre id=s></pre></div>"
-			 "<div class=c><h3>Slot Control</h3>"
-			 "<form style=display:inline method=post action=/slot><input type=hidden name=slot value=A><button>Switch to A</button></form> "
-			 "<form style=display:inline method=post action=/slot><input type=hidden name=slot value=B><button>Switch to B</button></form> "
-			 "<form style=display:inline method=post action=/reboot><button style=background:#d9534f>Reboot</button></form></div>"
-			 "<script>f.onsubmit=function(e){e.preventDefault();var x=new XMLHttpRequest();p.style.display='block';"
-			 "x.upload.onprogress=function(v){if(v.lengthComputable){p.value=v.loaded*100/v.total;s.textContent='Uploading '+Math.round(p.value)+'%%...';}};"
-			 "x.onload=function(){s.textContent=x.responseText.replace(/<[^>]+>/g,' ');};"
-			 "x.open('POST','/upload');x.send(new FormData(f));};</script></body></html>",
-			 cur == 0 ? "A" : cur == 1 ? "B" : "unknown",
+		snprintf(state_js, sizeof(state_js),
+			 "var S={slot:'%s',a:'%s',b:'%s',bc:%lu,bl:%lu,ua:%lu,"
+			 "ip:'%s',mask:'%s',gw:'%s',mac:'%02x:%02x:%02x:%02x:%02x:%02x'};",
+			 cur == 0 ? "A" : cur == 1 ? "B" : "?",
 			 fs_a, fs_b, bc, bl ? bl : 3, ua,
+			 web_ip_str, web_mask_str, web_gw_str,
 			 my_mac[0], my_mac[1], my_mac[2], my_mac[3], my_mac[4], my_mac[5]);
+		snprintf(html, sizeof(html), "%s%s%s", ui_head, state_js, ui_tail);
 		build_http_resp(200, "OK", html);
 	} else if (!strncmp(req, "POST /upload ", 13)) {
 		int ret = parse_and_flash_upload(UPLOAD_BUF, conn.hdr_len,
@@ -820,7 +1036,7 @@ static void tcp_send_seg(const u8 *dst_mac, u32 dst_ip, u16 dst_port,
 	}
 	if (dlen)
 		memcpy(t + hdr, data, dlen);
-	put_unaligned_be16(tcp_udp_csum(WEB_IP, dst_ip, 6, t, hdr + dlen), t + 16);
+	put_unaligned_be16(tcp_udp_csum(web_ip, dst_ip, 6, t, hdr + dlen), t + 16);
 	send_ipv4(dst_mac, dst_ip, 6, hdr + dlen);
 }
 
@@ -1013,15 +1229,15 @@ static void process_frame(const u8 *rx, u32 len)
 
 		if ((rx[14] >> 4) != 4 || ihl < 20 || ip_len < ihl || 14 + ip_len > len)
 			return;
-		if (proto == 1 && dip == WEB_IP) {
+		if (proto == 1 && dip == web_ip) {
 			handle_icmp(rx, 14, ihl, ip_len);
-		} else if (proto == 17 && (dip == WEB_IP || dip == 0xffffffffU) &&
+		} else if (proto == 17 && (dip == web_ip || dip == 0xffffffffU) &&
 			   ip_len >= ihl + 8) {
 			const u8 *udp = rx + 14 + ihl;
 
 			if (get_unaligned_be16(udp + 2) == 67)
 				handle_dhcp(rx, udp, ip_len - ihl);
-		} else if (proto == 6 && dip == WEB_IP) {
+		} else if (proto == 6 && dip == web_ip) {
 			handle_tcp(rx, 14, ihl, ip_len);
 		}
 	}
@@ -1076,12 +1292,14 @@ int saturn_httpd(int probe_ms)
 	memset(leases, 0, sizeof(leases));
 	locked_in = (probe_ms <= 0);
 	dhcp_acked = false;
+	load_net_config();
 
 	if (probe_ms > 0)
-		printf("Web Failsafe window (%d s) on 192.168.1.1 (DHCP .100-.150)...\n",
-		       probe_ms / 1000);
+		printf("Web Failsafe window (%d s) on http://%s (mask %s, gw %s)...\n",
+		       probe_ms / 1000, web_ip_str, web_mask_str, web_gw_str);
 	else
-		puts("Web Failsafe active: http://192.168.1.1 (DHCP 192.168.1.100-150, Ctrl-C to exit)\n");
+		printf("Web Failsafe active: http://%s (mask %s, gw %s, Ctrl-C to exit)\n",
+		       web_ip_str, web_mask_str, web_gw_str);
 
 	if (bring_up_link(probe_ms > 0)) {
 		saturn_quiesce();
@@ -1090,6 +1308,7 @@ int saturn_httpd(int probe_ms)
 	net_dev = eth_get_dev();
 	plat = dev_get_plat(net_dev);
 	memcpy(my_mac, plat->enetaddr, 6);
+	send_garp();
 
 	start_ms = get_timer(0);
 	for (;;) {
@@ -1108,10 +1327,11 @@ int saturn_httpd(int probe_ms)
 			if (!locked_in && dhcp_acked && !dhcp_extended) {
 				dhcp_extended = true;
 				probe_ms += 10000;
-				puts("Web Failsafe: DHCP lease issued, extending window +10 s for http://192.168.1.1\n");
+				printf("Web Failsafe: DHCP lease issued, extending window +10 s for http://%s\n",
+				       web_ip_str);
 			}
 			if (!was_locked && locked_in)
-				puts("Web Failsafe triggered! Serving http://192.168.1.1\n");
+				printf("Web Failsafe triggered! Serving http://%s\n", web_ip_str);
 		}
 		if (conn.state == TCP_FIN_WAIT && conn.want_reboot &&
 		    get_timer(conn.last_tx_ms) > 1000) {
@@ -1133,4 +1353,4 @@ static int do_httpd(struct cmd_tbl *cmd, int flag, int argc, char *const argv[])
 }
 
 U_BOOT_CMD(httpd, 1, 0, do_httpd,
-	   "start DHCP + HTTP Web Failsafe server on 192.168.1.1", "");
+	   "start DHCP + HTTP Web Failsafe server (uses ipaddr/netmask/gatewayip)", "");

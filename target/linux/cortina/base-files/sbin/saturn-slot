@@ -14,7 +14,8 @@ case "$1" in
 		exit 0 ;;
 	web)
 		saturn_set_web_rescue || exit 1
-		echo "Next boot: U-Boot Web Failsafe (192.168.1.1)"
+		ip=$(saturn_env_get ipaddr 2>/dev/null || true)
+		echo "Next boot: U-Boot Web Failsafe (http://${ip:-192.168.1.1})"
 		exit 0 ;;
 	A|B) ;;
 	*) echo 'Usage: saturn-slot status|A|B|web' >&2; exit 2 ;;
