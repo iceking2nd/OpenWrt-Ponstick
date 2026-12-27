@@ -16,7 +16,7 @@ def board():
     source = (here.parent / 'saturn_upgrade.sh').read_text()
     body = source.split('embedded_dtb() {', 1)[1].split('\n}', 1)[0]
     dtb = gzip.decompress(bytes(int(x, 8) for x in re.findall(r'\\([0-7]{3})', body)))
-    if hashlib.sha256(dtb).hexdigest() != 'fabeab3ec493f264eec3410a86e97338e82101f14831202c1422336f3c77b7b4':
+    if hashlib.sha256(dtb).hexdigest() != 'afe46fdb950364b44b661ac163a688dd5f367d8ac96fccb34bb00d4ddabaaf08':
         raise ValueError('Review installer DTB before updating')
     return dtb
 
@@ -39,7 +39,7 @@ def cpio(root):
         add(name, 0o40755)
     add('dev/console', 0o20600, major=5, minor=1)
     add('dev/null', 0o20666, major=1, minor=3)
-    for index in range(12):
+    for index in range(13):
         add(f'dev/mtd{index}ro', 0o20400, major=90, minor=2*index+1)
     add('bin/busybox', 0o100755, (root / 'bin/busybox').read_bytes())
     applets = {p.name for folder in ('bin', 'sbin', 'usr/bin', 'usr/sbin')

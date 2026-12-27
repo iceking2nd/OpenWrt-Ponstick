@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0+
 /* XS-010S-Q fixed partitions. Never interpret stored environment as code. */
-#include <common.h>
+#include <config.h>
 #include <command.h>
+#include <env.h>
 #include <hang.h>
 #include <net.h>
+#include <stdio.h>
+#include <time.h>
+#include <vsprintf.h>
 #include <asm/unaligned.h>
+#include <linux/kernel.h>
 #include <linux/libfdt.h>
+#include <linux/string.h>
 #include <lzma/LzmaTools.h>
 #include <u-boot/crc.h>
 #include "boot.h"
@@ -26,11 +32,12 @@
 #define ROOT (ENVB + ERASE_SIZE)
 
 static const u32 offsets[] = {
-	0, 4, 5, 6, 12, 52, 53, 59, 99, 119, 120, 121, 122
+	0, 4, 5, 6, 12, 52, 53, 59, 99, 119, 120, 121, 122, 124
 };
 static const char *const labels[] = {
 	"ssb", "uboot-env", "DtbA", "KernelA", "RootfsA", "DtbB",
-	"KernelB", "RootfsB", "Userdata", "mfginfo1", "mfginfo2", "uboot-env2"
+	"KernelB", "RootfsB", "Userdata", "mfginfo1", "mfginfo2", "uboot-env2",
+	"uboot2"
 };
 
 static bool prop(int node, const char *name, const char *expect)
@@ -68,7 +75,7 @@ static bool board_dtb(void)
 			return false;
 		i++;
 	}
-	return i == ARRAY_SIZE(labels);
+	return i == 12 || i == ARRAY_SIZE(labels);
 }
 
 static const char *variable(const char *key)
@@ -106,6 +113,8 @@ static int selected(void)
 	args = variable("more_args");
 	if (!cmd)
 		return -1;
+	if (!strncmp(cmd, "run uboot2 || ", 14))
+		cmd += 14;
 	for (slot = 0; slot < 2; slot++) {
 		char line[128], prefix[80];
 		int digit = slot ? 7 : 4;
@@ -335,11 +344,49 @@ static int launch(int slot, const char *fs, u32 received)
 	hang();
 }
 
+#ifdef CONFIG_SATURN_BL33
+int saturn_selected_slot(void)
+{
+	return selected();
+}
+
+const char *saturn_root_type(int slot)
+{
+	return root_type(slot);
+}
+
+int saturn_commit_slot(int slot, const char *fs, bool upgrade_flag)
+{
+	const char *cur = env_get("bootcmd");
+	const char *u2 = env_get("uboot2");
+	bool chain = (cur && !strncmp(cur, "run uboot2 || ", 14)) ||
+		     (u2 && *u2);
+	char cmd[128], args[64];
+
+	if (slot != 0 && slot != 1)
+		return -EINVAL;
+	if (!fs || (strcmp(fs, "erofs") && strcmp(fs, "squashfs")))
+		return -EINVAL;
+	snprintf(cmd, sizeof(cmd), "%srun setparts process%d setbootargs setdtbargs b",
+		 chain ? "run uboot2 || " : "", slot);
+	snprintf(args, sizeof(args), "root=/dev/mtdblock%d rootfstype=%s",
+		 slot ? 7 : 4, fs);
+	env_set("bootcmd", cmd);
+	env_set("more_args", args);
+	env_set("upgrade_available", upgrade_flag ? "1" : "0");
+	env_set("bootcount", "0");
+	return env_save();
+}
+#endif
+
 static int slotboot(struct cmd_tbl *cmd, int flag, int argc, char *const argv[])
 {
 	bool network = !strcmp(cmd->name, "netboot");
 	bool automatic;
 	int slot, ret, tries;
+#ifdef CONFIG_SATURN_BL33
+	bool checked_bc = false;
+#endif
 
 	if (argc != (network ? 4 : 2))
 		return CMD_RET_USAGE;
@@ -353,6 +400,22 @@ static int slotboot(struct cmd_tbl *cmd, int flag, int argc, char *const argv[])
 	else
 		return CMD_RET_USAGE;
 	saturn_cctl(0x200);
+#ifdef CONFIG_SATURN_BL33
+	if (automatic) {
+		if (env_get_ulong("web_rescue", 10, 0)) {
+			env_set("web_rescue", NULL);
+			env_save();
+			saturn_httpd(0);
+		} else {
+			ulong wait_s = env_get_ulong("web_wait", 10, 3);
+
+			if (wait_s > 30)
+				wait_s = 30;
+			if (wait_s > 0)
+				saturn_httpd((int)wait_s * 1000);
+		}
+	}
+#endif
 	if (network) {
 		if (saturn_fetch(3, argv + 1))
 			return CMD_RET_FAILURE;
@@ -371,6 +434,45 @@ static int slotboot(struct cmd_tbl *cmd, int flag, int argc, char *const argv[])
 			puts("No mirrored explicit slot; choose A or B manually\n");
 			return CMD_RET_FAILURE;
 		}
+#ifdef CONFIG_SATURN_BL33
+		if (automatic && !checked_bc) {
+			checked_bc = true;
+			if (env_get_ulong("upgrade_available", 10, 0) == 1) {
+				ulong count = env_get_ulong("bootcount", 10, 0);
+				ulong limit = env_get_ulong("bootlimit", 10, 3);
+
+				if (!limit)
+					limit = 3;
+				if (count >= limit) {
+					int other = slot ^ 1;
+					const char *ofs = root_type(other);
+
+					flash_close();
+					if (ofs) {
+						printf("Bootcount %lu >= %lu: rolling back slot %c -> %c\n",
+						       count, limit, 'A' + slot, 'A' + other);
+						if (!saturn_commit_slot(other, ofs, false))
+							slot = other;
+					} else {
+						printf("Bootcount %lu >= %lu, but slot %c has no valid rootfs\n",
+						       count, limit, 'A' + other);
+					}
+					if (flash_open())
+						return CMD_RET_FAILURE;
+				} else {
+					flash_close();
+					count++;
+					env_set_ulong("bootcount", count);
+					if (env_save())
+						puts("Warning: failed to persist bootcount\n");
+					printf("Boot attempt %lu/%lu on slot %c\n",
+					       count, limit, 'A' + slot);
+					if (flash_open())
+						return CMD_RET_FAILURE;
+				}
+			}
+		}
+#endif
 		printf("Checking slot %c\n", 'A' + slot);
 		ret = read_slot(slot, network, &fs);
 		if (flash_close())
@@ -379,6 +481,12 @@ static int slotboot(struct cmd_tbl *cmd, int flag, int argc, char *const argv[])
 			launch(slot, fs, network ? net_boot_file_size : 0);
 		printf("Rejected slot %c\n", 'A' + slot);
 	}
+#ifdef CONFIG_SATURN_BL33
+	if (automatic && env_get_ulong("web_failsafe", 10, 1)) {
+		puts("Both slots failed; entering Web Failsafe (192.168.1.1)\n");
+		saturn_httpd(0);
+	}
+#endif
 	return CMD_RET_FAILURE;
 }
 

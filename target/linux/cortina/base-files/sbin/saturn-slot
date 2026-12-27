@@ -5,13 +5,19 @@
 case "$1" in
 	status)
 		case "$(saturn_env_get bootcmd)" in
-			'run setparts process0 setbootargs setdtbargs b') echo A ;;
-			'run setparts process1 setbootargs setdtbargs b') echo B ;;
+			'run setparts process0 setbootargs setdtbargs b'|\
+			'run uboot2 || run setparts process0 setbootargs setdtbargs b') echo A ;;
+			'run setparts process1 setbootargs setdtbargs b'|\
+			'run uboot2 || run setparts process1 setbootargs setdtbargs b') echo B ;;
 			*) exit 1 ;;
 		esac
 		exit 0 ;;
+	web)
+		saturn_set_web_rescue || exit 1
+		echo "Next boot: U-Boot Web Failsafe (192.168.1.1)"
+		exit 0 ;;
 	A|B) ;;
-	*) echo 'Usage: saturn-slot status|A|B' >&2; exit 2 ;;
+	*) echo 'Usage: saturn-slot status|A|B|web' >&2; exit 2 ;;
 esac
 saturn_target && [ "$1" = "$slot" ] || exit 1
 [ ! -e /overlay/saturn-pending.new ] && [ ! -e /overlay/saturn-pending.used ] || exit 1

@@ -48,7 +48,7 @@ m.mem_protect(0x14005000, 4096, 1)
 m.emu_start(0xa3100000, 0, count=20000000)
 print(output.decode(errors='replace'))
 assert output.count(prompt) == 7 and not reads
-assert output.count(b'U-Boot 2024.01') == 2
+assert output.count(b'U-Boot 2026.10') == 2
 assert 0xa3300000 <= m.reg_read(UC_MIPS_REG_PC) < 0xa3400000
 for mode, _, status in cases:
     name = "SGMII/HSGMII" if mode else "10GBASE-R"

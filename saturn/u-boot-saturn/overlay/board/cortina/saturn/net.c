@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0+
 /* CA8271S RAM console. Polled Port 6 only, no PON protocol processing. */
-#include <common.h>
+#include <config.h>
 #include <command.h>
 #include <console.h>
 #include <dm.h>
 #include <env.h>
+#include <errno.h>
 #include <image.h>
 #include <net.h>
+#include <stdio.h>
+#include <vsprintf.h>
+#include <linux/bitops.h>
 #include <linux/delay.h>
 #include <linux/ctype.h>
+#include <linux/string.h>
 #include <u-boot/crc.h>
 #include "ca_saturn_xfi_tbl.h"
 #include "regs.h"
@@ -25,6 +30,10 @@ struct ca_saturn_priv {
 };
 
 static struct ca_saturn_priv ni;
+#ifdef CONFIG_SATURN_BL33
+static int link_timeout_ms = 5000;
+void saturn_set_link_timeout(int ms) { link_timeout_ms = ms > 0 ? ms : 5000; }
+#endif
 #ifdef CONFIG_SATURN_BL33
 struct saturn_dma {
 	u32 rx_fifo[EPP_VOQ_COUNT][EPP_FIFO_BYTES / 4] __aligned(512);
@@ -147,7 +156,11 @@ static int start(struct udevice *dev)
 		ca_saturn_xfi_init(&ni, mode);
 	ni.initialized = true;
 	ca_saturn_set_mac_addr(&ni, plat->enetaddr);
+#ifdef CONFIG_SATURN_BL33
+	for (i = 0; i < link_timeout_ms / 10; i++) {
+#else
 	for (i = 0; i < 500; i++) {
+#endif
 		if (ca_saturn_xfi_link_up(&ni))
 			return 0;
 		if (ctrlc())
@@ -256,8 +269,18 @@ fault:
 	return -EIO;
 }
 
+static int read_rom_hwaddr(struct udevice *dev)
+{
+	static const u8 fallback[6] = { 0x02, 0x53, 0x41, 0x54, 0x06, 0x01 };
+	struct eth_pdata *plat = dev_get_plat(dev);
+
+	memcpy(plat->enetaddr, fallback, sizeof(fallback));
+	return 0;
+}
+
 static const struct eth_ops ops = {
 	.start = start, .stop = stop, .send = send_packet, .recv = receive,
+	.read_rom_hwaddr = read_rom_hwaddr,
 };
 
 U_BOOT_DRIVER(saturn_ni) = {
@@ -276,8 +299,8 @@ U_BOOT_CMD(nistat, 1, 0, stats, "print NI counters", "");
 int saturn_fetch(int argc, char *const argv[])
 {
 	uchar *dst = (uchar *)CONFIG_SYS_LOAD_ADDR;
-	int len, i;
-	u32 expected, actual;
+	int ret, i;
+	u32 len, expected, actual;
 
 	if (argc != 3 || !*argv[1] || strlen(argv[1]) > 127 || strlen(argv[2]) != 8)
 		return CMD_RET_USAGE;
@@ -291,13 +314,14 @@ int saturn_fetch(int argc, char *const argv[])
 	image_load_addr = (ulong)dst;
 	copy_filename(net_boot_file_name, argv[1], sizeof(net_boot_file_name));
 	net_boot_file_name_explicit = true;
-	len = net_loop(TFTPGET);
+	ret = net_loop(TFTPGET);
 	net_boot_file_name_explicit = false;
 	*net_boot_file_name = 0;
+	len = ret > 0 ? net_boot_file_size : 0;
 	if (len > 0 && len <= SATURN_RESCUE_SIZE) {
 		actual = crc32(0, dst, len);
 		if (expected == actual) {
-			printf("RAM verified %08lx bytes=%d crc32=%08x\n",
+			printf("RAM verified %08lx bytes=%u crc32=%08x\n",
 			       (ulong)dst, len, actual);
 			return 0;
 		}

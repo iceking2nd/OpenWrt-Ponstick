@@ -58,6 +58,8 @@ saturn_env_check() {
 	[ "$(saturn_env_get process1)" = 'spi_nand read ${kernel_addr_r} 0x3500000 0x600000; spi_nand read ${fdt_addr_r} 0x3400000 0x20000' ] || return 1
 	cmd=$(saturn_env_get bootcmd) || return 1
 	case "$cmd" in
+		'run uboot2 || run setparts process'[01]' setbootargs setdtbargs b')
+			[ -n "$(saturn_env_get uboot2)" ] || return 1 ;;
 		'run setparts process setbootargs setdtbargs b'|\
 		'run setparts process'[01]' setbootargs setdtbargs b'|\
 		'run setparts && setenv bootargs console=ttyS0,115200 root=/dev/mtdblock'[47]' rootfstype='*' && bootm 0x85100000 - 0x85000000') ;;
@@ -79,17 +81,35 @@ saturn_env_pair() {
 }
 
 saturn_select() {
-	local part cmd pass args
+	local part cmd pass args cur prefix=
 	case "$1:$2" in A:4) part=0 ;; B:7) part=1 ;; *) return 1 ;; esac
 	case "$3" in erofs|squashfs) ;; *) return 1 ;; esac
-	cmd="run setparts process$part setbootargs setdtbargs b"
+	cur=$(saturn_env_get bootcmd 2>/dev/null) || true
+	case "$cur" in
+		'run uboot2 || '*) prefix='run uboot2 || ' ;;
+	esac
+	cmd="${prefix}run setparts process$part setbootargs setdtbargs b"
 	args="root=/dev/mtdblock$2 rootfstype=$3"
 	for pass in 1 2; do
-		printf 'bootcmd %s\nmore_args %s\n' "$cmd" "$args" |
+		printf 'bootcmd %s\nmore_args %s\nupgrade_available 1\nbootcount 0\n' "$cmd" "$args" |
 			fw_setenv -c "$SATURN_ENV" -s - || return 1
 		sync
 		[ "$(saturn_env_get bootcmd)" = "$cmd" ] &&
-		[ "$(saturn_env_get more_args)" = "$args" ] || return 1
+		[ "$(saturn_env_get more_args)" = "$args" ] &&
+		[ "$(saturn_env_get upgrade_available)" = 1 ] &&
+		[ "$(saturn_env_get bootcount)" = 0 ] || return 1
+		saturn_env_pair && return 0
+	done
+	return 1
+}
+
+saturn_set_web_rescue() {
+	local pass
+	saturn_env_check && saturn_env_pair || return 1
+	for pass in 1 2; do
+		printf 'web_rescue 1\n' | fw_setenv -c "$SATURN_ENV" -s - || return 1
+		sync
+		[ "$(saturn_env_get web_rescue)" = 1 ] || return 1
 		saturn_env_pair && return 0
 	done
 	return 1

@@ -6,7 +6,7 @@ import struct
 from pathlib import Path
 from make_rescue import here, board, images
 
-cases = ('infoB installerB autoA correctedB sqA sqB manualB fallback fallbackecc badid disagree '
+cases = ('infoB installerB autoA chainA chainB correctedB sqA sqB manualB fallback fallbackecc badid disagree '
          'dynamic badenv badblock badroot ecc timeout dtb badslot badmarker '
          'badcrc ram netB netsqA netbad').split()
 
@@ -38,7 +38,7 @@ def check_archive():
     subprocess.run(['sh', '-n'], input=files['init'][1], check=True)
     assert files['bin/sh'][1] == b'busybox'
     assert files['dev/console'][0][9:11] == [5, 1]
-    assert all(files[f'dev/mtd{i}ro'][0][9:11] == [90, 2*i+1] for i in range(12))
+    assert all(files[f'dev/mtd{i}ro'][0][9:11] == [90, 2*i+1] for i in range(13))
     assert not any(name.startswith('etc/') for name in files)
     for name in ('bin/busybox', 'lib/ld.so.1', 'lib/libcrypt.so.1', 'lib/libm.so.6',
                  'lib/libresolv.so.2', 'lib/libgcc_s.so.1', 'lib/libc.so.6'):
@@ -53,8 +53,9 @@ if __name__ == '__main__':
     bl33 = args[:1] == ['--bl33']
     binary = 'out/bl33/bl33.unsigned.bin' if bl33 else 'out/u-boot.bin'
     prefix = 'bl33:' if bl33 else 'boot:'
-    for case in (args[1:] if bl33 else args) or cases:
-        if case not in cases:
+    all_cases = cases + (['saveenv', 'bootcount', 'rollback'] if bl33 else [])
+    for case in (args[1:] if bl33 else args) or all_cases:
+        if case not in all_cases:
             raise ValueError(case)
         subprocess.run([sys.executable, 'test-net.py', binary, prefix+case],
                        cwd=here, check=True)

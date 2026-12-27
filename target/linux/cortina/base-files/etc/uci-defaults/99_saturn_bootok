@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+[ -x /etc/init.d/saturn-bootok ] && /etc/init.d/saturn-bootok enable
+exit 0

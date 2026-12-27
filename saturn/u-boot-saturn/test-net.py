@@ -20,6 +20,7 @@ case = sys.argv[2]
 m = Uc(UC_ARCH_MIPS, UC_MODE_MIPS32 | UC_MODE_LITTLE_ENDIAN)
 image = Path(sys.argv[1]).read_bytes()
 m.mem_map(0x3000000, 0x400000)
+m.mem_write(0x3000000, b'\x5a' * 0x400000)
 m.mem_map(0x1000000, 0x1800000)
 bl33 = case.startswith('bl33:')
 entry = 0x84000000 if bl33 else 0xa3100000
@@ -95,8 +96,8 @@ if case == 'ok':
 boot = None
 if bl33 or case.startswith('boot:'):
     from boot_model import Model, base as qspi
-    boot = Model(m, case.split(':')[1])
-    commands = deque(list(commands)[:3] + [boot.command] if boot.network else [boot.command])
+    boot = Model(m, case.split(':')[1], bl33=bl33)
+    commands = deque((list(commands)[:3] + [boot.command] if boot.network else [boot.command]) + boot.extra_commands)
     payload, block = boot.payload, 1468
 
     if bl33:
@@ -283,7 +284,8 @@ try:
 finally:
     print(output.decode(errors='replace')[-800:], hex(m.reg_read(UC_MIPS_REG_PC)),
           len(buffers), len(writes), len(acks))
-if case == 'ok' or (boot and boot.network and m.reg_read(UC_MIPS_REG_PC) == boot.entry):
+if (case == 'ok' or (boot and boot.network and m.reg_read(UC_MIPS_REG_PC) == boot.entry)
+        or (bl33 and boot.case in ('badid', 'badenv', 'timeout'))):
     assert resets[-2:] == [unrelated | mask, unrelated]
 else:
     assert (unrelated | mask) not in resets

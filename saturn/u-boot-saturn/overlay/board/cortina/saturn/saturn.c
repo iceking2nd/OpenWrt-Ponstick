@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0+
-#include <common.h>
-#include "boot.h"
+#include <config.h>
 #include <command.h>
 #include <init.h>
 #include <serial.h>
+#include <stdio.h>
 #include <asm/global_data.h>
+#include <asm/reboot.h>
+#include <linux/bitops.h>
+#include "boot.h"
 DECLARE_GLOBAL_DATA_PTR;
 
 /* Reuse the UART and DRAM set up by the first bootloader. */
@@ -53,6 +56,23 @@ void flush_cache(unsigned long addr, unsigned long len)
 #endif
 }
 void flush_dcache_range(unsigned long start, unsigned long end) {}
+
+void _machine_restart(void)
+{
+	volatile u32 *wdt = (volatile u32 *)0xb222401cUL;
+	volatile u32 *glb = (volatile u32 *)0xbc100048UL;
+
+	saturn_quiesce();
+	wdt[0] = 0;			/* WDT_CTRL: stop */
+	wdt[1] = 125000;		/* WDT_PS: 125MHz / 1000 */
+	wdt[2] = 1;			/* WDT_DIV: 1ms */
+	wdt[3] = 10;			/* WDT_LD: 10ms */
+	wdt[4] = BIT(0) | BIT(1);	/* WDT_LOADE */
+	*glb |= BIT(4) | BIT(6) | BIT(7) | BIT(8); /* reset all blocks + remap */
+	wdt[0] = BIT(0) | BIT(1) | BIT(2); /* enable WDT + reset + clk_sel */
+	for (;;)
+		;
+}
 
 /* Explicit diagnostic only. The caller must ensure the NE is clocked. */
 static int do_xfi(struct cmd_tbl *cmd, int flag, int argc, char *const argv[])
