@@ -115,6 +115,7 @@ enum { OMCID_OV_ROWS_OLT = 0, OMCID_OV_ROWS_OURS, OMCID_OV_ROWS_RESTORE };
 u8   omcid_overlay_rows_mode(void);
 /* ME 171 inst's rows as the OLT wrote them (an overlay row replaced by its shadow, or left out), in programmed order: the
  * number of rows (at most max) */
+bool omcid_ev_tpid_run(u16 me_id, u8 attr);   /* does the module run the TPID ME 171 holds at attribute 3 / 4 (one written there)? */
 u32  omcid_ev_olt_rows(u16 inst, u8 (*rows)[16], u32 max);
 /* the row with the filter of `key` (its bytes 0-7, compared as the VLAN group merges rows) on ME 171 inst: false = none */
 struct omcid_ev_rowinfo {

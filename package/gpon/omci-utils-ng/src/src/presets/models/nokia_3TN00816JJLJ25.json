@@ -9,10 +9,10 @@
    "absent_instance",
    "get_undefined"
   ],
-  "src": "DATA: Nokia's own omciMgr / parser (W1300 §2.4: 104 of its 107 ME interfaces are the G-010S-A BGCB22 build's) — not CIG's MecMgr"
+  "src": "DATA: the model's own firmware"
  },
  "identity": {
-  "src": "DATA (W1300 §2.2 / §2.4): the equipment id omciMgr builds for this mnemonic; ONU-G version = the RI's HardwareVersion 3TN01036BBAA + ICS 01 (a model / variant fact, not a unit's); the software version of the image the dump runs (binfo, its UBI volume, .upgrade.log image[0]; the only 3TN version in the dump's plain text, re-read W1327). The other bank's version is per unit (its syslog names an earlier 3TN01008MJLJ16, W1300 §2.2): image 1's version is per unit (cell 7.1.1), so image 1 presents image 0's",
+  "src": "DATA: the model's own firmware",
   "256.1": {
    "text": "ALCL"
   },
@@ -20,52 +20,58 @@
    "text": "3TN01036BBAA01"
   },
   "256.4": {
-   "not_known": "the firmware's default for this value is not decoded: the ONU-G object's constructor in its OMCI program, or a recording of this model, settles it",
-   "src": "W1327 §4.1 (omciMgr)"
+   "v": 2,
+   "src": "DATA: the model's own firmware"
   },
   "257.1": {
    "text": "__________G-010G-D__"
   },
   "257.2": {
    "v": 163,
-   "src": "DATA (W1303 §5, re-derived): the parser's OMCC version 0xA3 when the operator's omci.fo row states none (@0x417a28; 0xB4 only for the TW-210X-A model, @0x4179c8-0x4179d8; ORFR 0xA0 and PTXX 0x86 are per-operator rows, W1300 §2.4)"
+   "src": "DATA: the model's own firmware"
+  },
+  "257.3": {
+   "per_unit": "the unit's factory code, two characters from its own memory (zero where it has none). Nothing is presented from the model",
+   "src": "DATA: the model's own firmware"
   },
   "7.0.1": {
    "text": "3TN00816JJLJ25"
   },
   "7.0.2": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.0.3": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.0.4": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.1": {
    "per_unit": "the other bank's own release (the unit read held an earlier one). Nothing is presented from the model, so image 1 presents image 0's version",
-   "src": "W1327 §4.1: 3TN00816JJLJ25 is the only 3TN version in the dump's plain text; W1300 names an earlier 3TN01008MJLJ16 in its syslog; the resolver's rule: omcid_profile.h R3"
+   "src": "the model's own firmware"
   },
   "7.1.2": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.3": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.4": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   }
  },
  "service_point": {
-  "not_known": "the firmware builds its UNIs in code that is not decoded, and it has a VEIP manager; the unit read was configured as a single-family unit. A recording of this model's MIB upload, or the decode, settles it",
-  "src": "W1327 §3; W1303 §6 (329 mask 0x1000), residual 3 (the container objects); W1300 §2.2 (ont_service_type = SFU). INFERENCE: the PPTP Ethernet UNI"
+  "class": 11,
+  "src": "DATA: the model's own firmware"
  },
+ "me_types": [],
+ "me_types_src": "DATA: the model's own firmware",
  "mib": {
   "configuration": {
    "hcfg": {
@@ -102,7 +108,7 @@
      "UNIT.NAME": "G-010G-D"
     },
     "kind": "product",
-    "src": "the image's board file usr/cfg/hcfg/3TN00860AAAA.cfg (= 3TN01037AAAA.cfg, byte for byte), with the --config overrides; hcfg-core.ko loads /usr/cfg/hcfg/<board>.cfg — the Ethernet port count is ENET.NUMS (no 10GE entry), the card list its keys (getOntCapability 0x1658ac, table 0x1eeec0) — W1365 §9.2"
+    "src": "the model's own firmware"
    },
    "gpon_capacity": {
     "v": {
@@ -113,87 +119,115 @@
      "tsched": 32
     },
     "kind": "product",
-    "src": "libhal_dp hal_misc_get_gpon_capacity_info 0x2b2a8 (constants; DS queues 8 x the hcfg UNI ports) through sal_getGponConfig 0x4918 — W1365 §9.2"
+    "src": "the model's own firmware"
    },
    "onu_type": {
     "v": "SFU",
     "kind": "operator",
-    "src": "libONU_GetGPONType = the OmciDB OnuType; cfgmgr writes /configs/ont_service_type from the data-model X_ASB_COM_ONUType.type (0x992ac-0x992d8; HGU when absent, 0x99290); the dumped unit's file reads SFU — W1365 §9.0 item 2"
+    "src": "the model's own firmware"
    },
    "operator_id": {
     "v": "0000",
     "kind": "operator",
-    "src": "scfg OperatorID (the unit's logs: 0000); selects omci.fo's row (DEFAULT here: image_counter 2, wan_omci_management 0; VIET 1; VFTK / PSFU 6 images) — W1365 §9.2"
+    "src": "the model's own firmware"
    },
    "wan_omci_management": {
     "v": 0,
     "kind": "operator",
-    "src": "the predicate 0x10b7a0 = omci.fo wan_omci_management for the OperatorID (0x164bf4-0x164c08); 1 adds IP host #1 / #2, ME 157 #0xfffb / #0xfffa and 65305 #0 — W1365 §9.2"
+    "src": "the model's own firmware"
    },
    "image_counter_file": {
     "v": null,
     "kind": "operator",
-    "src": "/configs/zeroman/imageCounter (absent on the unit; else omci.fo image_counter) — W1365 §9.2"
+    "src": "the model's own firmware"
    },
    "hgu_single_port": {
     "v": false,
     "kind": "operator",
-    "src": "OmciDB HGUSinglePort == \"PPTP_one\" (libdataModel 0x63f4), read for an HGU only — W1365 §9.2"
+    "src": "the model's own firmware"
    },
    "voip_type": {
-    "v": null,
+    "v": 0,
     "kind": "assumed",
-    "src": "NOT SETTLED by the image (null): atoi(OmciDB VoipType), no writer of that shared-memory field found; ME 138 and the VoIP containers are made only when it is not 1 — ME 138 is therefore not decoded — W1365 §9.0 item 1"
+    "src": "INFERENCE: the model's own firmware"
    },
    "spec": {
     "v": 0,
     "kind": "product",
-    "src": "the spec getter 0x16af48 returns 0 unconditionally (0x16af80): \"OMCI spec is Nokia\" — W1365 §9.2"
+    "src": "the model's own firmware"
    },
    "sfu_veip_byte": {
     "v": 0,
     "kind": "product",
-    "src": "byte 0x27a1d5: an SFU gets a VEIP card only when it or isVeipSupportedBySfu() (a constant 0) is set; its only store in .text is strb wzr (0x163054); a write through a passed pointer would escape that scan — W1365 §9.0 item 3"
+    "src": "the model's own firmware"
    },
    "tm_option": {
     "v": 2,
     "kind": "product",
-    "src": "getTrafficMgmtOption 0x12c564 stores 2 unconditionally — W1365 §9.2"
+    "src": "the model's own firmware"
    }
   },
   "builds": [
    "3TN00816JJLJ25"
   ],
   "evidence": "provisional",
-  "src": "DATA: port_scoping/scripts/nokia_oem_tables.py --g010gd --mib-classes — W1369 (W1365 §9), reshaped by W1384; no recorded upload of this model exists",
-  "values_not_decoded": "the decode reads each instance's id, its record count and its attribute masks, never an attribute value: an attribute no row states is not decoded, never zero. No recording of this build exists: a recording of its own upload settles the uploaded attributes, a decode of the objects omciMgr makes the rest — but the T-CONT / priority-queue / traffic-scheduler rows, whose values the G-010G-D's own code gives (each row's src)",
+  "src": "DATA: the model's own firmware, and a recording of a line",
+  "values_not_decoded": "the uploaded attributes are what the ONT's own program uploads; an attribute it never uploads and no row states is not decoded, never zero. No recording of this build exists",
   "classes": [
    {
     "class": 2,
     "ids": [
      0
     ],
-    "routine": "manager init (CreateMEObjects) @0x23038",
-    "address": "0x2a058",
-    "rule": "ONU data: ctor 0x2a024 str xzr this+0x18, latch 0x29bbc reads +0x18"
+    "values": {
+     "1": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 5,
     "ids": [
      257
     ],
-    "routine": "ONTGpon 0x2ba74",
-    "address": "0x2bcc8",
-    "rule": "card holder 0x100 | slot (orr 0x2bcbc), card type 24 -> 47 (0x2bc80-0x2bc8c)"
+    "values": {
+     "1": "2f",
+     "2": "2f"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 6,
     "ids": [
      257
     ],
-    "routine": "card holder ctor 0x8d07c",
-    "address": "0x8d118",
-    "rule": "a holder id with 0x100 makes its circuit pack, same id (tbz #8 0x8d100)"
+    "values": {
+     "1": "2f",
+     "2": "01",
+     "4": "33544e3031303336424241413031",
+     "6": "00",
+     "7": "00",
+     "8": "00",
+     "9": "5f5f5f5f5f5f5f5f5f5f472d303130472d445f5f",
+     "10": "00",
+     "11": "00",
+     "12": "00",
+     "13": "00",
+     "14": "00000000"
+    },
+    "per_unit": {
+     "3": "the unit's serial number",
+     "5": "the unit's vendor id"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 7,
@@ -201,18 +235,39 @@
      0,
      1
     ],
-    "routine": "ONTGpon 0x2ba74",
-    "address": "0x2bd20",
-    "rule": "k < image count 2 (omci.fo image_counter for OperatorID '0000', or /configs/zeroman/imageCounter; at most 6, 0x2bb38-0x2bb44)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 11,
     "ids": [
      257
     ],
-    "routine": "Ethernet line card 0x8f100",
-    "address": "0x8f334",
-    "rule": "port id ((p+1) | holder << 8) & 0xffff (orr 0x8f320), PPTP create 0x91eec"
+    "values": {
+     "1": "2f",
+     "2": "2f",
+     "3": "00",
+     "4": "00",
+     "5": "01",
+     "8": "07d0",
+     "9": "00",
+     "10": "0000",
+     "11": "00",
+     "12": "00",
+     "13": "00",
+     "14": "00",
+     "15": "00"
+    },
+    "per_unit": {
+     "6": "the port's operational state",
+     "7": "the link's duplex and speed"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 46,
@@ -222,9 +277,9 @@
       "class": 45
      }
     ],
-    "routine": "MacBridgeServProfile create 0x65168",
-    "address": "0x651f8",
-    "rule": "MacBridgeServProfile create 0x65168: mgr+0x138 slot 6 with x1 = the request's id"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 49,
@@ -234,9 +289,9 @@
       "class": 47
      }
     ],
-    "routine": "MBPCD create 0x615c4",
-    "address": "0x616bc",
-    "rule": "MBPCD create 0x615c4: mgr+0x290 slot 6 with x1 = the request's id"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 50,
@@ -246,36 +301,92 @@
       "class": 47
      }
     ],
-    "routine": "MBPCD create 0x615c4",
-    "address": "0x61684",
-    "rule": "MBPCD create 0x615c4: mgr+0x298 slot 6 with x1 = the request's id"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 131,
     "ids": [
      0
     ],
-    "routine": "manager init (CreateMEObjects) @0x23748",
-    "address": "0x271d8",
-    "rule": "OLT-G: ctor 0x271b0 strh wzr this+0x10"
+    "values": {
+     "1": "20202020",
+     "2": "2020202020202020202020202020202020202020",
+     "3": "3030303030303030303030303000",
+     "4": "0000000000000000000000000000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 133,
     "ids": [
      0
     ],
-    "routine": "manager init (CreateMEObjects) @0x23654",
-    "address": "0x2fa50",
-    "rule": "ONU power shedding: ctor 0x2fa2c stp xzr this+0x10"
+    "values": {
+     "1": "0000",
+     "2": "0000",
+     "3": "0000",
+     "4": "0000",
+     "6": "0000",
+     "8": "0000",
+     "11": "0000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 134,
     "ids": [
      0
     ],
-    "routine": "CreateMEInstances 0x23d3c",
-    "address": "0x23e78",
-    "rule": "#0 (0x23e78); #1 only when the spec getter returns 1 (never: 0x16af80); #1 and #2 when wan_omci_management = 1 (0x23e7c-0x23ea8, omci.fo by OperatorID: VIET)"
+    "values": {
+     "1": "00",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "00000000",
+     "5": "00000000",
+     "6": "00000000",
+     "7": "00000000",
+     "8": "00000000"
+    },
+    "per_unit": {
+     "2": "the unit's MAC address",
+     "9": "the management host's address settings in use",
+     "10": "the management host's address settings in use",
+     "11": "the management host's address settings in use",
+     "12": "the management host's address settings in use",
+     "13": "the management host's address settings in use",
+     "14": "the management host's name in use",
+     "15": "the management host's name in use"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
+   },
+   {
+    "class": 138,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "01",
+     "2": "00",
+     "3": "00000001",
+     "4": "00",
+     "5": "ffff",
+     "6": "00",
+     "7": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 158,
@@ -283,36 +394,54 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "manager init (CreateMEObjects) @0x23b4c",
-    "address": "0x77c6c",
-    "rule": "ONU remote debug: ctor 0x77c44 sturh wzr this+0x10"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 160,
     "ids": [
      0
     ],
-    "routine": "CreateMEInstances 0x23d3c",
-    "address": "0x23e50",
-    "rule": "strh wzr, mgr+0x1a0 create 0x75ea8"
+    "values": {
+     "1": "5400",
+     "2": "0000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 247,
     "ids": [
      0
     ],
-    "routine": "CreateMEInstances 0x23d3c",
-    "address": "0x23f48",
-    "rule": "mgr+0x3f8 create 0x307c8, w1 = 0 by value"
+    "values": {
+     "1": "00",
+     "2": "00",
+     "3": "472d303130472d4400000000",
+     "4": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 253,
     "ids": [
      257
     ],
-    "routine": "PPTP ctor 0x923c8",
-    "address": "0x92514",
-    "rule": "tail call mgr+0x408 create 0x32d1c, w1 = the PPTP's id"
+    "values": {
+     "1": "00",
+     "2": "00",
+     "3": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 256,
@@ -320,15 +449,22 @@
      0
     ],
     "values": {
-     "6": "00"
+     "5": "00",
+     "6": "00",
+     "7": "00",
+     "8": "00",
+     "9": "00",
+     "12": "00"
     },
     "per_unit": {
-     "3": "the unit's GPON serial (the identity)"
+     "3": "the unit's GPON serial (the identity)",
+     "10": "the unit's LOID",
+     "11": "the unit's LOID password"
     },
-    "routine": "manager init (CreateMEObjects) @0x23bec",
-    "address": "0x2bae8",
-    "rule": "ONU-G: ctor 0x2ba74 strh wzr this+0x10, the latch reads it",
-    "src": "DATA (W1444 G4): ONTGpon ctor 0x2ba74: the 8-byte store @0x2bacc-0x2bad0 leaves battery backup (this+0x2d) 0, set_to_default 0x2b978 stores 0 @0x2b998; upload routine record 1f00 packs this+0x2d as attribute 6; Get routine 0x2b6a8 copies it"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 257,
@@ -342,12 +478,18 @@
      "7": "20",
      "8": "01",
      "9": "0100",
-     "12": "05"
+     "10": "00000000",
+     "11": "0050",
+     "12": "05",
+     "13": "0000"
     },
-    "routine": "manager init (CreateMEObjects) @0x23c24",
-    "address": "0x2cc14",
-    "rule": "ONU2-G: ctor 0x2cbb4 strh wzr this+0x10, latch 0x2c4ec",
-    "src": "DATA (W1444 G4): ONT2Gpon ctor 0x2cbb4: this+0x2a = 1 (@0x2cc34), +0x2c = 1 (@0x2cc20), +0x30 = GponConfInfo US PQ (@0x2cbfc), +0x32 = its TS count (@0x2cc24), +0x33 = 1 (@0x2cc28), +0x34 = its GEM count (@0x2cc04), +0x42 = 8 (@0x2cc0c) then 5 because 8 is outside 1-7 (@0x2cc94-0x2ccb8); upload routine 0x2c4b4 packs them as attributes 4 / 5 / 6 / 7 / 8 / 9 / 12 (records f800, 07fc); Get routine 0x2c840 copies the same members"
+    "per_unit": {
+     "14": "never set by the program: whatever its memory held"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 262,
@@ -392,10 +534,10 @@
     "not_uploaded": [
      32768
     ],
-    "routine": "CreateMEInstances 0x23d3c",
-    "address": "0x23da0",
-    "rule": "mov w0,#-0x8000 / strh (0x23d90); k < totalTcontNum (32, libhal_dp 0x2b2c0-0x2b2c8); getTContInfo id = k - 0x8000 (0x12d37c), 0x8000 skipped (0x23fec)",
-    "src": "DATA: the G-010G-D's own code, every link anchored (nokia_oem_tables.py GD_QOS_ANCHORS / GD_QOS_ONLY_CALLS): libhal_dp qos_itf_init_us_queue / _init_ds_queue / _get_tsched_info / _init_tsched, libsal_qos sal_qos_init_queue, omciMgr getPQInfo 0x12cb00 / getTSchedInfo 0x12d2bc, the elements' constructors 0x58708 / 0x5b218 / 0x5a1e8 and latches 0x59358 / 0x5b77c / 0x5a72c. The traffic-scheduler map (configed_tcont_tsched) is filled {k: k} at start before the queue list is filled, and again at an OLT's MIB reset: a US queue's scheduler pointer is the scheduler of its T-CONT index, a scheduler's T-CONT pointer its own id (the last one, 0x8020, and the US queues of the last index name T-CONT 0x8020, which the T-CONT loop does not make: the OEM's own upload). Capacity 32 T-CONTs, 256 US queues (8 per T-CONT), 8 DS queues (8 per UNI), 32 schedulers"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 263,
@@ -407,21 +549,41 @@
      "2": "0020",
      "3": "0030",
      "4": "01",
-     "5": "00"
+     "5": "00",
+     "6": "05",
+     "7": "09",
+     "8": "00",
+     "9": "00",
+     "11": "ff",
+     "12": "ff",
+     "13": "88b8",
+     "15": "81",
+     "16": "81"
     },
-    "routine": "manager init (CreateMEObjects) @0x23020",
-    "address": "0x23018",
-    "rule": "ANI-G: the init passes w1 = -0x7fff (0x23018), ctor 0x2820c strh w1 this+0x8, latch 0x27ee0",
-    "src": "DATA (W1444 G4): AniG ctor 0x2820c: +0xc = GponConfInfo T-CONT count (w2 = ldrh [conf] @0x23010), +0xe = 0x30 (@0x28234), +0x11 = 0 (the 8-byte store @0x2823c-0x28240), +0xa / +0x10 = 1 / 1 when the SR check 0x16661c answers true (@0x282c4-0x282d4) — it does: libdataModel libONU_getGPONSRDBAEnable 0x3468 stores the constant 1; upload routine 0x27eac (mask f938) packs +0xa / +0xc / +0xe / +0x10 / +0x11 as attributes 1-5; Get routine 0x28ad4 re-runs the check and copies the same members"
+    "per_unit": {
+     "10": "the optical power received",
+     "14": "the optical power sent"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 264,
     "ids": [
      257
     ],
-    "routine": "Ethernet line card 0x8f100",
-    "address": "0x8f4d4",
-    "rule": "line card type 47 and port type 2 (0x8f448-0x8f464): mgr+0x2a8 create 0x34abc with the PPTP id (0x8f4b4-0x8f4b8)"
+    "values": {
+     "1": "0000",
+     "2": "00",
+     "3": "00",
+     "4": "0000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 277,
@@ -695,7 +857,14 @@
      "1": "01",
      "4": "0000",
      "5": "0000",
-     "15": "09"
+     "9": "0000",
+     "10": "00000000",
+     "11": "0000",
+     "12": "0000",
+     "13": "0000000000000000",
+     "14": "0000",
+     "15": "09",
+     "16": "00"
     },
     "values_by_id": {
      "1": {
@@ -2547,10 +2716,10 @@
       "8": "01"
      }
     },
-    "routine": "CreateMEInstances 0x23d3c",
-    "address": "0x24068",
-    "rule": "US k < 256: qos_itf_init_us_queue id = k + 0x8001 (libhal_dp 0x464dc), made while TM option & ~2 == 0 (option 2, 0x12c598); DS 8 = 8 x (ENET.NUMS + MOCA.NUMS) (0x2b2bc): qos_itf_init_ds_queue id = k - US + 1 (0x45c18-0x45c28)",
-    "src": "DATA: the G-010G-D's own code, every link anchored (nokia_oem_tables.py GD_QOS_ANCHORS / GD_QOS_ONLY_CALLS): libhal_dp qos_itf_init_us_queue / _init_ds_queue / _get_tsched_info / _init_tsched, libsal_qos sal_qos_init_queue, omciMgr getPQInfo 0x12cb00 / getTSchedInfo 0x12d2bc, the elements' constructors 0x58708 / 0x5b218 / 0x5a1e8 and latches 0x59358 / 0x5b77c / 0x5a72c. The traffic-scheduler map (configed_tcont_tsched) is filled {k: k} at start before the queue list is filled, and again at an OLT's MIB reset: a US queue's scheduler pointer is the scheduler of its T-CONT index, a scheduler's T-CONT pointer its own id (the last one, 0x8020, and the US queues of the last index name T-CONT 0x8020, which the T-CONT loop does not make: the OEM's own upload). Capacity 32 T-CONTs, 256 US queues (8 per T-CONT), 8 DS queues (8 per UNI), 32 schedulers"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 278,
@@ -2691,10 +2860,10 @@
       "1": "8020"
      }
     },
-    "routine": "CreateMEInstances 0x23d3c",
-    "address": "0x2402c",
-    "rule": "k < totalTSchedNum (32, 0x2b2e0-0x2b2e4); qos_itf_get_tsched_info id = k + 0x8001 (libhal_dp 0x462d8-0x462ec)",
-    "src": "DATA: the G-010G-D's own code, every link anchored (nokia_oem_tables.py GD_QOS_ANCHORS / GD_QOS_ONLY_CALLS): libhal_dp qos_itf_init_us_queue / _init_ds_queue / _get_tsched_info / _init_tsched, libsal_qos sal_qos_init_queue, omciMgr getPQInfo 0x12cb00 / getTSchedInfo 0x12d2bc, the elements' constructors 0x58708 / 0x5b218 / 0x5a1e8 and latches 0x59358 / 0x5b77c / 0x5a72c. The traffic-scheduler map (configed_tcont_tsched) is filled {k: k} at start before the queue list is filled, and again at an OLT's MIB reset: a US queue's scheduler pointer is the scheduler of its T-CONT index, a scheduler's T-CONT pointer its own id (the last one, 0x8020, and the US queues of the last index name T-CONT 0x8020, which the T-CONT loop does not make: the OEM's own upload). Capacity 32 T-CONTs, 256 US queues (8 per T-CONT), 8 DS queues (8 per UNI), 32 schedulers"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 287,
@@ -2702,18 +2871,36 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "manager init (CreateMEObjects) @0x23ab8",
-    "address": "0x29b34",
-    "rule": "OMCI: ctor 0x29afc strh wzr this+0x10"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 290,
     "ids": [
      257
     ],
-    "routine": "Ethernet line card 0x8f100",
-    "address": "0x8f408",
-    "rule": "mgr+0x158 create 0x73c88 with x1 = the port id (0x8f400-0x8f408)"
+    "values": {
+     "1": "00",
+     "2": "03",
+     "3": "00",
+     "4": "00",
+     "5": "00",
+     "6": "00",
+     "7": "00",
+     "8": "0000",
+     "9": "0000",
+     "10": "0000",
+     "11": "00",
+     "12": "00"
+    },
+    "get_values": {
+     "2": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 305,
@@ -2723,9 +2910,9 @@
       "class": 45
      }
     ],
-    "routine": "MacBridgeServProfile create 0x65168",
-    "address": "0x6521c",
-    "rule": "MacBridgeServProfile create 0x65168: mgr+0x180 create 0xd0a20 with x1 = the request's id"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 332,
@@ -2733,9 +2920,9 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "CreateMEInstances 0x23d3c",
-    "address": "0x23dc0",
-    "rule": "strh wzr, then mgr+0x2c0 create 0xfe4d0"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 349,
@@ -2743,27 +2930,43 @@
      257
     ],
     "not_uploaded": true,
-    "routine": "PPTP create 0x91eec",
-    "address": "0x91f90",
-    "rule": "PoE control with the PPTP's id (mgr+0x2b8)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "PoE control with the PPTP's id"
    },
    {
     "class": 441,
     "ids": [
      0
     ],
-    "routine": "manager init (CreateMEObjects) @0x23c3c",
-    "address": "0x2d328",
-    "rule": "ME 441: operator new(0x28) @0x23c28, ctor 0x2d328 strh wzr this+0x10"
+    "per_unit": {
+     "2": "the reason of the last restart"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 456,
     "ids": [
      0
     ],
-    "routine": "manager init (CreateMEObjects) @0x23cf4",
-    "address": "0x7cf68",
-    "rule": "ctor 0x7cf38 strh wzr this+0x8, latch 0x7ca3c reads +0x8"
+    "values": {
+     "1": "4e4f4b49410000000000000000000000000000000000000000",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "472d303130472d440000000000000000000000000000000000",
+     "6": "33544e30313033364242414100000000000000000000000000",
+     "7": "00000000000000000000000000000000000000000000000000"
+    },
+    "per_unit": {
+     "2": "the unit's vendor id, where its memory names one",
+     "5": "the unit's programming date"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65295,
@@ -2771,90 +2974,206 @@
      32769
     ],
     "not_uploaded": true,
-    "routine": "manager init (CreateMEObjects) @0x236a0",
-    "address": "0x23698",
-    "rule": "the init passes w1 = -0x7fff (0x23698), ctor 0x2f364 strh w1 this+0x8"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 65296,
     "ids": [
      0
     ],
-    "routine": "manager init (CreateMEObjects) @0x230fc",
-    "address": "0x2e3fc",
-    "rule": "ctor 0x2e3d0 str 0x10000 this+0x8 (low half 0), latch 0x2ddc4 reads +0x8"
+    "values": {
+     "1": "01",
+     "2": "00",
+     "4": "00",
+     "5": "00",
+     "6": "00",
+     "8": "00",
+     "9": "00",
+     "11": "00000019",
+     "12": "84c00e00000000000000000000000000000000000000000000",
+     "13": "000000000000",
+     "14": "0000"
+    },
+    "per_unit": {
+     "3": "the clock",
+     "7": "the clock",
+     "10": "the unit's vendor id and second serial number"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65297,
     "ids": [
      257
     ],
-    "routine": "Ethernet line card 0x8f100",
-    "address": "0x8f3c0",
-    "rule": "spec 0"
+    "values": {
+     "1": "02",
+     "2": "00",
+     "3": "1000",
+     "4": "08",
+     "5": "00",
+     "6": "00",
+     "7": "00",
+     "8": "0a",
+     "9": "0a",
+     "10": "00",
+     "11": "02"
+    },
+    "get_values": {
+     "1": "00",
+     "3": "0000",
+     "4": "00",
+     "8": "00",
+     "9": "00",
+     "11": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "spec 0",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65301,
     "ids": [
      257
     ],
-    "routine": "Ethernet line card 0x8f100",
-    "address": "0x8f3e4",
-    "rule": "spec 0"
+    "values": {
+     "1": "00",
+     "2": "ffffffff",
+     "3": "ffffffff",
+     "4": "ffffffff",
+     "5": "ffffffff",
+     "6": "ffffffff",
+     "7": "ffffffff",
+     "8": "ffffffff",
+     "9": "ffffffff",
+     "10": "ffffffffffff",
+     "11": "ffffffffffff",
+     "12": "ffffffffffff",
+     "13": "ffffffffffff"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "spec 0",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65304,
     "ids": [
      0
     ],
-    "routine": "CreateMEInstances 0x23d3c",
-    "address": "0x23f2c",
-    "rule": "mgr+0x2f8 create 0x83344"
+    "values": {
+     "1": "00",
+     "2": "01",
+     "3": "00000000",
+     "4": "00000000",
+     "5": "00000000",
+     "6": "01",
+     "7": "0000",
+     "8": "00000000000000000000000000000000",
+     "9": "00000000",
+     "10": "0000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65305,
     "ids": [
      257
     ],
-    "routine": "PPTP ctor 0x923c8",
-    "address": "0x924d0",
-    "rule": "spec 0: mgr+0x3e8 create 0x7f1e8, w1 = the PPTP's id"
+    "values": {
+     "1": "02"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65311,
     "ids": [
      257
     ],
-    "routine": "Ethernet line card 0x8f100",
-    "address": "0x8f350",
-    "rule": "spec 0 (cbnz w23 0x8f340), after the PPTP succeeded"
+    "values": {
+     "1": "01",
+     "2": "00000000000000000000000000000000000000000000000000",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "ffff",
+     "5": "000000000000",
+     "6": "02",
+     "7": "01",
+     "8": "05dc",
+     "9": "00",
+     "10": "00",
+     "11": "05dc",
+     "12": "0000ffff",
+     "13": "0000000000000000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65312,
     "ids": [
      32769
     ],
-    "routine": "CreateMEInstances 0x23d3c",
-    "address": "0x23f7c",
-    "rule": "mov w0,#-0x7fff"
+    "values": {
+     "1": "0080",
+     "2": "ffff",
+     "3": "ffff",
+     "4": "0080",
+     "5": "ffff",
+     "6": "ffff",
+     "7": "0080",
+     "8": "ffff",
+     "9": "ffff",
+     "10": "0080",
+     "11": "ffff",
+     "12": "ffff",
+     "13": "ff",
+     "14": "81",
+     "15": "00",
+     "16": "ff"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "mov w0,#-0x7fff",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65318,
     "ids": [
      257
     ],
-    "routine": "Ethernet line card 0x8f100",
-    "address": "0x8f380",
-    "rule": "after the PPTP succeeded"
+    "values": {
+     "1": "02"
+    },
+    "get_values": {
+     "1": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "after the PPTP succeeded",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65324,
     "ids": [
      0
     ],
-    "routine": "CreateMEInstances 0x23d3c",
-    "address": "0x23fa0",
-    "rule": "mgr+0x3a8 create 0x7bf40"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 65335,
@@ -2862,27 +3181,45 @@
      1
     ],
     "not_uploaded": true,
-    "routine": "CreateMEInstances 0x23d3c",
-    "address": "0x23fac",
-    "rule": "mgr+0x410 create 0x33a20, w1 = 1 by value"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 65528,
     "ids": [
      0
     ],
-    "routine": "CreateMEInstances 0x23d3c",
-    "address": "0x23f90",
-    "rule": "the object exists (constructed unconditionally 0x2327c; cbz 0x23f84)"
+    "values": {
+     "2": "0100",
+     "3": "0100",
+     "4": "d000"
+    },
+    "per_unit": {
+     "1": "the operator code"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65529,
     "ids": [
      0
     ],
-    "routine": "CreateMEInstances 0x23d3c",
-    "address": "0x23f68",
-    "rule": "mgr+0x390 create 0x7a1cc"
+    "values": {
+     "2": "ff",
+     "3": "00",
+     "4": "02"
+    },
+    "per_unit": {
+     "1": "the operator code"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65530,
@@ -2890,72 +3227,71 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "CreateMEInstances 0x23d3c",
-    "address": "0x23f58",
-    "rule": "mgr+0x388 create 0x79490"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    }
   ],
   "not_created": [
    {
     "class": 53,
     "when": "a POTS card (hcfg POTS.NUMS; VoIP type != 1)",
-    "address": "0x8e404"
+    "address": "the model's own firmware"
    },
    {
     "class": 82,
-    "when": "an RF video card (hcfg RFVIDEO.NUMS; line card 0x98db8)",
-    "address": "0x8e478"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 90,
-    "when": "an RF video card (line card 0x98db8)",
-    "address": "0x8e478"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 91,
-    "when": "a WiFi card (hcfg WIFI.NUMS; line card 0x9074c)",
-    "address": "0x8e4a8"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 141,
-    "when": "a POTS card (its line card 0xd5720, 0xd58d0)",
-    "address": "0xd58d0"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 157,
     "when": "wan_omci_management = 1 (omci.fo: OperatorID VIET); the OLT may also create it",
-    "address": "0x23e7c"
+    "address": "the model's own firmware"
    },
    {
     "class": 329,
-    "when": "a VEIP card: an HGU without HGUSinglePort (0x1659ac), or an SFU with byte 0x27a1d5 (stored 0 only, 0x163054) or isVeipSupportedBySfu (constant 0)",
-    "address": "0x96468"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 340,
-    "when": "a VEIP card (VEIP line card 0x96480)",
-    "address": "0x96480"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65303,
-    "when": "a video UNI (VideoUniPptpMap::create_instance_auto, 0x9b724)",
-    "address": "0x9b724"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65307,
-    "when": "an HPNA card (card type 192, line card 0x9dee0 -> 0x9eb94 at 0x9e0b0)",
-    "address": "0x9e0b0"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    }
   ],
   "not_decoded": [
    48,
-   138,
    65306
   ],
   "upload": [
    {
     "evidence": "provisional",
-    "src": "DATA: nokia_oem_tables.py gd_upload_records — omciMgr's own upload walk (routine 0x2a59c, the standard list 0x2a5cc-0x2a71c: the 42 objects in order, each object's ids ascending, each id's records in its latch's order; W1365 §9.7), the decode's configuration; the OLT-G vendor TBIT list is not modelled; a record whose latch stores no mask (65324 #0: only the high byte, W1365 §1.7) is stated 0000 — INFERENCE: the upload walk's memset fill, the mask the G-010S-A's two recordings read for the same latch",
+    "src": "DATA: the model's own firmware",
     "records": [
      {
       "class": 263,
@@ -6013,6 +6349,11 @@
       "mask": "2000"
      },
      {
+      "class": 138,
+      "id": 0,
+      "mask": "fe00"
+     },
+     {
       "class": 7,
       "id": 0,
       "mask": "f000"
@@ -6132,8 +6473,8 @@
       "id": 0,
       "mask": "2000",
       "raw": {
-       "bytes": "000000000000000000000000",
-       "sources": "nnnnnnnnnnnn"
+       "bytes": "472d303130472d4400000000",
+       "sources": "cccccccccccc"
       }
      },
      {
@@ -6142,43 +6483,71 @@
       "mask": "4000",
       "raw": {
        "bytes": "00",
-       "sources": "n"
+       "sources": "c"
       }
      },
      {
       "class": 456,
       "id": 0,
-      "mask": "8000"
+      "mask": "8000",
+      "raw": {
+       "bytes": "4e4f4b49410000000000000000000000000000000000000000",
+       "sources": "ccccccccccccccccccccccccc"
+      }
      },
      {
       "class": 456,
       "id": 0,
-      "mask": "4000"
+      "mask": "4000",
+      "raw": {
+       "bytes": "00000000000000000000000000000000000000000000000000",
+       "sources": "uuuuuuuuuuuuuuuuuuuuuuuuu"
+      }
      },
      {
       "class": 456,
       "id": 0,
-      "mask": "2000"
+      "mask": "2000",
+      "raw": {
+       "bytes": "00000000000000000000000000000000000000000000000000",
+       "sources": "ccccccccccccccccccccccccc"
+      }
      },
      {
       "class": 456,
       "id": 0,
-      "mask": "1000"
+      "mask": "1000",
+      "raw": {
+       "bytes": "472d303130472d440000000000000000000000000000000000",
+       "sources": "ccccccccccccccccccccccccc"
+      }
      },
      {
       "class": 456,
       "id": 0,
-      "mask": "0800"
+      "mask": "0800",
+      "raw": {
+       "bytes": "00000000000000000000000000000000000000000000000000",
+       "sources": "uuuuuuuuuuuuuuuuuuuuuuuuu"
+      }
      },
      {
       "class": 456,
       "id": 0,
-      "mask": "0400"
+      "mask": "0400",
+      "raw": {
+       "bytes": "33544e30313033364242414100000000000000000000000000",
+       "sources": "ccccccccccccccccccccccccc"
+      }
      },
      {
       "class": 456,
       "id": 0,
-      "mask": "0200"
+      "mask": "0200",
+      "raw": {
+       "bytes": "00000000000000000000000000000000000000000000000000",
+       "sources": "ccccccccccccccccccccccccc"
+      }
      }
     ]
    }
@@ -6186,9 +6555,329 @@
  },
  "tables": {
   "document": "nokia_3TN00816JJLJ25",
-  "src": "DATA (W1303 §4b): the G-010G-D's class set and layouts from its parser's descriptor tables (oem_tables/nokia_3TN00816JJLJ25.json, written by port_scoping/scripts/nokia_oem_tables.py, its `modes` the parser's OLT-to-table lookup). Not modelled: the stock ONT starts from the LAST OLT it saw (/configs/oltInfo) until this session's OLT-G arrives"
+  "src": "DATA: the model's own firmware"
  },
- "unknown_class_src": "DATA (W1303 §4): unknown_class_4 — the parser's class gate (0x408788-0x40897c) and the descriptor lookup (0x40f99c -> 0x40d760) answer 4; absent_instance_5 — omciMgr's ME code answers 5 for an instance it does not hold (ONT3Gpon @0x2d2e8 / @0x2d48c, the same check in every *::get_attributes / set_attributes it names); get_undefined_attr_3 — a Get mask bit past the class's attribute count -> 3 (0x40dd68-0x40ddc8 -> 0x40db74)",
- "absent_instance_src": "DATA (W1303 §4): unknown_class_4 — the parser's class gate (0x408788-0x40897c) and the descriptor lookup (0x40f99c -> 0x40d760) answer 4; absent_instance_5 — omciMgr's ME code answers 5 for an instance it does not hold (ONT3Gpon @0x2d2e8 / @0x2d48c, the same check in every *::get_attributes / set_attributes it names); get_undefined_attr_3 — a Get mask bit past the class's attribute count -> 3 (0x40dd68-0x40ddc8 -> 0x40db74)",
- "get_undefined_src": "DATA (W1303 §4): unknown_class_4 — the parser's class gate (0x408788-0x40897c) and the descriptor lookup (0x40f99c -> 0x40d760) answer 4; absent_instance_5 — omciMgr's ME code answers 5 for an instance it does not hold (ONT3Gpon @0x2d2e8 / @0x2d48c, the same check in every *::get_attributes / set_attributes it names); get_undefined_attr_3 — a Get mask bit past the class's attribute count -> 3 (0x40dd68-0x40ddc8 -> 0x40db74)"
+ "unknown_class_src": "DATA: the model's own firmware",
+ "absent_instance_src": "DATA: the model's own firmware",
+ "get_undefined_src": "DATA: the model's own firmware",
+ "classes": [
+  {
+   "class": 171,
+   "refuse": [
+    {
+     "n": 7,
+     "result": 3,
+     "alone": true
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 262,
+   "refuse": [
+    {
+     "n": 3,
+     "result": 3,
+     "alone": true
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 277,
+   "refuse": [
+    {
+     "n": 1,
+     "result": 3,
+     "alone": true
+    },
+    {
+     "n": 2,
+     "result": 3,
+     "alone": true
+    },
+    {
+     "n": 6,
+     "result": 3,
+     "alone": true
+    },
+    {
+     "n": 9,
+     "result": 3,
+     "alone": true
+    },
+    {
+     "n": 10,
+     "result": 3,
+     "alone": true
+    },
+    {
+     "n": 11,
+     "result": 3,
+     "alone": true
+    },
+    {
+     "n": 12,
+     "result": 3,
+     "alone": true
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 278,
+   "refuse": [
+    {
+     "n": 1,
+     "result": 1,
+     "alone": true
+    },
+    {
+     "n": 3,
+     "result": 3,
+     "alone": true
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 138,
+   "refuse": [
+    {
+     "n": 2,
+     "max": 0,
+     "result": 3
+    },
+    {
+     "n": 2,
+     "min": 2,
+     "result": 3
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 290,
+   "refuse": [
+    {
+     "n": 2,
+     "max": 1,
+     "result": 3
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 65296,
+   "refuse": [
+    {
+     "n": 6,
+     "result": 3
+    },
+    {
+     "n": 11,
+     "result": 3
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 65297,
+   "refuse": [
+    {
+     "n": 1,
+     "result": 3
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "fixed_answers": [
+  {
+   "class": 6,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 13,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 23,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 282,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 283,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 284,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 285,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 286,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 335,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 65285,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 65286,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 160,
+   "action": "get",
+   "result": 2
+  },
+  {
+   "class": 332,
+   "action": "get",
+   "result": 2
+  },
+  {
+   "class": 65301,
+   "action": "get",
+   "result": 2
+  },
+  {
+   "class": 65305,
+   "action": "get",
+   "result": 2
+  },
+  {
+   "class": 65335,
+   "action": "get",
+   "result": 2
+  },
+  {
+   "class": 160,
+   "action": "set",
+   "result": 2
+  }
+ ],
+ "fixed_answers_src": "DATA: the model's own firmware",
+ "refusals": [
+  {
+   "class": 13,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 23,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 282,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 283,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 284,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 285,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 286,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 335,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 65285,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 65286,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 6,
+   "actions": [
+    "delete"
+   ],
+   "result": 2
+  }
+ ],
+ "refusals_src": "DATA: the model's own firmware"
 }

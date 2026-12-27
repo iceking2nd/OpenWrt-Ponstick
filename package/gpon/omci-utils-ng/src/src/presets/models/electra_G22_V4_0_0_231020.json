@@ -76,6 +76,8 @@
   "class": 329,
   "src": "INFERENCE: the model's own firmware"
  },
+ "iop_mask": 8,
+ "iop_mask_src": "DATA: the model's own firmware",
  "mib": {
   "configuration": {
    "fe": {

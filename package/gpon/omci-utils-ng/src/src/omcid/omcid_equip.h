@@ -120,6 +120,10 @@ bool omcid_equip_uptime_us(u64 *us);   /* false: no clock hook */
 void omcid_equip_uptime_from_boot_set(bool on);
 void omcid_equip_upload_levels_set(bool on);
 bool omcid_equip_upload_levels(void);
+/* ONU2-G SysUpTime, in 10 ms: since the hooks were set, or since the last re-registration that stood for a restart the OLT asked
+ * for (its Reboot, its Activate: omcid_equip_restarted). The clock above, which omcid's own records use, never moves back */
+void omcid_equip_restarted(void);
+u32  omcid_equip_sysuptime(void);
 const struct omcid_equip_hooks *omcid_equip_hooks_get(void);
 /*@ the OLT type stock2's OLT-G update derives from the OLT's identity (omcid_me_equip.c, update 0x41f6f0 steps 1-2: ALCL ->
  * "0"/"1"/"2" by its version, another named vendor -> "0", four spaces -> nothing), stored through olt_type_get / _set when it

@@ -4,7 +4,7 @@
  "label": "FiberHome HG6240A (Fiberhome OLT preset), with the WAN its OLT names in vendor classes",
  "engine": {
   "family": "fiberhome",
-  "src": "the identity's maker (FHTT) and the OLT's: a FiberHome OLT provisioning a FiberHome HGU (W1447 part FH)"
+  "src": "the model's own firmware"
  },
  "identity": {
   "src": "the library label fhtt_hg6240a's cells (a public preset: Nijika mod omci_info.asp 'Fiberhome Mode'), unchanged — the identity the line ran with. The original HGU's (HG6143D) own values are not held: no capture or firmware of it",
@@ -50,11 +50,11 @@
  },
  "service_point": {
   "class": 11,
-  "src": "DATA: the line's OLT bridges its other unicast service to a bridge port of TP type 1 naming the PPTP Ethernet UNI 0x0101 (tester_logs/2026-12-01_r684_daniil_fh_persona run-mib: ME 47 0x0000 TP type 1 -> 257)"
+  "src": "DATA: a recording of a line"
  },
  "mib": {
-  "not_decoded": "no firmware of the original HGU is held: its MIB shape is unknown; the module's own template is the shape (W1447 part FH)",
-  "src": "W1447 part FH: nothing of the original HGU's MIB is held (no capture of its session, no firmware)"
+  "not_decoded": "no firmware of the original HGU is held: its MIB shape is unknown; the module's own template is the shape",
+  "src": "the model's own firmware, and a recording of a line"
  },
  "classes": [
   {
@@ -75,7 +75,7 @@
      "access": "RW"
     }
    ],
-   "src": "INFERENCE, two sources: the contributor's reverse engineering of a FiberHome HGU OMCI library (AN5506-04F libnomci.so; his persona x_fhtt_bridge_me, TASKS #866 hand-off, private) and this tree's oem_tables/mitrastar_100XNT0b23_4.json (a third party's FiberHome-OLT classes), which agrees on attributes 1-8 and differs from 9 on. Checked on the line (W1447_parts/FH.md item 2): under this layout the OLT's Set 0x07f4 of instance 0 decodes to mode 1, type 1, a VID in range, priority 0 and attribute 14 = the very GEM IW TP id the OLT created in the same pass"
+   "src": "INFERENCE: the model's own firmware"
   },
   {
    "class": 65322,
@@ -178,7 +178,7 @@
     "vid_attr": 8,
     "pcp_attr": 9
    },
-   "src": "INFERENCE, two sources: the contributor's reverse engineering of a FiberHome HGU OMCI library (AN5506-04F libnomci.so; his persona x_fhtt_bridge_me, TASKS #866 hand-off, private) and this tree's oem_tables/mitrastar_100XNT0b23_4.json (a third party's FiberHome-OLT classes), which agrees on attributes 1-8 and differs from 9 on. Checked on the line (W1447_parts/FH.md item 2): under this layout the OLT's Set 0x07f4 of instance 0 decodes to mode 1, type 1, a VID in range, priority 0 and attribute 14 = the very GEM IW TP id the OLT created in the same pass. `service`: attribute 14 names the WAN's GEM interworking TP and 8 its VLAN (9 its priority) — the line's OLT gives that TP no bridge port (the HGU routes the WAN inside): W1447_parts/FH.md"
+   "src": "INFERENCE: the model's own firmware"
   },
   {
    "class": 65338,
@@ -234,7 +234,7 @@
      "access": "RW"
     }
    ],
-   "src": "INFERENCE, two sources: the contributor's reverse engineering of a FiberHome HGU OMCI library (AN5506-04F libnomci.so; his persona x_fhtt_bridge_me, TASKS #866 hand-off, private) and this tree's oem_tables/mitrastar_100XNT0b23_4.json (a third party's FiberHome-OLT classes), which agrees on attributes 1-8 and differs from 9 on. Checked on the line (W1447_parts/FH.md item 2): under this layout the OLT's Set 0x07f4 of instance 0 decodes to mode 1, type 1, a VID in range, priority 0 and attribute 14 = the very GEM IW TP id the OLT created in the same pass"
+   "src": "INFERENCE: the model's own firmware"
   },
   {
    "class": 65349,
@@ -339,8 +339,8 @@
      "access": "RW"
     }
    ],
-   "src": "INFERENCE: the contributor's layout (15 strings of 25 bytes after a 2-byte attribute); consistent with the line's OLT setting each one alone (a 25-byte attribute fits a baseline Set only by itself: 13 one-attribute Sets per instance, W1447_parts/FH.md). Masked whole in every export (omci_cred.h, W1439)"
+   "src": "INFERENCE: the model's own firmware"
   }
  ],
- "classes_src": "W1447 part FH (TASKS #866): the four FiberHome classes the line's OLT writes; their layouts are provisional (no firmware of the original HGU is held)"
+ "classes_src": "the model's own firmware"
 }

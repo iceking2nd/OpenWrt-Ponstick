@@ -25,6 +25,8 @@
 static struct omcid_equip_hooks g_hooks;
 static u64  g_start_us;      /* the SysUpTime origin (stock2: the timeval omci_init stores at ctx+8/+12) */
 static bool g_started;
+static u64  g_shown_us;      /* the origin the OLT is shown: moved by a re-registration that stands for a restart */
+static bool g_shown_set;     /* true once omcid_equip_restarted() moved g_shown_us (overrides g_uptime_from_boot) */
 static bool g_uptime_from_boot;   /* omcid_equip_uptime_from_boot_set */
 static bool g_upload_levels;      /* omcid_equip_upload_levels_set */
 
@@ -37,7 +39,8 @@ void omcid_equip_hooks_set(const struct omcid_equip_hooks *h)
 		g_uptime_from_boot = g_upload_levels = false;
 	}
 	g_started = g_hooks.clock_us != NULL;
-	g_start_us = g_started ? g_hooks.clock_us(g_hooks.user) : 0;
+	g_start_us = g_shown_us = g_started ? g_hooks.clock_us(g_hooks.user) : 0;
+	g_shown_set = false;
 }
 
 void omcid_equip_uptime_from_boot_set(bool on) { g_uptime_from_boot = on; }
@@ -52,6 +55,22 @@ bool omcid_equip_uptime_us(u64 *us)
 	 * hooks' setting (the daemon's start) */
 	*us = g_hooks.clock_us(g_hooks.user) - (g_uptime_from_boot ? 0u : g_start_us);
 	return true;
+}
+
+void omcid_equip_restarted(void)
+{
+	if (g_started) {
+		g_shown_us = g_hooks.clock_us(g_hooks.user);
+		g_shown_set = true;
+	}
+}
+
+u32 omcid_equip_sysuptime(void)
+{
+	if (!g_started)
+		return 0u;
+	u64 origin = g_shown_set ? g_shown_us : (g_uptime_from_boot ? 0u : g_start_us);
+	return (u32)((g_hooks.clock_us(g_hooks.user) - origin) / 10000u);
 }
 
 const struct omcid_equip_hooks *omcid_equip_hooks_get(void) { return &g_hooks; }

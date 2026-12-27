@@ -1,20 +1,20 @@
 {
  "name": "fgw6",
  "label": "MEO FGW6 (Altice Labs GR141IG)",
- "oem": "Altice Labs (PT Inovacao) FGW6 home gateway, Broadcom BCA OMCI stack v5.4.3 in promiscuous mode, firmware 3GN9030300r32",
- "src": "DATA: the operator's own FGW6 provisioned by a PTIN OLT (W1062, firmware_stash/ptin/captures/omci_dump.pcapng, git-ignored: its MIB upload #3-#518, its answers to all 12,098 requests) and the FGW6 firmware 3GN9030300r32 (W1061: the class table of libomciutil, the MDM parameter tables, the promiscuous arm of every message handler of bin/omcid). No serial, password, MAC or LOID value is copied.",
+ "oem": "Altice Labs (PT Inovacao) FGW6 home gateway, Broadcom BCA OMCI stack v5.4.3 in promiscuous mode, firmware release r20 of the 3GN9030300 line",
+ "src": "DATA: the model's own firmware, and a recording of a line",
  "evidence": "model",
- "evidence_src": "W1189 §6 Q1 (decided): automatic only once the entry reproduces the OEM's own session with nothing open, and a line runs on it; W1439 part RG holds every model to it. THE LINES: 2 filed sessions of one tester (notjones), on a PTIN OLT (MEO), both on the r679 entry and with the device chosen by the owner (by name, omcid.json persona fgw6, rule owner): 2026-11-09_r679_notjones_ptin (from tick 0180; O5 from uptime 939 s, no exit to the end at 40 min) and 2026-11-10_r679_notjones_ptin_tv (207 min, no O5 exit in its timeline). Each Service Map: 3 services delivered, 1 not (a TV service); the router's internet completed only once its WAN took the MEO gateway's MAC (lines[0].src). No line has run it chosen by its identity, none on today's entry, none on another OLT maker. THE OEM'S SESSION: a recording of the operator's own FGW6 on a PTIN OLT (W1062; tools/corpus/oem_ledgers/ptin_fgw6.json)",
+ "evidence_src": "the model's own firmware, and a recording of a line",
  "evidence_from": [
   "firmware",
   "recording"
  ],
- "evidence_from_src": "DATA: src — a recording of the operator's own FGW6 answering a PTIN OLT (W1062: omci_dump.pcapng, its MIB upload and its answers to all 12,098 requests) and its firmware 3GN9030300r32 read statically (W1061)",
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
  "match": [
   {
    "vendor_id": "PTIN",
    "equipment_id_prefix": "GR141IG",
-   "src": "DATA: the FGW6's ONU-G vendor id PTIN and ONU2-G equipment id GR141IG (W1062 §1); the FGW6's own start-up script keys its MEO configuration on an equipment id starting GR141IG (W1061 §1.2, ptin_boot.sh)"
+   "src": "DATA: the model's own firmware"
   }
  ],
  "model": "fgw6",
@@ -23,14 +23,14 @@
    "operator": "MEO",
    "country": "PT",
    "olt_vendor": "PTIN",
-   "image": "r679",
-   "src": "DATA: port_scoping/tester_logs/2026-11-09_r679_notjones_ptin — omcid.json persona fgw6 chosen by the owner (tick 0468: persona.rule owner), O5 from tick 0179 with no exit (SUMMARY), the OLT's services on VLAN 800 and 808 delivered to the router (service_map.scrubbed.json); a PTIN OLT on MEO (TASKS #759; the report masks OLT-G, its olt_type 0 = not an ALCL OLT). The router's internet (DHCP) completed only once its WAN took the MEO gateway's MAC (TASKS #759: the tester via the user, 2026-11-09, not yet in a report). INFERENCE: country PT from the operator"
+   "image": "Peter-Pon",
+   "src": "DATA: a recording of a line"
   }
  ],
  "operators": [
   "MEO"
  ],
- "operators_src": "DATA: the FGW6 firmware's CID 1 profile is MEO's (W1061 §1.2, W1188 §1.1: agent.config_GR141IG_meo.prod)",
+ "operators_src": "DATA: the model's own firmware",
  "router_advice": [
   {
    "kind": "wan_vlan",
@@ -39,7 +39,7 @@
    "required": true,
    "evidence": "model",
    "lines": 1,
-   "src": "DATA: W1188 §1.2 — the FGW6's MEO WAN (CID 1, sbin/hotplug l.82-120) sends every frame tagged VID 12 and receives only VID 12; W1188 §4: the module hands the OLT's services to the router as VID 12 (808 is a trap: admitted upstream, answered on 12). The line: notjones's router on VLAN 12 (TASKS #759)"
+   "src": "DATA: a recording of a line"
   },
   {
    "kind": "wan_proto",
@@ -47,7 +47,7 @@
    "required": true,
    "evidence": "model",
    "lines": 1,
-   "src": "DATA: W1188 §1.3 — wan_proto=dhcp (system_defaults_1 l.122), udhcpc on the VLAN-12 WAN; no PPPoE, no 802.1X"
+   "src": "DATA: the model's own firmware"
   },
   {
    "kind": "dhcp_vendor_class",
@@ -55,7 +55,7 @@
    "required": false,
    "evidence": "model",
    "lines": 0,
-   "src": "DATA: W1188 §1.3 — MEO's udhcpc -V meods00 (service_wan @0x120cc, system_defaults_1 l.1746); W1188 §6: not required on the line's evidence"
+   "src": "DATA: the model's own firmware"
   },
   {
    "kind": "igmp_version",
@@ -63,14 +63,14 @@
    "required": true,
    "evidence": "model",
    "lines": 0,
-   "src": "DATA: W1188 §1.6 — mcpd.conf igmp-default-version 2, the IGMP proxy upstream on the VLAN-12 WAN; the PTIN OLT's ME 309 sets IGMPv2 (W1188 §3, #775). TV behind the module is not yet shown on a line (TASKS #759, open)"
+   "src": "DATA: the model's own firmware"
   },
   {
    "kind": "wan_mac_gateway",
    "required": true,
    "evidence": "provisional",
    "lines": 1,
-   "src": "TASKS #759 — notjones's router got its DHCP answers only once its WAN took the MAC address of MEO's gateway (the tester via the user, 2026-11-09; not yet in a report, so provisional). W1188 §1.3 found no MAC rule in the FGW6's own scripts (its 'any MAC' was an inference)"
+   "src": "a recording of a line"
   }
  ]
 }

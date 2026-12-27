@@ -3,32 +3,32 @@
  "id": "ptin_ont7sfu_bl_3FE7SW00000089",
  "label": "PT Inovação ONT7-SFU (BroadLight)",
  "identity": {
-  "src": "DATA: port_scoping/scripts/ptin_ont7_bl.py --evidence (W1417 §11): the evidence document's cells (W1417_data/ptin_ont7sfu_bl_3FE7SW00000089.evidence.json), as written — the Get-side cells CAPTURED on the household line (a recording of this unit: grade model), 256.4 the unit's own display, ME 7 the picture as read (W1430 §2): both versions walked and the six flags from the unit's state area, each `inferred`",
+  "src": "DATA: the model's own firmware, and a recording of a line",
   "256.1": {
    "text": "PTIN",
-   "src": "CAPTURED: the household OLT's Get of ONT-G attribute 1 (4 bytes)"
+   "src": "CAPTURED: an OLT's Get of ONT-G attribute 1 (4 bytes)"
   },
   "256.2": {
    "text": "3NT7SFUC000105",
    "inferred": "what one unit of this board reported; another unit may carry another board revision",
-   "src": "CAPTURED: the household OLT's Get of ONT-G attribute 2 (14 bytes)"
+   "src": "CAPTURED: an OLT's Get of ONT-G attribute 2 (14 bytes)"
   },
   "256.4": {
    "v": 1,
-   "src": "the unit's own display (the household OLT never Gets it): the value the Huawei latch sets (0x39658, before the MIB reset); the module runs its own option"
+   "src": "the model's own firmware"
   },
   "257.1": {
    "text": "PTINONT7RF1GE",
    "inferred": "what one unit of this board reported; another unit may carry another board revision",
-   "src": "CAPTURED: the household OLT's Get of ONT2-G attribute 1 (20 bytes, NUL-padded)"
+   "src": "CAPTURED: an OLT's Get of ONT2-G attribute 1 (20 bytes, NUL-padded)"
   },
   "257.2": {
    "v": 128,
-   "src": "CAPTURED: the household OLT's Get of ONT2-G attribute 2 (1 bytes)"
+   "src": "CAPTURED: an OLT's Get of ONT2-G attribute 2 (1 bytes)"
   },
   "257.3": {
    "v": 2,
-   "src": "CAPTURED: the household OLT's Get of ONT2-G attribute 3 (2 bytes)"
+   "src": "CAPTURED: an OLT's Get of ONT2-G attribute 3 (2 bytes)"
   },
   "7.0.1": {
    "text": "3NT7SW0000005F",
@@ -73,7 +73,7 @@
  },
  "service_point": {
   "class": 11,
-  "src": "DATA (W1417 §2.3, the row document): the walked upload holds the PPTP Ethernet UNI 11 #0x0101 and no VEIP (329 is not in the dispatcher's map); the household OLT Sets 11 #0x0101 and bridges it (captured: W1417 §6.3) — a bridge SFU. Its video UNI 82 #0x0103 is a row of its own (the module carries no RF signal)"
+  "src": "DATA: the model's own firmware, and a recording of a line"
  },
  "mib": {
   "classes": [
@@ -83,9 +83,9 @@
      0
     ],
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x249f4",
-    "rule": "the MIB upload's records of the class (upload-next seq 0), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 0), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
    },
    {
     "class": 5,
@@ -133,9 +133,9 @@
      }
     },
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x24a80, 0x24b7c, 0x24c74 …",
-    "rule": "the MIB upload's records of the class (upload-next seq 1, 2, 3, 4 …), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 1, 2, 3, 4 …), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
    },
    {
     "class": 6,
@@ -203,9 +203,9 @@
      "3": "per unit: read from the unit's description sector at load; the upload carries ONT_SN/hex (the unit's own description sector, read at load); byte by byte the field's bytes 0, 1, 2, 3, 4, 5, 6, 7"
     },
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x24ef8, 0x25010, 0x25108 …",
-    "rule": "the MIB upload's records of the class (upload-next seq 7, 8, 9, 10 …), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 7, 8, 9, 10 …), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
    },
    {
     "class": 7,
@@ -214,9 +214,9 @@
      1
     ],
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x25944, 0x25a28",
-    "rule": "the MIB upload's records of the class (upload-next seq 19, 20), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 19, 20), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
    },
    {
     "class": 11,
@@ -250,9 +250,9 @@
      7
     ],
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x25af0",
-    "rule": "the MIB upload's records of the class (upload-next seq 21), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it; split along omcid's layout of the class; SHOWN over the module's own UNI (W1442 HT4): its Get answers read off device_backup/live_ont_own_2026-12-02/buga-906.txt (the unit's own display of its PPTP Ethernet UNI 0x0101, off fibre, 2026-12-02): Administrative State l.14, max frame size l.17, pause time l.19; attributes 6 / 7 answer the module's own (live)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a recording of a line"
    },
    {
     "class": 256,
@@ -269,9 +269,9 @@
      "8": "per unit: the operational state at run time (length 1 bytes); seen in the display"
     },
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x25cd0, 0x25df4",
-    "rule": "the MIB upload's records of the class (upload-next seq 24, 25), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 24, 25), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
    },
    {
     "class": 257,
@@ -287,9 +287,9 @@
      "9": "0000"
     },
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x25e9c, 0x25fe8",
-    "rule": "the MIB upload's records of the class (upload-next seq 26, 27), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 26, 27), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
    },
    {
     "class": 262,
@@ -339,9 +339,9 @@
      }
     },
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x260a4, 0x26160, 0x261e4 …",
-    "rule": "the MIB upload's records of the class (upload-next seq 28, 29, 30, 31 …), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it; split along omcid's layout of the class (no handler of this firmware sizes it)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 28, 29, 30, 31 …), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it; split along omcid's layout of the class (no handler of this firmware sizes it)"
    },
    {
     "class": 263,
@@ -369,9 +369,9 @@
      "14": "per unit: the transmitted optical level the unit measures (length 2 bytes); seen in the display"
     },
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x264fc",
-    "rule": "the MIB upload's records of the class (upload-next seq 36), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it; attribute 5 stated from the unit's display (W1446 OC3, the decision: ANI-G whole-ONT DBA reporting: the household ONT uploads and displays 1 (the recording of 2026-12-03, its display 920); G.988 deprecates the attribute and tells an OLT to ignore it, and the household OLT set the line up identically with 0 and with 1 (W1445 OC2 §11.5) — presented as the ONT does, the module runs its own (no whole-ONT DBA report is sent))"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a recording of a line"
    },
    {
     "class": 277,
@@ -1340,9 +1340,9 @@
      }
     },
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x2665c, 0x2665c, 0x2665c …",
-    "rule": "the MIB upload's records of the class (upload-next seq 38, 39, 40, 41 …), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it; split along omcid's layout of the class (no handler of this firmware sizes it)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 38, 39, 40, 41 …), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it; split along omcid's layout of the class (no handler of this firmware sizes it)"
    },
    {
     "class": 350,
@@ -1350,9 +1350,9 @@
      0
     ],
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x279dc",
-    "rule": "the MIB upload's records of the class (upload-next seq 103), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 103), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
    },
    {
     "class": 82,
@@ -1366,9 +1366,9 @@
      "5": "00"
     },
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x26f34",
-    "rule": "the MIB upload's records of the class (upload-next seq 110), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 110), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
    },
    {
     "class": 133,
@@ -1381,9 +1381,9 @@
      "3": "0000"
     },
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x27078",
-    "rule": "the MIB upload's records of the class (upload-next seq 112), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 112), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
    },
    {
     "class": 65296,
@@ -1403,9 +1403,9 @@
      "10": "000000000000000000000000"
     },
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x2710c, 0x271e0",
-    "rule": "the MIB upload's records of the class (upload-next seq 113, 114), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 113, 114), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
    },
    {
     "class": 131,
@@ -1418,9 +1418,9 @@
      "3": "3030303030303030303030303030"
     },
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x27268, 0x2736c",
-    "rule": "the MIB upload's records of the class (upload-next seq 115, 116), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 115, 116), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it"
    },
    {
     "class": 278,
@@ -1485,9 +1485,9 @@
      }
     },
     "evidence": "provisional",
-    "routine": "ptin_omci_ont_data_mib_upload_next",
-    "address": "0x274ec, 0x275a0, 0x27654 …",
-    "rule": "the MIB upload's records of the class (upload-next seq 118, 119, 120, 121 …), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it; split along omcid's layout of the class (no handler of this firmware sizes it); attribute 1 by the same memory word as the instance id of the 262 it names"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the MIB upload's records of the class (upload-next seq 118, 119, 120, 121 …), walked through the dispatcher from the latch the OLT set; a value only where the capture, the display or a code constant gives it; split along omcid's layout of the class (no handler of this firmware sizes it); attribute 1 by the same memory word as the instance id of the 262 it names"
    }
   ],
   "not_decoded": [
@@ -1497,12 +1497,12 @@
    373,
    65297
   ],
-  "values_not_decoded": "the MIB upload's 126 records are WALKED, never captured (the module prints none): every uploaded instance is stated, and of its attributes a row states a value only where the household OLT's captured Get answers give it, else the unit's own display, else a constant of the code (the record's own instructions: no walked value between) — each value's source is the evidence's `value_sources`; every other attribute is NOT DECODED (the evidence's `walked`: why, and the walk's bytes where they are not per unit); a recording of this ONT's upload settles them",
+  "values_not_decoded": "the MIB upload's 126 records are WALKED, never captured (the module prints none): every uploaded instance is stated, and of its attributes a row states a value only where an OLT's captured Get answers give it, else the unit's own display, else a constant of the code (the record's own instructions: no walked value between) — each value's source is the evidence's `value_sources`; every other attribute is NOT DECODED (the evidence's `walked`: why, and the walk's bytes where they are not per unit); a recording of this ONT's upload settles them",
   "configuration": {
    "olt_type_latch": {
     "v": 2,
     "kind": "operator",
-    "src": "DATA: ptin_omci_ont_data_mib_upload 0x2c694-0x2c7d8 (a MIB upload with the latch at -1, i.e. right after a MIB reset, sets 2 \"HUAWEI\"); CAPTURED: the household OLT's first Gets latch it so (W1417 §2.1)"
+    "src": "DATA: the model's own firmware"
    },
    "hw_version": {
     "v": "ONT7SFUD105",
@@ -1547,42 +1547,42 @@
    "assumed_flash_window": {
     "v": true,
     "kind": "assumed",
-    "src": "a KSEG1 read of 0xbe050000-0xbe05ffff reads the unit's description area as per-unit tokens (the text copy 0x62dc-0x6300, the tables after it); a branch on one is decided on the unit's own byte and counted; any other flash read is not modelled (an unknown value) — 0x3c34-0x3c5c reads 16 bytes at 0xbe02e12c and overwrites them with the sector serial before any use"
+    "src": "the model's own firmware"
    },
    "sector_cod_sap": {
     "not_known": "per unit: length 10, 9{10} — carried by name, never its bytes",
     "kind": "unit",
-    "src": "the description sector (flash 0x50000), the module's sscanf"
+    "src": "the model's own firmware"
    },
    "sector_data": {
     "not_known": "per unit: length 13, 9{8}-9{4} — carried by name, never its bytes",
     "kind": "unit",
-    "src": "the description sector (flash 0x50000), the module's sscanf"
+    "src": "the model's own firmware"
    },
    "sector_mac": {
     "not_known": "per unit: length 17, 9{2}:9{2}:9{2}:9{2}:A9:9{2} — carried by name, never its bytes",
     "kind": "unit",
-    "src": "the description sector (flash 0x50000), the module's sscanf"
+    "src": "the model's own firmware"
    },
    "sector_ont_pass": {
     "not_known": "per unit: length 20, 9{20} — carried by name, never its bytes",
     "kind": "unit",
-    "src": "the description sector (flash 0x50000), the module's sscanf"
+    "src": "the model's own firmware"
    },
    "sector_ont_sn": {
     "not_known": "per unit: length 16, 9{7}A9A9{2}A{3}9 — carried by name, never its bytes",
     "kind": "unit",
-    "src": "the description sector (flash 0x50000), the module's sscanf"
+    "src": "the model's own firmware"
    },
    "sector_triplexer_sn": {
     "not_known": "per unit: length 12, 9{12} — carried by name, never its bytes",
     "kind": "unit",
-    "src": "the description sector (flash 0x50000), the module's sscanf"
+    "src": "the model's own firmware"
    },
    "sector_vcc": {
     "not_known": "per unit: length 5, 9{5} — carried by name, never its bytes",
     "kind": "unit",
-    "src": "the description sector (flash 0x50000), the module's sscanf"
+    "src": "the model's own firmware"
    }
   },
   "builds": [
@@ -1591,7 +1591,7 @@
   "evidence": "provisional",
   "upload": [
    {
-    "src": "port_scoping/scripts/ptin_ont7_bl.py (upload_plan): the evidence document's upload.records, in their order (WALKED through the dispatcher from the household's latch; the count CAPTURED); an upload-only value where the walked upload byte is not the Get's (upload_and_get_differ) and the line's own order does not set it (W1417 §2.0 row 6: ONT-G 4); a record of a class no layout lays out (its sizes not read) or of a class the firmware routes to no handler raw, its bytes those its upload-next case makes constants (the evidence record's `bytes` / `sources`; any other byte a value unknown), presented only on a model the owner chose (provisional)",
+    "src": "a recording of a line",
     "records": [
      {
       "class": 2,
@@ -2309,24 +2309,24 @@
     ]
    }
   ],
-  "src": "port_scoping/scripts/ptin_ont7_bl.py --mib-classes: the module's own upload-next driven through its dispatcher from its walked load (WALKED; the count and the addressed instances CAPTURED) — W1417"
+  "src": "the model's own firmware"
  },
  "tables": {
   "document": "ptin_ont7_bl_3FE7SW00000089",
-  "src": "DATA: DATA: port_scoping/scripts/ptin_ont7_bl.py --oem-tables (the dispatcher ptin_proc_omci_message probed per message type and class; each class's Get / Set / Create handler walked per attribute bit) — W1417 (oem_tables/ptin_ont7_bl_3FE7SW00000089.json: the decode's table document, moved from port_scoping/a4_specs/W1417_data/ptin_ont7_bl_3FE7SW00000089.oem-tables.json byte for byte; W1417 §4, §11)"
+  "src": "DATA: the model's own firmware"
  },
  "cp_hw_ver_sync": {
   "6.3": "serial",
   "6.4": "ont_version",
   "6.5": "serial_vendor"
  },
- "cp_hw_ver_sync_src": "DATA (W1446 IDR: the household ONT's on-fibre recording, its 25 card values, relations only): every circuit pack's version (6.I.4) = the ONT version (256.2); every circuit pack's vendor id (6.I.5) = the serial's vendor code; the four circuit packs share ONE serial (6.I.3) — the original's own FACTORY serial (same vendor code, not the serial its line registers with; this module has no such second serial, so it answers the serial it registers with, as before); the cardholders' expected / actual equipment ids (5.I.4 / 5.I.5) are empty — not stated: the measure (oem_upload_diff, W1446 IDR) reads the recording's empty ids as blanks, which this model's own rows already state, while `empty` lays zero bytes. Its OLT set the line up identically with all of them zero.",
+ "cp_hw_ver_sync_src": "DATA: a recording of a line",
  "unsupported": "success",
- "unsupported_src": "DATA (the capture, W1417 §2.0 rows 16-21, §5): the dispatcher answers done to what it does not implement — the Sets of 277 and of 79 after its own note `Action not supported:reply_successfuly` (sites 1, 2, 5), the Creates of 311 / 312 / 334 with nothing created, the Gets of 312 (a class it lacks) with mask 0 and no content; ptin_omci_reply_command_not_supported (the only sender of 2 / 4) has no caller. Of the 287 answers captured, 285 are 0 and 2 are 1 (the Sets of ONT-G attribute 6, both rounds), none is 2, 3, 4 or 5",
+ "unsupported_src": "DATA: the model's own firmware, and a recording of a line",
  "policy": {
   "unknown_class": "0"
  },
- "policy_src": "DATA (the capture; W1417 §4 row 'anything above 28', §5 'the default answer'; C5 §3): a class outside the dispatcher's map is answered done with nothing — result 0, every content byte zero, a Get's masks 0, a Create making nothing: in the complete round the Set of 79, the 56 Sets of 277, the Creates of 311, 312 and 334 and the ten Gets of FEC PM 312 #0x8001 (the default answer's notes at sites 1, 2 and 5). No Create slot: a Create follows unknown_class (the capture's Creates of 311 / 312 / 334 are answered 0 too)",
+ "policy_src": "DATA: the model's own firmware",
  "classes": [
   {
    "class": 256,
@@ -2336,7 +2336,7 @@
      "result": 1
     }
    ],
-   "src": "DATA (W1417 §2.0 row 13; the capture: the OLT's Set of ONT-G attribute 6, battery backup := 1, answered 1 in both provisioning rounds, nothing retried; the decode's table document: class 256 attribute 6 read, not write — bank B's ONT-G Set handler ptin_omci_set_me_ont_g takes no request byte for the bit): the stock ONT refuses every Set of attribute 6 with result 1 (processing error), nothing carried out. COPIED (W1440 part HV, the coordinator's decision under the owner's rule that a model is the real ONT as exactly as the evidence allows where copying costs no service: the OLT goes on with its next request); the refusal is answered before the module's own 'not writable' (omcid_me_base.c omcid_set_perm)"
+   "src": "DATA: the model's own firmware"
   }
  ]
 }

@@ -544,7 +544,8 @@ const VIEW_SPEC = {
 	},
 
 	libDevice: function(name) {
-		return (this.lib && Array.isArray(this.lib.devices)) ? this.lib.devices.filter(function(d) { return d && d.name === name; })[0] || null : null;
+		return (this.lib && Array.isArray(this.lib.devices)) ? this.lib.devices.filter(function(d) {
+			return d && (d.name === name || (Array.isArray(d.was) && d.was.indexOf(name) >= 0)); })[0] || null : null;
 	},
 
 	baseText: function(base) {
@@ -1261,6 +1262,9 @@ const VIEW_SPEC = {
 			}
 			const kids = [ E('p', {}, [ E('strong', {}, [ _('Model:') ]), ' ', String(p.label || p.name || ''),
 				p.base ? ' ' + _('(based on %s)').format(self.baseText(String(p.base))) : '' ]) ];
+			/* a file of an older firmware whose model was replaced (the plan's `note`) */
+			if (p.note)
+				kids.push(E('p', { 'data-note': 'renewed' }, [ _('The model this profile was made for has been replaced by a newer one: the profile\'s own values are used on the new model, its old entity list is left out.') ]));
 			/* the values set on this unit that replace the file's model (the plan's overrides[], gpon.overridesNote's count and rows) and
 			 * the settings the module refuses — each by its option's name and the reason, never the refused text */
 			const ov = gpon.overridesNote({ plan: Array.isArray(p.overrides) ? p.overrides : [] });

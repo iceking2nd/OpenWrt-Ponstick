@@ -1,0 +1,3410 @@
+{
+ "format": "oem-model-1",
+ "id": "avm_fritzbox_5530",
+ "label": "AVM FRITZ!Box 5530 Fiber",
+ "src": "DATA: the model's own firmware",
+ "engine": {
+  "family": "lantiq",
+  "src": "DATA: the model's own firmware"
+ },
+ "identity": {
+  "src": "DATA: the model's own firmware",
+  "256.1": {
+   "per_unit": "the first four letters of the unit's GPON serial (AVMG in the image's own template)"
+  },
+  "256.2": {
+   "text": "F!Box5530",
+   "src": "DATA: the model's own firmware"
+  },
+  "256.4": {
+   "v": 2,
+   "src": "DATA: the model's own firmware"
+  },
+  "257.1": {
+   "text": "F!Box5530",
+   "behind": "0030303030303030303030",
+   "src": "DATA: the model's own firmware"
+  },
+  "257.2": {
+   "v": 163,
+   "src": "DATA: the model's own firmware"
+  },
+  "257.3": {
+   "v": 0,
+   "src": "DATA: the model's own firmware"
+  },
+  "7.0.1": {
+   "text": "08.25-133601",
+   "inferred": "Read from the routine that shortens the firmware version (257.08.25 with build 133601); no recording shows it.",
+   "src": "INFERENCE: libdslutils dsl_utils_image_shortify_version_string over var/version of the image"
+  },
+  "7.0.2": {
+   "per_unit": "the unit's own boot state: which bank it runs. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)"
+  },
+  "7.0.3": {
+   "per_unit": "the unit's own boot state: which bank it runs. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)"
+  },
+  "7.0.4": {
+   "per_unit": "the unit's own boot state: which bank it runs. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)"
+  },
+  "7.1.2": {
+   "per_unit": "the unit's own boot state: which bank it runs. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)"
+  },
+  "7.1.3": {
+   "per_unit": "the unit's own boot state: which bank it runs. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)"
+  },
+  "7.1.4": {
+   "per_unit": "the unit's own boot state: which bank it runs. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)"
+  },
+  "7.1.1": {
+   "per_unit": "the other bank's own release. Nothing is presented from the model, so image 1 presents image 0's version"
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "DATA: the model's own firmware"
+ },
+ "mib": {
+  "configuration": {
+   "serial": {
+    "v": "a placeholder",
+    "kind": "unit",
+    "src": "the unit's GPON serial, 12 characters; this one is a placeholder. Its first four are the vendor id of ONU-G and the circuit packs"
+   },
+   "name": {
+    "v": "F!Box5530",
+    "kind": "product",
+    "src": "usr/sbin/bbpd MonitorFiber::get_product_name by the hardware revision (257: F!Box5530, 272: F!Box5590, 279: F!Box5690Pro, 295: F!Box5690X, 298: F!Box5690G); omcid puts it into ONU2-G's equipment id and into ONU-G's version"
+   },
+   "uni": {
+    "v": "1U",
+    "kind": "operator",
+    "src": "etc/default.Fritz_Box_HW257/avm/broadband.cfg: veip = no, so the template prx300_1U_gpon.ini (a PPTP Ethernet UNI); 1V is the VEIP's"
+   },
+   "port": {
+    "v": "0101",
+    "kind": "operator",
+    "src": "slot and port of the user port: 1 and 1 unless the owner sets others (uni_slot_id, uni_port_id)"
+   },
+   "omcc": {
+    "v": "a3",
+    "kind": "product",
+    "src": "avm_dsl_interface__start_pon_stack: 0xA3, over the template's 0xA0; 0xA0 where the setting for old OLTs is on"
+   },
+   "iop": {
+    "v": "6",
+    "kind": "operator",
+    "src": "the interoperability bits the same routine sets on a GPON line with every option off"
+   },
+   "template": {
+    "v": "prx300_1U_gpon.ini",
+    "kind": "product",
+    "src": "etc/fiber/prx300_1U_gpon.ini of the image"
+   }
+  },
+  "builds": [
+   "08.25"
+  ],
+  "evidence": "model",
+  "src": "DATA: the model's own firmware",
+  "classes": [
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257,
+     384
+    ],
+    "values": {
+     "3": "00",
+     "4": "2020202020202020202020202020202020202020",
+     "5": "2020202020202020202020202020202020202020",
+     "6": "00",
+     "7": "00",
+     "8": "00",
+     "9": "00"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "2f",
+      "2": "2f"
+     },
+     "384": {
+      "1": "f8",
+      "2": "f8"
+     }
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 6,
+    "ids": [
+     257,
+     384
+    ],
+    "values": {
+     "2": "01",
+     "4": "2020202020202020202020202020",
+     "6": "00",
+     "7": "00",
+     "8": "00",
+     "9": "2020202020202020202020202020202020202020",
+     "10": "00",
+     "14": "00000000"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "2f",
+      "11": "00",
+      "12": "00",
+      "13": "00"
+     },
+     "384": {
+      "1": "f8",
+      "11": "08",
+      "12": "30",
+      "13": "08"
+     }
+    },
+    "per_unit": {
+     "3": "the unit's GPON serial",
+     "5": "the first four letters of the unit's GPON serial"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 131,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "20202020",
+     "2": "2020202020202020202020202020202020202020",
+     "3": "2020202020202020202020202020",
+     "4": "0000000000000000000000000000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 133,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "0000",
+     "2": "1c20",
+     "3": "0000",
+     "4": "0258",
+     "5": "0000",
+     "6": "0000",
+     "7": "0000",
+     "8": "0000",
+     "9": "0000",
+     "10": "0000",
+     "11": "0000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 134,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "00000000",
+     "5": "00000000",
+     "6": "00000000",
+     "7": "00000000",
+     "8": "00000000"
+    },
+    "per_unit": {
+     "2": "the unit's own MAC address",
+     "9": "not read: the PON driver's answer",
+     "10": "not read: the PON driver's answer",
+     "11": "not read: the PON driver's answer",
+     "12": "not read: the PON driver's answer",
+     "13": "not read: the PON driver's answer",
+     "14": "not read: the PON driver's answer",
+     "15": "not read: the PON driver's answer"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 160,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "0000",
+     "2": "0000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 256,
+    "ids": [
+     0
+    ],
+    "values": {
+     "5": "00",
+     "6": "00",
+     "7": "00",
+     "9": "00",
+     "10": "000000000000000000000000000000000000000000000000",
+     "11": "000000000000000000000000",
+     "12": "00"
+    },
+    "per_unit": {
+     "3": "the unit's GPON serial",
+     "8": "not read: the PON driver's answer",
+     "13": "not read: the PON driver's answer"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 257,
+    "ids": [
+     0
+    ],
+    "values": {
+     "4": "01",
+     "5": "01",
+     "6": "0080",
+     "7": "08",
+     "8": "01",
+     "11": "007f",
+     "12": "00",
+     "13": "0000",
+     "14": "000a"
+    },
+    "per_unit": {
+     "9": "not read: the PON driver's answer",
+     "10": "live: the time since the start"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 262,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783
+    ],
+    "values": {
+     "2": "01",
+     "3": "01"
+    },
+    "unassigned_alloc_id": "00ff",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 263,
+    "ids": [
+     32769
+    ],
+    "values": {
+     "1": "01",
+     "2": "0010",
+     "3": "0030",
+     "5": "00",
+     "6": "05",
+     "7": "09",
+     "8": "00",
+     "9": "00",
+     "11": "ff",
+     "12": "ff",
+     "15": "81",
+     "16": "81"
+    },
+    "per_unit": {
+     "4": "not read: the PON driver's answer",
+     "10": "live: the received optical level",
+     "13": "not read: the PON driver's answer",
+     "14": "live: the transmitted optical level"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 264,
+    "ids": [
+     257
+    ],
+    "values": {
+     "1": "0000",
+     "2": "00",
+     "3": "00",
+     "4": "0000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 277,
+    "ids": [
+     128,
+     129,
+     130,
+     131,
+     132,
+     133,
+     134,
+     135,
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783,
+     32784,
+     32785,
+     32786,
+     32787,
+     32788,
+     32789,
+     32790,
+     32791,
+     32792,
+     32793,
+     32794,
+     32795,
+     32796,
+     32797,
+     32798,
+     32799,
+     32800,
+     32801,
+     32802,
+     32803,
+     32804,
+     32805,
+     32806,
+     32807,
+     32808,
+     32809,
+     32810,
+     32811,
+     32812,
+     32813,
+     32814,
+     32815,
+     32816,
+     32817,
+     32818,
+     32819,
+     32820,
+     32821,
+     32822,
+     32823,
+     32824,
+     32825,
+     32826,
+     32827,
+     32828,
+     32829,
+     32830,
+     32831,
+     32832,
+     32833,
+     32834,
+     32835,
+     32836,
+     32837,
+     32838,
+     32839,
+     32840,
+     32841,
+     32842,
+     32843,
+     32844,
+     32845,
+     32846,
+     32847,
+     32848,
+     32849,
+     32850,
+     32851,
+     32852,
+     32853,
+     32854,
+     32855,
+     32856,
+     32857,
+     32858,
+     32859,
+     32860,
+     32861,
+     32862,
+     32863,
+     32864,
+     32865,
+     32866,
+     32867,
+     32868,
+     32869,
+     32870,
+     32871,
+     32872,
+     32873,
+     32874,
+     32875,
+     32876,
+     32877,
+     32878,
+     32879,
+     32880,
+     32881,
+     32882,
+     32883,
+     32884,
+     32885,
+     32886,
+     32887,
+     32888,
+     32889,
+     32890,
+     32891,
+     32892,
+     32893,
+     32894,
+     32895
+    ],
+    "values": {
+     "1": "01",
+     "4": "ea60",
+     "5": "ffff",
+     "8": "00",
+     "9": "0001",
+     "10": "00000000",
+     "11": "ffff",
+     "12": "ffff",
+     "13": "0000000000000000",
+     "14": "0000",
+     "15": "0f"
+    },
+    "values_by_id": {
+     "128": {
+      "6": "01010000",
+      "7": "0000",
+      "16": "03"
+     },
+     "129": {
+      "6": "01010001",
+      "7": "0000",
+      "16": "03"
+     },
+     "130": {
+      "6": "01010002",
+      "7": "0000",
+      "16": "03"
+     },
+     "131": {
+      "6": "01010003",
+      "7": "0000",
+      "16": "03"
+     },
+     "132": {
+      "6": "01010004",
+      "7": "0000",
+      "16": "03"
+     },
+     "133": {
+      "6": "01010005",
+      "7": "0000",
+      "16": "03"
+     },
+     "134": {
+      "6": "01010006",
+      "7": "0000",
+      "16": "03"
+     },
+     "135": {
+      "6": "01010007",
+      "7": "0000",
+      "16": "03"
+     },
+     "32768": {
+      "6": "80000000",
+      "7": "ff00",
+      "16": "01"
+     },
+     "32769": {
+      "6": "80000001",
+      "7": "ff00",
+      "16": "01"
+     },
+     "32770": {
+      "6": "80000002",
+      "7": "ff00",
+      "16": "01"
+     },
+     "32771": {
+      "6": "80000003",
+      "7": "ff00",
+      "16": "01"
+     },
+     "32772": {
+      "6": "80000004",
+      "7": "ff00",
+      "16": "01"
+     },
+     "32773": {
+      "6": "80000005",
+      "7": "ff00",
+      "16": "01"
+     },
+     "32774": {
+      "6": "80000006",
+      "7": "ff00",
+      "16": "01"
+     },
+     "32775": {
+      "6": "80000007",
+      "7": "ff00",
+      "16": "01"
+     },
+     "32776": {
+      "6": "80010000",
+      "7": "ff01",
+      "16": "01"
+     },
+     "32777": {
+      "6": "80010001",
+      "7": "ff01",
+      "16": "01"
+     },
+     "32778": {
+      "6": "80010002",
+      "7": "ff01",
+      "16": "01"
+     },
+     "32779": {
+      "6": "80010003",
+      "7": "ff01",
+      "16": "01"
+     },
+     "32780": {
+      "6": "80010004",
+      "7": "ff01",
+      "16": "01"
+     },
+     "32781": {
+      "6": "80010005",
+      "7": "ff01",
+      "16": "01"
+     },
+     "32782": {
+      "6": "80010006",
+      "7": "ff01",
+      "16": "01"
+     },
+     "32783": {
+      "6": "80010007",
+      "7": "ff01",
+      "16": "01"
+     },
+     "32784": {
+      "6": "80020000",
+      "7": "ff02",
+      "16": "01"
+     },
+     "32785": {
+      "6": "80020001",
+      "7": "ff02",
+      "16": "01"
+     },
+     "32786": {
+      "6": "80020002",
+      "7": "ff02",
+      "16": "01"
+     },
+     "32787": {
+      "6": "80020003",
+      "7": "ff02",
+      "16": "01"
+     },
+     "32788": {
+      "6": "80020004",
+      "7": "ff02",
+      "16": "01"
+     },
+     "32789": {
+      "6": "80020005",
+      "7": "ff02",
+      "16": "01"
+     },
+     "32790": {
+      "6": "80020006",
+      "7": "ff02",
+      "16": "01"
+     },
+     "32791": {
+      "6": "80020007",
+      "7": "ff02",
+      "16": "01"
+     },
+     "32792": {
+      "6": "80030000",
+      "7": "ff03",
+      "16": "01"
+     },
+     "32793": {
+      "6": "80030001",
+      "7": "ff03",
+      "16": "01"
+     },
+     "32794": {
+      "6": "80030002",
+      "7": "ff03",
+      "16": "01"
+     },
+     "32795": {
+      "6": "80030003",
+      "7": "ff03",
+      "16": "01"
+     },
+     "32796": {
+      "6": "80030004",
+      "7": "ff03",
+      "16": "01"
+     },
+     "32797": {
+      "6": "80030005",
+      "7": "ff03",
+      "16": "01"
+     },
+     "32798": {
+      "6": "80030006",
+      "7": "ff03",
+      "16": "01"
+     },
+     "32799": {
+      "6": "80030007",
+      "7": "ff03",
+      "16": "01"
+     },
+     "32800": {
+      "6": "80040000",
+      "7": "ff04",
+      "16": "01"
+     },
+     "32801": {
+      "6": "80040001",
+      "7": "ff04",
+      "16": "01"
+     },
+     "32802": {
+      "6": "80040002",
+      "7": "ff04",
+      "16": "01"
+     },
+     "32803": {
+      "6": "80040003",
+      "7": "ff04",
+      "16": "01"
+     },
+     "32804": {
+      "6": "80040004",
+      "7": "ff04",
+      "16": "01"
+     },
+     "32805": {
+      "6": "80040005",
+      "7": "ff04",
+      "16": "01"
+     },
+     "32806": {
+      "6": "80040006",
+      "7": "ff04",
+      "16": "01"
+     },
+     "32807": {
+      "6": "80040007",
+      "7": "ff04",
+      "16": "01"
+     },
+     "32808": {
+      "6": "80050000",
+      "7": "ff05",
+      "16": "01"
+     },
+     "32809": {
+      "6": "80050001",
+      "7": "ff05",
+      "16": "01"
+     },
+     "32810": {
+      "6": "80050002",
+      "7": "ff05",
+      "16": "01"
+     },
+     "32811": {
+      "6": "80050003",
+      "7": "ff05",
+      "16": "01"
+     },
+     "32812": {
+      "6": "80050004",
+      "7": "ff05",
+      "16": "01"
+     },
+     "32813": {
+      "6": "80050005",
+      "7": "ff05",
+      "16": "01"
+     },
+     "32814": {
+      "6": "80050006",
+      "7": "ff05",
+      "16": "01"
+     },
+     "32815": {
+      "6": "80050007",
+      "7": "ff05",
+      "16": "01"
+     },
+     "32816": {
+      "6": "80060000",
+      "7": "ff06",
+      "16": "01"
+     },
+     "32817": {
+      "6": "80060001",
+      "7": "ff06",
+      "16": "01"
+     },
+     "32818": {
+      "6": "80060002",
+      "7": "ff06",
+      "16": "01"
+     },
+     "32819": {
+      "6": "80060003",
+      "7": "ff06",
+      "16": "01"
+     },
+     "32820": {
+      "6": "80060004",
+      "7": "ff06",
+      "16": "01"
+     },
+     "32821": {
+      "6": "80060005",
+      "7": "ff06",
+      "16": "01"
+     },
+     "32822": {
+      "6": "80060006",
+      "7": "ff06",
+      "16": "01"
+     },
+     "32823": {
+      "6": "80060007",
+      "7": "ff06",
+      "16": "01"
+     },
+     "32824": {
+      "6": "80070000",
+      "7": "ff07",
+      "16": "01"
+     },
+     "32825": {
+      "6": "80070001",
+      "7": "ff07",
+      "16": "01"
+     },
+     "32826": {
+      "6": "80070002",
+      "7": "ff07",
+      "16": "01"
+     },
+     "32827": {
+      "6": "80070003",
+      "7": "ff07",
+      "16": "01"
+     },
+     "32828": {
+      "6": "80070004",
+      "7": "ff07",
+      "16": "01"
+     },
+     "32829": {
+      "6": "80070005",
+      "7": "ff07",
+      "16": "01"
+     },
+     "32830": {
+      "6": "80070006",
+      "7": "ff07",
+      "16": "01"
+     },
+     "32831": {
+      "6": "80070007",
+      "7": "ff07",
+      "16": "01"
+     },
+     "32832": {
+      "6": "80080000",
+      "7": "ff08",
+      "16": "01"
+     },
+     "32833": {
+      "6": "80080001",
+      "7": "ff08",
+      "16": "01"
+     },
+     "32834": {
+      "6": "80080002",
+      "7": "ff08",
+      "16": "01"
+     },
+     "32835": {
+      "6": "80080003",
+      "7": "ff08",
+      "16": "01"
+     },
+     "32836": {
+      "6": "80080004",
+      "7": "ff08",
+      "16": "01"
+     },
+     "32837": {
+      "6": "80080005",
+      "7": "ff08",
+      "16": "01"
+     },
+     "32838": {
+      "6": "80080006",
+      "7": "ff08",
+      "16": "01"
+     },
+     "32839": {
+      "6": "80080007",
+      "7": "ff08",
+      "16": "01"
+     },
+     "32840": {
+      "6": "80090000",
+      "7": "ff09",
+      "16": "01"
+     },
+     "32841": {
+      "6": "80090001",
+      "7": "ff09",
+      "16": "01"
+     },
+     "32842": {
+      "6": "80090002",
+      "7": "ff09",
+      "16": "01"
+     },
+     "32843": {
+      "6": "80090003",
+      "7": "ff09",
+      "16": "01"
+     },
+     "32844": {
+      "6": "80090004",
+      "7": "ff09",
+      "16": "01"
+     },
+     "32845": {
+      "6": "80090005",
+      "7": "ff09",
+      "16": "01"
+     },
+     "32846": {
+      "6": "80090006",
+      "7": "ff09",
+      "16": "01"
+     },
+     "32847": {
+      "6": "80090007",
+      "7": "ff09",
+      "16": "01"
+     },
+     "32848": {
+      "6": "800a0000",
+      "7": "ff0a",
+      "16": "01"
+     },
+     "32849": {
+      "6": "800a0001",
+      "7": "ff0a",
+      "16": "01"
+     },
+     "32850": {
+      "6": "800a0002",
+      "7": "ff0a",
+      "16": "01"
+     },
+     "32851": {
+      "6": "800a0003",
+      "7": "ff0a",
+      "16": "01"
+     },
+     "32852": {
+      "6": "800a0004",
+      "7": "ff0a",
+      "16": "01"
+     },
+     "32853": {
+      "6": "800a0005",
+      "7": "ff0a",
+      "16": "01"
+     },
+     "32854": {
+      "6": "800a0006",
+      "7": "ff0a",
+      "16": "01"
+     },
+     "32855": {
+      "6": "800a0007",
+      "7": "ff0a",
+      "16": "01"
+     },
+     "32856": {
+      "6": "800b0000",
+      "7": "ff0b",
+      "16": "01"
+     },
+     "32857": {
+      "6": "800b0001",
+      "7": "ff0b",
+      "16": "01"
+     },
+     "32858": {
+      "6": "800b0002",
+      "7": "ff0b",
+      "16": "01"
+     },
+     "32859": {
+      "6": "800b0003",
+      "7": "ff0b",
+      "16": "01"
+     },
+     "32860": {
+      "6": "800b0004",
+      "7": "ff0b",
+      "16": "01"
+     },
+     "32861": {
+      "6": "800b0005",
+      "7": "ff0b",
+      "16": "01"
+     },
+     "32862": {
+      "6": "800b0006",
+      "7": "ff0b",
+      "16": "01"
+     },
+     "32863": {
+      "6": "800b0007",
+      "7": "ff0b",
+      "16": "01"
+     },
+     "32864": {
+      "6": "800c0000",
+      "7": "ff0c",
+      "16": "01"
+     },
+     "32865": {
+      "6": "800c0001",
+      "7": "ff0c",
+      "16": "01"
+     },
+     "32866": {
+      "6": "800c0002",
+      "7": "ff0c",
+      "16": "01"
+     },
+     "32867": {
+      "6": "800c0003",
+      "7": "ff0c",
+      "16": "01"
+     },
+     "32868": {
+      "6": "800c0004",
+      "7": "ff0c",
+      "16": "01"
+     },
+     "32869": {
+      "6": "800c0005",
+      "7": "ff0c",
+      "16": "01"
+     },
+     "32870": {
+      "6": "800c0006",
+      "7": "ff0c",
+      "16": "01"
+     },
+     "32871": {
+      "6": "800c0007",
+      "7": "ff0c",
+      "16": "01"
+     },
+     "32872": {
+      "6": "800d0000",
+      "7": "ff0d",
+      "16": "01"
+     },
+     "32873": {
+      "6": "800d0001",
+      "7": "ff0d",
+      "16": "01"
+     },
+     "32874": {
+      "6": "800d0002",
+      "7": "ff0d",
+      "16": "01"
+     },
+     "32875": {
+      "6": "800d0003",
+      "7": "ff0d",
+      "16": "01"
+     },
+     "32876": {
+      "6": "800d0004",
+      "7": "ff0d",
+      "16": "01"
+     },
+     "32877": {
+      "6": "800d0005",
+      "7": "ff0d",
+      "16": "01"
+     },
+     "32878": {
+      "6": "800d0006",
+      "7": "ff0d",
+      "16": "01"
+     },
+     "32879": {
+      "6": "800d0007",
+      "7": "ff0d",
+      "16": "01"
+     },
+     "32880": {
+      "6": "800e0000",
+      "7": "ff0e",
+      "16": "01"
+     },
+     "32881": {
+      "6": "800e0001",
+      "7": "ff0e",
+      "16": "01"
+     },
+     "32882": {
+      "6": "800e0002",
+      "7": "ff0e",
+      "16": "01"
+     },
+     "32883": {
+      "6": "800e0003",
+      "7": "ff0e",
+      "16": "01"
+     },
+     "32884": {
+      "6": "800e0004",
+      "7": "ff0e",
+      "16": "01"
+     },
+     "32885": {
+      "6": "800e0005",
+      "7": "ff0e",
+      "16": "01"
+     },
+     "32886": {
+      "6": "800e0006",
+      "7": "ff0e",
+      "16": "01"
+     },
+     "32887": {
+      "6": "800e0007",
+      "7": "ff0e",
+      "16": "01"
+     },
+     "32888": {
+      "6": "800f0000",
+      "7": "ff0f",
+      "16": "01"
+     },
+     "32889": {
+      "6": "800f0001",
+      "7": "ff0f",
+      "16": "01"
+     },
+     "32890": {
+      "6": "800f0002",
+      "7": "ff0f",
+      "16": "01"
+     },
+     "32891": {
+      "6": "800f0003",
+      "7": "ff0f",
+      "16": "01"
+     },
+     "32892": {
+      "6": "800f0004",
+      "7": "ff0f",
+      "16": "01"
+     },
+     "32893": {
+      "6": "800f0005",
+      "7": "ff0f",
+      "16": "01"
+     },
+     "32894": {
+      "6": "800f0006",
+      "7": "ff0f",
+      "16": "01"
+     },
+     "32895": {
+      "6": "800f0007",
+      "7": "ff0f",
+      "16": "01"
+     }
+    },
+    "per_unit": {
+     "2": "not read: the PON driver's answer",
+     "3": "not read: the PON driver's answer"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 278,
+    "ids": [
+     65280,
+     65281,
+     65282,
+     65283,
+     65284,
+     65285,
+     65286,
+     65287,
+     65288,
+     65289,
+     65290,
+     65291,
+     65292,
+     65293,
+     65294,
+     65295
+    ],
+    "values": {
+     "2": "0000",
+     "3": "00",
+     "4": "00"
+    },
+    "values_by_id": {
+     "65280": {
+      "1": "8000"
+     },
+     "65281": {
+      "1": "8001"
+     },
+     "65282": {
+      "1": "8002"
+     },
+     "65283": {
+      "1": "8003"
+     },
+     "65284": {
+      "1": "8004"
+     },
+     "65285": {
+      "1": "8005"
+     },
+     "65286": {
+      "1": "8006"
+     },
+     "65287": {
+      "1": "8007"
+     },
+     "65288": {
+      "1": "8008"
+     },
+     "65289": {
+      "1": "8009"
+     },
+     "65290": {
+      "1": "800a"
+     },
+     "65291": {
+      "1": "800b"
+     },
+     "65292": {
+      "1": "800c"
+     },
+     "65293": {
+      "1": "800d"
+     },
+     "65294": {
+      "1": "800e"
+     },
+     "65295": {
+      "1": "800f"
+     }
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 297,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00",
+     "2": "00000000000000000000000000000000",
+     "3": "00000000000000000000000000000000",
+     "4": "00000000000000000000000000000000",
+     "5": "00000000000000000000000000000000",
+     "6": "00000000000000000000000000000000",
+     "7": "00000000000000000000000000000000",
+     "8": "00000000000000000000000000000000",
+     "9": "00000000000000000000000000000000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 336,
+    "ids": [
+     0
+    ],
+    "per_unit": {
+     "1": "not read: the PON driver's answer",
+     "2": "not read: the PON driver's answer",
+     "3": "not read: the PON driver's answer",
+     "4": "not read: the PON driver's answer",
+     "5": "not read: the PON driver's answer",
+     "6": "not read: the PON driver's answer",
+     "7": "not read: the PON driver's answer",
+     "8": "not read: the PON driver's answer"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 11,
+    "ids": [
+     257
+    ],
+    "values": {
+     "1": "2f",
+     "2": "2f",
+     "3": "00",
+     "4": "00",
+     "5": "00",
+     "6": "00",
+     "7": "04",
+     "8": "05fe",
+     "9": "00",
+     "10": "ffff",
+     "11": "00",
+     "12": "00",
+     "13": "00",
+     "14": "00",
+     "15": "00"
+    },
+    "not_uploaded": true,
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 158,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00"
+    },
+    "not_uploaded": true,
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "a line of the image's own template (etc/fiber/prx300_1U_gpon.ini), read at the start and at every MIB reset; each value as the ONT answers it"
+   },
+   {
+    "class": 290,
+    "ids": [
+     257
+    ],
+    "values": {
+     "1": "00",
+     "2": "03",
+     "7": "02"
+    },
+    "not_uploaded": true,
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "no line of the template: made with the PPTP Ethernet UNI it extends, at its id; attribute 2 can be written and never read: its value is the one the instance holds"
+   },
+   {
+    "class": 48,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "values": {
+     "1": "000000000000000000000000000000000000000000000000",
+     "2": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "made beside every 47 an OLT creates, at its id"
+   },
+   {
+    "class": 49,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "made beside every 47 an OLT creates, at its id"
+   },
+   {
+    "class": 50,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "made beside every 47 an OLT creates, at its id"
+   },
+   {
+    "class": 79,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "made beside every 47 an OLT creates, at its id"
+   },
+   {
+    "class": 46,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45
+     }
+    ],
+    "values": {
+     "1": "000000000000",
+     "2": "0000",
+     "3": "0000000000000000",
+     "4": "00000000",
+     "5": "00",
+     "6": "0000",
+     "7": "0000",
+     "8": "0000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "made beside every 45 an OLT creates, at its id"
+   },
+   {
+    "class": 305,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45
+     }
+    ],
+    "values": {
+     "1": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "made beside every 45 an OLT creates, at its id"
+   },
+   {
+    "class": 303,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 302
+     }
+    ],
+    "values": {
+     "1": "000000000000",
+     "2": "01",
+     "3": "00",
+     "4": "00",
+     "7": "00000000",
+     "8": "00000000",
+     "9": "00000000",
+     "10": "00000000",
+     "11": "00000000",
+     "12": "00000000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "made beside every 302 an OLT creates, at its id"
+   },
+   {
+    "class": 304,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 302
+     }
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "made beside every 302 an OLT creates, at its id"
+   }
+  ],
+  "not_created": [
+   {
+    "class": 329,
+    "when": "the setting `veip` is off, as shipped: the other template has a VEIP and no PPTP Ethernet UNI",
+    "address": "the model's own firmware"
+   }
+  ],
+  "upload": [
+   {
+    "evidence": "model",
+    "src": "the program's own upload, asked for as an OLT asks: count, order and masks",
+    "records": [
+     {
+      "class": 2,
+      "id": 0,
+      "mask": "8000"
+     },
+     {
+      "class": 5,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 257,
+      "mask": "0f80"
+     },
+     {
+      "class": 5,
+      "id": 384,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 384,
+      "mask": "0f80"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "0004"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "0004"
+     },
+     {
+      "class": 7,
+      "id": 0,
+      "mask": "f000"
+     },
+     {
+      "class": 7,
+      "id": 1,
+      "mask": "f000"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "2000"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "1000"
+     },
+     {
+      "class": 133,
+      "id": 0,
+      "mask": "ffe0"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "2000"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "1f80"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "0078"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "0004"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "0002"
+     },
+     {
+      "class": 160,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "e000"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "1f80"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "0040"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "0038"
+     },
+     {
+      "class": 257,
+      "id": 0,
+      "mask": "f800"
+     },
+     {
+      "class": 257,
+      "id": 0,
+      "mask": "07fc"
+     },
+     {
+      "class": 262,
+      "id": 32768,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32769,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32770,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32771,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32772,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32773,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32774,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32775,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32776,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32777,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32778,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32779,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32780,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32781,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32782,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32783,
+      "mask": "e000"
+     },
+     {
+      "class": 263,
+      "id": 32769,
+      "mask": "ffff"
+     },
+     {
+      "class": 264,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 277,
+      "id": 128,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 128,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 129,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 129,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 130,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 130,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 131,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 131,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 132,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 132,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 133,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 133,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 134,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 134,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 135,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 135,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32768,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32768,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32769,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32769,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32770,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32770,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32771,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32771,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32772,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32772,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32773,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32773,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32774,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32774,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32775,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32775,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32776,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32776,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32777,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32777,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32778,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32778,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32779,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32779,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32780,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32780,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32781,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32781,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32782,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32782,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32783,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32783,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32784,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32784,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32785,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32785,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32786,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32786,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32787,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32787,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32788,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32788,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32789,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32789,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32790,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32790,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32791,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32791,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32792,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32792,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32793,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32793,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32794,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32794,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32795,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32795,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32796,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32796,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32797,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32797,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32798,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32798,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32799,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32799,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32800,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32800,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32801,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32801,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32802,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32802,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32803,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32803,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32804,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32804,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32805,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32805,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32806,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32806,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32807,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32807,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32808,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32808,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32809,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32809,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32810,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32810,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32811,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32811,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32812,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32812,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32813,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32813,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32814,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32814,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32815,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32815,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32816,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32816,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32817,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32817,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32818,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32818,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32819,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32819,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32820,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32820,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32821,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32821,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32822,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32822,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32823,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32823,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32824,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32824,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32825,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32825,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32826,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32826,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32827,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32827,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32828,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32828,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32829,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32829,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32830,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32830,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32831,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32831,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32832,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32832,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32833,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32833,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32834,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32834,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32835,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32835,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32836,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32836,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32837,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32837,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32838,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32838,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32839,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32839,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32840,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32840,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32841,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32841,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32842,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32842,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32843,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32843,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32844,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32844,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32845,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32845,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32846,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32846,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32847,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32847,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32848,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32848,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32849,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32849,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32850,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32850,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32851,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32851,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32852,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32852,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32853,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32853,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32854,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32854,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32855,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32855,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32856,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32856,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32857,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32857,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32858,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32858,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32859,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32859,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32860,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32860,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32861,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32861,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32862,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32862,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32863,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32863,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32864,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32864,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32865,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32865,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32866,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32866,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32867,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32867,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32868,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32868,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32869,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32869,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32870,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32870,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32871,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32871,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32872,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32872,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32873,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32873,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32874,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32874,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32875,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32875,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32876,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32876,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32877,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32877,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32878,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32878,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32879,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32879,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32880,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32880,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32881,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32881,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32882,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32882,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32883,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32883,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32884,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32884,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32885,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32885,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32886,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32886,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32887,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32887,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32888,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32888,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32889,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32889,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32890,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32890,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32891,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32891,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32892,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32892,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32893,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32893,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32894,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32894,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32895,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32895,
+      "mask": "000f"
+     },
+     {
+      "class": 278,
+      "id": 65280,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 65281,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 65282,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 65283,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 65284,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 65285,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 65286,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 65287,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 65288,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 65289,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 65290,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 65291,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 65292,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 65293,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 65294,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 65295,
+      "mask": "f000"
+     },
+     {
+      "class": 297,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 297,
+      "id": 0,
+      "mask": "2000"
+     },
+     {
+      "class": 297,
+      "id": 0,
+      "mask": "1000"
+     },
+     {
+      "class": 297,
+      "id": 0,
+      "mask": "0800"
+     },
+     {
+      "class": 297,
+      "id": 0,
+      "mask": "0400"
+     },
+     {
+      "class": 297,
+      "id": 0,
+      "mask": "0200"
+     },
+     {
+      "class": 297,
+      "id": 0,
+      "mask": "0100"
+     },
+     {
+      "class": 297,
+      "id": 0,
+      "mask": "0080"
+     },
+     {
+      "class": 336,
+      "id": 0,
+      "mask": "ff00"
+     }
+    ]
+   }
+  ]
+ },
+ "tables": {
+  "document": "avm_FRITZBox_5530_08_25",
+  "src": "DATA: the model's own firmware"
+ },
+ "me_types": [
+  2,
+  5,
+  6,
+  7,
+  11,
+  24,
+  45,
+  46,
+  47,
+  48,
+  49,
+  50,
+  51,
+  52,
+  53,
+  78,
+  79,
+  83,
+  84,
+  89,
+  130,
+  131,
+  133,
+  134,
+  135,
+  136,
+  137,
+  148,
+  157,
+  158,
+  160,
+  171,
+  240,
+  241,
+  242,
+  243,
+  244,
+  245,
+  246,
+  247,
+  248,
+  249,
+  250,
+  251,
+  252,
+  253,
+  254,
+  255,
+  256,
+  257,
+  262,
+  263,
+  264,
+  266,
+  267,
+  268,
+  272,
+  273,
+  274,
+  276,
+  277,
+  278,
+  280,
+  281,
+  287,
+  288,
+  289,
+  290,
+  296,
+  297,
+  298,
+  299,
+  300,
+  301,
+  302,
+  303,
+  304,
+  305,
+  306,
+  309,
+  310,
+  311,
+  312,
+  321,
+  322,
+  329,
+  332,
+  334,
+  336,
+  341,
+  343,
+  347,
+  349,
+  425,
+  426,
+  65282,
+  65528,
+  65529,
+  65530,
+  65531
+ ],
+ "me_types_src": "DATA: the model's own firmware",
+ "policy": {
+  "unknown_class": "4",
+  "absent_instance": "5",
+  "absent_action": "2",
+  "get_undefined": "1"
+ },
+ "policy_src": "DATA: the model's own firmware",
+ "cp_hw_ver_sync": {
+  "6.3": "serial",
+  "6.5": "serial_vendor"
+ },
+ "cp_hw_ver_sync_src": "DATA: the model's own firmware"
+}

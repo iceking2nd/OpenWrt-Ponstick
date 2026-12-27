@@ -26,6 +26,7 @@
 #include "omcid_lct.h"     /* omci_api_lan_exception_setup — stock2 0x4331bc */
 #include "omcid_qos.h"     /* omci_api_uni2lan — stock2 0x433390 */
 #include "omcid_uni.h"     /* FIO_LAN_PORT_ENABLE / _DISABLE */
+#include "omcid_persona.h" /* a model whose class has no port table */
 #include "base/base.h"
 #include <string.h>
 #include <sys/socket.h>
@@ -231,11 +232,14 @@ static enum omci_result ld_copy(struct omci_ctx *ctx, struct mib *mib, struct me
 
 static const struct omci_tbl_class ld_tbl = { .tbl_mask = 0x0400, .copy = ld_copy, .update = NULL, .ops = NULL };
 
-/*@ init @0x427ebc(ctx, me, init_data): instance != 0 -> -12 (@0x427edc); the internal state (malloc 56 @0x427eec, empty
- * list); data = init_data (19 B) or zeros; me_data_write(data, mask = the class's set-by-create mask) (@0x427f50 — the
- * runtime mask at (record+0x658)+4 is built by mib_create from each attribute's prop bit 0x4 = 'S', @0x40c950-0x40c966:
- * attrs 1-5 = 0xf800, so the table leg does NOT run here): validate (exec & mask -> -7) then the update; then
- * omci_api_onu_loop_detection_create (@0x427f6c; an error -> -13). */
+/* the stock ONT in force has the class without its port table (attribute 6): no port can be watched, so the frames' ethertype is
+ * not taken out of the traffic either */
+static bool ld_portless(void)
+{
+	const struct omcid_lib_class *lc = omcid_persona_class_fact(LD_CLASS);
+	return lc && (lc->absent & 0x0400u);
+}
+
 static enum omci_result ld_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *init_data, u16 *exec)
 {
 	u8 img[OMCID_ME_DATA_MAX];
@@ -257,7 +261,7 @@ static enum omci_result ld_init(struct omci_ctx *ctx, struct mib *mib, struct me
 	if (r != OMCI_MR_OK)
 		return r;
 	memcpy(me->data, img, 19);
-	if (ld_api_create(ctx, me->instance) != 0)
+	if (!ld_portless() && ld_api_create(ctx, me->instance) != 0)
 		return OMCI_MR_PROC_ERR;
 	return OMCI_MR_OK;
 }
@@ -303,6 +307,10 @@ static enum omci_result ld_create(struct omci_ctx *ctx, struct mib *mib, struct 
 		}
 	}
 	r = ld_init(ctx, mib, me, d, &exec);
+	if (r == OMCI_MR_PARAM_ERR && !(exec & dp_sbc_layout(me->cls))) {   /* (refused for what its content did not carry) */
+		r = OMCI_MR_PROC_ERR;
+		exec = 0;
+	}
 	if (r == OMCI_MR_PROC_ERR && me->instance != 0)
 		r = OMCI_MR_PARAM_ERR;   /* the init's -12 (instance != 0) -> 3 */
 	if (r != OMCI_MR_OK) {

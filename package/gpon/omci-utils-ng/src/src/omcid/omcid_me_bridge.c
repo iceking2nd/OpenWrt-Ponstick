@@ -149,10 +149,23 @@ static int mbcd_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me
 	memcpy(data + 6, parent->data + 3, 2);
 	if (omci_api_bridge_port_count_get(ctx, me->instance, &count) != 0)
 		return -13;
-	/* the overlay's LOCAL ports are the GPE's but never the OLT's — the count it reads is its own */ /*@ TASKS #672 (W973) */
-	for (struct me *p = mib_me_next(mib, 47, NULL); p && count; p = mib_me_next(mib, 47, p))
-		if (get_be16(p->data) == me->instance && omcid_overlay_is_local(47, p->instance))
+	/* the overlay's LOCAL ports are the GPE's but never the OLT's — the count it reads is its own */
+	for (struct me *p = mib_me_next(mib, 47, NULL); p; p = mib_me_next(mib, 47, p)) {
+		u16 here = get_be16(p->data), his = here;
+		u8 b[2];
+		if (omcid_overlay_is_local(47, p->instance)) {
+			if (here == me->instance && count)
+				count--;
+			continue;
+		}
+		/* ... and a port the module joined to the router's bridge is counted in the bridge the OLT put it in */
+		if (omcid_overlay_olt_value(47, p->instance, 1, b, sizeof b))
+			his = get_be16(b);
+		if (here != his && here == me->instance && count)
 			count--;
+		else if (here != his && his == me->instance)
+			count++;
+	}
 	data[20] = count;
 	return 0;
 }

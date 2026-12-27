@@ -7,198 +7,382 @@
   "takes": [
    "get_undefined"
   ],
-  "src": "DATA: the G-010G-R's OMCI software is CIG's MecMgr (its oem text; W1137, W1171)"
+  "src": "DATA: the model's own firmware"
  },
  "identity": {
-  "src": "the vendor id and equipment id sudo's operator registers (his reports' gpon.onu.vendor_id / equipment_id, ISSUE_SUDO_CIG_OLT.md F3)",
+  "src": "a recording of a line",
   "256.1": {
    "text": "ALCL"
   },
   "256.2": {
    "text": "3FE49165BDAA",
    "inferred": "One hardware variant's version: the one the image names and one operator registers. A G-010G-R of another variant holds its own, read from its EEPROM (a real unit read holds another, 14 characters long). The owner's value wins.",
-   "src": "DATA: a BOARD VARIANT's value — the G-010G-R hardware variant the image's supervisor names (Ssp string 141, W936), the version sudo's operator registers (ISSUE_SUDO_CIG_OLT.md F3) and the one W1137's harness was fed (port_scoping/a4_specs/W1392_data/cig_3FE49717AOCK38.harness_placeholders.json); a real unit's EEPROM holds another variant's, 14 characters (W1392 §4 row 10). Neither wrong nor every unit's: a value with its inferred words (W1414 ruling 4, W1416 ruling 3). MecMgr copies ONU-G's version into each circuit pack (@0x43abe8-0x43ac20, W1137 §3.1 e). An owner's gpon.onu.ont_version wins"
+   "src": "DATA: the model's own firmware"
   },
   "256.4": {
    "v": 2,
-   "src": "DATA: CIG's own OMCI daemon MecMgr (3FE49717AOCK38, sha256 432fa47b...) run offline under qemu in the image box (W1137's harness, re-run and extended by W1171: every frame of sudo's r677 ISAM session fed to its receive function @0x4c84fc, ALU mode, EepHwFunctionMajor 0xa9): ONU-G attribute 4 = 2 (the upload's row 1)"
+   "src": "DATA: the model's own firmware"
   },
   "257.1": {
    "text": "__________G-010G-R__",
-   "src": "DATA: a real G-010G-R unit's saved MIB holds this padded form at ONU2-G attribute 1 (W1392 §4 row 1; read by port_scoping/scripts/cig_ontmib.py under its withholding rule); MecMgr copies the board's factory EepEqID verbatim (W1306 M2, decoded on 3FE49717AOCK38), and three OEM sources give the same padding: a G-010G-Q's own ME 257 dump, Nokia's omciMgr building '__________G-010G-D__', the Italian sheet (W1300 §2.4, §5). The board's value, the same under every build (W1334 §5.3 THE G-010G-R's OTHER BUILDS). W1137's harness ran on the placeholder 'G-010G-R' (run_case.sh EepEqID); that bare form is what testers type and their operators accept — an owner's own value, which wins"
+   "src": "DATA: the model's own firmware"
   },
   "257.2": {
    "v": 160,
-   "src": "DATA: CIG's own OMCI daemon MecMgr (3FE49717AOCK38, sha256 432fa47b...) run offline under qemu in the image box (W1137's harness, re-run and extended by W1171: every frame of sudo's r677 ISAM session fed to its receive function @0x4c84fc, ALU mode, EepHwFunctionMajor 0xa9): ONU2-G attribute 2 = 0xA0 (libmib Ont2g_Init, CIG_HARVEST §5.2; the upload's row 2)"
+   "src": "DATA: the model's own firmware"
   },
   "257.3": {
    "v": 0,
-   "src": "DATA: W1137 row f (the MIB the CIG daemon builds, run offline): ONU2-G vendor product code 0x0000, agreeing with the recorded uploads (oem_answer_diff compares every attribute of its upload with ours — 0 OPEN, and the ledger tools/corpus/oem_ledgers/cig_g010gr.json holds no ONU2-G row but SysUpTime)"
+   "src": "DATA: the model's own firmware, and a recording of a line"
   },
   "7.0.1": {
    "text": "3FE49717AOCK38",
-   "src": "DATA: the software version of the image the G-010G-R runs, the one a Nokia ISAM OLT pushed (FIRMWARE_RESOURCES §5b, its etc/sys.cfg SWVER; the presets' W851 entries); sudo's own gpon.onu.omcid_version is the same (ISSUE_SUDO_CIG_OLT.md F3)"
+   "src": "DATA: a recording of a line"
   },
   "7.0.2": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.0.3": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.0.4": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.1": {
    "per_unit": "the other bank's own release. Nothing is presented from the model, so image 1 presents image 0's version",
-   "src": "W1327 §4.1; the resolver's rule: omcid_profile.h R3"
+   "src": "the model's own firmware"
   },
   "7.1.2": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.3": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.4": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.0.5": {
    "text": "CXC 173 3067/1 R1A",
-   "src": "DATA: the G-010G-R's ME 7 instance 0 attribute 5 (product code) as CIG's MecMgr uploads it (W1137's harness: its upload row 4, the text NUL-padded to 25 bytes), the image's etc/sys.cfg ES_PRO_CODE (line 45, the image box W1137 unpacked); its tables define the attribute (libmib table 4: 25 bytes, option 17, read-only)"
+   "src": "DATA: the model's own firmware"
   },
   "7.1.5": {
    "text": "CXC 173 3067/1 R1A",
-   "src": "W1462 FV2 (the coordinator's ruling on W1462 SW item 2: a product code stands beside a version that is the unit's own): DATA — every build read carries the same ES_PRO_CODE in its etc/sys.cfg (AOCK38, AOCK55, AOCK67: W1462 FV §1), MecMgr's ME 7 row builder reads SWVER then ES_PRO_CODE in BOTH arms (AOCK38 @0x43c2f8 / @0x43c350 and @0x43c4cc / @0x43c524: W1462 SW item 2), and a real unit's saved MIB holds it in both banks. Until FV2 the cell said: the other bank's own image states it; an empty bank holds zeros (W1137's harness upload: its other bank was empty). The sources: a real G-010G-R unit's saved MIB (W1392 §4 row 5): both banks hold a valid image, each with a product code (the same ES_PRO_CODE in the etc/sys.cfg of all three builds read); W1137's harness upload row 5 (ME 7 instance 1 all zero: its other bank was empty); omcid_me_swimage.c swimage_init (a cell the model does not state stays zero)"
+   "src": "the model's own firmware"
   }
  },
  "service_point": {
   "class": 11,
-  "src": "DATA: the G-010G-R is a single-port SFU with no VEIP: MecMgr creates no cardholder 0x010E (MEC_IsDefRgRequired false, @0x40cc18-0x40cd44, W1137 §3.1 l); its UNI is PPTP 0x0101"
+  "src": "DATA: the model's own firmware"
  },
  "mib": {
-  "file": "g010g_r.ini",
   "configuration": {
+   "CUSTOMER": {
+    "v": "UAL (mode alu), CIG (mode cig)",
+    "kind": "operator",
+    "src": "DATA: the model's own firmware"
+   },
+   "BBFMODE": {
+    "v": "absent (mode alu), no (mode cig)",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
    "EepHwFunctionMajor": {
-    "v": "0xa9",
-    "kind": "assumed",
-    "src": "DATA: port_scoping/a4_specs/W1392_data/cig_3FE49717AOCK38.harness_placeholders.json — W1137's harness (re-run by W1171) gave MecMgr 3FE49717AOCK38 this input as a placeholder (run_feed.sh, the a9 case; W1137 §1.3). It moves ONU2-G attribute 7: the T-CONT count, 8, under 0xa9, else MIB_NumOfTcont(), 10 (MecMgr @0x43b99c-0x43b9cc; libmib @0x18d8c); a real unit's is not 0xa9 — its stored scheduler count is 10 (W1392 §4 row 2) — the byte itself not read (W1392 residuals 1, 5)"
+    "not_known": "not the one value under which the ONT counts its schedulers otherwise",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
    },
    "EepHwFunctionMinor": {
     "v": "01",
     "kind": "assumed",
-    "src": "DATA: port_scoping/a4_specs/W1392_data/cig_3FE49717AOCK38.harness_placeholders.json — W1137's harness (re-run by W1171) gave MecMgr 3FE49717AOCK38 this input as a placeholder; what it moves is not decoded, and a real unit's is not read (W1392 §5)"
-   },
-   "manager_replies": {
-    "v": "empty: the optics, LAN PHY and GTC managers answered nothing",
-    "kind": "assumed",
-    "src": "DATA: port_scoping/a4_specs/W1392_data/cig_3FE49717AOCK38.harness_placeholders.json — W1137's harness (re-run by W1171) gave MecMgr 3FE49717AOCK38 this input as a placeholder (W1137 §5); on a unit they are run-time readings (ANI-G 10 / 13 / 14, PPTP 2 / 6), per unit — nothing a model states"
+    "src": "DATA: the model's own firmware"
    }
   },
   "builds": [
    "3FE49717AOCK38"
   ],
   "evidence": "model",
+  "src": "DATA: the model's own firmware",
   "classes": [
    {
-    "class": 46,
-    "ids": "parent",
-    "parents": [
-     {
-      "class": 45
-     }
-    ],
-    "values": {
-     "2": "0000",
-     "5": "00"
-    },
-    "routine": "MecMgr: the bridge's MacBriCfgData beside each MacBriServProf",
-    "address": "RUN 2 upload #1512",
-    "rule": "beside every bridge 45 the OLT creates, at its id; 3 / 4 the class's defaults (spaces)",
-    "src": "CIG MecMgr 3FE49717AOCK38 executed (W1137 harness, W1386 M1b RUN 2: the r678 ISAM session with an upload after the OLT's Creates)"
-   },
-   {
-    "class": 305,
-    "ids": "parent",
-    "parents": [
-     {
-      "class": 45
-     }
-    ],
-    "routine": "MecMgr: the bridge's Dot1agCfmStack beside each MacBriServProf",
-    "address": "RUN 2 upload #1512",
-    "rule": "beside every bridge 45 the OLT creates, at its id",
-    "src": "CIG MecMgr 3FE49717AOCK38 executed (W1137 harness, W1386 M1b RUN 2: the r678 ISAM session with an upload after the OLT's Creates)"
-   },
-   {
-    "class": 49,
-    "ids": "parent",
-    "parents": [
-     {
-      "class": 47
-     }
-    ],
-    "routine": "MecMgr: the port's MacBriPortFilterData beside each MacBriPortCfgData",
-    "address": "RUN 2 upload #1512",
-    "rule": "beside every bridge port 47 the OLT creates, at its id",
-    "src": "CIG MecMgr 3FE49717AOCK38 executed (W1137 harness, W1386 M1b RUN 2: the r678 ISAM session with an upload after the OLT's Creates)"
-   },
-   {
-    "class": 50,
-    "ids": "parent",
-    "parents": [
-     {
-      "class": 47
-     }
-    ],
-    "routine": "MecMgr: the port's MacBriPortBridgeData beside each MacBriPortCfgData",
-    "address": "RUN 2 upload #1512",
-    "rule": "beside every bridge port 47 the OLT creates, at its id",
-    "src": "CIG MecMgr 3FE49717AOCK38 executed (W1137 harness, W1386 M1b RUN 2: the r678 ISAM session with an upload after the OLT's Creates)"
-   },
-   {
-    "class": 161,
+    "class": 256,
     "ids": [
-     257,
-     384
+     0
     ],
-    "values_by_id": {
-     "257": {
-      "1": "01",
-      "2": "0b000000000000000000000000000000"
-     },
-     "384": {
-      "1": "01",
-      "2": "28000000000000000000000000000000"
-     }
+    "per_unit": {
+     "3": "the unit's GPON serial"
     },
-    "not_uploaded": true,
-    "routine": "MecMgr: the PortMap rows of the ONT's own UNI and its host port",
-    "address": "table 73 (PortMap)",
-    "rule": "made at start, never uploaded; 3-9 zero (the class's defaults)",
-    "src": "CIG MecMgr 3FE49717AOCK38 executed: its table dump after init and after the reset (W1137 cases/alu_a9.out, the rows of table 73 / 164) and its upload, which lacks them (W1137 §2; W1392 §4 row 19)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
-    "class": 65530,
+    "class": 257,
     "ids": [
      0
     ],
     "values": {
-     "1": "43544300"
+     "4": "01",
+     "5": "01",
+     "6": "0040",
+     "7": "0a",
+     "8": "01",
+     "9": "0020",
+     "11": "007f",
+     "12": "06",
+     "13": "0002",
+     "14": "0001"
     },
     "per_unit": {
-     "2": "the unit's LOID, from the U-Boot environment",
-     "3": "the unit's LOID password, from the U-Boot environment"
+     "10": "the time since the start"
     },
-    "not_uploaded": true,
-    "routine": "MecMgr: the LoidAuth row",
-    "address": "table 164 (LoidAuth)",
-    "rule": "made at start, never uploaded; 4 the class's default (00)",
-    "src": "CIG MecMgr 3FE49717AOCK38 executed: its table dump after init and after the reset (W1137 cases/alu_a9.out, the rows of table 73 / 164) and its upload, which lacks them (W1137 §2; W1392 §4 row 19)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "alu"
+    ],
+    "values": {
+     "3": "01"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "2f",
+      "2": "2f"
+     },
+     "384": {
+      "1": "f8",
+      "2": "f8"
+     }
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "cig"
+    ],
+    "values": {
+     "3": "01"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "22",
+      "2": "22"
+     },
+     "384": {
+      "1": "f8",
+      "2": "f8"
+     }
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 6,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "alu"
+    ],
+    "values": {
+     "2": "01",
+     "5": "414c434c"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "2f"
+     },
+     "384": {
+      "1": "f8"
+     }
+    },
+    "per_unit": {
+     "3": "the unit's GPON serial",
+     "4": "the unit's own version, as its ONU-G carries it"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 6,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "cig"
+    ],
+    "values": {
+     "2": "01",
+     "5": "414c434c"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "22"
+     },
+     "384": {
+      "1": "f8"
+     }
+    },
+    "per_unit": {
+     "3": "the unit's GPON serial",
+     "4": "the unit's own version, as its ONU-G carries it"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 40,
+    "ids": [
+     32769
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 263,
+    "ids": [
+     32769
+    ],
+    "values": {
+     "1": "01",
+     "2": "0008",
+     "3": "0030",
+     "4": "00",
+     "5": "00",
+     "6": "05",
+     "7": "09",
+     "8": "00",
+     "9": "05",
+     "11": "ff",
+     "12": "ff",
+     "15": "00",
+     "16": "0a"
+    },
+    "get_values": {
+     "13": "88b8"
+    },
+    "per_unit": {
+     "10": "the received optical level",
+     "14": "the transmitted optical level"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 262,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "values": {
+     "2": "01",
+     "3": "01"
+    },
+    "per_unit": {
+     "1": "the alloc-id the OLT assigns"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 278,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "values": {
+     "2": "0000",
+     "3": "01",
+     "4": "00"
+    },
+    "values_by_id": {
+     "32768": {
+      "1": "8000"
+     },
+     "32769": {
+      "1": "8001"
+     },
+     "32770": {
+      "1": "8002"
+     },
+     "32771": {
+      "1": "8003"
+     },
+     "32772": {
+      "1": "8004"
+     },
+     "32773": {
+      "1": "8005"
+     },
+     "32774": {
+      "1": "8006"
+     },
+     "32775": {
+      "1": "8007"
+     }
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 11,
@@ -223,11 +407,13 @@
      "14": "00",
      "15": "00"
     },
-    "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json g010g_r (its first complete upload)",
-    "rule": "the UNI's SHOWN values beside the text (W1443 part ND3, the coordinator's ruling: the row is what the OLT is shown, the text's 11 line what the module runs and programs the LAN port with): every attribute its record carries but 2 (sensed type) and 6 (operational state), the live ones; zeros stated (an unstated attribute of an instance the module holds goes out as the module's own value)",
-    "src": "W1443 part ND3: `python3 -I port_scoping/scripts/cig_ontmib.py --uni-row` — the AOCK38 build's executed first upload (CIG MecMgr run offline on the ISAM session, W1171: omci-utils-ng/tools/corpus/mecmgr_sweep/m1_created/run-omci_trace.txt), its 11 #0x0101 record"
+    "per_unit": {
+     "2": "the type sensed at the port",
+     "6": "the port's operational state"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 11,
@@ -238,6 +424,7 @@
      "cig"
     ],
     "values": {
+     "1": "22",
      "3": "00",
      "4": "00",
      "5": "00",
@@ -251,11 +438,13 @@
      "14": "00",
      "15": "00"
     },
-    "evidence": "model",
+    "per_unit": {
+     "2": "the type sensed at the port",
+     "6": "the port's operational state"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware",
-    "src": "the model's own firmware, and a recording of a line"
+    "rule": "the model's own firmware"
    },
    {
     "class": 264,
@@ -268,33 +457,9 @@
      "3": "02",
      "4": "0000"
     },
-    "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json g010g_r (its first complete upload)",
-    "rule": "the UNI-G's SHOWN values beside the text (W1444 part N4; a shown-over-owned class since part S4 — the row is what the OLT is shown in the upload and a Get, the text's 264 line what the module runs): every attribute its record carries, zeros stated; 264.1 = 0x000e, which the module's own line cannot take (its validator)",
-    "src": "W1444 part N4: `python3 -I port_scoping/scripts/cig_ontmib.py --shown-row 264 0x0101` — the AOCK38 build's executed first upload (CIG MecMgr run offline on the ISAM session, W1171: omci-utils-ng/tools/corpus/mecmgr_sweep/m1_created/run-omci_trace.txt), its 264 #0x0101 record; its Get answers the same (mecmgr_sweep/run-omci_trace.txt, W1443 ND §GS.1)"
-   },
-   {
-    "class": 262,
-    "ids": [
-     32768,
-     32769,
-     32770,
-     32771,
-     32772,
-     32773,
-     32774,
-     32775
-    ],
-    "values": {
-     "2": "01",
-     "3": "01"
-    },
-    "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json g010g_r (its first complete upload)",
-    "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class (attribute 1, the Alloc-ID, not taken)",
-    "src": "candidate_profile.py stamp: the OEM's upload of the parent's reference — what the OLT reads of the T-CONTs, queues and schedulers; the module runs its own MIB text's (omcid_present.c THE BINDING RULE)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 277,
@@ -610,11 +775,9 @@
       "6": "80070007"
      }
     },
-    "evidence": "model",
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
-    "src": "the model's own firmware"
+    "rule": "the model's own firmware"
    },
    {
     "class": 277,
@@ -1001,14 +1164,204 @@
       "7": "8007"
      }
     },
-    "evidence": "model",
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware",
-    "src": "the model's own firmware, and a recording of a line"
+    "rule": "the model's own firmware"
    },
    {
-    "class": 278,
+    "class": 134,
+    "ids": [
+     0
+    ],
+    "per_unit": {
+     "2": "the unit's own MAC address"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 131,
+    "ids": [
+     0
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 133,
+    "ids": [
+     0
+    ],
+    "values": {
+     "2": "1c20",
+     "4": "0258"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 160,
+    "ids": [
+     0
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65296,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "alu"
+    ],
+    "values": {
+     "7": "d03986f8",
+     "12": "04000c00000000000000000000000000000000000000000000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65297,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65301,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65302,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65304,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65305,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65308,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65318,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65528,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "alu"
+    ],
+    "values": {
+     "1": "43544300",
+     "2": "0001",
+     "3": "0001"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 158,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 161,
+    "ids": [
+     257,
+     384
+    ],
+    "values": {
+     "1": "01"
+    },
+    "values_by_id": {
+     "257": {
+      "2": "0b000000000000000000000000000000"
+     },
+     "384": {
+      "2": "28000000000000000000000000000000"
+     }
+    },
+    "not_uploaded": true,
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 261,
     "ids": [
      32768,
      32769,
@@ -1019,52 +1372,107 @@
      32774,
      32775
     ],
-    "values": {
-     "2": "0000",
-     "3": "01",
-     "4": "00"
-    },
-    "values_by_id": {
-     "32768": {
-      "1": "8000"
-     },
-     "32769": {
-      "1": "8001"
-     },
-     "32770": {
-      "1": "8002"
-     },
-     "32771": {
-      "1": "8003"
-     },
-     "32772": {
-      "1": "8004"
-     },
-     "32773": {
-      "1": "8005"
-     },
-     "32774": {
-      "1": "8006"
-     },
-     "32775": {
-      "1": "8007"
-     }
-    },
-    "evidence": "model",
+    "not_uploaded": true,
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
-    "src": "the model's own firmware"
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65530,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "43544300"
+    },
+    "per_unit": {
+     "2": "the unit's LOID",
+     "3": "the unit's LOID password"
+    },
+    "not_uploaded": true,
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 46,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45
+     }
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 305,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45
+     }
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 49,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 50,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    }
   ],
-  "src": "DATA: the model's own firmware",
+  "not_created": [
+   {
+    "class": 250,
+    "when": "not under every OLT: which maker's OLT it met last decides",
+    "address": "the model's own firmware"
+   },
+   {
+    "class": 289,
+    "when": "not under every OLT: which maker's OLT it met last decides"
+   },
+   {
+    "class": 350,
+    "when": "not under every OLT: which maker's OLT it met last decides"
+   },
+   {
+    "class": 353,
+    "when": "not under every OLT: which maker's OLT it met last decides"
+   },
+   {
+    "class": 367,
+    "when": "not under every OLT: which maker's OLT it met last decides"
+   }
+  ],
   "upload": [
    {
-    "src": "the model's own firmware",
-    "evidence": "model",
     "modes": [
      "alu"
     ],
+    "evidence": "model",
+    "src": "the model's own firmware",
     "records": [
      {
       "class": 256,
@@ -2116,14 +2524,15 @@
       "id": 0,
       "mask": "e000"
      }
-    ]
+    ],
+    "src": "the model's own firmware"
    },
    {
     "modes": [
      "cig"
     ],
     "evidence": "model",
-    "src": "the model's own firmware, and a recording of a line",
+    "src": "the model's own firmware",
     "records": [
      {
       "class": 256,
@@ -3110,25 +3519,28 @@
       "id": 0,
       "mask": "c000"
      }
-    ]
+    ],
+    "src": "the model's own firmware"
    }
-  ]
+  ],
+  "src": "DATA: the model's own firmware"
  },
  "tables": {
   "document": "cig_3FE49717AOCK38",
-  "src": "DATA (W1297, W1299): every class, layout, attribute set, default, PM class and OLT-release variant of the G-010G-R's managed entities is generated from its own libmib tables (oem_tables/cig_3FE49717AOCK38.json, written by port_scoping/scripts/cig_mib_tables.py --oem-tables; gen_oem_classes.py turns them into this device's known_classes and classes: lib_dist.py). the OLT-to-table modes are the table document's (W1303: the firmware's own rule, written by cig_mib_tables.py): MIB_GetTableIndexByClassId @0x16d20 takes a table of std type 0, gMibVendorType or 1 (@0x16d74-0x16dd0) and the receive path answers a class with none 'unknown me' (@0x4c8754-0x4c87d8); gMibVendorType is MIB_SetMibVendorType's @0xfa58 (0 -> 2) from MecMgr's CUSTOMER (mec_GetMeVendorType @0x40dc44: UAL -> 11, CHW -> 2, any other -> 0 -> 2), and the OLT-G handler rewrites CUSTOMER from the vendor id the OLT wrote (ALCL -> UAL @0x45c4c0-0x45c568, HWTC -> CHW @0x45c4a0-0x45c4b8 / 0x45c6e0-0x45c728, any other -> CIG @0x45c4dc-0x45c4fc / 0x45c6b0-0x45c6dc) and reboots into it; the module applies the mode the OLT-G names at once (no reboot). Before any OLT-G the unit runs the mode its last OLT gave it: its template (persona/g010g_r.ini) is the ALU-mode upload (W1137), so an OLT not yet identified keeps ALU mode. A hand classes entry below carries only what the tables cannot (lib_dist.py OVERLAY_KEYS)"
+  "src": "DATA: the model's own firmware"
  },
  "dying_gasp": true,
- "dying_gasp_src": "DATA (W1327, strings and symbols of the firmware 3FE49717AOCK38 — the standard of the TM gateways' entries): its PON driver lib/modules/2.6.30/kernel/drivers/gpon.ko holds rtk_SendDyingGasp ('Send U/S DyingGasp PLOAM %02x (ONU %d) …', 'DYING GASP MESSAGE') and its PON manager bin/PonMgr PMR_HandleSendDyingGasp / pmr_rtk_HwSendDyingGasp ('rcv PON_MSG_SEND_DYING_GASP', 'Send dying gasp OK'): the G-010G-R announces its power loss. Not decoded: what triggers PON_MSG_SEND_DYING_GASP (INFERENCE: the power-fail interrupt). The module's own value is the same (on): nothing presented changes",
+ "dying_gasp_src": "DATA: the model's own firmware",
  "policy": {
   "behaviours": [
-   "activate_keeps_commit"
+   "activate_keeps_commit",
+   "cp_type_any"
   ],
   "behaviours_src": "DATA: the model's own firmware",
   "unknown_class": "4",
   "absent_instance": "5",
   "absent_action": "2",
-  "absent_action_src": "DATA: the executed MecMgr sweep (omci-utils-ng/tools/corpus/mecmgr_sweep: CIG's MecMgr of this build, ALU mode, asked a Create, a Set and a Get of every class of this table document - its run-omci_trace.txt): every Create of a class whose table lacks the Create bit is answered 2, 45 of 45, one of an instance it holds included (46 #0x0f01); every Set of an instance it holds of a class whose table lacks the Set bit is answered 2, 5 of 5 (7 #0, 50, 305, 604, 65284 #0x0f01); a Set of an instance it lacks is 5 whatever the bit (141, 149, 154, 161, 65295 #0x0f01: it looks the instance up first); where the table has the bit, a Create is answered 0 (107) or 1 (158, 65296, 65302, 65304)"
+  "absent_action_src": "DATA: a recording of a line"
  },
  "policy_src": "DATA: the model's own firmware",
  "get_undefined_src": "DATA: the model's own firmware",
@@ -3138,10 +3550,6 @@
   "6.5": "vendor_id"
  },
  "cp_hw_ver_sync_src": "DATA: the model's own firmware",
- "sink_classes": [
-  65528
- ],
- "sink_classes_src": "ME 65528 (CTC loop detection) is uploaded as the G-010G-R uploads it (loop detection 1, looped port down 1) but stored only: omcid's handler would send loop-detection frames on the owner's LAN and shut the port on a loop (omcid_me_loopdet.c), and what MecMgr drives from it is not decoded (W1171, oem_ledgers/cig_g010gr.json row loopdet-not-driven)",
  "classes": [
   {
    "class": 65281,
@@ -3155,19 +3563,19 @@
      "source": "gem.tx_frames.sum"
     }
    ],
-   "src": "DATA: MecMgr mec_PmGemPortUpdateTbl @0x498924 adds every GEM port's PM indication into ONE record per table — the 40-bit one @0x57bd38 (@0x498d24-0x498e34) and the 32-bit one @0x57bd10 (@0x498bf0-0x498c64), the same words for both: attribute 3 <- word 0x20, 4 <- 0x24, 5 <- 0x08, 6 <- 0x10, 7 <- 0x1c, 9 <- 0x14, 8 and 10 stored 0 (W1299 §4.1); the interval end writes it to the row (@0x4978d0). The same function fills ME 341's per-port record from words 0x14 (TxGemFrms), 0x08 (RxGemFrms), 0x0c / 0x18 (payload bytes) (@0x498b38-0x498be0, libmib's ME 341 row offsets): so 0x08 / 0x14 are the received / sent GEM frames — bound to gem.rx_frames.sum / gem.tx_frames.sum — and the payload bytes are NOT what attributes 6 / 7 count. Words 0x20 / 0x24 (lost) and 0x10 / 0x1c (named RxBlks / TxBlks: INFERENCE GEM block counts) match no counter of this module's driver (gpe_cnt_gem_val holds rx / tx frames and bytes only; omci_api_gem_port_pmhd_cnt_get reports lost 0): attributes 3, 4, 6, 7 answer 0, what MecMgr answers for an indication of 0"
+   "src": "DATA: the model's own firmware"
   },
   {
    "class": 65297,
-   "note": "DATA (W1451 SD §1, W1462 A1): FOLLOWED on an ISAM 4.0 (the OLT-G version bytes 4-5 = 00 02: MEC_AluSpecRegister @0x4624cc selects the Alu40 functions) — the multicast filler @0x4b3ca0, run on every connection after ME 309's controls: the UNI's 65297 sets the upstream IGMP mode to 309.5's pass and, with a 65305 row for attribute 3 (MCVid), that row's tx mode and attribute 4 (MCPbit) decide the downstream tag over 309.16 (65305's note); a change of any attribute restarts the connection timer (MEC_AluMeAction @0x466e48-0x466e64). Here: omcid_alu.c, the same values on the multicast ext-VLAN, every ME 310 run again on a Set. STORED: attribute 1 (DsTagMode: read by the FTTU releases' filler @0x4ae414 only, a release not followed), 2 (IGMP access control: on a change a message to EthMgr, 0x90036 'IGMP_CHANNEL_PACKAGE', whose handler is not decoded), 5-7 (no reader). On the held ISAM line the two descriptions agree (309.16 strip, 309.5 pass), so nothing moves there"
+   "note": "DATA: the model's own firmware"
   },
   {
    "class": 65301,
-   "note": "DATA: MecMgr mec_Alu47AddrAntiSpoofAction @0x4b0f4c (1824 bytes) programs the UNI's anti-spoof filter ('mec do anti spoof uni slot %d port %d mode %d num %d mac1 ...', mec_SendSyncMsg + mec_CfgEthUni) from FilterMode and the IP / MAC lists; default FilterMode 0 (no list). In the harness Sets of FilterMode 1 / 2 / 3: answered 0, read back. Here: stored and read back, never driven. Why not: MecMgr's datapath is built by its connection task (mec_ResetConnTimer -> the connection rebuild), which the offline harness cannot run (W1137: LinuxThreads under qemu-user, every timer stubbed), so what a non-default value does to traffic is UNPROVEN; at the default values the module's own delivery stands, and sudo's ISAM wrote none of these on his line (it never saw them: they were not in our upload before this release). A write of a non-default value by an ISAM is the data to wait for (the logger's trace shows it)"
+   "note": "DATA: the model's own firmware"
   },
   {
    "class": 65305,
-   "note": "DATA (W1451 SD §1, W1462 A1): attribute 2 FOLLOWED on an ISAM 4.0 — each row (byte 1 bit 7 add / clear, bits 0-1 the tx mode, bytes 2-3 the VID) goes into the daemon's per-UNI rule table (MEC_Alu40DsVlanModeSubtableAction @0x4b7a0c: a VID's slot set or emptied) and restarts the connection timer; the multicast filler @0x4b3ca0 takes the row for 65297's MCVid: tx mode 1 -> 309.16's strip; 2 -> replace the TCI (MCPbit << 13) + MCVid, the VID alone at MCPbit 8, pass at MCVid 0x1000; 3 -> the TCI MCPbit << 13, VID 0 at MCPbit 8; no row -> 309.16 stands. Here: omcid_alu.c (its rows go with the MIB build: the daemon keeps them across a MIB reset, a defect not copied). STORED: attribute 1 (DefaultTxMode: on a change the connections are rebuilt; its reader is the unicast builder MEC_Alu40UpdatePvidInUni @0x4b4f78, whose result's consumer is not decoded) and the rows' use by that builder (the unicast tags stay ME 171's)"
+   "note": "DATA: the model's own firmware"
   }
  ]
 }

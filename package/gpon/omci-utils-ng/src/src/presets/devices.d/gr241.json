@@ -2,26 +2,26 @@
  "name": "gr241",
  "label": "MEO FGW5 (Altice Labs GR241AG)",
  "oem": "Altice Labs (PT Inovacao) GR241AG home gateway (MEO FGW5): Broadcom CMS omcid in promiscuous mode behind PTIN's OMCI proxy, ONU-G version 3NTRGW74E0r020",
- "src": "DATA, two sources. (1) The gateway's own omcid debug syslog of its PTIN OLT session (a tester's MEO line, 2026-11-09, git-ignored; read with tools/corpus/bcmlog2rec.py): the OLT's 740 requests of one session (727 replayable), the gateway's answers to its Gets and its whole MIB upload (309 commands, 187 entries). (2) For what the log cannot show (a result code, an uploaded ME's instance id, an octet string's bytes past its first NUL, why it answers as it does): the gateway's own firmware 3RGW040E00r020, read statically (port_scoping/a4_specs/W1201_gr241_firmware.md) — nothing executed, every claim there tagged with its file and address. No serial, password, MAC, address or LOID value is copied from either.",
+ "src": "DATA: the model's own firmware",
  "evidence": "provisional",
- "evidence_src": "W1189 §6 Q1 (decided): automatic only once the entry reproduces the gateway's own logged session with nothing open on what the log can show, and a line runs on it. The first holds since W1204 (2026-11-10): tools/corpus/oem_ledgers/ptin_gr241.json 0 OPEN over the session's 727 paired requests (13 before; the stack alone 68). The second does not: no line has run on the entry, and what the log cannot show — every result code, what the module programs from the session — is where its template and its fixed answers act. Offered by name only (provisional) until one MEO line runs on it",
+ "evidence_src": "no recording of a line",
  "evidence_from": [
   "firmware",
   "recording"
  ],
- "evidence_from_src": "DATA: src — the gateway's own omcid debug syslog of its PTIN OLT session (a recording of its answers) and its firmware 3RGW040E00r020 read statically (W1201)",
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
  "match": [
   {
    "vendor_id": "PTIN",
    "equipment_id_prefix": "GR241AG",
-   "src": "DATA: its ONU-G vendor id PTIN and ONU2-G equipment id GR241AG (its upload). Its firmware fills the equipment id from the unit's board id (omcid @0x406054), so a unit of a sibling board presents GR241AG_SMTC / GR241AG_PCB1400 / GR241AG_PCB1405 (board ids compiled into the image): the prefix covers them"
+   "src": "DATA: the model's own firmware"
   }
  ],
  "model": "gr241",
  "operators": [
   "MEO"
  ],
- "operators_src": "DATA: the gateway is MEO's (the tester's line, Portugal). Its firmware serves several operators: the unit's customer id selects a profile, and customer id 1 is MEO (etc/def_cid/backupsettings.conf_CID_1 build mode MEO); the answers in answers_src and fixed_answers are those of the profile MEO's customer id selects (ptin_get_gpon_profile = 1)",
+ "operators_src": "DATA: a recording of a line",
  "router_advice": [
   {
    "kind": "wan_vlan",
@@ -30,7 +30,7 @@
    "required": true,
    "evidence": "model",
    "lines": 1,
-   "src": "DATA: W1201 §5 — the GR241's MEO WAN (CID 1, etc/def_cid/backupsettings.conf_CID_1): one routed WAN on VLAN 12 tagged; the module hands the OLT's services to the router on VLAN 12. The line: notjones's router on VLAN 12 (TASKS #759)"
+   "src": "DATA: a recording of a line"
   },
   {
    "kind": "wan_proto",
@@ -38,7 +38,7 @@
    "required": true,
    "evidence": "model",
    "lines": 1,
-   "src": "DATA: W1201 §5 — DHCP on the VLAN-12 WAN; no PPPoE, no 802.1X"
+   "src": "DATA: the model's own firmware"
   },
   {
    "kind": "dhcp_vendor_class",
@@ -46,7 +46,7 @@
    "required": false,
    "evidence": "model",
    "lines": 0,
-   "src": "DATA: W1201 §5 — vendor class meods00 in its DHCP client; no client id, hostname, option 77 or 125; not required on the line's evidence (W1188 §6, the FGW6's line)"
+   "src": "DATA: the model's own firmware"
   },
   {
    "kind": "igmp_version",
@@ -54,14 +54,14 @@
    "required": true,
    "evidence": "model",
    "lines": 0,
-   "src": "DATA: W1201 §5 / §8 — an IGMPv2 proxy on the VLAN-12 WAN; with the module the router is the proxy. TV behind the module is not yet shown on a line (TASKS #759, open)"
+   "src": "DATA: the model's own firmware"
   },
   {
    "kind": "wan_mac_gateway",
    "required": true,
    "evidence": "provisional",
    "lines": 1,
-   "src": "TASKS #759 — notjones's router got its DHCP answers only once its WAN took the MAC of MEO's gateway; DATA: W1201 §5 — the gateway's WAN uses its board base MAC and nothing in the gateway binds the service to it: the binding is on the operator's side (provisional, 1 line)"
+   "src": "a recording of a line"
   }
  ]
 }

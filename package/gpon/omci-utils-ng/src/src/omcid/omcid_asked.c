@@ -487,6 +487,7 @@ static void members(const struct omcid_rb_ops *rb)
 	rb->u32(rb->u, "since_s", D.since_s);
 	rb->str(rb->u, "rule", rule_name());
 	omcid_rb_kstr(rb, "persona", p ? p->name : NULL);
+	rb->boolean(rb->u, "persona_installed", p && p->local);   /* (its name is its file's author's: personal in a report) */
 	rb->u32(rb->u, "requests", g_c.requests);
 	rb->u32(rb->u, "retransmitted", g_c.retransmitted);
 	rb->u32(rb->u, "mib_resets", g_c.mib_resets);

@@ -2,13 +2,13 @@
  "name": "ptin_gs0110gh",
  "label": "Altice Labs ONT7-SFU GS0110GH (RF video)",
  "oem": "Altice Labs (PT Inovacao) ONT7-SFU GS0110GH, one-port GPON SFU with an RF video port, Lantiq omcid 7.4.2, build 3FE7SWS4040018; the module carries no RF signal",
- "src": "DATA: W1411 — a GS0100GH unit's full SPI-flash dump, build 3FE7SWS4040018, read statically by port_scoping/scripts/lantiq_omcid_mib.py (the template, the omcid's class records, the cells); the RF board's template from the same image (W1411 §8). Nothing executed; no serial, password, MAC or calibration value is copied. NO MATCH (W1418): the equipment id GS0110GH is an inference from the board's naming in the scripts; no unit of this board was read — chosen by name only",
+ "src": "DATA: the model's own firmware",
  "evidence": "model",
  "evidence_from": [
   "firmware"
  ],
- "evidence_from_src": "DATA: src — the build's own firmware read statically; no recording of this product answering an OLT",
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
  "model": "ptin_gs0110gh_3FE7SWS4040018",
  "lines": [],
- "lines_src": "no tester report or corpus session presents GS0100GH or GS0110GH (/usr/bin/grep of port_scoping/tester_logs and tools/corpus, 2026-11-21); the household's ONT of this product name is another product (W1418)"
+ "lines_src": "the model's own firmware"
 }

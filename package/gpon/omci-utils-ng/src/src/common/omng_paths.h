@@ -27,6 +27,8 @@
 #define OMNG_GOODBYE_PARAM "/sys/module/mod_onu/parameters/dying_gasp"
 /* mod_onu's own switch of the PON line, "on" / "off" */
 #define OMNG_PON_LINE_PARAM "/sys/module/mod_onu/parameters/pon_line"
+/* the lock every job that writes the flash holds while it runs (flash_map, flash_test) */
+#define OMNG_FLASH_LOCK "/var/lock/omng_flash_test.lock"
 #define OMNG_BIN_CONFIG_ONU OMNG_SBIN "config_onu"
 #define OMNG_BIN_OMCI_TRACE OMNG_SBIN "omci_trace"
 #define OMNG_BIN_OMCID OMNG_SBIN "omcid"
@@ -43,6 +45,9 @@
 /* the agent API's write verbs and THE trial mechanism, the journal (ucode, package omci-utils-ng-assist — optional): `omng
  * profile import` tries an imported profile through it */ /*@ W1189 §1.7 */
 #define OMNG_AGENT_PROG "/usr/share/omci-ng/agent/agent.uc"
+
+/* the shipped ONT models: the index personas.json, oem_tables/, mib_rows/ */
+#define OMNG_LIBRARY_DIR "/usr/share/omci-ng/"
 
 /* the owner's installed models: x_<name>.json, ONE file each (its template and rows inline)
  * + its.use record, at most four, written and removed only by `omng profile`; omcid's library loader reads them beside the

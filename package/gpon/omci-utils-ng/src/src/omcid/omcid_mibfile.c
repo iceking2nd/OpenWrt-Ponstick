@@ -609,8 +609,6 @@ int omcid_mibfile_load_x(struct omci_ctx *ctx, struct mib *m, const char *text, 
 {
 	struct omcid_mibfile_res dummy;
 	const struct omcid_persona *b = omcid_persona_get();
-	/* the mode sections of the base's own text, read in the base's mode in force (before any header: every mode) */ /*@ W1344 */
-	const struct omcid_persona *sp = omcid_persona_shape_in_force() ? b : NULL;
 	bool rows = b && b->inst;
 	int rc;
 	if (!res)
@@ -621,13 +619,7 @@ int omcid_mibfile_load_x(struct omci_ctx *ctx, struct mib *m, const char *text, 
 		xf->nedit = 0;
 		xf->edit_trunc = false;
 	}
-	/*@ W1334 §5.3 THE MECHANISM "The build" (part M2): under a model whose rows are compiled (omcid_library_attach), THE MODEL GIVES
-	 * every class it states — its own text whole where it is the shape, and its generated lines (omcid_library.h THE COMPILED
-	 * ROWS: the rows that hold from the start, one text per evidence word, loaded while that evidence is in force, sections in
-	 * the model's mode, an engine-owned row skipped) — and THE TEMPLATE OF THE SHAPE IN FORCE (the module's, or the owner's named
-	 * one) gives the engine-owned classes and the classes no statement in force decodes (not_decoded, held). The template's lines
-	 * first, then the model's; the added instances after the last line. A model without rows: the template alone, every line */
-	rc = load_text(ctx, m, text, len, res, xf, sp, omcid_mode_of(sp), rows && !sp ? 1 : 0);
+	rc = load_text(ctx, m, text, len, res, xf, NULL, omcid_mode_of(NULL), rows ? 1 : 0);
 	for (u8 k = 0; !rc && rows && k < 2u; k++) {
 		u32 tl = 0;
 		const char *t = omcid_persona_inst_text(k ? OMCID_PEV_PROVISIONAL : OMCID_PEV_MODEL, &tl);   /* persona-mutant:inst_build_rows */
@@ -642,28 +634,3 @@ int omcid_mibfile_load_x(struct omci_ctx *ctx, struct mib *m, const char *text, 
 	return rc;
 }
 
-/* does a MIB text state class cls — the instance of its first line of that class, read as the loader reads a
- * line (line_class: the class; the tokenizer: the instance after it), in any section; -1 = no line of the text states it (the
- * library's rule "a class is stated by one of the model's text and its rows", omcid_library.c text_rows_one) */ /*@ W1334 part M34 */
-long omcid_mibfile_text_inst(const char *text, u32 len, u16 cls)
-{
-	static char buf[OMNG_MIBTOK_LINE_CAP];
-	u32 pos = 0;
-	while (text && pos < len) {
-		struct omng_mibtok_state st;
-		char *tok;
-		u32 n;
-		OMNG_MIBTOK_GETLINE(text, len, pos, buf, n);
-		if (buf[0] == '[' || line_class(buf) != (long)cls)
-			continue;
-		OMNG_MIBTOK_CUT(buf, n);
-		st.end = st.real_end = buf;
-		tok = n >= 2u ? omng_mibtok_next(&st, buf) : NULL;
-		if (tok && (*tok == '*' || *tok == '?'))
-			tok = omng_mibtok_next(&st, NULL);   /* (the class, after its own '*' / '?' token) */
-		tok = tok ? omng_mibtok_next(&st, NULL) : NULL;
-		if (tok)
-			return (long)(u16)c_strto(tok, 32, false);
-	}
-	return -1;
-}

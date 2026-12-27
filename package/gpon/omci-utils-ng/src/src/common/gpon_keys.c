@@ -207,19 +207,56 @@ static bool names_set(char *buf, size_t cap, bool *set, const char *list)
 
 bool gk_persona_devices_set(const char *list) { return names_set(g_pdev, sizeof g_pdev, &g_pdev_set, list); }
 const char *gk_persona_devices(void) { return g_pdev_set ? g_pdev : NULL; }
+
+/* ---- the devices' former names ("OLD=NEW|…"; gpon_keys.h) ---- */
+static char g_pwas[1024];
+bool gk_persona_former_set(const char *list)
+{
+	g_pwas[0] = 0;
+	if (!list)
+		return true;
+	if (strlen(list) >= sizeof g_pwas)
+		return false;
+	memcpy(g_pwas, list, strlen(list) + 1);
+	return true;
+}
+const char *gk_persona_now(const char *name)
+{
+	static char now[32];
+	size_t n = name ? strlen(name) : 0;
+	for (const char *p = g_pwas; n && *p;) {
+		const char *e = strchr(p, '|');
+		size_t l = e ? (size_t)(e - p) : strlen(p);
+		if (l > n + 1 && l - n - 1 < sizeof now && !memcmp(p, name, n) && p[n] == '=') {
+			memcpy(now, p + n + 1, l - n - 1);
+			now[l - n - 1] = 0;
+			return now;
+		}
+		p += e ? l + 1 : l;
+	}
+	return name;
+}
 /* `omcid --library-names` -> the list (gpon_keys.h) */
 bool gk_library_names_set(const char *text)
 {
-	static char dev[GK_PERSONA_LIST_MAX];
-	strbuf d;
+	static char dev[GK_PERSONA_LIST_MAX], was[sizeof g_pwas];
+	strbuf d, w;
 	(void)gk_persona_devices_set(NULL);
+	(void)gk_persona_former_set(NULL);
 	if (!text)
 		return false;
 	sb_init(&d, dev, sizeof dev);
+	sb_init(&w, was, sizeof was);
 	for (const char *p = text; *p;) {
 		const char *e = strchr(p, '\n');
 		size_t l = e ? (size_t)(e - p) : strlen(p);
 		char one[32];
+		if (l > 4 && p[0] == 'w' && p[1] == ' ' && memchr(p + 2, ' ', l - 2)) {   /* "w OLD NEW" */
+			const char *s = memchr(p + 2, ' ', l - 2);
+			sb_printf(&w, "%s%.*s=%.*s", w.len ? "|" : "", (int)(s - p - 2), p + 2, (int)(p + l - s - 1), s + 1);
+			p = e ? e + 1 : p + l;
+			continue;
+		}
 		if (l < 3 || p[1] != ' ' || p[0] != 'd' || l - 2 >= sizeof one)
 			return false;
 		memcpy(one, p + 2, l - 2);
@@ -233,6 +270,7 @@ bool gk_library_names_set(const char *text)
 		(void)gk_persona_devices_set(NULL);
 		return false;
 	}
+	(void)gk_persona_former_set(sb_ok(&w) && w.len ? was : NULL);
 	return true;
 }
 
@@ -994,7 +1032,7 @@ static int check_row(const struct gpon_key *f, const char *key, const char *valu
 			return GK_OK;
 		if (f->lo && gk_profile_section(value, strlen(value)))
 			return GK_OK;
-		return gk_persona_name_ok(value) && g_pdev_set && enum_has(g_pdev, value, false) ? GK_OK : refuse(why, cap, key, value, r);
+		return gk_persona_name_ok(value) && g_pdev_set && enum_has(g_pdev, gk_persona_now(value), false) ? GK_OK : refuse(why, cap, key, value, r);
 	case GKF_HEX: {
 		/* exactly hi bytes as 2 * hi hex digits (a software image's hash, 7.I.6) */ /*@ W1334 §5.5 */
 		if (strlen(value) != 2u * f->hi)

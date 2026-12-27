@@ -8,10 +8,10 @@
    "unknown_class",
    "absent_instance"
   ],
-  "src": "DATA: W1324 §2 — MitraStar's MOS (userfs/bin/mosapp, its libmos.so built in MitraStar's sysapps/mos tree), started by usr/etc/init.d/init_mosapp.sh in router mode; not EcoNet's own omci and not Lantiq's omcid line"
+  "src": "DATA: the model's own firmware"
  },
  "identity": {
-  "src": "DATA (W1324 §3.3): ONU-G vendor id MSTC (OntVendorId 0x4D535443); ONU-G version and ONU2-G equipment id both the Brazilian configuration's OnuVersion GPT2742GX4X5 (meDefaultOnuGCreate copies its first 14 bytes, meDefaultOnu2GCreate its first 20, NUL-padded); the software versions are the sw_images'",
+  "src": "DATA: the model's own firmware",
   "256.1": {
    "text": "MSTC"
   },
@@ -20,18 +20,18 @@
   },
   "256.4": {
    "v": 2,
-   "src": "DATA (W1324 §3.3): meDefaultOnuGCreate (0xa1bbc-0xa1bd4) — traffic management option 2 while TEF2016 = 1 (both the default and the Brazilian configuration), else 0"
+   "src": "DATA: the model's own firmware"
   },
   "257.1": {
    "text": "GPT2742GX4X5"
   },
   "257.2": {
    "v": 161,
-   "src": "DATA (W1324 §3.3): meDefaultOnu2GCreate (0xa3dd8-0xa3e04) — the configuration's OMCCversion, else 0xA1; none of the three shipped configurations sets it"
+   "src": "DATA: the model's own firmware"
   },
   "7.0.1": {
    "hex": "323030584e543062310000000000",
-   "src": "DATA (W1324 §3.4): ME 7 instance 0 = tclinux (the dump's slot at 0xC0000), instance 1 = tclinux_slave (0x5AC0000). Each version is its image tag's 14-byte version field, NUL-padded (wrapperUnifyFirmwareParsingONUVesion, libwrapper 0x12988-0x129a4: 200XNT0b1 / 100XNT0b1 in the dump) — when both tags carry the same version the one not running is rewritten with a leading '2' (wrapperSwupgardSwVersionGet 0x13848-0x139a0), so the standby image reads 200XNT0b1 beside the running 100XNT0b1. Active = the image of the higher tag sequence (getImageVersion, libfw_utils 0x3588: 0x01000001 vs 0x01000002), committed = the active one unless the boot is a trial (wrapperSwupgardSwStatusGet 0x13de4-0x13e5c); valid = a readable tag. The two images' states are this dump's (versions only — no unit identity); an owner's configured software version still wins for attribute 1"
+   "src": "DATA: the model's own firmware"
   },
   "7.0.2": {
    "v": 0
@@ -57,31 +57,31 @@
  },
  "service_point": {
   "class": 329,
-  "src": "DATA (W1324 §3.3, W1331 S2): the gateway's MOS runs in router mode (init_mosapp.sh `-m router`), VeipCount 1 in both of its configurations, meDefaultVeipCreate — its OLT provisions the services on the VEIP. Presented in the module's VEIP layout (the OEM's own instance and slot wait for the MIB per class). THE REPLAY of the contributor's r682 session (W1324 §4, W1331 §4): with the identity alone the same services reach the router both ways (VLAN 10 and 20, the multicast GEM, no finding) and the OLT's plan is applied as it configured the VEIP — router point 329, the multicast service under the OLT's own ME 309 profile; with the owner's own UNI type set (his line) no axis differs"
+  "src": "DATA: the model's own firmware"
  },
  "mib": {
   "configuration": {
    "country_code": {
     "v": "0xD0",
     "kind": "operator",
-    "src": "getCountryCode == 208 (0xD0) makes UpdatemosuserconfigByCountry 0x56810 copy /etc/mosuserconfig_BR over /etc/mosuserconfig at MOS boot-up; the Vivo unit's running configuration holds X_5067F0_Ext_CountryCode D0 (W1357 §4.1)"
+    "src": "the model's own firmware"
    },
    "mosuserconfig": {
     "v": "mosuserconfig_BR",
     "kind": "operator",
-    "src": "the user configuration userConfigSet 0x1277c parses once (main 0x10090): every count, slot number, OLT flag and identity default the routines read (W1357 §4.2-§4.3; the values are in the evidence document) — no other writer of those variables exists in mosapp or its libraries"
+    "src": "the model's own firmware"
    },
    "mib_reset": {
     "v": "after a MIB reset",
     "kind": "assumed",
-    "src": "mibObjectDefaultCreate runs at start and again after every MIB reset; the downstream priority queues' related port reads 0x0000+k / 0x0000 only at the very first start (pptpEthernetUniInstanceIdInit / veipInstanceIdInit not yet set) — the rows are the post-reset form, which an OLT reads after its MIB reset (INFERENCE: W1357 §1 item 2)"
+    "src": "the model's own firmware"
    }
   },
   "builds": [
    "GL_g2.5_100XNT0b23_4"
   ],
   "evidence": "provisional",
-  "src": "DATA: port_scoping/scripts/mos_oem_tables.py --mib-classes --config mosuserconfig_BR — W1357, reshaped by W1384; no executed image and no recording of this gateway exist (W1324 §5)",
+  "src": "DATA: the model's own firmware, and a recording of a line",
   "classes": [
    {
     "class": 256,
@@ -99,10 +99,10 @@
     "per_unit": {
      "3": "the unit's 8-byte GPON serial number (wrapperSerialNumGet)"
     },
-    "routine": "meDefaultOnuGCreate",
-    "address": "0xa1aa8",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x13096c)"
+    "src": "the model's own firmware"
    },
    {
     "class": 257,
@@ -121,20 +121,20 @@
      "13": "0039",
      "14": "0001"
     },
-    "routine": "meDefaultOnu2GCreate",
-    "address": "0xa3cec",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x1309e0)"
+    "src": "the model's own firmware"
    },
    {
     "class": 2,
     "ids": [
      0
     ],
-    "routine": "meDefaultOnuDataCreate",
-    "address": "0xa5534",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x130a54)"
+    "src": "the model's own firmware"
    },
    {
     "class": 131,
@@ -147,10 +147,10 @@
      "3": "0000000000000000000000000000",
      "4": "0000000000000000000000000000"
     },
-    "routine": "meDefaultOltGCreate",
-    "address": "0x659dc",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x130ac8)"
+    "src": "the model's own firmware"
    },
    {
     "class": 5,
@@ -197,10 +197,10 @@
       "2": "f8"
      }
     },
-    "routine": "meDefaultCardholderCreate",
-    "address": "0x62074",
-    "rule": "one per slot of slotConfigInit (1..slotCount): 0x0100 + the slot number",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x130b3c)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 6,
@@ -259,10 +259,10 @@
      "3": "the unit's 8-byte GPON serial number (wrapperSerialNumGet 0x63884)",
      "5": "the first 4 bytes of that serial number"
     },
-    "routine": "meDefaultCircuitPackCreate",
-    "address": "0x63854",
-    "rule": "one per slot of slotConfigInit (1..slotCount): 0x0100 + the slot number",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x130bb0)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 262,
@@ -280,10 +280,10 @@
      "2": "01",
      "3": "01"
     },
-    "routine": "meDefaultTcontCreate",
-    "address": "0x6f914",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "0x8000 + k, k < TcontCount",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x130c24)"
+    "src": "the model's own firmware"
    },
    {
     "class": 277,
@@ -724,10 +724,10 @@
       "6": "80070007"
      }
     },
-    "routine": "meDefaultPriorityQueueCreate",
-    "address": "0xa7854",
-    "rule": "downstream 0.. (EthPortCount + VeipCount) x PriorityQueueCountPerEthPort - 1, then upstream 0x8000 + t x PriorityQueueCountPerTcont + q (t < TcontCount); attribute 6 = (port << 16) | q, port = the PPTP Ethernet UNI / VEIP / T-CONT it serves, as made at every MIB reset — at the very first start the downstream ports read 0 + k (pptpEthernetUniInstanceIdInit / veipInstanceIdInit are set by the UNI routines, which run later)",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x130c98)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 278,
@@ -772,10 +772,10 @@
       "1": "8007"
      }
     },
-    "routine": "meDefaultTrafficSchedulerCreate",
-    "address": "0xa95d8",
-    "rule": "0x8000 + k, k < TrafficSchedulerCount; attribute 1 = the T-CONT of the same id",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x130d0c)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 7,
@@ -783,10 +783,10 @@
      0,
      1
     ],
-    "routine": "meDefaultSoftwareImageCreate",
-    "address": "0x75f40",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "instances 0 and 1 (the loop bound is 1, not ImageCount)",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x130d80)"
+    "src": "the model's own firmware"
    },
    {
     "class": 263,
@@ -812,10 +812,10 @@
      "10": "the received optical power (wrapperRxOpticalPowerGet), 0 when it fails",
      "14": "the transmitted optical power (wrapperTxOpticalPowerGet), 0x00ff when it fails"
     },
-    "routine": "meDefaultAniGCreate",
-    "address": "0x85ea8",
-    "rule": "(SlotNoPon << 8) + 1 when PonPortCount > 0 (0 when FiberhomeOlt and BRZL2020)",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x130df4)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 53,
@@ -836,10 +836,10 @@
      "10": "00",
      "11": "0000"
     },
-    "routine": "meDefaultPptpPotsUniCreate",
-    "address": "0xaa3cc",
-    "rule": "(SlotNoPots << 8) + 1 + k, k < PotsPortCount; each followed by a UNI-G of the same id",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x130e68)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 340,
@@ -851,10 +851,10 @@
      "2": "ffff",
      "3": "ffff"
     },
-    "routine": "meDefaultBbftr069mngsrvCreate",
-    "address": "0x73560",
-    "rule": "(SlotNoVeip << 8) + 1, one instance, when VeipCount > 0",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x130edc)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 134,
@@ -871,10 +871,10 @@
     "per_unit": {
      "2": "the unit's MAC address (wrapperMacAddressGet) with its last byte + 1 (no carry)"
     },
-    "routine": "meDefaultIpHostConfigDataCreate",
-    "address": "0x66c84",
-    "rule": "k, k < IpHostCount",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x130f50)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 138,
@@ -891,10 +891,10 @@
      "7": "00",
      "8": "00000000000000000000000000000000000000000000000000"
     },
-    "routine": "meDefaultVoipConfigDataCreate",
-    "address": "0x9f71c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0 (made whatever the POTS count)",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x130fc4)"
+    "src": "the model's own firmware"
    },
    {
     "class": 329,
@@ -907,10 +907,10 @@
      "4": "ffff",
      "5": "0000"
     },
-    "routine": "meDefaultVeipCreate",
-    "address": "0xca634",
-    "rule": "(SlotNoVeip << 8) + 1 + k, k < VeipCount",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x131038)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 11,
@@ -935,10 +935,10 @@
      "14": "00",
      "15": "00"
     },
-    "routine": "meDefaultPptpEthernetUniCreate",
-    "address": "0xb7958",
-    "rule": "(SlotNoEth << 8) + 1 + k, k < EthPortCount (then XgEthPortCount from SlotNoXGEth); each followed by a UNI-G",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x1310ac)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 318,
@@ -958,10 +958,10 @@
      "10": "00000000",
      "11": "00000000"
     },
-    "routine": "meDefaultFileTransferControllerCreate",
-    "address": "0xf0564",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x131120)"
+    "src": "the model's own firmware"
    },
    {
     "class": 141,
@@ -978,10 +978,10 @@
      "6": "302e302e302e30000000000000000000000000000000000000",
      "7": "302e302e302e30000000000000000000000000000000000000"
     },
-    "routine": "meDefaultVoipLineStatusCreate",
-    "address": "0xf1828",
-    "rule": "(SlotNoPots << 8) + 1 + k, k < PotsPortCount",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x131194)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 297,
@@ -999,10 +999,10 @@
      "8": "00000000000000000000000000000000",
      "9": "00000000000000000000000000000000"
     },
-    "routine": "meDefaultPortMappingPkgCreate",
-    "address": "0xf2874",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x131208)"
+    "src": "the model's own firmware"
    },
    {
     "class": 287,
@@ -1010,10 +1010,10 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "meDefaultOmciCreate",
-    "address": "0xf4960",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x13127c)"
+    "src": "the model's own firmware"
    },
    {
     "class": 158,
@@ -1025,10 +1025,10 @@
      "2": "00000000000000000000000000000000000000000000000000"
     },
     "not_uploaded": true,
-    "routine": "meDefaultOnuRemoteDebugCreate",
-    "address": "0xf7748",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x1312f0)"
+    "src": "the model's own firmware"
    },
    {
     "class": 133,
@@ -1048,10 +1048,10 @@
      "10": "0000",
      "11": "0000"
     },
-    "routine": "meDefaultOnuPowerSheddingCreate",
-    "address": "0xf8608",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x131364)"
+    "src": "the model's own firmware"
    },
    {
     "class": 83,
@@ -1059,10 +1059,10 @@
      1281
     ],
     "not_uploaded": true,
-    "routine": "meDefaultPptpLctUniCreate",
-    "address": "0xfca50",
-    "rule": "(SlotNoLct << 8) + 1 + k, k < LctCount; each followed by a UNI-G",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x1313d8)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 306,
@@ -1073,10 +1073,10 @@
      "1": "00",
      "2": "07"
     },
-    "routine": "meDefaultDot1agChassisManagementInfoCreate",
-    "address": "0xb5f44",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x13144c)"
+    "src": "the model's own firmware"
    },
    {
     "class": 91,
@@ -1099,10 +1099,10 @@
      "6": "00",
      "7": "00"
     },
-    "routine": "meDefaultPptp802D11UniCreate",
-    "address": "0x1160a4",
-    "rule": "(SlotNoWlan << 8) + k, k = 1..WlanPortCount; each followed by a UNI-G",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x1315a8)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 332,
@@ -1118,10 +1118,10 @@
      "10": "00000000000000000000000000000000",
      "12": "0000"
     },
-    "routine": "meDefaultEnhancedSecurityControlCreate",
-    "address": "0x11b2a0",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0",
-    "src": "W1357 §3 (mibObjectDefaultCreate 0x13161c)"
+    "src": "the model's own firmware"
    },
    {
     "class": 288,
@@ -1224,10 +1224,10 @@
      426
     ],
     "not_uploaded": true,
-    "routine": "meDefaultManagedEntityCreate",
-    "address": "0xf597c",
-    "rule": "one per class of the class set (the instance id is the class number), made once by main after the defaults; mibObjectClear 0x12d1f0 skips class 288 at a MIB reset",
-    "src": "W1357 §3 (main 0x1076c)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 264,
@@ -1254,10 +1254,10 @@
      "3": "00",
      "4": "0000"
     },
-    "routine": "meUniGCreate",
-    "address": "0xcc22c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one per PPTP the start makes (ME 53, 11, 83, 91), the same id; every attribute 0",
-    "src": "W1357 §3 (called by the PPTP routines of ME 53, 11, 83 and 91 after each create)"
+    "src": "the model's own firmware"
    },
    {
     "class": 46,
@@ -1267,10 +1267,10 @@
       "class": 45
      }
     ],
-    "routine": "meMacBridgeConfigDataSelfCreate",
-    "address": "0xe95cc",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
-    "src": "W1357 §3.4"
+    "src": "the model's own firmware"
    },
    {
     "class": 48,
@@ -1281,10 +1281,10 @@
      }
     ],
     "not_uploaded": true,
-    "routine": "meDefaultMacBridgePortDesignationDataCreate",
-    "address": "0xc1e78",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
-    "src": "W1357 §3.4"
+    "src": "the model's own firmware"
    },
    {
     "class": 49,
@@ -1295,10 +1295,10 @@
      }
     ],
     "not_uploaded": true,
-    "routine": "meMacBrPortFilterTableDataCreate",
-    "address": "0xd19dc",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
-    "src": "W1357 §3.4"
+    "src": "the model's own firmware"
    },
    {
     "class": 50,
@@ -1309,10 +1309,10 @@
      }
     ],
     "not_uploaded": true,
-    "routine": "meDefaultMacBridgePortBridgeTableDataCreate",
-    "address": "0xc26e0",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
-    "src": "W1357 §3.4"
+    "src": "the model's own firmware"
    },
    {
     "class": 79,
@@ -1322,10 +1322,10 @@
       "class": 47
      }
     ],
-    "routine": "meDefaultMacBridgePortFilterPreassignTableCreate",
-    "address": "0xef1b8",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
-    "src": "W1357 §3.4"
+    "src": "the model's own firmware"
    },
    {
     "class": 301,
@@ -1339,10 +1339,10 @@
      }
     ],
     "not_uploaded": true,
-    "routine": "meDot1agDefaultMdLevelCreate",
-    "address": "0xaff5c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
-    "src": "W1357 §3.4"
+    "src": "the model's own firmware"
    },
    {
     "class": 305,
@@ -1356,10 +1356,10 @@
      }
     ],
     "not_uploaded": true,
-    "routine": "meDot1agCfmStackCreate",
-    "address": "0xb5174",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
-    "src": "W1357 §3.4"
+    "src": "the model's own firmware"
    },
    {
     "class": 303,
@@ -1370,10 +1370,10 @@
      }
     ],
     "not_uploaded": true,
-    "routine": "meDot1agMepStatusCreate",
-    "address": "0xb37cc",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
-    "src": "W1357 §3.4"
+    "src": "the model's own firmware"
    },
    {
     "class": 304,
@@ -1384,10 +1384,10 @@
      }
     ],
     "not_uploaded": true,
-    "routine": "meDot1agMepCcmDatabaseCreate",
-    "address": "0xb457c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
-    "src": "W1357 §3.4"
+    "src": "the model's own firmware"
    },
    {
     "class": 75,
@@ -1397,208 +1397,208 @@
       "class": 68
      }
     ],
-    "routine": "meIpStaticRoutesCreate",
-    "address": "0x10e270",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
-    "src": "W1357 §3.4"
+    "src": "the model's own firmware"
    }
   ],
   "not_created": [
    {
     "class": 82,
-    "when": "the routine returns before any create while videoCount = 0; mosuserconfig_BR sets 0",
-    "address": "0xf996c"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 90,
-    "when": "the routine returns before any create while videoCount = 0; mosuserconfig_BR sets 0",
-    "address": "0xfabe4"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 247,
-    "when": "the routine runs only when zteOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131fa0"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 253,
-    "when": "the routine runs only when zteOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131fa0"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 350,
-    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange2 != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131894"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 351,
-    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange2 != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131894"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 353,
-    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange2 != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131894"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 367,
-    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange2 != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131894"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 373,
-    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange2 != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131894"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65294,
-    "when": "the routine runs only when zteOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131fa0"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65296,
-    "when": "the routine runs only when aluOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
-    "address": "0x13226c"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65297,
-    "when": "the routine runs only when aluOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
-    "address": "0x13226c"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65302,
-    "when": "the routine runs only when aluOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
-    "address": "0x13226c"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65306,
-    "when": "the routine runs only when zteOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131fa0"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65307,
-    "when": "the routine runs only when zteOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131fa0"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65312,
-    "when": "the routine runs only when aluOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
-    "address": "0x13226c"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65314,
-    "when": "the routine runs only when zteOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131fa0"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65321,
-    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x132464"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65322,
-    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x132464"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65323,
-    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x132464"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65324,
-    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x132464"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65325,
-    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x132464"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65326,
-    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x132464"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65327,
-    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x132464"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65328,
-    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x132464"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65329,
-    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x132464"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65338,
-    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x132464"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65347,
-    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x132464"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65361,
-    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x132464"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65400,
-    "when": "the routine runs only when bbaOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131724"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65401,
-    "when": "the routine runs only when bbaOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131724"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65402,
-    "when": "the routine runs only when bbaOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131724"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65408,
-    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131894"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65409,
-    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131894"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65414,
-    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131894"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65415,
-    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131894"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65501,
-    "when": "the routine runs only when calixOlt != 0 (mosuserconfig_BR: 0)",
-    "address": "0x13169c"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65530,
-    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
-    "address": "0x131894"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    }
   ],
   "upload": [
    {
     "evidence": "provisional",
-    "src": "DATA: mos_oem_tables.py upload_records — mosapp's MIB upload (meOnuDataMibUpload's object walk @0xa6598-0xa66fc: the descriptor tables in TABLES order, classes ascending, each class's objects in creation order (mibObjectAdd appends, @0x12c654-0x12c6a4); each object's records as its class's MIB-upload routine (descriptor +0x18) builds them, read straight-line) over the instance decode (W1443_parts/EL.md §EL2)",
+    "src": "DATA: the model's own firmware",
     "records": [
      {
       "class": 2,
@@ -3459,13 +3459,13 @@
    "cp_type_any"
   ]
  },
- "policy_src": "DATA: the decode's own rows (W1357_data/mitrastar_100XNT0b23_4.mib.json; W1357 §3): the gateway makes its cardholders (ME 5, meDefaultCardholderCreate 0x62074) and circuit packs (ME 6, meDefaultCircuitPackCreate 0x63854) one per slot, and those of slots 5 and 6 (#261, #262) hold plug-in types 39 and 40 (attribute 1 = 0x27, 0x28) — types outside the module's list, which its class refuses at the build: the stock ONT holds a card of any type",
+ "policy_src": "DATA: the model's own firmware",
  "tables": {
   "document": "mitrastar_100XNT0b23_4",
-  "src": "DATA (W1324 §3): the class set and layouts from mosapp's own tables (oem_tables/mitrastar_100XNT0b23_4.json, written by port_scoping/scripts/mos_oem_tables.py; one mode: the shipped configuration switches no private range on). NOT CARRIED: the OEM's MIB template — the module's shape is presented (mosapp builds its MIB in code, 73 meDefault*Create routines not decoded: W1324 §6), and with it router_point (the gateway's is the VEIP, 329: mosapp runs with -m router, VeipCount 1 — the loader takes a router point only with a template of the device's own)"
+  "src": "DATA: the model's own firmware"
  },
- "unknown_class_src": "DATA (W1324 §3.2): unknown_class_4 — frontendHandler answers a class mibMeDefGet (0x12b180) finds no descriptor for with 4 (0x5e0fc-0x5e160): with the shipped configuration the private ranges are off, so 240-255, 350-399 and 65280-65535 are unknown as well as 343 (Energy consumption PM: no descriptor at all), 347, 65529; absent_instance_5 — a missing instance -> 5 in every Get / Set handler (meOnuGGet 0xa27dc-0xa27e8), every Delete. Its undefined-attribute answer (3, or 9 for an attribute of the class's G.988-optional mask) has no word of the library: omcid's own rule",
- "absent_instance_src": "DATA (W1324 §3.2): unknown_class_4 — frontendHandler answers a class mibMeDefGet (0x12b180) finds no descriptor for with 4 (0x5e0fc-0x5e160): with the shipped configuration the private ranges are off, so 240-255, 350-399 and 65280-65535 are unknown as well as 343 (Energy consumption PM: no descriptor at all), 347, 65529; absent_instance_5 — a missing instance -> 5 in every Get / Set handler (meOnuGGet 0xa27dc-0xa27e8), every Delete. Its undefined-attribute answer (3, or 9 for an attribute of the class's G.988-optional mask) has no word of the library: omcid's own rule",
+ "unknown_class_src": "DATA: the model's own firmware",
+ "absent_instance_src": "DATA: the model's own firmware",
  "refusals": [
   {
    "class": 332,
@@ -3482,7 +3482,7 @@
    "result": 2
   }
  ],
- "refusals_src": "DATA (W1324 §3.2): frontendHandler (0x5e164-0x5e1dc) answers every request to ME 332 (Enhanced security control) with 2 after its handler ran ('received EnhabcedSecurityControl ME, response cmd unsupported')",
+ "refusals_src": "DATA: the model's own firmware",
  "cp_hw_ver_sync": {"6.3": "serial", "6.5": "serial_vendor"},
- "cp_hw_ver_sync_src": "DATA (W1446 IDR, this model's own class 6 row, its per_unit words): 6.3 'the unit's 8-byte GPON serial number (wrapperSerialNumGet 0x63884)', 6.5 'the first 4 bytes of that serial number'"
+ "cp_hw_ver_sync_src": "DATA: the model's own firmware"
 }

@@ -618,6 +618,10 @@ struct mib {
 	 * (omci_host) and nothing removed it since (a Set leaving none, the shutdown, THE IP host moving): what the host's carrier
 	 * back hands over again (omcid_me_uni.c THE IP HOST, omcid_iphost_link_up) */
 	bool iphost_handed;
+	/* THE DATA SYNC THE OLT READS (omcid_mib.c mib_data_sync_shown): the count before the writes still to be shown, and when
+	 * the last of them came (monotonic ms, 0 = none) */
+	u8  sync_shown;
+	u64 sync_write_ms;
 };
 
 /*@ ===================================================== (framework, 2026-10-13) the daemon's run-time state (in ctx)
@@ -737,6 +741,9 @@ bool mib_class_repoint(struct mib *m, u16 class_id, const struct me_class *cls);
 /*@ data-sync (DATA: SPEC_transport §3.2) */
 u8   mib_data_sync_get(const struct mib *m);
 void mib_data_sync_bump(struct mib *m);       /* ++ on a MIB-affecting change; 255 -> 1 (skip 0) */
+u8   mib_data_sync_shown(const struct omci_ctx *ctx, const struct mib *m);            /* what the OLT reads: the behaviour sync_when_idle */
+void mib_data_sync_write(const struct omci_ctx *ctx, struct mib *m, u8 action);       /* an OLT request is about to be handled */
+void mib_data_sync_at_once(struct mib *m);    /* ++, and what the OLT reads with it */
 /* MIB-Upload snapshot */
 u32  mib_copy_latch(struct mib *m);           /* flatten the live MIB into copy[]; returns the entry count */
 const struct mib_copy_entry *mib_copy_at(const struct mib *m, u32 index);  /* NULL if out of range */
@@ -1070,9 +1077,8 @@ u8 omcid_layout_of(u16 class_id, const struct me_class *on);
 u8 omcid_layout_stated(u16 class_id);
 u8 omcid_layout_now(u16 class_id);
 u8 omcid_layout_under(u16 class_id, u8 stated, u8 omcc);
-u8 omcid_layout_behaviour(u16 class_id, bool dyn_pwr_later);
-/* ME 336 is registered in its later (12-attribute) layout — omcid_layout_now(336) == 2 (omcid_me_equip.c) */ /*@ TASKS #736 */
-bool omcid_dyn_pwr_later(void);
+/* ME 336 is registered in its later (12-attribute) layout — omcid_layout_now(336) == 2 (omcid_me_equip.c) */
+bool omcid_dyn_pwr_second(void);
 /* the class the MIB registers for a handler group's class: its variant of omcid_layout_now's layout (ME 336's second,
  * omcid_me_equip.c), else cls itself; omcid_class_variant_at: the group's class of layout n, NULL where it has none */
 const struct me_class *omcid_class_variant(const struct me_class *cls);
@@ -1253,9 +1259,6 @@ int omcid_mibfile_load_x(struct omci_ctx *ctx, struct mib *m, const char *text, 
  * <0 = a parse error (stock2 then answers it). The line number in res->msg is 0, as stock2's mec passes. */
 int omcid_mibfile_line(struct omci_ctx *ctx, struct mib *m, char *line, struct omcid_mibfile_res *res, u16 *cls,
 		       u16 *inst, u32 *flags, u8 *data);
-/* the instance of the first line of class cls a MIB text states (read as the loader reads a line, any
- * section); -1 = the text states no line of the class */ /*@ W1334 part M34 */
-long omcid_mibfile_text_inst(const char *text, u32 len, u16 cls);
 
 /* ---- options (omcid_startup.c): stock2 main 0x403450 + the getopt loop 0x403930 ---- */
 struct omcid_opts {

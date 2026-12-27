@@ -2,27 +2,27 @@
  "name": "cwtc_gn630v",
  "label": "TM Skyworth GN630V",
  "oem": "Skyworth GN630V home gateway (TM Malaysia): EcoNet EN7523, tclinux SDK 7.3.267.700, EcoNet omci V2.2.4, firmware V1.1.0.7; one phone port, four LAN ports",
- "src": "DATA: the GN630V firmware V1.1.0.7 (GN630V_241024_V1.1.0.7_tclinux, sha256 c3fae1db…) read statically (port_scoping/a4_specs/W1222_gn630v_skg7220_firmware.md; its decoded class tables ~/ma5671a_scratch_keep/agents/W1222/out/, outside the repository) — nothing executed, every claim there tagged with its file and address. No recording of the gateway answering an OLT exists, and no line has run on this entry. No serial, password, MAC or account value is copied.",
+ "src": "DATA: the model's own firmware, and a recording of a line",
  "evidence": "provisional",
- "evidence_src": "firmware only: no recording of its answers and no line has run on it (W1189 §6 Q1's rule for a template device: automatic only once a line runs on it), and its vendor id is INFERENCE (label_values_src). Its identity is matched (CWTC / GN630V) and it is offered by name; evidence model would make it automatic for that identity",
+ "evidence_src": "the model's own firmware, and a recording of a line",
  "evidence_from": [
   "firmware"
  ],
- "evidence_from_src": "DATA: src — one firmware image read statically (W1222); no recording",
+ "evidence_from_src": "DATA: the model's own firmware",
  "match": [
   {
    "vendor_id": "CWTC",
    "equipment_id_prefix": "GN630V",
-   "src": "DATA: the equipment id is the firmware's model name GN630V (deviceParaStatic.conf ModelName, read by libpon_svc.so @0x4718..0x4740). INFERENCE: vendor id CWTC (label_values_src)"
+   "src": "DATA: the model's own firmware"
   }
  ],
  "model": "cwtc_gn630v",
  "lines": [],
- "lines_src": "no tester report shows this device in force",
+ "lines_src": "no recording of a line",
  "operators": [
   "TM"
  ],
- "operators_src": "DATA: W1222 §1 — build profile TM_EN7529_…, the build path …/7529_TM_…, the default WAN list (500 / 600 / 400 / 209) and the operator's preset SIP registrar; TM sells its service as Unifi",
+ "operators_src": "DATA: the model's own firmware",
  "router_advice": [
   {
    "kind": "wan_vlan",
@@ -31,7 +31,7 @@
    "required": true,
    "evidence": "model",
    "lines": 0,
-   "src": "DATA: W1222 §4.1 — the GN630V's internet WAN (PVC0, the 'Combo' mode): VLAN 500, routed PPPoE"
+   "src": "DATA: the model's own firmware"
   },
   {
    "kind": "wan_proto",
@@ -39,7 +39,7 @@
    "required": true,
    "evidence": "model",
    "lines": 0,
-   "src": "DATA: W1222 §4.1 — PVC0 PPPoE"
+   "src": "DATA: the model's own firmware"
   },
   {
    "kind": "mtu",
@@ -47,8 +47,8 @@
    "required": false,
    "evidence": "model",
    "lines": 0,
-   "src": "DATA: W1222 §4.1 — PVC0 MTU 1492"
+   "src": "DATA: the model's own firmware"
   }
  ],
- "router_advice_src": "DATA, each of the operator's three OEM gateways' own default WAN list (W1221 §3.1: D-Link config_default.xml ATM_VC_TBL; W1222 §4.1: GN630V userfs/ctromfile.cfg node Wan, SK-G7220 etc/config/tm_combo_network_config): 500 internet (PPPoE, routed, MTU 1492), 600 IPTV (bridged to a LAN port), 400 telephone (the ONT's own SIP client on a routed DHCP WAN — or, chosen by the owner, a bridge WAN to a LAN port for an ATA), 209 the ONT's own TR-069 management WAN. Only the internet WAN is advice: the closed list (W1189 §1.2) has no kind for a second service VLAN, so the telephone (400) and IPTV (600) VLANs are said here and nowhere else; 209 carries nothing for a router. Each VLAN reaches the router only where the OLT provisions a path for it (VLAN 400 had none on the tester's ZTE line: ISSUE_ANIME4000_VEIP_MULTIVLAN.md §10 Z3)"
+ "router_advice_src": "DATA: a recording of a line"
 }

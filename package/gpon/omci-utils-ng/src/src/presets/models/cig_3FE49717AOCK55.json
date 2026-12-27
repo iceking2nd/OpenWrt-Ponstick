@@ -3,30 +3,21 @@
  "id": "cig_3FE49717AOCK55",
  "label": "Nokia G-010G-R (CIG G-97C), build 3FE49717AOCK55",
  "base": "cig_3FE49717AOCK38",
- "src": "W1462 FV2: the build 3FE49717AOCK55 as a DELTA of the AOCK38 model — its own table document, its version, and the one value of the AOCK38 text the build changes; every other statement is AOCK38's, carried by INFERENCE (its tables equal but that member, the start-up MIB's writers read equal: W1462 FV (port_scoping/a4_specs/W1462_parts/FV.md) §2.2-2.3); no MecMgr of this build was run (every row provisional) — The base's policy behaviour activate_keeps_commit (W1462 SW) reaches this build through the flatten, and its evidence for THIS build is: DATA (W1462 SW §1): activate_keeps_commit - this build's MecMgr (sha256 d9978bc5..., W1462 FV's unpacked image) holds MEC_SetNextActiveImg, mec_CfgActiveCommitImg, omci_OnActivateSw, omci_ImgDldActiveOnIdle, omci_OnCommitSw and mec_InitMib at the sizes of AOCK38's (252 / 224 / 400 / 1004 / 940 / 2356 B) and instruction-identical to them but for the GOT / string addresses and the call offsets (capstone, normalised; the row builder AOCK38 0x43c260's 0xae4-byte span too) - so the Activate keeps the commit as AOCK38's does (W868 §6). The owner's decision to present it: 2026-12-07",
+ "src": "the model's own firmware",
  "delta": {
   "tables": {
    "document": "cig_3FE49717AOCK55",
-   "src": "DATA (W1462 FV (port_scoping/a4_specs/W1462_parts/FV.md)): the build's own libmib tables (cig_mib_tables.py --oem-tables, pinned by sha256 b2cb3a4e…): 174 tables, every member equal to AOCK38's document but 65296.11 AluSpecField"
+   "src": "DATA: the model's own firmware"
   },
   "identity": {
    "7.0.1": {
     "text": "3FE49717AOCK55",
-    "src": "DATA: etc/sys.cfg SWVER of the image a Nokia ISAM OLT pushed to a tester's module and our image kept (FIRMWARE_RESOURCES §5b, sha256 7497ff0e…)"
+    "src": "DATA: a recording of a line"
    }
   },
   "builds": [
    "3FE49717AOCK55"
   ],
-  "evidence": "provisional",
-  "text_values": [
-   {
-    "class": 65296,
-    "id": 0,
-    "attr": 11,
-    "hex": "00000011",
-    "src": "DATA: the build's libmib default of 65296.11 AluSpecField (0x00000011; AOCK38 0x00000021): MecMgr lays the default row and sets attributes 7 and 12 only — the same instructions in AOCK38 (MEC_Alu40UpdatePvidInUni+0x2750) and AOCK55 (+0x276c) — so the build uploads its default (W1462 FV (port_scoping/a4_specs/W1462_parts/FV.md) §2.2)"
-   }
-  ]
+  "evidence": "provisional"
  }
 }

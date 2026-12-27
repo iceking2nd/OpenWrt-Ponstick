@@ -157,7 +157,11 @@ u8 omcid_get_result(u16 mask, u16 undef, u16 failed, u16 *amask, u16 *opt, u16 *
 	*exec = failed;
 	if (!undef && !failed)
 		return (u8)OMCI_MR_OK;
-	u8 gu = omcid_persona_slot(OMCID_POL_GET_UNDEFINED);   /* ONE slot, one word */ /*@ W1334 §5.5 */
+	u8 gu = omcid_persona_slot(OMCID_POL_GET_UNDEFINED);   /* ONE slot, one word */
+	if (gu == OMCID_GU_0) {
+		*exec = 0;
+		return (u8)OMCI_MR_OK;
+	}
 	if (undef && gu == OMCID_GU_9_MASKS) {
 		*amask = (u16)(*amask & ~failed);
 		*opt = undef;
@@ -204,7 +208,8 @@ enum omci_result omci_generic_get_failed(struct omci_ctx *ctx, struct mib *mib, 
 	 * the version does not support is INVALID like one the class lacks (#375 2026-10-14: tester2's Gets of ONU-G attrs 10 /
 	 * 11 - OMCC mask 0x300 - stock2 1 with every mask 0, ours 0 with the value) */
 	u16 valid = mib ? omcid_me_valid_mask(mib, me->cls) : 0xFFFFu;
-	bool masked = omcid_persona_slot(OMCID_POL_GET_UNDEFINED) == OMCID_GU_9_MASKS;   /* the answer names what it returns */ /*@ W1293 */
+	const u8 gu = omcid_persona_slot(OMCID_POL_GET_UNDEFINED);
+	bool masked = gu == OMCID_GU_9_MASKS || gu == OMCID_GU_0;   /* the answer holds what the class has alone */
 	(void)ctx;
 	if (req->content_len < 2) {
 		/*@ stock2 @0x42a5bc-0x42a5d4: an extended Get under 2 content bytes -> result 1, content length 1 (a baseline
@@ -410,7 +415,7 @@ static enum omci_result onu_data_get(struct omci_ctx *ctx, struct mib *mib, stru
 	 * result, mask, optional mask, execution mask, values — #375 2026-10-14, the differential fuzzer: ours sent result, mask,
 	 * value), budget and invalid-attribute answers */
 	struct me tmp = *me;
-	tmp.data[0] = mib_data_sync_get(mib);
+	tmp.data[0] = mib_data_sync_shown(ctx, mib);
 	return omci_generic_get(ctx, mib, &tmp, req, rsp);
 }
 

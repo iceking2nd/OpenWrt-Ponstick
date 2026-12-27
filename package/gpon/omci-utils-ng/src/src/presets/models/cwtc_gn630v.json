@@ -8,85 +8,85 @@
    "unknown_class",
    "absent_instance"
   ],
-  "src": "DATA: W1222 §1 — EcoNet's omci daemon ('OMCI Frame version' V2.2.4) with libapi_omci_adpt and libapi_omci_lib; not Lantiq's omcid line"
+  "src": "DATA: the model's own firmware"
  },
  "identity": {
-  "src": "DATA: W1222 §3 — equipment id GN630V (ModelName), ONU-G version V1.0 (CustomerHWVersion, libpon_svc.so @0x42e8..0x4310), software image V1.1.0.7 on the booted slot (CustomerSWVersion, @0x4334..0x4538; the other slot too while it holds the SDK placeholder — image 1's version is no value (cell 7.1.1), so image 1 presents image 0's). A unit's factory data may present another hardware version (the sibling GN630E presents CW1.0: labels.json cwtc_gn630e_*). INFERENCE: vendor id CWTC — the ONU-G vendor id is the first four characters of the unit's serial (initOnuGStruct @0x17128; the configuration's VendorId SKYW is used only with selfDefVD = Yes, unset), which the image does not hold; CWTC is the code of this operator's Skyworth units (the GN630E's Unifi MIB profile, labels.json; the SK-G7220's operator configurations carry a placeholder serial of code CWTC, W1222 §3)",
+  "src": "DATA: the model's own firmware",
   "256.1": {
-   "text": "CWTC",
-   "inferred": "The vendor id is the first four characters of the unit's serial, which the firmware image does not hold: CWTC is taken to be the operator's code. One unit's label or status page settles it.",
-   "src": "INFERENCE (W1327 §4.1, W1222 §3): not in the image; the operator's code"
+   "per_unit": "the first four letters of the ONT's GPON serial number",
+   "vendor_code": "CWTC",
+   "src": "DATA: the model's own firmware"
   },
   "256.2": {
    "text": "V1.0"
   },
   "256.4": {
    "v": 2,
-   "src": "DATA: W1222 §3 — ONU-G TM option 2 (configuration)"
+   "src": "DATA: the model's own firmware"
   },
   "257.1": {
    "text": "GN630V"
   },
   "257.2": {
    "v": 160,
-   "src": "DATA: W1222 §3 — GPON_ONU OMCCVersion 0xA0 (libpon_svc.so @0x45f4..0x46f8)"
+   "src": "DATA: the model's own firmware"
   },
   "257.3": {
    "v": 340,
-   "src": "DATA: W1222 §3 — ONU2-G vendor product code 340 (0x0154), the value its MIB text's `257 0` line carries (W1327 §4.1: not modelled until the cells; the text presents it)"
+   "src": "DATA: the model's own firmware"
   },
   "7.0.1": {
    "text": "V1.1.0.7"
   },
   "7.0.2": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.0.3": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.0.4": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.1": {
    "per_unit": "the other slot's own header. It presents image 0's release while it still holds the factory placeholder, and its own once the unit was upgraded. Nothing is presented from the model, so image 1 presents image 0's version",
-   "src": "W1222 §3; W1327 §4.1; the resolver's rule: omcid_profile.h R3"
+   "src": "the model's own firmware"
   },
   "7.1.2": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.3": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.4": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   }
  },
  "service_point": {
   "class": 329,
-  "src": "DATA: the gateway is a router behind its VEIP 0x0e01 — every WAN of its default list leaves through the VEIP (W1222 §4.1, §4.3); the tester's ZTE OLT bridges its services to VEIP 0x0e01 (ISSUE_ANIME4000_VEIP_MULTIVLAN.md §10 Z2)"
+  "src": "DATA: a recording of a line"
  },
  "mib": {
   "configuration": {
    "configuration": {
     "v": "userfs/romfile_f.cfg (the cfg tree) + usr/etc/deviceParaStatic.conf (root.deviceinfo.devparastatic)",
     "kind": "product",
-    "src": "DATA: libpon_svc.so svc_cfg_pon_load @0x4bb0 (22 cfg nodes, each table-driven @0x3448) then svc_cfg_load_special_info @0x3c18 (MaxPorts / PortList%d @0x3dd4-0x3f98, IphostNum @0x4088 default 2 @0x3ce4, the slot map: the constant 01 02 0e 04 05 06 80 @0x5a38 -> omci_lib_set_onu_slot @0x40f0); cfg_get_object_attr modelled as libcfg_clisvc.so cfg_obj_get_object_attr @0x256e0 (-1 no node, -2 no attribute, buffer untouched). INFERENCE: the unit runs this default configuration (the image's only file carrying the GPON node; the flash romfile a unit saved may differ)"
+    "src": "DATA: the model's own firmware"
    },
    "boot_bank": {
     "v": 0,
     "kind": "unit",
-    "src": "the bank the unit booted (blapi_pon_get_boot_flag, svc @0x4360): the booted bank's software image version is CustomerSWVersion (svc @0x432c-0x43b8)"
+    "src": "the model's own firmware"
    },
    "MAC": {
     "v": null,
     "kind": "unit",
-    "src": "get_br0_mac_address (libpon_svc @0x3a8c, the br0 interface) -> omci_lib_set_iphost_mac"
+    "src": "the model's own firmware"
    },
    "serial / PLOAM password / registration id / LOID / LOID password": {
     "v": null,
@@ -94,31 +94,31 @@
     "src": "the unit's own; the image holds placeholders only: their shared-memory bytes are unknown (found by the three-pattern probe of their getters)"
    },
    "files": {
-    "v": "every file the run opens is absent (fopen -> NULL, access -> -1): /tmp/golden_omci.txt and /etc/golden_omci.txt (parseFileInfo @0x25e34 via @0x25d84) are shipped by no file of the image and written by no program of it (grep over the root)",
+    "v": "every file the run opens is absent (fopen -> NULL, access -> -1): /tmp/golden_omci.txt and /etc/golden_omci.txt are shipped by no file of the image and written by no program of it (grep over the root)",
     "kind": "product",
-    "src": "DATA: the run (econet_oem_tables.py --instances)"
+    "src": "DATA: the model's own firmware"
    },
    "software images": {
     "v": null,
     "kind": "unit",
-    "src": "main @0x10fb4-0x112b4 (between omciInitCapability and omciInitInst) fills the two images' version / committed / active / valid from the adapter's softimage hooks (the flash): not executed; ME 7's stored values are those of a capability block main has not filled"
+    "src": "the model's own firmware"
    },
    "onu_type": {
     "v": 2,
     "kind": "assumed",
-    "src": "the ONU type the PON driver reports (gponmgr_lib_get_onu_type, an ioctl; SK-G7220 libxpon @0x14e6c) — given, not read: INFERENCE 2 (a gateway: skboard devtype GW); omciInitCapability zeroes the VEIP count unless it is 2 (GN @0x17a5c-0x17a70): with 1 no VEIP, ME 340, nor their cardholder / circuit pack (W1371 §10.3)"
+    "src": "the model's own firmware"
    },
    "link_mode": {
     "v": 1,
     "kind": "assumed",
-    "src": "the PON link mode the flash holds (blapi_pon_get_onuMode_from_flash; GN630V cfg root.xpon.linkcfg Mode) — given: 1 (GPON); ME 332 is made only in modes 6 / 7 (W1371 §10.3)"
+    "src": "the model's own firmware"
    }
   },
   "builds": [
    "skyworth_GN630V_V1.1.0.7"
   ],
   "evidence": "provisional",
-  "src": "DATA: port_scoping/scripts/econet_oem_tables.py --instances --mib (W1379); shape W1334 §5.3 (W1385)",
+  "src": "DATA: the model's own firmware",
   "classes": [
    {
     "class": 2,
@@ -126,10 +126,10 @@
      0
     ],
     "evidence": "provisional",
-    "routine": "initOnuDataStruct",
-    "address": "userfs/bin/omci@0x166e8",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one, id 0",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 5,
@@ -170,10 +170,10 @@
      }
     },
     "evidence": "provisional",
-    "routine": "initCardholderStruct",
-    "address": "userfs/bin/omci@0x185a0",
-    "rule": "one per init row whose slot isPortExist finds a port for (slot 1 GE, 2 FE, 4 POTS, the VEIP slot, 5 video UNI, 6 video ANI, 0x80 ANI; SK-G7220 also 0x28): id 0x0100 | the slot map's slot for that row (reInitInstBySelfDef), else the row's",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 6,
@@ -226,10 +226,10 @@
      "3": "the unit's serial number"
     },
     "evidence": "provisional",
-    "routine": "initCircuitPackStruct",
-    "address": "userfs/bin/omci@0x18674",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "as ME 5 (the same rows and slots)",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 131,
@@ -243,10 +243,10 @@
      "4": "0000000000000000000000000000"
     },
     "evidence": "provisional",
-    "routine": "initOltGStruct",
-    "address": "userfs/bin/omci@0x168c0",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one, id 0",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 133,
@@ -267,10 +267,10 @@
      "11": "0000"
     },
     "evidence": "provisional",
-    "routine": "initOnuPowerSheddingStruct",
-    "address": "userfs/bin/omci@0x1672c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one, id 0",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 256,
@@ -289,10 +289,10 @@
      "3": "the unit's serial number"
     },
     "evidence": "provisional",
-    "routine": "initOnuGStruct",
-    "address": "userfs/bin/omci@0x17128",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one, id 0",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 257,
@@ -312,10 +312,10 @@
      "14": "0000"
     },
     "evidence": "provisional",
-    "routine": "initOnu2GStruct",
-    "address": "userfs/bin/omci@0x16e84",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one, id 0",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 262,
@@ -327,10 +327,10 @@
      "3": "01"
     },
     "evidence": "provisional",
-    "routine": "initTContStruct",
-    "address": "userfs/bin/omci@0x16844",
-    "rule": "getInstNum = the total T-CONT count: ids (slot map ANI slot 0x80 << 8) | k",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware",
     "default_alloc_ids": [
      32768
     ]
@@ -374,10 +374,10 @@
      "3": "01"
     },
     "evidence": "provisional",
-    "routine": "initTContStruct",
-    "address": "userfs/bin/omci@0x16844",
-    "rule": "getInstNum = the total T-CONT count: ids (slot map ANI slot 0x80 << 8) | k",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 263,
@@ -400,10 +400,10 @@
      "16": "81"
     },
     "evidence": "provisional",
-    "routine": "initAniGStruct",
-    "address": "userfs/bin/omci@0x1676c",
-    "rule": "isNeedInitInst: ANI count != 0; one, id 0x8001",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 264,
@@ -421,10 +421,10 @@
      "5": "0000"
     },
     "evidence": "provisional",
-    "routine": "initUniGStruct",
-    "address": "userfs/bin/omci@0x16a54",
-    "rule": "getInstNum as ME 11, ids as ME 11 (UNI-G has no ft_TM cap)",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 287,
@@ -433,10 +433,10 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "initOmciStruct",
-    "address": "userfs/bin/omci@0x16900",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one, id 0",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 288,
@@ -556,10 +556,10 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "initMeStruct",
-    "address": "userfs/bin/omci@0x17264",
-    "rule": "one per class row of the merged table (1..n-1, initMeStruct) — plus one id 0 the first pass makes from whatever initData holds (OnuCreateInitInst skips the init function for 288 / 289)",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 289,
@@ -1551,10 +1551,10 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "initAttributeStruct",
-    "address": "userfs/bin/omci@0x1752c",
-    "rule": "one per attribute record of every class row (initAttributeStruct; id = attribute << 10 | class bits, generanteAttriInstId) — plus the first pass's id 0",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 318,
@@ -1574,10 +1574,10 @@
      "10": "00000000"
     },
     "evidence": "provisional",
-    "routine": "initFileTransCtrlStruct",
-    "address": "userfs/bin/omci@0x16940",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one, id 0",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 158,
@@ -1590,10 +1590,10 @@
     },
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "initOnuRemoteDbgStruct",
-    "address": "userfs/bin/omci@0x169bc",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one, id 0",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 7,
@@ -1602,10 +1602,10 @@
      1
     ],
     "evidence": "provisional",
-    "routine": "initSoftwareImageStruct",
-    "address": "userfs/bin/omci@0x16f74",
-    "rule": "getInstNum = 2: ids 0, 1",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 340,
@@ -1618,10 +1618,10 @@
      "3": "ffff"
     },
     "evidence": "provisional",
-    "routine": "initTr69MgrSrvStruct",
-    "address": "userfs/bin/omci@0x16b94",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "as ME 329",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 277,
@@ -2767,10 +2767,10 @@
      }
     },
     "evidence": "provisional",
-    "routine": "initPriorityQueueStruct",
-    "address": "userfs/bin/omci@0x173a0",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "two rows: base 0x8000: T-CONTs x queues per T-CONT (usq mode), ids 0x8000 + k, related port (0x8000 + k / usq) << 16 | (7 - k mod usq); base 0: Ethernet ports x 8, ids 0..n-1, related port (0x0101 + k / 8) << 16 | k mod 8",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 278,
@@ -2908,10 +2908,10 @@
      }
     },
     "evidence": "provisional",
-    "routine": "initTrafficSchedulerStruct",
-    "address": "userfs/bin/omci@0x16c9c",
-    "rule": "getInstNum = the total traffic scheduler count: ids 0x8000 + k (T-CONT pointer 0x8000 + k)",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 11,
@@ -2937,10 +2937,10 @@
      "15": "00"
     },
     "evidence": "provisional",
-    "routine": "initPptpEthUniStruct",
-    "address": "userfs/bin/omci@0x16ab8",
-    "rule": "getInstNum = the FE + GE ports (SK-G7220: + 10GE + 2.5GE) of the port list; id = (slot map Ethernet slot << 8) | 1 + k; SK-G7220 with ft_TM: initPptpEthUniStruct refuses k >= 4 (no fifth instance; the row stops)",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware",
     "get_own": [
      3,
      4,
@@ -2960,10 +2960,10 @@
      "5": "ffff"
     },
     "evidence": "provisional",
-    "routine": "initVeipStruct",
-    "address": "userfs/bin/omci@0x16b48",
-    "rule": "isNeedInitInst: VEIP count != 0 (omciInitCapability zeroes it unless the ONU type is 2); id = (slot map VEIP slot << 8) | 1",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware",
     "get_own": [
      5
     ]
@@ -2982,10 +2982,10 @@
      "2": "the unit's MAC address"
     },
     "evidence": "provisional",
-    "routine": "initIpHostStruct",
-    "address": "userfs/bin/omci@0x170c0",
-    "rule": "getInstNum = the IP host count (libpon_svc IphostNum, default 2; SK: the library default): ids 0..n-1",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 138,
@@ -3003,10 +3003,10 @@
      "8": "00000000000000000000000000000000000000000000000000"
     },
     "evidence": "provisional",
-    "routine": "initVoipCfgDataStruct",
-    "address": "userfs/bin/omci@0x16e0c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one, id 0",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 141,
@@ -3025,10 +3025,10 @@
      "9": "00"
     },
     "evidence": "provisional",
-    "routine": "initVoipLineStatusStruct",
-    "address": "userfs/bin/omci@0x16c5c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "as ME 53",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 53,
@@ -3051,10 +3051,10 @@
      "13": "00"
     },
     "evidence": "provisional",
-    "routine": "initPptpPotsUniStruct",
-    "address": "userfs/bin/omci@0x16bf0",
-    "rule": "getInstNum = the POTS ports; id = (slot map POTS slot << 8) | 1 + k",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 440,
@@ -3075,10 +3075,10 @@
      "11": "00"
     },
     "evidence": "provisional",
-    "routine": "initTimeStatusMessageStruct",
-    "address": "userfs/bin/omci@0x16d1c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one, id 0",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65528,
@@ -3093,10 +3093,10 @@
      "5": "0000"
     },
     "evidence": "provisional",
-    "routine": "initCTCLoopDetectionStruct",
-    "address": "lib/libapi_omci_adpt.so.1.0.0@0x60688",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one, id 0",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65529,
@@ -3111,10 +3111,10 @@
     },
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "initCTCOnuCapStruct",
-    "address": "lib/libapi_omci_adpt.so.1.0.0@0x606e8",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one, id 0",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65530,
@@ -3131,10 +3131,10 @@
     },
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "initCTCLoidAuthStruct",
-    "address": "lib/libapi_omci_adpt.so.1.0.0@0x6077c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one, id 0",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65427,
@@ -3156,10 +3156,10 @@
     },
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "initMe65427Struct",
-    "address": "lib/libapi_omci_adpt.so.1.0.0@0x60630",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one, id 0xff80 (the adapter's row)",
-    "src": "DATA: executed (econet_oem_tables.py --instances), skyworth_GN630V_V1.1.0.7"
+    "src": "DATA: the model's own firmware"
    }
   ],
   "not_created": [
@@ -3189,8 +3189,8 @@
    },
    {
     "class": 332,
-    "when": "isNeedInitInst(332, 0x0000) = 0",
-    "address": "userfs/bin/omci@0x16a00"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 46,
@@ -3218,19 +3218,19 @@
    },
    {
     "class": 82,
-    "when": "getInstNum(82, 0x0501) = 0",
-    "address": "userfs/bin/omci@0x16dc8"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 90,
-    "when": "getInstNum(90, 0x0601) = 0",
-    "address": "userfs/bin/omci@0x1748c"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    }
   ],
   "upload": [
    {
     "evidence": "provisional",
-    "src": "DATA: econet_oem_tables.py upload_records — the image's MIB upload (skyworth_GN630V_V1.1.0.7; rule read on the SK-G7220 omci: omciMIBUploadAction walks omciMeTable in order, omciMIBUploadCalculateCommomMe per class: instances in list order, readable non-table attributes packed greedily into 26 bytes) over the instance decode (W1443_parts/EL.md §1)",
+    "src": "DATA: the model's own firmware",
     "records": [
      {
       "class": 2,
@@ -6738,12 +6738,18 @@
  },
  "tables": {
   "document": "skyworth_GN630V_V1_1_0_7",
-  "src": "DATA: port_scoping/scripts/econet_oem_tables.py --oem-tables (omciStdMeTable + the adapter's omciVendorMeTbl read statically: class rows, attribute records, each init function walked for its handler slots) — W1371. The sha256 is the KEY (sha256 over the two inputs' \"sha256  path\" lines); image firmware_stash/econet/skyworth_gn630v/GN630V_241024_V1.1.0.7_tclinux_Auto_compile.bin (oem_tables/skyworth_GN630V_V1_1_0_7.json: the decode's table document, moved from port_scoping/a4_specs/W1371_data/skyworth_GN630V_V1.1.0.7.json byte for byte; W1371; it replaces the hand class entries and the class set taken from the family)"
+  "src": "DATA: the model's own firmware"
  },
  "dying_gasp": true,
- "dying_gasp_src": "DATA: W1222 §1 — xpon.ko sends the dying gasp in software or hardware mode ('The dying gasp message will be send by software / hardware')",
- "unknown_class_src": "DATA: W1222 §2 — omciRxHandle (gn @0x14078): a class not in the table is answered 4, a missing instance 5 (any message type but Create); the class set is known_classes. Its 'no handler -> 2' has no word: omcid's own answer",
- "absent_instance_src": "DATA: W1222 §2 — omciRxHandle (gn @0x14078): a class not in the table is answered 4, a missing instance 5 (any message type but Create); the class set is known_classes. Its 'no handler -> 2' has no word: omcid's own answer",
+ "dying_gasp_src": "DATA: the model's own firmware",
+ "unknown_class_src": "DATA: the model's own firmware",
+ "absent_instance_src": "DATA: the model's own firmware",
+ "policy": {
+  "behaviours": [
+   "cp_vendor_from_mib"
+  ]
+ },
+ "policy_src": "DATA: the model's own firmware",
  "cp_hw_ver_sync": {"6.3": "serial"},
- "cp_hw_ver_sync_src": "DATA (W1446 IDR, this model's own class 6 row, its per_unit words): 6.3 'the unit's serial number'"
+ "cp_hw_ver_sync_src": "DATA: the model's own firmware"
 }

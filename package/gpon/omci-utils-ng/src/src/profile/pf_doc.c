@@ -28,19 +28,13 @@ bool pf_is_text_key(const char *k, u32 n)
 	       (n > 4 && !memcmp(k + n - 4, "_src", 4));
 }
 
-/*@ the device members every entry carries besides the fields: its name, its display label, its evidence grade (forced
- * provisional), its template's text and a rows model's compiled rows document with the evidence classes whose rows were in
- * force at the export (a profile document's, inline: the installed file carries them too, W1334 part O6b); library format 4
- * (W1334 §5.5): the entry's `model` and the model's `id` — the join, each the profile's own name */
-static const char *const STRUCT_KEYS[] = { "name", "label", "evidence", "mib_text", "mib_rows_text", "rows_in_force", "model", "id",
-					   NULL };
+static const char *const STRUCT_KEYS[] = { "name", "label", "evidence", "mib_rows_text", "rows_in_force", "model", "id", NULL };
 _Static_assert(PF_FILE_MAX == PF_DEVICE_MAX + 32u * 1024u, "an export holds its device and the rest (pf.h)");
 
 bool pf_device_key_ok(const char *key, u32 n)
 {
 	for (u32 i = 0; STRUCT_KEYS[i]; i++)
 		if (strlen(STRUCT_KEYS[i]) == n && !memcmp(STRUCT_KEYS[i], key, n)) return true;
-	if (n == 3 && !memcmp(key, "mib", 3)) return false;           /* the template is carried as mib_text, never by its name */
 	for (size_t r = 0; r < PROFILE_FIELDS_N; r++) {
 		const struct profile_field *f = &PROFILE_FIELDS[r];
 		if (!f->exported || !f->lib_device) continue;
@@ -94,6 +88,20 @@ static bool key_eq(struct jv k, const char *s)
 {
 	char b[64];
 	return jv_str(k, b, sizeof b) && str_eq(b, s);
+}
+
+/* the member `key` of the object v by its whole name (jv_get reads a name with '.' as a path: a cell's coordinate) */
+static bool member_of(struct jv v, const char *key, struct jv *out)
+{
+	struct jit it;
+	struct jv k, x;
+	if (!jv_is(v, '{') || !jit_start(v, &it)) return false;
+	while (jit_next(&it, &k, &x))
+		if (key_eq(k, key)) {
+			*out = x;
+			return true;
+		}
+	return false;
 }
 
 /* a JSON value's text as a plain string (a string unescaped, a number / literal as written); false for null, an object or an
@@ -181,15 +189,8 @@ static int write_device(strbuf *sb, struct jv dev, struct jv mod, struct jv base
 	char name[PF_NAME_MAX + 8] = "";
 	struct jit it;
 	struct jv k, x, v;
-	bool has_text = false, has_mib = false;
 	if (!jv_is(dev, '{') || !jv_is(mod, '{')) return fail(why, cap, "omcid's answer holds no device and model") ? 0 : -1;
 	if (x_name(name, sizeof name, dev, based_on, why, cap)) return -1;
-	has_text = jv_get(mod, "mib_text", &v) && jv_is(v, '"');
-	has_mib = jv_get(mod, "mib", &v) && !jv_is_null(v);
-	if (has_mib && !has_text) {
-		snprintf(why, cap, "omcid's answer names the template the profile runs on but does not carry its text");
-		return -1;
-	}
 	sb_puts(sb, "{\"name\":");
 	omng_json_str(sb, name);
 	if (jv_get(dev, "label", &v) && jv_is(v, '"')) {
@@ -378,6 +379,18 @@ int pf_export_write(const struct pf_export_in *in, strbuf *out, char *why, u32 c
 }
 
 /* ------------------------------------------------------------------------------------------------------------ the import */
+/* a model whose MIB was a text (the form of an earlier firmware): it carries the text, or rows that say they stood beside one */
+static bool of_text(struct jv model)
+{
+	static const char BESIDE[] = "\\\"beside_text\\\":true";   /* (in a JSON string: its quotes escaped) */
+	struct jv v;
+	if (jv_get(model, "mib_text", &v) && !jv_is_null(v)) return true;
+	return jv_get(model, "mib_rows_text", &v) && v.n >= sizeof BESIDE && memmem(v.p, v.n, BESIDE, sizeof BESIDE - 1u) != NULL;
+}
+
+/* the members only such a model had */
+static bool text_only(const char *key) { return str_eq(key, "mib_text") || str_eq(key, "router_point") || str_eq(key, "sink_classes"); }
+
 static const char *const TOP_KEYS[] = { "format", "kind", "made_with", "device", "model", "based_on", "changes", "line", "verdict",
 					NULL };
 
@@ -408,8 +421,10 @@ int pf_import_read(const char *text, u32 n, struct pf_imp *imp, strbuf *dev, cha
 			return -1;
 		}
 	}
-	if (!jv_get(doc, "format", &v) || !jv_s64(v, &fmt) || fmt != PROFILE_FORMAT || !get_text(doc, "kind", kind, sizeof kind) ||
-	    !str_eq(kind, "export"))
+	/* (an installed profile of an old model is read too: the first boot after an upgrade renews it, gpon_config_migrate) */
+	bool inst = !jv_get(doc, "kind", &v) && jv_get(doc, "model", &v) && of_text(v);
+	if (!jv_get(doc, "format", &v) || !jv_s64(v, &fmt) || fmt != PROFILE_FORMAT ||
+	    (!inst && (!get_text(doc, "kind", kind, sizeof kind) || !str_eq(kind, "export"))))
 		return fail(why, cap, "the file is not a profile export of this format (format 4, kind export)") ? 0 : -1;
 	if (!jv_get(doc, "device", &imp->device) || !jv_is(imp->device, '{') || !jv_get(doc, "model", &imp->model) ||
 	    !jv_is(imp->model, '{'))
@@ -428,6 +443,7 @@ int pf_import_read(const char *text, u32 n, struct pf_imp *imp, strbuf *dev, cha
 		return -1;
 	}
 	snprintf(imp->name, sizeof imp->name, "%s", name);
+	const bool old = of_text(imp->model);
 	for (u32 part = 0; part < 2u; part++) {
 		jit_start(part ? imp->model : imp->device, &it);
 		while (jit_next(&it, &k, &x)) {
@@ -438,18 +454,20 @@ int pf_import_read(const char *text, u32 n, struct pf_imp *imp, strbuf *dev, cha
 				imp->dropped_texts++;
 				continue;
 			}
-			if (str_eq(key, "mib")) {
-				snprintf(why, cap, "the profile names a template by its file name: an export carries the template itself "
-					 "(mib_text)");
-				return -1;
-			}
+			if (part && old && text_only(key))
+				continue;
 			if (!pf_device_key_ok(key, kn)) {
 				snprintf(why, cap, "the profile has a field this firmware does not know: %s", key);
 				return -1;
 			}
 		}
 	}
-	imp->own_template = jv_get(imp->model, "mib_text", &v) && !jv_is_null(v);
+	if (old) {
+		char b[PF_NAME_MAX + 1] = "";
+		if (!imp->based_on.n || !get_text(imp->based_on, "name", b, sizeof b) || !b[0]) snprintf(b, sizeof b, "%s", name);
+		snprintf(imp->old_base, sizeof imp->old_base, "%s", strncmp(b, "x_", 2) ? b : b + 2);
+		return 0;   /* (pf_import_renew) */
+	}
 	/* library format 4: the entry (its model named by the profile's name) and the model (its id that name) */
 	sb_puts(dev, "{\"format\":4,\"device\":{\"name\":");
 	omng_json_str(dev, imp->name);
@@ -495,6 +513,152 @@ int pf_import_read(const char *text, u32 n, struct pf_imp *imp, strbuf *dev, cha
 	return 0;
 }
 
+/* the members of an old model that describe its entity list, or the layouts and modes it was written in: today's model has its own */
+static bool of_entities(const char *key)
+{
+	static const char *const K[] = { "mib_rows_text", "rows_in_force", "oem_tables", "modes", "identify", "mib_not_known", "classes",
+					 "known_classes", NULL };
+	for (u32 i = 0; K[i]; i++)
+		if (str_eq(key, K[i])) return true;
+	return text_only(key);
+}
+
+bool pf_library_model(struct jv library, const char *name, struct jv *entry, struct jv *model)
+{
+	static const char *const LIST[] = { "devices", "models" };
+	char id[64], want[64];
+	snprintf(want, sizeof want, "%s", name);
+	for (u32 k = 0; k < 2u; k++) {
+		struct jv list, x;
+		struct jit it;
+		bool hit = false;
+		if (!jv_get(library, LIST[k], &list) || !jv_is(list, '[') || !jit_start(list, &it)) return false;
+		while (!hit && jit_next(&it, NULL, &x))
+			hit = get_text(x, k ? "id" : "name", id, sizeof id) && str_eq(id, want);
+		if (!hit) return false;
+		*(k ? model : entry) = x;
+		if (!k && !get_text(x, "model", want, sizeof want)) return false;
+	}
+	return true;
+}
+
+/* a behaviour word of the vocabulary (an old profile may state one that is gone) */
+static bool behaviour_known(struct jv w)
+{
+	for (u32 i = 0; i < PP_BEH_N; i++)
+		if (key_eq(w, PROFILE_POLICY[PP_BEH0 + i].name)) return true;
+	return false;
+}
+
+/* the member `key`, an object in both: the shipped one's members, each the profile's where it states it; the behaviours the
+ * known words of either */
+static void merge_object(strbuf *sb, struct jv base, struct jv own)
+{
+	struct jit it;
+	struct jv k, x, o;
+	bool first = true;
+	sb_putc(sb, '{');
+	for (u32 pass = 0; pass < 2u; pass++) {
+		if (!jit_start(pass ? own : base, &it)) continue;
+		while (jit_next(&it, &k, &x)) {
+			char key[64] = "";
+			(void)jv_str(k, key, sizeof key);
+			bool both = member_of(pass ? base : own, key, &o);
+			if (pf_is_text_key(key, (u32)strlen(key)) || (pass && both)) continue;
+			sb_puts(sb, first ? "" : ",");
+			first = false;
+			omng_json_key(sb, key);
+			if (str_eq(key, "behaviours")) {
+				struct jv w, y;
+				bool f2 = true;
+				sb_putc(sb, '[');
+				for (u32 s = 0; s < 2u; s++) {
+					struct jv list = s ? o : x;
+					struct jit i2;
+					if ((s && !both) || !jit_start(list, &i2)) continue;
+					while (jit_next(&i2, NULL, &w)) {
+						bool seen = false;
+						struct jit i3;
+						if (s && jit_start(x, &i3))
+							while (jit_next(&i3, NULL, &y)) seen = seen || (y.n == w.n && !memcmp(y.p, w.p, w.n));
+						if (seen || !behaviour_known(w)) continue;
+						sb_puts(sb, f2 ? "" : ",");
+						f2 = false;
+						jv_put(sb, w);
+					}
+				}
+				sb_putc(sb, ']');
+			} else {
+				copy_value(sb, both ? o : x, 0, NULL);
+			}
+		}
+	}
+	sb_putc(sb, '}');
+}
+
+/* base's members, each the profile's where it states it (an object in both merged), then the rest of the profile's */
+static void merge_members(strbuf *sb, struct jv base, struct jv own, bool model)
+{
+	struct jit it;
+	struct jv k, x, o;
+	for (u32 pass = 0; pass < 2u; pass++) {
+		jit_start(pass ? own : base, &it);
+		while (jit_next(&it, &k, &x)) {
+			char key[64] = "";
+			(void)jv_str(k, key, sizeof key);
+			u32 kn = (u32)strlen(key);
+			bool both = member_of(pass ? base : own, key, &o) && !(model && of_entities(key));
+			if (pf_is_text_key(key, kn) || str_eq(key, "name") || str_eq(key, "evidence") || str_eq(key, "model") || str_eq(key, "id") ||
+			    !pf_device_key_ok(key, kn) || (pass && (both || (model && of_entities(key)))))
+				continue;
+			sb_putc(sb, ',');
+			omng_json_key(sb, key);
+			if (both && jv_is(x, '{') && jv_is(o, '{')) merge_object(sb, x, o);
+			else copy_value(sb, both ? o : x, 0, NULL);
+		}
+	}
+}
+
+int pf_import_renew(const struct pf_imp *imp, struct jv library, const char *rows, strbuf *dev, char *why, u32 cap)
+{
+	struct jv entry, model;
+	if (!pf_library_model(library, imp->old_base, &entry, &model)) {
+		snprintf(why, cap, "the profile was made for the model \"%s\" of an earlier firmware, which this one no longer has: it cannot be "
+			 "taken over", imp->old_base);
+		return -1;
+	}
+	sb_puts(dev, "{\"format\":4,\"device\":{\"name\":");
+	omng_json_str(dev, imp->name);
+	merge_members(dev, entry, imp->device, false);
+	sb_puts(dev, ",\"model\":");
+	omng_json_str(dev, imp->name);
+	sb_puts(dev, ",\"evidence\":\"provisional\"},\"model\":{\"id\":");
+	omng_json_str(dev, imp->name);
+	merge_members(dev, model, imp->model, true);
+	if (rows) {
+		/* (which of its rows apply: every one, as for any model the owner names) */
+		static const char *const EV[] = { "\"evidence\":\"model\"", "\"evidence\":\"provisional\"" };
+		bool first = true;
+		sb_puts(dev, ",\"mib_rows_text\":");
+		omng_json_str(dev, rows);
+		sb_puts(dev, ",\"rows_in_force\":[");
+		for (u32 i = 0; i < 2u; i++)
+			if (strstr(rows, EV[i])) {
+				sb_puts(dev, first ? i ? "\"provisional\"" : "\"model\"" : ",\"provisional\"");
+				first = false;
+			}
+		sb_putc(dev, ']');
+	}
+	sb_puts(dev, "},\"based_on\":{\"name\":");
+	omng_json_str(dev, imp->old_base);
+	sb_puts(dev, "}}\n");
+	if (!sb_ok(dev) || dev->len > PF_DEVICE_MAX) {
+		snprintf(why, cap, "the profile's device is larger than a local profile may be (%u KiB)", PF_DEVICE_MAX / 1024u);
+		return -1;
+	}
+	return 0;
+}
+
 /* ------------------------------------------------------------------------------------------------------------ the plan */
 /* a member's text of a JSON object x into out ("" = absent or no text) */
 static void member_text(struct jv x, const char *key, char *out, u32 cap)
@@ -520,6 +684,8 @@ int pf_plan(const struct pf_imp *imp, struct jv ans, strbuf *out, char *why, u32
 	put_str_or_null(out, label[0] ? label : NULL);
 	sb_puts(out, ",\"base\":");
 	put_str_or_null(out, base[0] ? base : NULL);
+	sb_puts(out, ",\"note\":");
+	put_str_or_null(out, imp->old_base[0] ? PF_RENEWED : NULL);
 	sb_puts(out, ",\"grade\":\"provisional\",\"checks\":[");
 	/* checks[]: THE validator's verdict on each owner's setting the resolve read (owner.json's rows) */
 	if (jit_start(chs, &it))

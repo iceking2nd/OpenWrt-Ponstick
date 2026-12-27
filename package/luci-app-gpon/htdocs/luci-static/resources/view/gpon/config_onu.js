@@ -675,6 +675,11 @@ return view.extend({
 		 * are on the page). Without library.json the chooser offers Automatic, the generic ONT and the names of the option's key form */
 		const keyNames = String((data[6] && data[6]['gpon.onu.persona']) || '').replace(/^enum:/, '').split('|')
 			.filter(function(n) { return n && n !== 'auto' && n !== 'generic'; });
+		/* a setting that still holds the name an earlier release gave the model: the module says the present one (persona.base.option) */
+		const presentName = function(v) {
+			return (v && !/^u_/.test(v) && keyNames.length && keyNames.indexOf(v) < 0 && persBase.option && !persBase.option.rejected &&
+				persBase.option.value) ? String(persBase.option.value) : v;
+		};
 		const genText = persFam.maker ? _('A generic %s ONT', 'the serial number\'s maker').format(String(persFam.maker))
 			: _('A generic ONT of the serial number\'s maker');
 		/* the closed state: the saved choice's name, and one quiet line — the model Automatic picks, how well the module knows it (its mark and source), a trial, or a name
@@ -713,7 +718,7 @@ return view.extend({
 		let ovAsk = 0;
 		const drawOverrides = function(sid, val) {
 			const seq = ++ovAsk;
-			const saved = String(uci.get('gpon', sid, 'persona') || '');
+			const saved = String(presentName(uci.get('gpon', sid, 'persona')) || '');
 			if (String(val || '') === saved) {
 				ppt.content(ovBox, gpon.overridesNote({ persona: pers, link: expert }) || []);
 				return;
@@ -743,6 +748,7 @@ return view.extend({
 		o = s.taboption('ident', form.Value, 'persona', _('Emulated ONT Model'),
 			_('Automatic selects a matching preset from Vendor ID and Equipment ID.'));
 		o.rmempty = true;
+		o.load = function(sid) { return presentName(uci.get('gpon', sid, 'persona')); };
 		o.validate = gpon.vKey('gpon.onu.persona');
 		o.renderWidget = function(sid, option_index, cfgvalue) {
 			const hf = new ui.Hiddenfield((cfgvalue == null) ? '' : String(cfgvalue), { id: this.cbid(sid) });

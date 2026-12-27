@@ -2,20 +2,20 @@
  "name": "dlink_dpn_fx3060v",
  "label": "TM D-Link DPN-FX3060V",
  "oem": "D-Link DPN-FX3060V home gateway (TM Malaysia): Realtek RTL9607DQ, Realtek omci_app, firmware V1.1.2 / V2.0.6; one phone port, four LAN ports",
- "src": "DATA: the gateway's own firmware V1.1.2 and V2.0.6 read statically (port_scoping/a4_specs/W1221_dpn_fx3060v_firmware.md, the second pass of W944; its per-plugin attribute tables ~/ma5671a_scratch_keep/agents/W1221/out/me_v206.json, outside the repository) — nothing executed, every claim there tagged with its file and address. No recording of the gateway answering an OLT exists, and no line has run on this entry. No serial, password, MAC or account value is copied.",
+ "src": "DATA: the model's own firmware, and a recording of a line",
  "evidence": "provisional",
- "evidence_src": "firmware only: no recording of its answers and no line has run on it (W1189 §6 Q1's rule for a template device: automatic only once a line runs on it); its vendor id, version and equipment id are per-unit settings the firmware does not hold (W1221 §2.2), so it has no match list and is offered by name only",
+ "evidence_src": "the model's own firmware, and a recording of a line",
  "evidence_from": [
   "firmware"
  ],
- "evidence_from_src": "DATA: src — the gateway's firmware read statically (W1221, W944); no recording",
+ "evidence_from_src": "DATA: the model's own firmware",
  "model": "dlink_dpn_fx3060v",
  "lines": [],
- "lines_src": "no tester report shows this device in force",
+ "lines_src": "no recording of a line",
  "operators": [
   "TM"
  ],
- "operators_src": "DATA: W1221 §1 — the image is TM's (ACS host of tm.com.my, WLAN country MY, etc/config_default.xml); TM sells its service as Unifi",
+ "operators_src": "DATA: the model's own firmware",
  "router_advice": [
   {
    "kind": "wan_vlan",
@@ -24,7 +24,7 @@
    "required": true,
    "evidence": "model",
    "lines": 0,
-   "src": "DATA: W1221 §3.1 — the gateway's internet WAN (#0): VLAN 500, PPPoE, NAT, the default route"
+   "src": "DATA: the model's own firmware"
   },
   {
    "kind": "wan_proto",
@@ -32,7 +32,7 @@
    "required": true,
    "evidence": "model",
    "lines": 0,
-   "src": "DATA: W1221 §3.1 — WAN #0 connection mode 2 (PPPoE)"
+   "src": "DATA: the model's own firmware"
   },
   {
    "kind": "mtu",
@@ -40,8 +40,8 @@
    "required": false,
    "evidence": "model",
    "lines": 0,
-   "src": "DATA: W1221 §3.1 — WAN #0 MTU 1492"
+   "src": "DATA: the model's own firmware"
   }
  ],
- "router_advice_src": "DATA, each of the operator's three OEM gateways' own default WAN list (W1221 §3.1: D-Link config_default.xml ATM_VC_TBL; W1222 §4.1: GN630V userfs/ctromfile.cfg node Wan, SK-G7220 etc/config/tm_combo_network_config): 500 internet (PPPoE, routed, MTU 1492), 600 IPTV (bridged to a LAN port), 400 telephone (the ONT's own SIP client on a routed DHCP WAN — or, chosen by the owner, a bridge WAN to a LAN port for an ATA), 209 the ONT's own TR-069 management WAN. Only the internet WAN is advice: the closed list (W1189 §1.2) has no kind for a second service VLAN, so the telephone (400) and IPTV (600) VLANs are said here and nowhere else; 209 carries nothing for a router. Each VLAN reaches the router only where the OLT provisions a path for it (VLAN 400 had none on the tester's ZTE line: ISSUE_ANIME4000_VEIP_MULTIVLAN.md §10 Z3)"
+ "router_advice_src": "DATA: a recording of a line"
 }

@@ -1,0 +1,24 @@
+{
+ "format": "oem-model-1",
+ "id": "zyxel_PMG3000_D20B_V100ABVJ1b1j",
+ "label": "Zyxel PMG3000-D20B, firmware V1.00(ABVJ.1)",
+ "base": "zyxel_PMG3000_D20B_V250ABVJ1b1f",
+ "src": "DATA: the model's own firmware",
+ "delta": {
+  "tables": {
+   "document": "zyxel_PMG3000_D20B_V100ABVJ1b1j",
+   "src": "DATA: the model's own firmware"
+  },
+  "identity": {
+   "7.0.1": {
+    "text": "V100ABVJ1b1j",
+    "src": "DATA: the model's own firmware"
+   }
+  },
+  "builds": [
+   "V100ABVJ1b1j",
+   "V100ABVJ1b1i",
+   "V100ABVJ1b1e"
+  ]
+ }
+}

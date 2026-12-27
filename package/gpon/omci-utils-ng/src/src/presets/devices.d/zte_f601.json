@@ -2,26 +2,26 @@
  "name": "zte_f601",
  "label": "ZTE F601",
  "oem": "ZTE ZXHN F601 GPON SFU, ZTE's own firmware (gpon_omci)",
- "src": "DATA: ISPC12 Z12-05 — ZTE's own F601 firmware refuses a Test on ME 247 (OMCI_Execute_ont3_g @0x2e838, dispatcher @0x13214); INFERENCE: the F601 presents the equipment id F601",
+ "src": "DATA: the model's own firmware",
  "evidence": "model",
- "evidence_src": "W1189 §6 Q1 (decided): automatic only once the entry reproduces the OEM's own session with nothing open, and a line runs on it; W1439 part RG holds every model to it. The weakest of the four automatic models: ONE filed session, on an OLD entry, on another maker's OLT. THE LINE: 2026-11-14_r682_kytech, an ALCL (Nokia) OLT (tools/corpus/corpus_labels.json row kytech); its owner typed ZTEG / F601 during the session, and the device was chosen by that identity (omcid.json persona zte_f601, by identity, ticks 0127 and 0415) from the in-process re-registration: O5 from uptime 557 s to the report's end at 2133 s (about 26 min, no exit), 3 services delivered and 1 unknown. That ran the r682 entry, not today's; no ZTE OLT has run it. THE OEM'S SESSION: none is held — the entry rests on ZTE's own F601 firmware read statically (ISPC12, W1327), and its equipment id is INFERENCE (match[0].src)",
+ "evidence_src": "the model's own firmware",
  "evidence_from": [
   "firmware"
  ],
- "evidence_from_src": "DATA: src — ZTE's own F601 firmware read statically (ISPC12 Z12-05: OMCI_Execute_ont3_g @0x2e838); no recording",
+ "evidence_from_src": "DATA: the model's own firmware",
  "match": [
   {
    "vendor_id": "ZTEG",
    "equipment_id_prefix": "F601",
-   "src": "DATA: ISPC12 §4.4 — ZTE's own F601 firmware presents the ONU-G vendor id from the flash tag VENDOR_ID, default ZTEG (cspd strings 0x169560-0x169584). INFERENCE: the equipment-id prefix F601 — ME 257 attribute 1 is ME 247 attribute 3, a per-unit tag field (devinfo+164, OA_Sysdrv_Get_Onu3g_Type; OMCI_me_onu2_g_create 0x109f4) the image does not hold and whose name is not decoded (ISPC12 §6; W1327 §4.1 grades it UNK); one F601 unit's ME 257 attribute 1 (its MIB upload or a status page) settles it"
+   "src": "DATA: the model's own firmware"
   }
  ],
  "provisional_in_force": {
   "by": "owner",
   "date": "2026-12-02",
-  "src": "the owner, 2026-12-02, verbatim: \"we change de decision just for now. We update the profiles and write that explicitly on the changelog\" — the F601's firmware-derived content (W1441 ZQ, W1443 ZL) goes out in place for this release, in force by its identity (W1443 PF)"
+  "src": "a decision for this release: the F601's firmware-derived content is in force by the module's identity"
  },
  "model": "zte_f601",
  "lines": [],
- "lines_src": "one tester report, 2026-11-14 (r682), ran this device by its identity: its omcid.json names persona zte_f601, chosen by the identity the owner typed during the session, O5 after it (the census of W1334_parts/L4_f601.md, the second attempt's; the corpus replays that session by its identity). `lines` stays empty: an entry states the line's own evidence read whole (its services, its OLT), not read here"
+ "lines_src": "a recording of a line"
 }

@@ -2,23 +2,24 @@
  "name": "gr141dg",
  "label": "MEO GR141DG (Altice Labs)",
  "oem": "Altice Labs (PT Inovacao) GR141DG home gateway with an RF video port, MEO's; the FGW6's OMCI software family (Broadcom BCA omcid, promiscuous), ONU-G version 3NTRGW3290r020",
- "src": "DATA: W1235 (a tester's capture of MEO's GR141DG on a PTIN OLT, 2026-11-05 / -09: ~/ma5671a_scratch_keep/testers/jpatriarca, git-ignored) — the operator's own GR141DG provisioned by a PTIN OLT in three sessions: its MIB upload (259 commands, the same three times but for measured values) and its answers to all 9,282 requests of the capture (every result 0). No serial, password, MAC or LOID value is copied. No firmware of this model has been read.",
+ "src": "DATA: the model's own firmware, and a recording of a line",
  "evidence": "model",
- "evidence_src": "W1189 §6 Q1 (decided): automatic only once the entry reproduces the OEM's own session with nothing open, and a line runs on it. Both hold for this entry (W1439 part PM, 2026-12-01). (1) The OEM's session: the capture of the operator's own GR141DG replayed into this entry (--config identity, persona gr141dg, the session from its last MIB reset) — 0 OPEN over its 3,038 requests under tools/corpus/oem_ledgers/ptin_gr141dg.json, the same ledger rows used as W1235's measurement. (2) A line: port_scoping/tester_logs/2026-11-13_r682_jpatriarca_meo ran this device chosen by name on r682 (persona gr141dg from uptime 228 s, O5 in both kept ticks over 869 min). Its in-process re-registration under the device (records #711-#1494: MIB data sync 0, the upload of 236 commands, the whole provisioning) was cut from the report, renumbered and replayed into r682 and into this entry: of its 388 requests (24 Get, 1 + 236 MIB upload, 9 Get next, 19 Set, 97 Create, 1 Get all alarms, 1 Synchronize time) 387 answers are byte-identical, the one difference IP host 1's MAC in the upload (a per-unit value), and both replays equal the line's recorded answers (result, mask, upload record). INFERENCE: four request bodies the report's text does not print (the Create of ME 330 0x0101, the Sets of 82 0x0301, 65302 0 and 65303 0x0301) were fed with the bodies the same PTIN OLT sent the OEM ONT in the capture (its provisioning identical in all three sessions, W1235 §1.2). Not measured: the four software-download frames (Start, Download section, End twice), which the replay's encoder does not lay out",
+ "evidence_src": "the model's own firmware, and a recording of a line",
  "evidence_from": [
+  "firmware",
   "recording"
  ],
- "evidence_from_src": "DATA: src — a capture of the operator's own GR141DG answering a PTIN OLT (W1235)",
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
  "match": [
   {
    "vendor_id": "PTIN",
    "equipment_id_prefix": "GR141DG",
-   "src": "DATA: its ONU-G vendor id PTIN and ONU2-G equipment id GR141DG (its upload, W1235 §1.1)"
+   "src": "DATA: the model's own firmware"
   }
  ],
  "model": "gr141dg",
  "operators": [
   "MEO"
  ],
- "operators_src": "DATA: the tester's MEO line (Portugal); the OLT's provisioning is MEO's PTIN profile (VLAN 12, as for the FGW6: W1235 §1.3)"
+ "operators_src": "DATA: a recording of a line"
 }

@@ -1,48 +1,56 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""ident_cells.py — THE IDENTITY CELLS of the persona library's source (W1334 step 1; W1333 §4.1): every value of the stock
-ONT's identity is stated ONCE, at the place the OLT reads it — a managed-entity COORDINATE — and in one of three states. PURE:
-a table and two functions; lib_dist.py (the compiler), gen_labels.py (the label devices' writer) and test_library.py (the
-checks) all read this one module.
+"""ident_cells.py — the identity cells of the persona library's source: every value of a stock ONT's identity is stated ONCE,
+at the place the OLT reads it — a managed-entity COORDINATE — and in one of three states. PURE: a table and two functions; the
+library compiler (lib_dist.py), the label devices' writer and the library's checks all read this one module.
 
 A COORDINATE is CLASS.ATTRIBUTE for a class with one instance (256.1) and CLASS.INSTANCE.ATTRIBUTE otherwise (7.0.1). The
-coordinates the library takes today (COORDS below; a coordinate outside it is refused — the cell loop in C, W1334 step 5 / 6,
-opens the rest):
+coordinates the library takes (COORDS below; a coordinate outside it is refused, by the compiler and by the unit's loader):
   256.1  ONU-G vendor id (4 bytes, text)          256.2  ONU-G version (14, text)        256.4  ONU-G traffic management option
   257.1  ONU2-G equipment id (20, text)           257.2  ONU2-G OMCC version             257.3  ONU2-G vendor product code
   7.I.1  software image I's version (14 bytes)    7.I.2 / 7.I.3 / 7.I.4  is committed / is active / is valid (0 | 1), I = 0 | 1
-  7.I.5  software image I's product code (25)     7.I.6  software image I's image hash (16) — W1342 (W1334 step 2): G.988's two
+  7.I.5  software image I's product code (25)     7.I.6  software image I's image hash (16) — G.988's two
          attributes omcid's ME 7 lacks, which a model's ME 7 presents (the class appended: a derived class)
 
-A CELL is one object in ONE of three states (W1327 S4), plus the texts `src` / `note` (read by people):
+A CELL is one object in ONE of three states, plus the texts `src` / `note` (read by people):
   a VALUE     {"text": "ALCL"}   printable ASCII, no blank at either end, at most the attribute's width: presented padded to the
                                  width with the padding in force (the model's `ident_pad`, the owner's option over it)
               {"hex": "5631…"}   the attribute's exact bytes (7.I.1, 7.I.5, 7.I.6 only: a value that is not text, or whose
                                  padding is part of the evidence — a recording's)
               {"v": 160}         a number (257.2, 256.4, 257.3, the three flags)
+              + "typed": "CC4.A\\0\\0"  beside a text or hex value of 256.1 / 256.2 / 257.1 / 7.I.1 (no picture's version):
+                                 the text as its option holds it (\\0 a zero byte, \\xHH any byte), decoding to the value's bytes
+                                 exactly — the text every rule reads in place of the bytes' own (an export writes it where the
+                                 two differ: the padding written out); without it the bytes' text is read
+              + "behind": "000000…"  beside 257.1's text alone: the bytes the ONT sends after the text, in hex, where they are not
+                                 padding; they go out behind the same text whoever states it, the model or the owner
   PER UNIT    {"per_unit": "what a unit holds, and where to read it"}      the OEM value differs per unit: nothing is presented
                                  from the model (the owner's own value, else the module's)
+              + "vendor_code": "ZYWN"  beside 256.1's per_unit alone: the ONT's own program takes its vendor id from the first
+                                 four letters of the GPON serial, and so does the module (the serial in force); the text is
+                                 the code its original units carry, for finding the model — never sent
   NOT KNOWN   {"not_known": "what would settle it"}                        no evidence yet: nothing is presented from the model
-  PER MODE (W1444 TM; 256.4 alone): `modes` {MODE: {"v": N}} beside the cell's state — what the OLT reads in that mode of the
+  PER MODE    (256.4 alone) `modes` {MODE: {"v": N}} beside the cell's state: what the OLT reads in that mode of the
                                  model (its modes: the table document's or its own); a mode it does not name reads as the cell
                                  (e.g. the Huawei firmwares force 256.4 to 0 under a third-party OLT, and leave it run-time under
                                  their own: {"not_known": …, "modes": {"third_party": {"v": 0}}}). The module RUNS its own option
-                                 whatever is presented (OMCID-FIX(tm mode own))
-  A VALUE held on INFERENCE says so (W1334 §5.1 C5, W1343 S5): `inferred` — plain words, what the value is inferred from and
+                                 whatever is presented
+  A VALUE held on INFERENCE says so: `inferred` — plain words, what the value is inferred from and
   what would settle it (the owner will read them: no reference, the reference goes in `src`). Refused on a per-unit / not-known
-  cell and when empty; compile_cells() keeps it: the cell carries it to the unit (W1334 §5.5)
+  cell and when empty; compile_cells() keeps it: the cell carries it to the unit
 
-WHAT THE CELLS COMPILE TO (compile_cells(): a MODEL's `cells` in library format 4 — the file the unit reads,
-src/omcid/omcid_library.c cells_of — W1334 §5.5: the cells ARE the carrier, no member repeats one): every cell of the
+WHAT THE CELLS COMPILE TO (compile_cells(): a MODEL's `cells` in library format 4 — the file the unit reads, whose loader,
+src/omcid/omcid_library.c cells_of, takes the cells as the identity's one carrier, no member repeating one): every cell of the
 section by its coordinate, in COORDS' order, its state and words as written (`inferred` included: the unit shows it) and its
 `src`; `note` stays in the source. The C loader holds each as a struct omcid_cell (its exact bytes: a text NUL-padded to the
 width). With all three flags of BOTH images values the images are an ME 7 PICTURE (omcid_me_swimage.c presents it); with
-none, the module's identity rule gives the flags (image 0 committed + active + valid, image 1 valid — OMCID-FIX(identity
-active image)) and a version is the text the option gpon.onu.omcid_version takes, presented with the padding in force (the
+none, the module's identity rule gives the flags (image 0 committed + active + valid, image 1 valid)
+and a version is the text the option gpon.onu.omcid_version takes, presented with the padding in force (the
 model's `ident_pad`, the owner's option over it). 7.I.5 / 7.I.6 ride on the image's version: its 7.I.1 must be a value.
 REFUSED (Bad): a coordinate outside COORDS, a cell in no or in two states, a value of the wrong kind or width, flags stated for
 one image only or for some of the three, a picture whose two versions are not both values.
-THE CELLS' FIELDS OF A GENERATED LINE (W1334 §5.3; cell_field()): the library compiler writes a model's rows as template lines
+
+THE CELLS' FIELDS OF A GENERATED LINE (cell_field()): the library compiler writes a model's rows as template lines
 (lib_dist.py); at every coordinate such a line holds the FILLER below, and in ONU-G's 4th field TM_RUN — a row states nothing
 at a coordinate (mib_rows.py, beside this file, refuses it), so a cell has one carrier.
 
@@ -67,26 +75,15 @@ for _i in (0, 1):
         COORDS['7.%d.%d' % (_i, _a)] = ('flag', None, 'software image %d %s' % (_i, _w))
     COORDS['7.%d.5' % _i] = ('bytes', 25, 'software image %d product code' % _i)
     COORDS['7.%d.6' % _i] = ('bytes', 16, 'software image %d image hash' % _i)
-SW_CELLS = {5: 'product_code', 6: 'image_hash'}   # W1342: 7.I.5 / 7.I.6 -> the image's sw_images entry member
+SW_CELLS = {5: 'product_code', 6: 'image_hash'}
 STATES = ('text', 'hex', 'v', 'per_unit', 'not_known')
 TEXTS = ('src', 'note')
-# the coordinates every MODEL document states, in one of the three states (W1327 S4: an absence is never ambiguous)
 CORE = ('256.1', '256.2', '256.4', '257.1', '257.2', '7.0.1', '7.0.2', '7.0.3', '7.0.4', '7.1.1', '7.1.2', '7.1.3', '7.1.4')
 LABEL = {'256.1': 'vendor_id', '257.1': 'equipment_id', '256.2': 'ont_version'}
 NUM = {'257.2': ('omcc', 0, 255), '256.4': ('tm_option', 0, 2), '257.3': ('product_code', 0, 65535)}
 FLAGS = ('committed', 'active', 'valid')
-# THE MIB FILLER (W1334 §5.5): a MIB text repeats NO identity. The five identity fields of its `256 0` / `257 0` lines hold
-# the filler — vendor id, version and equipment id NUL-filled (as a per-unit cell's field already was), OMCC version and vendor
-# product code 0 — and the cell loop lays every cell in force over ME 256 / 257 / 7 of the MIB, whichever text built it
-# (omcid_config.c ident_resolve, omcid_me_equip.c): a model's cell is the identity's one carrier. ONU-G's 4th field is NOT
-# identity: the traffic management option the MODULE RUNS, latched by the ONU-G init (omcid_me_equip.c omcid_onu_g_init,
-# OMCID-FIX(tm mode own)); cell 256.4 is what the OLT reads. Every text holds TM_RUN there (test_library.py refuses another)
 FILLER = {'256.1': b'\0' * 4, '256.2': b'\0' * 14, '257.1': b'\0' * 20, '257.2': 0, '257.3': 0}
 TM_RUN = 2
-# the filler as the template loader's line spells it, by (class, field index): vendor id, version; equipment id, OMCC
-# version, vendor product code
-FILLER_TEXT = {('256', 2): '\\0' * 4, ('256', 3): '\\0' * 14, ('257', 2): '\\0' * 20, ('257', 3): '0x00', ('257', 4): '0x0000'}
-_FIELD = re.compile(r'"[^"]*"|[^ \t]+')
 
 
 def coord_of(cls, inst, attr):
@@ -98,7 +95,7 @@ def coord_of(cls, inst, attr):
 
 
 def cell_field(cls, inst, attr, size):
-    """W1334 §5.3 THE CELLS' FIELDS — what a GENERATED line of the library compiler (lib_dist.py, a model's rows) holds at
+    """
     attribute ATTR of instance INST of class CLS, as `size` bytes: at a cell coordinate the FILLER (the identity's texts NUL,
     its numbers 0, a software image's attributes zero — the cell loop lays the cell in force over it), at ONU-G's 4th field
     TM_RUN (the option the module runs, never a decode's value); None elsewhere (the row's bytes)"""
@@ -119,15 +116,17 @@ def state(cell):
     """value | per_unit | not_known — Bad on a cell in no or in several states"""
     if not isinstance(cell, dict):
         raise Bad('a cell is an object')
-    extra = sorted(set(cell) - set(STATES) - set(TEXTS) - {'inferred', 'modes'})
+    extra = sorted(set(cell) - set(STATES) - set(TEXTS) - {'inferred', 'typed', 'behind', 'modes', 'vendor_code'})
     if extra:
         raise Bad('unknown member %s' % ', '.join(extra))
     got = [k for k in STATES if k in cell]
     if len(got) != 1:
         raise Bad('one state of %s (it has %s)' % (' | '.join(STATES), ', '.join(got) or 'none'))
     if 'inferred' in cell and (got[0] in ('per_unit', 'not_known') or not isinstance(cell['inferred'], str)
-                               or not cell['inferred'].strip()):   # mutant:inferred_on_any_cell
+                               or not cell['inferred'].strip()):
         raise Bad('inferred says in words what a VALUE is inferred from (never on a per-unit / not-known cell, never empty)')
+    if 'typed' in cell and got[0] in ('per_unit', 'not_known', 'v'):
+        raise Bad('typed is the text of a value (never on a number, a per-unit or a not-known cell)')
     if got[0] in ('per_unit', 'not_known'):
         if not isinstance(cell[got[0]], str) or not cell[got[0]].strip():
             raise Bad('%s says in words what a unit holds / what would settle it' % got[0])
@@ -145,7 +144,7 @@ def value(coord, cell):
         st = state(cell)
     except Bad as e:
         raise Bad('%s: %s' % (coord, e))
-    if isinstance(cell, dict) and 'modes' in cell:   # (W1444 TM: what the OLT reads per mode — 256.4 alone)
+    if isinstance(cell, dict) and 'modes' in cell:
         pm = cell['modes']
         if coord != '256.4':
             raise Bad('%s: modes — a per-mode value is 256.4\'s alone (the traffic management option)' % coord)
@@ -153,8 +152,15 @@ def value(coord, cell):
                 isinstance(k, str) and isinstance(v, dict) and set(v) == {'v'} and isinstance(v['v'], int) and
                 not isinstance(v['v'], bool) and NUM[coord][1] <= v['v'] <= NUM[coord][2] for k, v in pm.items()):
             raise Bad('%s: modes is {MODE: {"v": 0-2}} for 1-8 of the model\'s modes' % coord)
+    if 'vendor_code' in cell and not (coord == '256.1' and st == 'per_unit' and isinstance(cell['vendor_code'], str) and
+                                        re.fullmatch(r'[A-Z]{4}', cell['vendor_code'])):
+        raise Bad('%s: vendor_code is four capital letters beside 256.1\'s per_unit' % coord)
+    if 'behind' in cell and 'text' not in cell:
+        raise Bad('%s: behind stands beside a text' % coord)
     if st != 'value':
         return None
+    if 'typed' in cell and kind != 'text' and not coord.endswith('.1'):
+        raise Bad('%s: typed — no option\'s text is read there' % coord)
     if kind in ('num', 'flag'):
         lo, hi = (0, 1) if kind == 'flag' else NUM[coord][1:]
         v = cell.get('v')
@@ -165,6 +171,10 @@ def value(coord, cell):
         t = cell['text']
         if not isinstance(t, str) or not TEXT_OK.match(t) or len(t) > width:
             raise Bad('%s: a text of 1-%d printable ASCII characters, no blank at either end' % (coord, width))
+        typed_of(coord, cell, t.encode('ascii').ljust(width, b'\0'), width)
+        if 'behind' in cell and not (coord == '257.1' and isinstance(cell['behind'], str) and
+                                     re.fullmatch(r'(?:[0-9a-f]{2})+', cell['behind']) and len(t) + len(cell['behind']) // 2 <= width):
+            raise Bad('%s: behind is the hex of the bytes after 257.1\'s text, within its 20 bytes' % coord)
         if kind == 'text':
             return t
         return t.encode('ascii').ljust(width, b'\0')
@@ -172,8 +182,45 @@ def value(coord, cell):
         h = cell['hex']
         if not isinstance(h, str) or not re.fullmatch(r'(?:[0-9a-f]{2}){%d}' % width, h):
             raise Bad('%s: %d bytes as lower-case hex' % (coord, width))
+        typed_of(coord, cell, bytes.fromhex(h), width)
         return bytes.fromhex(h)
     raise Bad('%s: its value is %s' % (coord, '{"text"} or {"hex"}' if kind == 'bytes' else '{"text"}'))
+
+
+TYPED_MAX = 80   # (the module's text in force holds at most 80 characters: omcid_profile.h OMCID_PROF_TEXT_MAX)
+
+
+def ident_decode(t):
+    """the bytes the identity grammar's text t stands for (src/common/omng_ident.h: \\0 a zero byte, \\xHH any byte, any
+    other character itself)"""
+    out, i = bytearray(), 0
+    while i < len(t):
+        if t[i] == '\\' and t[i + 1:i + 2] == '0':
+            out.append(0)
+            i += 2
+        elif t[i] == '\\' and t[i + 1:i + 2] == 'x' and re.fullmatch(r'[0-9a-fA-F]{2}', t[i + 2:i + 4]):
+            out.append(int(t[i + 2:i + 4], 16))
+            i += 4
+        else:
+            out.append(ord(t[i]) & 0xff)
+            i += 1
+    return bytes(out)
+
+
+TYPED_OK = re.compile(r"^(?! )(?:[\x20-\x26\x28-\x5b\x5d-\x7e]|\\0|\\x[0-9a-fA-F]{2})+(?<! )$")
+
+
+def typed_of(coord, cell, b, width):
+    """a value's `typed` (if any): a text the option's grammar takes (printable, no blank at either end, no quote, every
+    backslash an escape) of at most TYPED_MAX characters that decodes to b (the value's bytes, `width` of them) — beyond the
+    width only zero bytes"""
+    if 'typed' not in cell:
+        return
+    t = cell['typed']
+    d = ident_decode(t) if isinstance(t, str) and len(t) <= TYPED_MAX and TYPED_OK.match(t) else None
+    if d is None or d[width:].strip(b'\0') or d[:width].ljust(width, b'\0') != b:
+        raise Bad('%s: typed is the value\'s text as its option holds it (\\0, \\xHH), at most %d characters, decoding to '
+                  'the value\'s bytes' % (coord, TYPED_MAX))
 
 
 def compile_cells(identity, where='identity'):
@@ -199,11 +246,9 @@ def compile_cells(identity, where='identity'):
                   '(an ME 7 picture is both instances)' % where)
     if stated[0] and (ver[0] is None or ver[1] is None):
         raise Bad('%s: the flags of both images are stated, so both versions (7.0.1, 7.1.1) must be values' % where)
+    if stated[0] and any('typed' in (identity.get('7.%d.1' % i) or {}) for i in (0, 1)):
+        raise Bad('%s: typed on a picture\'s version (7.I.1): no option\'s text is read there' % where)
     for i in (0, 1):
-        # W1462 FV2 (the coordinator, 2026-12-07; W1462 SW item 2): a PRODUCT CODE also stands beside a version that is the
-        # unit's own (per_unit) — the image in the other bank is the unit's, its product code the model's where the model's
-        # builds all carry one (the G-010G-R: ES_PRO_CODE equal in every build, both banks of a real unit). An image HASH names
-        # one image's bytes: it rides on a version that is a value, never on the unit's own
         own = 'per_unit' in (identity.get('7.%d.1' % i) or {})
         rides = sorted(SW_CELLS[a] for a in SW_CELLS if val.get('7.%d.%d' % (i, a)) is not None and not (a == 5 and own))
         if rides and ver[i] is None:
@@ -221,8 +266,7 @@ def mib_identity(text):
     """what a MIB text's own `256 0 …` / `257 0 …` lines hold at the identity's coordinates — {'256.1': b'…', '256.2': …,
     '257.1': …, '257.2': N, '257.3': N} (the template loader's syntax: blank-separated fields, a quoted field may hold blanks,
     \\0 and \\xNN escapes) — and 'tm': the ONU-G line's 4th field. That field is NOT 256.4: it is the traffic management option
-    the MODULE RUNS (its queues' mode — OMCID-FIX(tm mode own), W1164), latched by the ONU-G init; cell 256.4 is what the OLT
-    reads. A text holds the FILLER at the coordinates (check_filler) and TM_RUN in 'tm' (test_library.py)"""
+    """
     def fields(line):
         out, i, n = [], 0, len(line)
         while i < n:
@@ -270,7 +314,6 @@ def mib_identity(text):
 
 def check_filler(text, where='identity'):
     """[problem] — every identity field of a MIB text's `256 0` / `257 0` lines that holds anything but the FILLER (the cells are
-    the identity's one carrier: the cell loop lays them over the MIB, W1334 §5.5): the coordinate, what the text holds there,
     the filler it must hold. A text field is compared as the loader stores it — zero-filled to its width (a generated line
     writes `\\0` once)"""
     try:
@@ -286,23 +329,6 @@ def check_filler(text, where='identity'):
             bad.append('%s: the MIB text holds %r at %s (%s) where a text holds the filler %r: the model\'s cell %s is the '
                        'one carrier' % (where, line[coord], coord, COORDS[coord][2], want, coord))
     return bad
-
-
-def fill(text):
-    """text with the FILLER in the five identity fields of its `256 0` / `257 0` lines — every other field, blank and line as it
-    is (lib_dist.lift: an exported profile's own text, whatever identity it held, becomes a text of the library)"""
-    out = []
-    for line in text.split('\n'):
-        s = line.lstrip()
-        cls = s.split(' ', 1)[0] if s.startswith(('256 0 ', '257 0 ')) else None
-        if cls:
-            spans = [m.span() for m in _FIELD.finditer(line)]
-            for k in sorted((k for c, k in FILLER_TEXT if c == cls), reverse=True):
-                if k < len(spans):
-                    x, y = spans[k]
-                    line = line[:x] + FILLER_TEXT[(cls, k)] + line[y:]
-        out.append(line)
-    return '\n'.join(out)
 
 
 def selftest():
@@ -333,12 +359,15 @@ def selftest():
     expect('no picture without the flags', lambda: picture(compile_cells(ident)), False)
     expect('image 1\'s version alone', lambda: compile_cells(dict(ident, **{'7.0.1': {'not_known': 'x'}, '7.1.1': {'text': 'V2'}}))[
         '7.1.1'], {'text': 'V2'})
-    expect('W1334 §5.1 C5: a value held on inference keeps its words (the unit shows them)',
+    expect('a value held on inference keeps its words (the unit shows them)',
            lambda: compile_cells(dict(ident, **{'256.1': {'text': 'ALCL', 'inferred': 'a label settles it'}}))['256.1'],
            {'text': 'ALCL', 'inferred': 'a label settles it'})
-    expect('W1462 FV2: a product code stands beside a version that is the unit\'s own (image 1\'s per_unit)',
+    expect('a text typed with its padding written out is kept beside its value',
+           lambda: compile_cells(dict(ident, **{'256.1': {'text': 'ALCL', 'typed': 'AL\\x43L\\0\\0'}}))['256.1'],
+           {'text': 'ALCL', 'typed': 'AL\\x43L\\0\\0'})
+    expect('a product code stands beside a version that is the unit\'s own (image 1\'s per_unit)',
            lambda: compile_cells(dict(ident, **{'7.1.5': {'text': 'CXC 173'}}))['7.1.5'], {'text': 'CXC 173'})
-    expect('W1342: a product code and an image hash ride on their image\'s version',
+    expect('a product code and an image hash ride on their image\'s version',
            lambda: sorted(compile_cells(dict(ident, **{'7.0.5': {'text': 'CXC 173'}, '7.0.6': {'hex': 'ab' * 16}}))),
            sorted(list(ident) + ['7.0.5', '7.0.6']))
     for name, mut in (
@@ -359,24 +388,28 @@ def selftest():
             ('an image hash of the wrong width', {'7.0.6': {'hex': '00' * 15}}),
             ('a product code with no version to ride on', {'7.1.1': {'not_known': 'x'}, '7.1.5': {'text': 'CXC'}}),
             ('an image hash beside a version that is the unit\'s own', {'7.1.6': {'hex': 'ab' * 16}}),
+            ('the serial\'s letters beside a value', {'256.1': {'text': 'ZYWN', 'vendor_code': 'ZYWN'}}),
+            ('the serial\'s letters at another coordinate', {'257.1': {'per_unit': 'the unit\'s flash', 'vendor_code': 'ZYWN'}}),
             ('inferred on a per-unit cell', {'257.1': {'per_unit': 'the unit\'s flash', 'inferred': 'x'}}),
             ('inferred on a not-known cell', {'256.2': {'not_known': 'a label', 'inferred': 'x'}}),
-            ('an empty inferred', {'256.1': {'text': 'ALCL', 'inferred': ' '}})):
+            ('an empty inferred', {'256.1': {'text': 'ALCL', 'inferred': ' '}}),
+            ('a typed text of other bytes', {'256.1': {'text': 'ALCL', 'typed': 'ALCX'}}),
+            ('a typed text with a byte past the width', {'256.1': {'text': 'ALCL', 'typed': 'ALCLX'}}),
+            ('a typed text with a stray backslash', {'256.1': {'text': 'ALCL', 'typed': 'ALCL\\'}}),
+            ('typed on a not-known cell', {'256.2': {'not_known': 'a label', 'typed': 'V1'}}),
+            ('typed on a number', {'257.2': {'v': 160, 'typed': '160'}}),
+            ('typed on a product code', {'7.0.5': {'text': 'CXC', 'typed': 'CXC'}}),
+            ('typed on a picture\'s version', dict(pic, **{'7.1.1': {'hex': '00' * 14, 'typed': '\\0'}}))):
         d = dict(ident)
         d.update(mut)
         expect('refused: ' + name, lambda d=d: compile_cells(d), 'Bad')
-    # W1334 §5.5 THE MIB FILLER: a text holds the filler in its five identity fields, and fill() writes exactly that
     held = '256 0 ALCL 3FE49165BDAA\\0\\0 00000000 2 0 1 0 0\n257 0 G-010G-R\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0 0xa0 0x0154 1 1\n'
-    fl = fill(held)
-    expect('fill(): the filler in the five fields, every other field kept', lambda: fl,
-           '256 0 ' + '\\0' * 4 + ' ' + '\\0' * 14 + ' 00000000 2 0 1 0 0\n257 0 ' + '\\0' * 20 + ' 0x00 0x0000 1 1\n')
+    fl = '256 0 ' + '\\0' * 4 + ' ' + '\\0' * 14 + ' 00000000 2 0 1 0 0\n257 0 ' + '\\0' * 20 + ' 0x00 0x0000 1 1\n'
     expect('a text holding the filler', lambda: check_filler(fl), [])
     expect('a text holding the filler as one NUL a field (the loader zero-fills: a generated line)',
            lambda: check_filler('256 0 \\0 \\0 \\0 0x02\n257 0 \\0 0x00 0x0000\n'), [])
     expect('the text that held the identity: all five refused', lambda: len(check_filler(held)), 5)
     expect('the 4th field of ONU-G read apart (the option the module runs)', lambda: mib_identity(fl)['tm'], TM_RUN)
-    expect('fill() keeps a line it does not own', lambda: fill('7 0 V1\\0 1 1 1\n'), '7 0 V1\\0 1 1 1\n')
-    # W1334 §5.3 THE CELLS' FIELDS: a generated line's fields at the coordinates (lib_dist.py's rows compile)
     expect('a generated line: the vendor id field is the filler', lambda: cell_field(256, 0, 1, 4), b'\0' * 4)
     expect('a generated line: ONU-G\'s 4th field is the option the module runs', lambda: cell_field(256, 0, 4, 1),
            bytes([TM_RUN]))
@@ -393,8 +426,6 @@ def selftest():
         mut = fl.replace(old, new, 1)
         expect('refused: %s in the text (%s)' % (name, 'planted' if mut != fl else 'NOT PLANTED'),
                lambda mut=mut: len(check_filler(mut)) == 1 and mut != fl, True)
-    # the mutant (W1334 §5.1 C5): the guard taken out of a copy of this module — the per-unit cell carrying `inferred` must then
-    # pass, so the refusal case above is what sees it
     src = open(__file__, encoding='utf-8').read()
     guard = "if 'inferred' in cell and (got[0] in " + "('per_unit', 'not_known') or not isinstance(cell['inferred'], str)"
     ns = {'__name__': 'ident_cells_mutant'}

@@ -2089,6 +2089,18 @@ static void id_anchor(void)
 	}
 }
 
+/* may the anchor follow v? A text THE validator refuses (a hand `uci set`; omcid runs without it) is named, never quoted, and
+ * the anchor keeps its last value */
+static bool ver_anchors(const char *key, const char *what, const char *v)
+{
+	char why[160];
+	if (!v[0]) return clear_allowed(what);
+	if (gk_check(key, v, NULL, NULL, NULL, 0) == GK_OK) return true;
+	gk_refused_words(key, why, sizeof why);
+	co_log("%s keeps its last value: %s is refused (%s).", what, key, why);
+	return false;
+}
+
 /*@ TASKS #559 — a LuCI change of ont_version / omcid_version is mirrored into the U-Boot env (nOntVersion /
  * nOmcidVersion), so the boot anchor keeps the user's value on the next FRESH flash instead of reverting to blank.
  * vendor_id / equipment_id reach the env through the EEPROM (co_sfp_i2c_set writes sfp_a2_info) and the serial through
@@ -2103,7 +2115,7 @@ static void id_sync_ver_env(bool ont_ch, bool omcid_ch)
 	u32 k = 0;
 	if (ont_ch) {
 		co_uci_get("gpon.onu.ont_version", ov, sizeof ov);
-		if (!ov[0] && !clear_allowed("ONT version anchor")) ont_ch = false;       /*@ #574 */
+		ont_ch = ver_anchors("gpon.onu.ont_version", "ONT version anchor", ov);
 	}
 	if (ont_ch) {
 		co_log("Anchoring ONT version in the U-Boot environment: %s.", ov[0] ? ov : "(cleared)");
@@ -2111,7 +2123,7 @@ static void id_sync_ver_env(bool ont_ch, bool omcid_ch)
 	}
 	if (omcid_ch) {
 		co_uci_get("gpon.onu.omcid_version", mv, sizeof mv);
-		if (!mv[0] && !clear_allowed("OMCI version anchor")) omcid_ch = false;   /*@ #574 */
+		omcid_ch = ver_anchors("gpon.onu.omcid_version", "OMCI version anchor", mv);
 	}
 	if (omcid_ch) {
 		co_log("Anchoring OMCI version in the U-Boot environment: %s.", mv[0] ? mv : "(cleared)");

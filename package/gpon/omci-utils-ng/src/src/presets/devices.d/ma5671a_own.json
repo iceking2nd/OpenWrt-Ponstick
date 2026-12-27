@@ -2,13 +2,13 @@
  "name": "ma5671a_own",
  "label": "Huawei MA5671A (its own firmware)",
  "oem": "Huawei MA5671A GPON SFP ONT, Huawei's own firmware: the Lantiq OMCI daemon v7.5.1 (compiled Oct 25 2016)",
- "src": "DATA: W1081 §2 — Huawei's official MA5671A firmware (FWA_2026-11-03/huawei_ma5671a_official.json; omcid md5 846f202e, 'OMCI daemon v7.5.1 (compiled on Oct 25 2016)') is STRICT: msg_handle @0x409b7c (MIPS16e) answers an unknown class 4, a NULL action 2, a Set of an invalid, unsupported-optional or non-writable attribute 9 — stock2's line, whose answers ours gives. It has no match list: only gpon.onu.persona chooses it (TASKS #707, the user 2026-11-05: the stick's own serial no longer selects it — an HWTC serial is a Huawei ONT, the huawei stack; no ISP is known to issue the MA5671A itself).",
+ "src": "DATA: the model's own firmware",
  "evidence": "model",
  "evidence_from": [
   "firmware"
  ],
- "evidence_from_src": "DATA: src — Huawei's official MA5671A firmware read statically (W1081 §2: msg_handle @0x409b7c); no recording",
+ "evidence_from_src": "DATA: the model's own firmware",
  "model": "ma5671a_own",
  "lines": [],
- "lines_src": "no tester report through 2026-11-09 shows this device in force (persona.name over every report's omcid.json)"
+ "lines_src": "no recording of a line"
 }

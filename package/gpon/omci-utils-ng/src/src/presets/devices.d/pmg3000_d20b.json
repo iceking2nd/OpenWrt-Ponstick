@@ -1,0 +1,57 @@
+{
+ "name": "pmg3000_d20b",
+ "label": "Zyxel PMG3000-D20B",
+ "oem": "Zyxel PMG3000-D20B GPON SFP ONT, made by T&W (GTO100I / TW2362H, Lantiq FALC ON), T&W's OMCI stack, firmware V2.50(ABVJ.1)",
+ "src": "DATA: the model's own firmware",
+ "evidence": "provisional",
+ "evidence_src": "the model's own firmware alone: chosen by name until a line has run it",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware",
+ "match": [
+  {
+   "equipment_id_prefix": "PMG3000-D20B",
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "model": "zyxel_PMG3000_D20B_V250ABVJ1b1f",
+ "builds": {
+  "default": "V250ABVJ1b1f",
+  "variants": [
+   {
+    "build": "V100ABVJ1b1j",
+    "name": "pmg3000_d20b_v100_1",
+    "label": "Zyxel PMG3000-D20B, firmware V1.00(ABVJ.1)",
+    "oem": "Zyxel PMG3000-D20B GPON SFP ONT, made by T&W (GTO100I / TW2362H, Lantiq FALC ON), T&W's OMCI stack, firmware V1.00(ABVJ.1)",
+    "src": "DATA: the model's own firmware",
+    "evidence": "provisional",
+    "evidence_from": [
+     "firmware"
+    ],
+    "evidence_from_src": "DATA: the model's own firmware",
+    "model": "zyxel_PMG3000_D20B_V100ABVJ1b1j",
+    "lines": [],
+    "lines_src": "no recording of a line"
+   },
+   {
+    "build": "V100ABVJ0b3v",
+    "name": "pmg3000_d20b_v100_0",
+    "label": "Zyxel PMG3000-D20B, firmware V1.00(ABVJ.0)",
+    "oem": "Zyxel PMG3000-D20B GPON SFP ONT, made by T&W (GTO100I / TW2362H, Lantiq FALC ON), T&W's OMCI stack, firmware V1.00(ABVJ.0)",
+    "src": "DATA: the model's own firmware",
+    "evidence": "provisional",
+    "evidence_from": [
+     "firmware"
+    ],
+    "evidence_from_src": "DATA: the model's own firmware",
+    "model": "zyxel_PMG3000_D20B_V100ABVJ0b3v",
+    "lines": [],
+    "lines_src": "no recording of a line"
+   }
+  ]
+ },
+ "builds_src": "the eight releases are three shapes: V2.50 b1b, b1d, b1f; V1.00(ABVJ.1) b1e, b1i, b1j (the control block of 334 and 425 is no part of a Create); V1.00(ABVJ.0) b3s, b3v (that, and ME 65529). Within a shape only the version text differs, for a unit of product code e:20000 (five units); the codes e:20001 and e:20007 (no unit seen) read 256 GEM ports at 257.9, but on b1i and b1j",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

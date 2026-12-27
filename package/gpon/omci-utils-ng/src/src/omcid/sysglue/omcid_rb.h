@@ -57,7 +57,6 @@ enum {
 	OMCID_API_PROFILE_EXPORT,            /* the applied profile as an export (omcid_profile.h) */
 	OMCID_API_PROFILE_RESOLVE,           /* what the OLT would see with a DRAFT of the owner's identity options (ptext:
 					      * the draft as JSON, src/common/omng_draft.h) — omcid_profile.h omcid_profile_draft_render */
-	OMCID_API_UNIT_CELLS,
 	OMCID_API__N
 };
 #define OMCID_API_CLASSES_MAX 64u

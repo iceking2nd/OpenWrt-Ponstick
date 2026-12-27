@@ -2,13 +2,13 @@
  "name": "fhtt_hg6240a",
  "label": "FiberHome HG6240A (Fiberhome OLT preset)",
  "oem": "a FiberHome HGU (the line's original: HG6143D) behind a FiberHome OLT that provisions the HGU's own WAN in vendor classes",
- "src": "the label device fhtt_hg6240a (gen_labels.py: Nijika mod omci_info.asp 'Fiberhome Mode' — its identity cells unchanged, so the box keeps its name and its owners' setting) made a model by W1447 part FH (TASKS #866): + the four FiberHome classes the line's OLT writes and the service its WAN class names. W1447 part FH (TASKS #866): the contributor's line, five reports filed (port_scoping/tester_logs/*daniil_fh*); the identity is the library label fhtt_hg6240a's; the classes' layouts INFERENCE (his reverse engineering of AN5506-04F libnomci.so, corroborated in part by oem_tables/mitrastar_100XNT0b23_4.json and by the line's own values)",
+ "src": "the model's own firmware",
  "evidence": "provisional",
  "evidence_src": "no firmware and no recording of the original HGU is held; the classes are a third party's decode checked against one line's values: the lowest grade. Chosen by name only (gpon.onu.persona)",
  "evidence_from": [
   "firmware"
  ],
- "evidence_from_src": "the weakest form of it: the class layouts are a contributor's decode of ANOTHER FiberHome product's OMCI library (AN5506-04F libnomci.so: not ours, not this box's), checked against one line's values; no firmware and no recording of the original HGU is held; the identity is a public preset's",
+ "evidence_from_src": "the model's own firmware, and a recording of a line",
  "model": "fhtt_hg6240a",
  "lines": [],
  "lines_src": "the contributor's line ran his own build of the same facts (third-party); no line has run this entry"

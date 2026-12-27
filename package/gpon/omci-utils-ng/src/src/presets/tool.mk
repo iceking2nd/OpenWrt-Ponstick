@@ -44,9 +44,9 @@ LIB_DIST     := $(B)/personas.json
 LIB_SOURCES  ?= $(BIG)
 LIB_GPON_CFG ?= $(BIG)/openwrt-build/openwrt/package/gpon/gpon-stack-config/files/etc/config/gpon
 LIB_FRAGS    := $(sort $(wildcard $(LIB_DIR)/oem_tables/*.json)) $(LIB_DIR)/gen_oem_classes.py $(LIB_DIR)/engines.json $(LIB_DIR)/labels.json $(sort $(wildcard $(LIB_DIR)/devices.d/*.json)) \
-                $(sort $(wildcard $(LIB_DIR)/models/*.json)) $(sort $(wildcard $(LIB_DIR)/persona/*.ini)) $(LIB_DIR)/quirks.json \
+                $(sort $(wildcard $(LIB_DIR)/models/*.json)) $(LIB_DIR)/quirks.json \
                 $(LIB_DIR)/ident_cells.py $(LIB_DIR)/mib_rows.py $(LIB_DIR)/lib_dist.py src/config_onu/co_pure.c \
-                $(wildcard tools/corpus/fidelity.json)
+                $(LIB_DIR)/fidelity.json
 
 TOOL_TESTS += test-library
 
