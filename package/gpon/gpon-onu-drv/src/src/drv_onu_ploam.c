@@ -3914,7 +3914,7 @@ enum onu_errorcode ploam_state_get(struct onu_device *p_dev,
 {
 	param->curr_state = p_dev->ploam_ctx->curr_state;
 	param->previous_state = p_dev->ploam_ctx->previous_state;
-	param->elapsed_msec = p_dev->ploam_ctx->elapsed_msec;
+	param->elapsed_msec = onu_ploam_change_ms(p_dev->ploam_ctx->elapsed_msec);
 	return ONU_STATUS_OK;
 }
 

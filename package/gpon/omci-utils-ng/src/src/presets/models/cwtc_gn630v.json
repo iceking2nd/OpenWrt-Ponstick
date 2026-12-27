@@ -13,9 +13,9 @@
  "identity": {
   "src": "DATA: the model's own firmware",
   "256.1": {
-   "text": "CWTC",
-   "inferred": "The vendor id is the first four characters of the unit's serial, which the firmware image does not hold: CWTC is taken to be the operator's code. One unit's label or status page settles it.",
-   "src": "INFERENCE: the model's own firmware"
+   "per_unit": "the first four letters of the ONT's GPON serial number",
+   "vendor_code": "CWTC",
+   "src": "DATA: the model's own firmware"
   },
   "256.2": {
    "text": "V1.0"
@@ -6744,6 +6744,12 @@
  "dying_gasp_src": "DATA: the model's own firmware",
  "unknown_class_src": "DATA: the model's own firmware",
  "absent_instance_src": "DATA: the model's own firmware",
+ "policy": {
+  "behaviours": [
+   "cp_vendor_from_mib"
+  ]
+ },
+ "policy_src": "DATA: the model's own firmware",
  "cp_hw_ver_sync": {"6.3": "serial"},
  "cp_hw_ver_sync_src": "DATA: the model's own firmware"
 }

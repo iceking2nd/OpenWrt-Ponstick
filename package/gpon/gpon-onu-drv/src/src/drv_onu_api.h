@@ -1576,6 +1576,13 @@ struct onu_lofev {
 };
 extern struct onu_lofev onu_lofev;
 
+/** the time of a PLOAM state change as userland gets it: ms since the kernel started. The clock behind the stamp starts 300 s
+    below zero (INITIAL_JIFFIES), so the bare stamp of the first five minutes is a number near 2^32 */
+static __always_inline uint32_t onu_ploam_change_ms(const uint32_t stamp)
+{
+	return stamp + (uint32_t)-INITIAL_JIFFIES / HZ * 1000;
+}
+
 static __always_inline void onu_lofev_now(struct onu_lofev_t *t)
 {
 	t->cnt = read_c0_count();

@@ -8,14 +8,27 @@
 #define FSQM_PAUSE_REG_ASSERT	0x70u		/* FSQT1: pause_1 asserted while OFSC is below it */
 #define FSQM_PAUSE_REG_RELEASE	0xF0u		/* FSQT3: pause_1 released when OFSC rises above it */
 
-/* the switch (gpon.onu.us_pause, the module parameter us_pause): auto writes the thresholds only while the router's lane runs
-   at 2.5 Gbit/s — at 1 Gbit/s a download faster than the router's link fills the packet memory by itself, and a PAUSE would
-   then stop that download's acknowledgements; on writes them at any speed; off never */
+/* the switch (gpon.onu.us_pause, the module parameter us_pause): auto and on write the thresholds, off never */
 enum fsqm_pause_mode { FSQM_PAUSE_OFF = 0, FSQM_PAUSE_ON, FSQM_PAUSE_AUTO };
 
-static inline bool fsqm_pause_in_force(const enum fsqm_pause_mode mode, const bool lane_2500)
+/* the marks of the lane's speed, in segments in use. At 2.5 Gbit/s the router takes a download as fast as the fibre brings it, and
+   the memory in use is the upload's. At 1 Gbit/s a faster download keeps its queue full: FSQM_PAUSE_DOWN_1G segments (omcid gives a
+   downstream queue up to 1024 x 8 there). Both marks lie above that, or a download would hold the router back, its own
+   acknowledgements included, and never let it go; and below FSQM_PAUSE_UP, where an upload queue (1280 x 8) starts to drop. */
+#define FSQM_PAUSE_DOWN_1G		8192u
+#define FSQM_PAUSE_UP			10240u
+#define FSQM_PAUSE_ASSERT_2G5		6144u
+#define FSQM_PAUSE_RELEASE_2G5		5120u
+#define FSQM_PAUSE_ASSERT_1G		9728u
+#define FSQM_PAUSE_RELEASE_1G		8704u
+_Static_assert(FSQM_PAUSE_RELEASE_1G > FSQM_PAUSE_DOWN_1G && FSQM_PAUSE_ASSERT_1G < FSQM_PAUSE_UP, "the marks at 1 Gbit/s");
+
+/* the marks in force: the owner's where he set one (not 0), else the lane's */
+static inline void fsqm_pause_lane_marks(const bool lane_2500, const uint32_t own_assert, const uint32_t own_release,
+					 uint32_t *assert_used, uint32_t *release_used)
 {
-	return mode == FSQM_PAUSE_ON || (mode == FSQM_PAUSE_AUTO && lane_2500);
+	*assert_used = own_assert ? own_assert : lane_2500 ? FSQM_PAUSE_ASSERT_2G5 : FSQM_PAUSE_ASSERT_1G;
+	*release_used = own_release ? own_release : lane_2500 ? FSQM_PAUSE_RELEASE_2G5 : FSQM_PAUSE_RELEASE_1G;
 }
 
 /* why marks were refused (0 = taken) */
@@ -54,11 +67,17 @@ struct fsqm_pause_write {
 	uint32_t val;
 };
 
-/* the two writes in their order: on = the thresholds (release first), off = zeros (assert first) */
-static inline void fsqm_pause_writes(const bool on, const uint32_t thr_assert, const uint32_t thr_release,
-				     struct fsqm_pause_write w[2])
+/* the two writes in their order: on = the thresholds (release first, but where it would come to the assert threshold in force now,
+   old_assert, or below it), off = zeros (assert first) */
+static inline void fsqm_pause_writes(const bool on, const uint32_t old_assert, const uint32_t thr_assert,
+				     const uint32_t thr_release, struct fsqm_pause_write w[2])
 {
-	if (on) {
+	if (on && old_assert >= thr_release) {
+		w[0].reg = FSQM_PAUSE_REG_ASSERT;
+		w[0].val = thr_assert;
+		w[1].reg = FSQM_PAUSE_REG_RELEASE;
+		w[1].val = thr_release;
+	} else if (on) {
 		w[0].reg = FSQM_PAUSE_REG_RELEASE;
 		w[0].val = thr_release;
 		w[1].reg = FSQM_PAUSE_REG_ASSERT;

@@ -831,15 +831,65 @@ static void for_each_uni(struct omci_ctx *ctx, u8 lport, uni_fn fn, const void *
 	}
 }
 
-struct link_arg { u8 up, cfg; };
+struct link_arg { u8 up, cfg; u16 quiet; };
 static void link_apply(struct omci_ctx *ctx, struct me *me, const void *arg)
 {
 	const struct link_arg *l = arg;
-	/*@ stock2 event_cb type 5 @0x408a34-0x408a96: Configuration ind (attr 7) <- cfg through me_attr_write, and only if
-	 * that succeeded, alarm 0 (LAN-LOS) <- !up */
-	if (omcid_attr_write(ctx, me, 7, &l->cfg, 1, 0) < 0)
+	if (omcid_attr_write(ctx, me, 7, &l->cfg, 1, l->quiet) < 0)
 		return;
 	(void)omcid_alarm_set(ctx, me, 0, !l->up);
+}
+
+/* Configuration ind by the port's speed in Mbit/s (0: none of these) */
+static u8 link_cfg(u32 speed, bool half)
+{
+	u8 c = speed == 10u ? 1u : speed == 100u ? 2u : speed == 1000u || speed == 2500u ? 3u : 0u;
+	return c && half ? (u8)(c | 0x10u) : c;
+}
+
+static struct { bool wait; u64 due; u32 speed; bool half; } g_link[4];
+
+void omcid_alarm_link_read(struct omci_ctx *ctx, u8 port, u32 status, u32 duplex)
+{
+	static const u16 mbit[] = { 0, 0, 10, 100, 1000, 2500 };
+	if (status >= 2u)
+		omcid_qos_port_speed(ctx, port, status);
+	if (port >= ARRAY_LEN(g_link))
+		return;
+	g_link[port].speed = status < ARRAY_LEN(mbit) ? mbit[status] : 0;
+	g_link[port].half = duplex == 2u;
+	g_link[port].wait = g_link[port].speed != 0;      /* (down: the event of its coming up will say so) */
+	g_link[port].due = 0;
+}
+
+static void link_live(struct omci_ctx *ctx, struct me *me, const void *arg)
+{
+	(void)ctx;
+	if (omcid_persona_row_per_unit(11, me->instance, 7))
+		*(bool *)(uintptr_t)arg = true;
+}
+
+static void link_tick(struct omci_ctx *ctx, u64 now_ms)
+{
+	if (!ctx || !ctx->mib)
+		return;
+	for (u8 p = 0; p < ARRAY_LEN(g_link); p++) {
+		struct link_arg l = { 1, 0, 0x0200u };
+		bool live = false;
+		if (!g_link[p].wait)
+			continue;
+		mib_lock(ctx->mib);
+		if (!g_link[p].due) {
+			for_each_uni(ctx, p, link_live, &live);
+			g_link[p].due = now_ms + (live ? 0u : OMCID_LINK_SETTLE_MS);
+		}
+		if (now_ms >= g_link[p].due) {
+			g_link[p].wait = false;
+			l.cfg = link_cfg(g_link[p].speed, g_link[p].half);
+			for_each_uni(ctx, p, link_apply, &l);
+		}
+		mib_unlock(ctx->mib);
+	}
 }
 
 static void init_apply(struct omci_ctx *ctx, struct me *me, const void *arg)
@@ -956,6 +1006,9 @@ int omcid_alarm_onu_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 len)
 			return 1;
 		l.up = get_be32(data + 8) != 0;
 		l.cfg = 0;
+		l.quiet = 0;
+		if (port < ARRAY_LEN(g_link))
+			g_link[port].wait = false;
 		if (l.up) {
 			speed = get_be32(data + 12);
 			switch (speed) {
@@ -968,6 +1021,8 @@ int omcid_alarm_onu_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 len)
 				l.cfg |= 0x10;
 		}
 		mib_lock(ctx->mib);
+		if (l.up)
+			omcid_qos_port_speed(ctx, (u8)port, get_be32(data + 12));
 		for_each_uni(ctx, (u8)port, link_apply, &l);
 		mib_unlock(ctx->mib);
 		return 1;
@@ -1071,6 +1126,7 @@ void omcid_alarm_tick(struct omci_ctx *ctx, u64 now_ms)
 		snapshot_clear();
 	}
 	omcid_loopdet_tick(ctx, now_ms);   /* ME 65528's send / recovery timers (omcid_me_loopdet.c) */
+	link_tick(ctx, now_ms);            /* the LAN port's link after a MIB build */
 	ploam_o7_tick(ctx, now_ms);        /* the PLOAM O7-entry timer (driver event 3) */
 	omcid_powershed_tick(ctx, now_ms); /* ME 133's shedding / restore timers (omcid_powershed.c) */
 	omcid_pots_tick(ctx, now_ms);      /* ME 53's Administrative state 2 -> 1 (omcid_me_pots.c) */
@@ -1105,6 +1161,9 @@ u64 omcid_alarm_next_deadline(void)
 		d = ld;
 	if (g_o7_deadline && (!d || g_o7_deadline < d))
 		d = g_o7_deadline;
+	for (u32 p = 0; p < ARRAY_LEN(g_link); p++)
+		if (g_link[p].wait && g_link[p].due && (!d || g_link[p].due < d))
+			d = g_link[p].due;
 	ld = omcid_powershed_next_deadline();
 	if (ld && (!d || ld < d))
 		d = ld;
@@ -1130,7 +1189,8 @@ static void alarm_reset(struct omci_ctx *ctx)
 		 * and no MIB create / reset writes it; TASKS #634: an in-process re-registration switches it off for its teardown and
 		 * build, as during a start, and this hook re-enabled it in the middle of the build) */
 		g_now = 0;
-		g_o7_deadline = 0;          /* the PLOAM O7 timer (it survives a MIB reset, as stock2's timeout list does) */
+		memset(g_link, 0, sizeof g_link);
+		g_o7_deadline = 0;
 		omcid_powershed_reset();    /* ME 133's AC-power timers (the same) */
 		/*@ (the UNI -> LAN-port map is NOT reset here: it is omci_api_init's — stock2 keeps the port map in its api ctx
 		 * (api+15173, @0x432772), which no MIB create touches — and omci_api_init_seq sets it BEFORE every MIB build, so

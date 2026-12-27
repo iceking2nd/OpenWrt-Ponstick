@@ -3,6 +3,7 @@
 #define SFP_EARLY_H
 
 #define SFPE_VAR		"sfp_snapshot"
+#define SFPE_MODE_VAR		"sfp_i2c_mode"	/* what the module does on the router's I2C bus: sfpe_mode_off */
 #define SFPE_COPY_SIZE		0x10000u	/* one copy of the U-Boot environment (64 KiB) */
 #define SFPE_COPY1_OFF		0x40000u	/* the redundant copy's offset in a 512 KiB uboot_env partition */
 #define SFPE_BIN_LEN		396u
@@ -209,6 +210,18 @@ static inline int sfpe_check(const u8 *b)
 	return 0;
 }
 
+/* THE OWNER'S SETTING sfp_eeprom.default.router_eeprom, as the module reads it at its start: the variable sfp_i2c_mode in the copy
+ * U-Boot boots, written by the EEPROM monitor. True only for the exact value `off`: the module then never touches the router's two
+ * I2C lines. Everything else is the normal module: the variable absent (the default) or any other value; the caller has no data
+ * area to ask with when no copy can be used (sfpe_select), and starts normally too. data / len: that copy's data area. */
+static inline bool sfpe_mode_off(const u8 *data, u32 len)
+{
+	u32 vlen = 0;
+	const char *v = sfpe_var(data, len, SFPE_MODE_VAR, &vlen);
+
+	return v && vlen == 3 && v[0] == 'o' && v[1] == 'f' && v[2] == 'f';
+}
+
 /* THE CENSUS RULE: the banks the early answer serves — those the snapshot says userland served AND the module's own census at this
  * init found FREE (verdict[n] == free_v; an occupied or undecided address is never answered early: another device may be there).
  * Bit 0 = A0h at 0x50, bit 1 = A2h at 0x51. */
@@ -218,19 +231,13 @@ static inline u8 sfpe_serve(u8 banks, const unsigned char verdict[2], unsigned c
 		    ((banks & SFPE_BANK_A2) && verdict[1] == free_v ? SFPE_BANK_A2 : 0));
 }
 
-/* the whole read: the copies as read from the partition (c1 NULL for one copy) -> the decoded, checked snapshot in out[396].
- * 0 or -SFPE_* */
-static inline int sfpe_load(u32 ncopies, const u8 *c0, const u8 *c1, u8 *out)
+/* the snapshot in the selected copy's data area -> decoded and checked in out[396]. 0 or -SFPE_* */
+static inline int sfpe_load(const u8 *data, u32 len, u8 *out)
 {
-	int sel = sfpe_select(ncopies, c0, c1), r;
-	u32 hdr = ncopies == 2 ? 5 : 4, vlen = 0;
-	const u8 *c;
-	const char *v;
+	u32 vlen = 0;
+	int r;
+	const char *v = sfpe_var(data, len, SFPE_VAR, &vlen);
 
-	if (sel < 0)
-		return sel;
-	c = sel ? c1 : c0;
-	v = sfpe_var(c + hdr, SFPE_COPY_SIZE - hdr, SFPE_VAR, &vlen);
 	if (!v)
 		return -SFPE_ABSENT;
 	r = sfpe_decode(v, vlen, out);

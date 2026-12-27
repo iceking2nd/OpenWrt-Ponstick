@@ -18,15 +18,6 @@
   "builds": [
    "3FE49717AOCK55"
   ],
-  "evidence": "provisional",
-  "text_values": [
-   {
-    "class": 65296,
-    "id": 0,
-    "attr": 11,
-    "hex": "00000011",
-    "src": "DATA: the model's own firmware"
-   }
-  ]
+  "evidence": "provisional"
  }
 }

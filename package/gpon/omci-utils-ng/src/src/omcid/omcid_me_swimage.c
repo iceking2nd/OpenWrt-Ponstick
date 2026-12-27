@@ -6,7 +6,7 @@
 #include "omcid_swstream.h"
 #include "omcid_fwfmt.h"
 #include "omcid_config.h"   /* the configured software version */
-#include "omcid_persona.h"  /* a template device's presented images */
+#include "omcid_persona.h"  /* a model's presented images */
 #include "str/str.h"
 #include "sha256/sha256.h"
 #include "io/io.h"
@@ -157,6 +157,9 @@ static bool boot_now(u8 out[16])
 	return g_hooks.boot_id && g_hooks.boot_id(g_hooks.user, out) == 0;
 }
 
+static bool g_restarted;   /* omcid_swimage_restarted, for the next snapshot */
+void omcid_swimage_restarted(void) { g_restarted = true; }
+
 /* PRETEND: lay a persisted pretence over the presented snapshot — unless the picture it was made on moved under it */
 static void pretend_overlay(void)
 {
@@ -184,7 +187,7 @@ static void pretend_overlay(void)
 	}
 	if (p.active != p.committed) {
 		u8 now[16];
-		if (boot_now(now) && (!p.boot_set || memcmp(now, p.boot, sizeof now) != 0)) {
+		if (g_restarted || (boot_now(now) && (!p.boot_set || memcmp(now, p.boot, sizeof now) != 0))) {
 			omcid_oltreq_log(OMCID_LOG_NOTICE, "[omcid] software image: the module restarted since the OLT activated image %u "
 					 "without committing it — image %u, the committed one, runs again (as the ONT boots it)", p.active,
 					 p.committed);
@@ -282,7 +285,9 @@ int omcid_swimage_reboot_read(void)
 	memset(g_img, 0, sizeof g_img);
 	g_unread_set = false;
 	omcid_oltreq_pretend(NULL);
-	return omcid_swimage_boot_read();
+	int rc = omcid_swimage_boot_read();
+	g_restarted = false;
+	return rc;
 }
 
 bool omcid_swimage_boot_values(u32 img, u8 version[OMCID_SWIMAGE_VERSION_LEN], u8 *committed, u8 *active, u8 *valid)

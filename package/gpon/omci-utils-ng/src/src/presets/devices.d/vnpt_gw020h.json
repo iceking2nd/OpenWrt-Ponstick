@@ -1,0 +1,29 @@
+{
+ "name": "vnpt_gw020h",
+ "was": [
+  "hwtc_f600wv5_0_t005"
+ ],
+ "label": "VNPT iGate GW020H",
+ "oem": "VNPT Technology iGate GW020H home gateway: EcoNet EN751221, EcoNet omci MTK1.0, release G020E2VN00T006; two LAN ports",
+ "src": "DATA: the model's own firmware",
+ "note": "Took the place of the entry \"Huawei F600WV5.0\" of release G020E2VN00T005 (a preset table of a Realtek stick's web interface, there model \"GW020-H\"): the same identity but for the release and OMCC 0x85 there.",
+ "evidence": "provisional",
+ "evidence_src": "the model's own firmware alone: chosen by name until a line has run it",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware",
+ "match": [
+  {
+   "equipment_id_prefix": "F600WV5.0",
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "model": "vnpt_gw020h",
+ "operators": [
+  "VNPT"
+ ],
+ "operators_src": "DATA: the firmware is VNPT Technology's, for VNPT's own lines",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

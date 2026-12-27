@@ -87,9 +87,6 @@ struct later {
 	char *text;
 	u32  len, next, hashed;         /* next: the first device omcid_library_step has not looked at; hashed: bytes of text in h */
 	struct sha256 h;
-	const char *tmpl_dir;
-	omcid_lib_read_fn rd;
-	void *user;
 	struct { struct jv e, m; bool done; } dev[OMCID_LIB_DEV_MAX];
 };
 static void later_free(struct src *S)
@@ -137,11 +134,11 @@ struct oem_tab {
 	_Static_assert(sizeof fmt + (word) <= OMCID_LIB_WHY_WORDS && sizeof fmt + (word) + (args) <= (cap), "a reason can be cut: " fmt)
 /* where a parse stands ("device fgw6", "oem table x", "the rows of x"): words and an id (a name is shorter) */
 #define WHERE_MAX (OMCID_LIB_WHY_WORDS + OMCID_LIB_ID_MAX)
-/* one message of fail(): its words and a template's path (the longest it formats: "mib <path>: larger than 32 KiB") */
-#define FAIL_MAX  (OMCID_LIB_WHY_WORDS + OMCID_LIB_PATH_MAX + OMCID_LIB_MIB_FILE_MAX)
+/* one message of fail(): its words and a path (the longest it formats) */
+#define FAIL_MAX  (OMCID_LIB_WHY_WORDS + OMCID_LIB_PATH_MAX)
 _Static_assert(OMCID_LIB_NAME_MAX <= OMCID_LIB_ID_MAX && OMCID_LIB_ID_MAX <= OMCID_LIB_LABEL_MAX,
 	       "a name fits where an id does, an id where a label does (the forms below count the longer)");
-_Static_assert(sizeof OMCID_LIB_SHIPPED - 1u <= OMCID_LIB_PATH_MAX && sizeof OMCID_LIB_TEMPLATES - 1u <= OMCID_LIB_PATH_MAX &&
+_Static_assert(sizeof OMCID_LIB_SHIPPED - 1u <= OMCID_LIB_PATH_MAX &&
 	       sizeof OMCID_LIB_LOCAL_DIR - 1u <= OMCID_LIB_PATH_MAX, "the daemon's own paths are within the loader's bound");
 
 struct pctx {
@@ -150,9 +147,7 @@ struct pctx {
 	u32 ntabs;
 	char err[WHERE_MAX + 2u + FAIL_MAX];   /* "<where>: <message>", whole */
 	char where[WHERE_MAX];          /* "device fgw6", "family huawei" */
-	const char *tmpl_dir;           /* where a shipped device's `mib` file is read from */
-	omcid_lib_read_fn rd;
-	void *user;
+	char lost[WHERE_MAX + 2u + FAIL_MAX];  /* why the first device that could not be read was not ("" = every one was) */
 	const struct src *ship;         /* a profile document (one device): the shipped entries it is checked against */
 	const struct omcid_mode *modes; /* the modes a class entry / a value refusal of the entry being parsed may name */
 	u8 nmodes;
@@ -1069,7 +1064,7 @@ static bool unsupported_of(struct pctx *c, struct jv v, struct omcid_lib_class *
 }
 
 /* one `classes` entry into lc (its final place: the class points at its own table record); its evidence is the caller's */
-static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, struct omcid_lib_class *lc, struct gl *gl)
+static bool one_class(struct pctx *c, struct jv o, u8 ev, struct omcid_lib_class *lc, struct gl *gl)
 {
 	static const char *const ok[] = { "class", "name", "evidence", "creatable", "attrs", "get_values", "defaults",
 					  "zero_defaults", "access", "absent", "present", "refuse", "not_uploaded", "pm", "replaces", "when",
@@ -1175,8 +1170,8 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 		struct me_attr addv[16];
 		if (creatable || pm)
 			return fail(c, "%s restates omcid's class: creatable / pm are omcid's", what);
-		if (template_dev && member(o, "get_values", &x))
-			return fail(c, "%s: a template device's restatement takes no get_values (omcid's class answers with its own "
+		if (c->table && member(o, "get_values", &x))
+			return fail(c, "%s: a table's restatement takes no get_values (omcid's class answers with its own "
 				    "values)", what);
 		if (member(o, "absent", &x) || member(o, "present", &x))
 			return fail(c, "%s: a restatement states the attribute set itself (no absent / present beside it)", what);
@@ -1238,8 +1233,8 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 					return fail(c, "%s attribute %u: access %s, omcid's capability %s — another layout (the capability takes "
 						    "the OEM's it was built for)", what, (unsigned)n, ACCESS[acc], a->writable ? "RW" : "R");
 				if (!tbl && !(oc->tbl && (oc->tbl->tbl_mask & omci_attr_bit((u8)n))) && a->size != size)
-					return fail(c, "%s attribute %u: %u bytes, omcid's class %u — another class under that number: replaces "
-						    "(a template device)", what, (unsigned)n, (unsigned)size, (unsigned)a->size);
+					return fail(c, "%s attribute %u: %u bytes, omcid's class %u — another class under that number: "
+						    "replaces", what, (unsigned)n, (unsigned)size, (unsigned)a->size);
 			}
 			if (has_acc) {
 				/* the model's R of this attribute (an appended one has none: its own me_attr says the word's) */
@@ -1383,8 +1378,8 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 				(member(o, "access", &x) || member(o, "absent", &x) || member(o, "present", &x) ||
 				 member(o, "refuse", &x) || member(o, "not_uploaded", &x) || member(o, "unsupported", &x) ||
 				 member(o, "actions", &x));
-		if (template_dev && !only_acc)
-			return fail(c, "%s: a template device's class needs its attrs", what);
+		if (c->table && !only_acc)
+			return fail(c, "%s: a table's class needs its attrs", what);
 		if ((!mc || !mc->fallback) && !(oc && omcid_class_is_capability((u16)id)))
 			return fail(c, "%s: no attrs, and omcid does not model the class (its layout is unknown)", what);
 		layout = mc && mc->fallback ? mc->fallback : oc;
@@ -1466,7 +1461,7 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 			return fail(c, "%s: an attribute both absent and not_uploaded (an absent one is never uploaded)", what);
 	}
 	if (member(o, "refuse", &v)) {
-		static const char *const rok[] = { "n", "min", "max", "result", "mode", NULL };
+		static const char *const rok[] = { "n", "min", "max", "result", "mode", "alone", NULL };
 		struct omcid_val_refusal *rr;
 		u32 nr = jv_count(v), k = 0;
 		if (!jv_is(v, '[') || !nr || nr > 16u)
@@ -1491,6 +1486,9 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 			rr[k].mode = 0;
 			if (member(x, "mode", &y) && !mode_ref(c, y, what, &rr[k].mode))
 				return false;
+			rr[k].alone = member(x, "alone", &y);
+			if (rr[k].alone && !(jv_bool(y, &rr[k].alone) && rr[k].alone))
+				return fail(c, "%s attribute %u: refuse alone is true, or left out", what, (unsigned)n);
 			rr[k].n = (u8)n;
 			rr[k].result = (u8)res;
 			rr[k].min = (u32)lo;
@@ -1594,12 +1592,12 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 	return true;
 }
 
-static bool one_class_held(struct pctx *c, struct jv o, bool template_dev, u8 ev, struct omcid_lib_class *lc, struct gl *gl)
+static bool one_class_held(struct pctx *c, struct jv o, u8 ev, struct omcid_lib_class *lc, struct gl *gl)
 {
 	u32 d = mv_depth();
 	bool ok;
 	mv_hold(o);
-	ok = one_class(c, o, template_dev, ev, lc, gl);
+	ok = one_class(c, o, ev, lc, gl);
 	mv_release(d);
 	return ok;
 }
@@ -1641,7 +1639,7 @@ static bool classes_of(struct pctx *c, struct jv o, struct omcid_persona *p, u32
 		if (!fact_ev(c, x, p->evidence, &ev))
 			goto out;
 		lc = &a[k];
-		if (!one_class_held(c, x, p->mib != NULL, ev, lc, gl))
+		if (!one_class_held(c, x, ev, lc, gl))
 			goto out;
 		/* a class may have one entry per mode and OLT release — every earlier entry of it states `mode` or
 		 * `when` (the last may state neither); the first in force is the class's */
@@ -1996,7 +1994,7 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 		return fail(c, "cells must be an object {coordinate: cell}");
 	memset(a, 0, sizeof a);
 	while (jit_next(&it, &k, &x)) {
-		static const char *const ok[] = { "text", "hex", "v", "per_unit", "not_known", "inferred", "typed", "evidence", "modes",
+		static const char *const ok[] = { "text", "hex", "v", "per_unit", "not_known", "inferred", "typed", "behind", "vendor_code", "evidence", "modes",
 						  NULL };
 		const struct profile_field *f;
 		struct omcid_cell *e;
@@ -2067,6 +2065,8 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 			static const char *const st[] = { "text", "hex", "v", "per_unit", "not_known" };
 			states += member(x, st[i], &y) ? 1u : 0u;
 		}
+		if (member(x, "vendor_code", &y) && !member(x, "per_unit", &v))
+			return fail(c, "cells: %s — vendor_code is four capital letters beside 256.1's per_unit", kt);
 		if (states != 1u)
 			return fail(c, "cells: %s in one state: text, hex, v, per_unit or not_known", kt);
 		if (member(x, "typed", &y) && (strncmp(form, "ident:", 6) || member(x, "per_unit", &y) || member(x, "not_known", &y)))
@@ -2077,6 +2077,14 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 				return fail(c, "cells: %s — inferred says what a VALUE is inferred from", kt);
 			if (!vstr(c, y, 300, "cells: per_unit / not_known", &e->words) || !e->words || !e->words[0])
 				return fail(c, "cells: %s — per_unit / not_known say in words what a unit holds / what would settle it", kt);
+			if (member(x, "vendor_code", &y)) {   /* the serial's first four letters are the vendor id: the original units' code */
+				char sv[8];
+				if (cls != 256 || attr != 1 || e->state != OMCID_CELL_PER_UNIT || !jv_is(y, '"') || !jv_str(y, sv, sizeof sv) ||
+				    strlen(sv) != 4 || strspn(sv, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != 4)
+					return fail(c, "cells: %s — vendor_code is four capital letters beside 256.1's per_unit", kt);
+				if (!(e->vendor_code = lstrn(c, sv, 4)))
+					return fail(c, "out of memory");
+			}
 			continue;
 		}
 		e->state = OMCID_CELL_VALUE;
@@ -2128,6 +2136,20 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 			if (!(e->typed = lstrn(c, tt, (u32)strlen(tt))))
 				return fail(c, "out of memory");
 		}
+		if (member(x, "behind", &y)) {   /* the bytes the stock ONT sends behind the text */
+			char h[41];
+			u32 tl = (u32)strlen((const char *)b), bl;
+			u8 *q;
+			if (cls != 257 || attr != 1 || !member(x, "text", &v) || !jv_is(y, '"') || !jv_str(y, h, sizeof h) || !(bl = (u32)strlen(h) / 2u) ||
+			    tl + bl > w)
+				return fail(c, "cells: %s — behind is the hex of the bytes after 257.1's text, within its %u bytes", kt, w);
+			if (!(q = aalloc(c->A, bl)))
+				return fail(c, "out of memory");
+			if (!hex_bytes(c, y, q, bl, what))
+				return false;
+			p->equip_behind = q;
+			p->equip_behind_len = (u8)bl;
+		}
 		txt[n - 1] = !strncmp(form, "ident:", 6);
 		e->len = (u8)w;
 		e->bytes = b;
@@ -2170,7 +2192,7 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 			const struct profile_field *f = row[i];
 			char t[4 * 25 + 1];
 			if (a[i].state != OMCID_CELL_VALUE || !txt[i] || !f->uci || (a[i].cls == 7 && flags[0])) {
-				if (a[i].typed)
+				if (a[i].state == OMCID_CELL_VALUE && a[i].typed)
 					return fail(c, "cells: %s — typed: no option's text is read there (an ME 7 picture's version)", f->cell);
 				continue;
 			}
@@ -2230,7 +2252,7 @@ static bool leaves_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 /* ---------------------------------------------------------------------------- a device */
 static const char *const ENTRY_KEYS[] = { "name", "label", "oem", "evidence", "evidence_from", "match", "model", "lines",
 					  "operators", "router_advice", "provisional_in_force", "fidelity", "builds", "build_of",
-					  "build", NULL };
+					  "build", "was", NULL };
 
 static const char *const FID_LINES[] = { "none", "runs", "matched", NULL };
 static const char *const FID_SOURCES[] = { "recording", "firmware", "display", "text", "identity", NULL };
@@ -2401,9 +2423,9 @@ static bool fid_of(struct pctx *c, struct jv v, struct omcid_persona *p)
 	p->fid = f;
 	return true;
 }
-static const char *const MODEL_KEYS[] = { "id", "family", "leaves", "cells", "modes", "identify", "mib", "mib_values", "mib_not_known", "mib_rows",
-					  "module_mib", "uni_type", "veip_layout", "pon_slot", "ip_hosts", "ident_pad", "cp_hw_ver_sync", "iop_mask", "router_point", "unsupported", "dying_gasp",
-					  "sink_classes", "me_types", "test_readings", "policy", "oem_tables", "classes",
+static const char *const MODEL_KEYS[] = { "id", "family", "leaves", "cells", "modes", "identify", "mib_not_known", "mib_rows",
+					  "module_mib", "uni_type", "veip_layout", "pon_slot", "ip_hosts", "ident_pad", "cp_hw_ver_sync", "iop_mask", "unsupported", "dying_gasp",
+					  "me_types", "test_readings", "policy", "oem_tables", "classes",
 					  "known_classes", "success_classes", "absent_classes", "refusals", "fixed_answers",
 					  "ext_lengths", NULL };
 
@@ -2431,7 +2453,6 @@ static bool mib_unknown_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 static bool model_id_ok(const char *s);
 static bool str_rfc(struct jv v, char *out, u32 cap);
 static bool rows_frame(struct pctx *c, const char *text, u32 len, const char *want_id, struct jv *doc);
-static bool rows_beside_of(struct pctx *c, struct jv doc, bool *out);
 static const char *const ROW_EV[] = { "model", "provisional", NULL };   /* a row's evidence words (bit k of rows_on: ROW_EV[k]) */
 /* a profile document's `rows_in_force` — 0-2 of the rows' evidence words
  * (model, provisional), each once: which of its rows apply (the export writes the classes in force where it was made). Only
@@ -2466,37 +2487,10 @@ bool omcid_shown_over_owned(u32 cls)
 	return cls == 11 || cls == 263 || cls == 264 || cls == 329;
 }
 
-#define WHY_TEXT_ROWS "class %u, instance %u, is stated by the model's text and by its rows"
-WHY_FITS(WHY_TEXT_ROWS, 0, 10u, FAIL_MAX);
-static bool text_rows_one(struct pctx *c, const struct omcid_persona *p, struct jv doc)
-{
-	static const char *const LIST[] = { "rows", "not_created", "not_decoded" };
-	struct jv ins, v, x, y;
-	struct jit it;
-	s64 cls;
-	long i;
-	if (!p->mib || !member(doc, "instances", &ins) || !jv_is(ins, '{'))
-		return true;   /* (no text — or no instances: rows_body refuses the document) */
-	for (u32 k = 0; k < ARRAY_LEN(LIST); k++) {
-		if (!member(ins, LIST[k], &v) || !jv_is(v, '['))
-			continue;
-		(void)jit_start(v, &it);
-		while (jit_next(&it, NULL, &x)) {
-			if (!(k ? jv_s64(x, &cls) : member(x, "class", &y) && jv_s64(y, &cls)) || cls < 1 || cls > 65535)
-				continue;   /* (a malformed row: rows_body's to refuse) */
-			if (!k && (cls == 262 || cls == 277 || cls == 278 || omcid_shown_over_owned((u32)cls)))
-				continue;
-			if ((i = omcid_mibfile_text_inst(p->mib, p->mib_len, (u16)cls)) >= 0)
-				return fail(c, WHY_TEXT_ROWS, (unsigned)cls, (unsigned)i);
-		}
-	}
-	return true;
-}
-
 static bool rows_named_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 {
 	struct jv v;
-	bool b = false;
+	bool b;
 	if (c->ship) {
 		struct jv d;
 		char *t;
@@ -2509,14 +2503,6 @@ static bool rows_named_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 			return fail(c, "out of memory");
 		ok = jv_is(v, '"') && str_rfc(v, t, OMCID_LIB_ROWS_TEXT_MAX + 1u) ? rows_frame(c, t, (u32)strlen(t), NULL, &d) :
 		     fail(c, "mib_rows_text must be a rows document's text of at most %u KiB", OMCID_LIB_ROWS_TEXT_MAX / 1024u);
-		/* a profile document carrying its template (mib_text) beside rows that say they are the model's whole
-		 * statement of instances is refused by name (rows that say beside_text may come without the text: an export writes it
-		 * only where it is the shape) */
-		if (ok && (!rows_beside_of(c, d, &b) ||
-			   (p->mib && !b &&
-			    !fail(c, "mib_text beside rows that say they are the model's whole list of instances (beside_text)"))))
-			ok = false;
-		ok = ok && text_rows_one(c, p, d);
 		free(t);
 		if (!ok || !fstr(c, o, "id", 40, true, &p->model_id) || !rows_on_of(c, o, p))
 			return false;
@@ -2537,14 +2523,10 @@ static bool rows_named_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 	return true;
 }
 
-/* p's mode names hold — every name of mib_not_known is one of its modes, and every section header of its own template
- * (omcid_mibfile_section) reads; false + why (cap: at least MODES_WHY_MAX) */
-#define MODES_SECTION_SHOWN 40u   /* a section header the reason names: its first 40 bytes (a line of the text, not a label) */
-#define MODES_WHY_MAX (OMCID_LIB_WHY_WORDS + MODES_SECTION_SHOWN)
+/* p's mode names hold — every name of mib_not_known is one of its modes; false + why (cap: at least MODES_WHY_MAX) */
+#define MODES_WHY_MAX (OMCID_LIB_WHY_WORDS + OMCID_LIB_MODE_WORD_MAX)
 #define WHY_MODE_UNKNOWN  "mib_not_known: %s is not one of its modes"
-#define WHY_MODE_SECTION  "its template's section %.*s is not [common] or [mode <its modes>]"
 WHY_FITS(WHY_MODE_UNKNOWN, 0, OMCID_LIB_MODE_WORD_MAX, MODES_WHY_MAX);
-WHY_FITS(WHY_MODE_SECTION, 0, MODES_SECTION_SHOWN, MODES_WHY_MAX);
 _Static_assert(MODES_WHY_MAX <= FAIL_MAX && MODES_WHY_MAX <= OMCID_LIB_WHY_MAX, "a modes reason is a message and a reason");
 static bool modes_why(const struct omcid_persona *p, char *why, size_t cap)
 {
@@ -2556,15 +2538,6 @@ static bool modes_why(const struct omcid_persona *p, char *why, size_t cap)
 			snprintf(why, cap, WHY_MODE_UNKNOWN, p->mib_unknown[i]);
 			return false;
 		}
-	}
-	for (const char *s = p->mib; s && *s;) {
-		const char *e = strchr(s, '\n');
-		u32 len = e ? (u32)(e - s) : (u32)strlen(s);
-		if (*s == '[' && omcid_mibfile_section(s, len, p, 0) < 0) {
-			snprintf(why, cap, WHY_MODE_SECTION, (int)(len < MODES_SECTION_SHOWN ? len : MODES_SECTION_SHOWN), s);
-			return false;
-		}
-		s = e ? e + 1 : s + len;
 	}
 	return true;
 }
@@ -2609,163 +2582,6 @@ static bool name_ok(const char *s)
 	for (const char *q = s; *q; q++)
 		if (!((*q >= 'a' && *q <= 'z') || (*q >= '0' && *q <= '9') || *q == '_'))
 			return false;
-	return true;
-}
-
-/* a template's text into the entry, its comment and blank lines dropped (the MIB loader skips them too) */
-static bool template_keep(struct pctx *c, const char *file, const char *raw, u32 n, struct omcid_persona *p)
-{
-	char *out = aalloc(c->A, n + 1u);
-	u32 o = 0;
-	if (!out)
-		return fail(c, "out of memory");
-	for (const char *s = raw; s < raw + n;) {
-		const char *e = memchr(s, '\n', (size_t)(raw + n - s));
-		const char *t = s;
-		u32 len = e ? (u32)(e - s + 1) : (u32)(raw + n - s);
-		while (t < s + len && (*t == ' ' || *t == '\t' || *t == '\r'))
-			t++;
-		if (t < s + len && *t != '\n' && *t != '#') {
-			memcpy(out + o, s, len);
-			o += len;
-		}
-		s += len;
-	}
-	out[o] = 0;
-	p->mib = out;
-	p->mib_len = o;
-	if (!(p->mib_file = lstrn(c, file, (u32)strlen(file))))
-		return fail(c, "out of memory");
-	return true;
-}
-
-#define WHY_MIB_NAME   "mib \"%s\": a template file name ending .ini"
-#define WHY_MIB_PLAIN  "mib \"%s\": not a plain file name"
-#define WHY_MIB_UNREAD "mib %s: cannot be read"
-#define WHY_MIB_PATH   "mib %s: %s"
-WHY_FITS(WHY_MIB_NAME, 0, OMCID_LIB_MIB_FILE_MAX, FAIL_MAX);
-WHY_FITS(WHY_MIB_PLAIN, 0, OMCID_LIB_MIB_FILE_MAX, FAIL_MAX);
-WHY_FITS(WHY_MIB_UNREAD, 0, OMCID_LIB_MIB_FILE_MAX, FAIL_MAX);
-WHY_FITS(WHY_MIB_PATH, sizeof "larger than 32 KiB", OMCID_LIB_PATH_MAX + OMCID_LIB_MIB_FILE_MAX, FAIL_MAX);
-static bool read_template(struct pctx *c, const char *file, struct omcid_persona *p)
-{
-	char path[OMCID_LIB_PATH_MAX + OMCID_LIB_MIB_FILE_MAX + 1u], *raw;   /* (the templates' directory and a file name) */
-	long n;
-	bool ok;
-	size_t fl = strlen(file);
-	if (fl < 5 || fl > OMCID_LIB_MIB_FILE_MAX || strcmp(file + fl - 4, ".ini"))
-		return fail(c, WHY_MIB_NAME, file);
-	for (const char *q = file; *q; q++)
-		if (!((*q >= 'a' && *q <= 'z') || (*q >= 'A' && *q <= 'Z') || (*q >= '0' && *q <= '9') || *q == '_' || *q == '-' ||
-		      *q == '.') || (q[0] == '.' && q[1] == '.'))
-			return fail(c, WHY_MIB_PLAIN, file);
-	snprintf(path, sizeof path, "%s%s", c->tmpl_dir ? c->tmpl_dir : "", file);
-	if (!c->rd || !(raw = malloc(OMCID_LIB_TMPL_MAX)))
-		return fail(c, WHY_MIB_UNREAD, file);
-	n = c->rd(c->user, path, raw, OMCID_LIB_TMPL_MAX);
-	if (n <= 0) {
-		free(raw);
-		return fail(c, WHY_MIB_PATH, path, n == -EFBIG ? "larger than 32 KiB" : n == 0 ? "empty" : "cannot be read");
-	}
-	ok = template_keep(c, file, raw, (u32)n, p);
-	free(raw);
-	return ok;
-}
-
-static bool tok_span(const char *s, const char *end, const char **b, const char **e)
-{
-	while (s < end && *s == ' ')
-		s++;
-	if (s >= end)
-		return false;
-	*b = s;
-	if (*s == '\'' || *s == '"') {
-		const char *q = memchr(s + 1, *s, (size_t)(end - s - 1));
-		*e = q ? q + 1 : end;
-	} else {
-		const char *q = memchr(s, ' ', (size_t)(end - s));
-		*e = q ? q : end;
-	}
-	return true;
-}
-
-static bool mib_value_lay(struct pctx *c, struct omcid_persona *p, u32 cls, u32 inst, u32 attr, const char *tok)
-{
-	const char *t = p->mib, *tend = p->mib + p->mib_len;
-	while (t < tend) {
-		const char *nl = memchr(t, '\n', (size_t)(tend - t)), *le = nl ? nl : tend, *h = memchr(t, '#', (size_t)(le - t));
-		const char *end = h ? h : le, *b, *e, *at = t;
-		char num[16];
-		u32 k = 0, v[2] = { 0, 0 };
-		bool ok = true;
-		if (end > t && end[-1] == '\r')
-			end--;
-		/* the class and the instance: '?' / '*' open a flag token of their own, as the loader consumes it */
-		if (tok_span(at, end, &b, &e) && (*b == '?' || *b == '*'))
-			at = e;
-		for (; k < 2 && ok; k++) {
-			char *x;
-			if (!(ok = tok_span(at, end, &b, &e)) || e - b >= (long)sizeof num)
-				break;
-			memcpy(num, b, (size_t)(e - b));
-			num[e - b] = 0;
-			v[k] = (u32)strtoul(num, &x, 0);
-			ok = *x == 0;
-			at = e;
-		}
-		if (ok && k == 2 && v[0] == cls && v[1] == inst) {
-			char *out;
-			u32 n;
-			for (k = 1; k <= attr; k++) {
-				if (!tok_span(at, end, &b, &e))
-					return fail(c, "mib_values: the line %u %u of %s holds no attribute %u", (unsigned)cls, (unsigned)inst,
-						    p->mib_file ? p->mib_file : "the template", (unsigned)attr);
-				if (k < attr)
-					at = e;
-			}
-			n = (u32)(b - p->mib) + (u32)strlen(tok) + (u32)(tend - e);
-			if (n >= OMCID_LIB_TMPL_MAX || !(out = aalloc(c->A, n + 1u)))
-				return fail(c, "mib_values: the text grows past %u bytes", (unsigned)OMCID_LIB_TMPL_MAX);
-			memcpy(out, p->mib, (size_t)(b - p->mib));
-			memcpy(out + (b - p->mib), tok, strlen(tok));
-			memcpy(out + (b - p->mib) + strlen(tok), e, (size_t)(tend - e));
-			out[n] = 0;
-			p->mib = out;
-			p->mib_len = n;
-			return true;
-		}
-		t = nl ? nl + 1 : tend;
-	}
-	return fail(c, "mib_values: %s has no line of class %u instance %u", p->mib_file ? p->mib_file : "the template", (unsigned)cls,
-		    (unsigned)inst);
-}
-
-static bool mib_values_of(struct pctx *c, struct jv o, struct omcid_persona *p)
-{
-	static const char *const ok[] = { "class", "id", "attr", "written", NULL };
-	struct jv v, x, y;
-	struct jit it;
-	if (!member(o, "mib_values", &v))
-		return true;
-	if (c->ship)
-		return fail(c, "mib_values: a profile document carries its template inline, laid already");
-	if (!p->mib)
-		return fail(c, "mib_values over no template: a build's values lie over its base's text (mib)");
-	if (!jv_is(v, '[') || !jv_count(v) || jv_count(v) > OMCID_MIB_VALUES_MAX)
-		return fail(c, "mib_values must be a list of 1-%u values", (unsigned)OMCID_MIB_VALUES_MAX);
-	(void)jit_start(v, &it);
-	while (jit_next(&it, NULL, &x)) {
-		s64 cls, inst, attr;
-		const char *tok;
-		if (!jv_is(x, '{') || !keys_ok(c, x, ok, "a mib value", NULL) || !member(x, "class", &y) ||
-		    !vint(c, y, 1, 65535, "mib_values class", &cls) || !member(x, "id", &y) || !vint(c, y, 0, 65535, "mib_values id", &inst) ||
-		    !member(x, "attr", &y) || !vint(c, y, 1, 16, "mib_values attr", &attr) || !fstr(c, x, "written", 254, true, &tok))
-			return false;
-		if (!tok[0] || strpbrk(tok, " '\"#"))
-			return fail(c, "mib_values written \"%s\": one template token (no blank, quote or '#')", tok);
-		if (!mib_value_lay(c, p, (u32)cls, (u32)inst, (u32)attr, tok))
-			return false;
-	}
 	return true;
 }
 
@@ -3055,8 +2871,9 @@ static bool match_of(struct pctx *c, struct jv e, struct omcid_persona *p)
 			struct jv y;
 			if (!keys_ok(c, x, ok, "match", NULL))
 				return false;
-			if (!member(x, "vendor_id", &y) || !vstr(c, y, 4, "vendor_id", &ids[p->nids].vendor) ||
-			    strlen(ids[p->nids].vendor) != 4)
+			ids[p->nids].vendor = "";   /* (absent: the equipment id names the device whatever the vendor id) */
+			if (member(x, "vendor_id", &y) && (!vstr(c, y, 4, "vendor_id", &ids[p->nids].vendor) ||
+							   strlen(ids[p->nids].vendor) != 4))
 				return fail(c, "match: a vendor_id of 4 characters");
 			if (!member(x, "equipment_id_prefix", &y) || !vstr(c, y, 20, "equipment_id_prefix", &ids[p->nids].equip) ||
 			    !ids[p->nids].equip[0])
@@ -3071,7 +2888,60 @@ static bool match_of(struct pctx *c, struct jv e, struct omcid_persona *p)
 	return true;
 }
 
-static const char *const MODEL_INLINE_KEYS[] = { "mib_text", "mib_rows_text", "rows_in_force", NULL };
+/* the names earlier releases gave the device: a stored choice, or a profile's base, of one finds it */
+static bool was_of(struct pctx *c, struct jv e, struct omcid_persona *p)
+{
+	struct jv v, x;
+	struct jit it;
+	const char **a = NULL;
+	u32 n;
+	if (!member(e, "was", &v))
+		return true;
+	if (c->ship)
+		return fail(c, "was: a device's former names are the shipped library's — a profile document carries none");
+	if (!jv_is(v, '[') || (n = jv_count(v)) > 8u)
+		return fail(c, "was must be a list of at most 8 names");
+	if (n && !(a = aalloc(c->A, n * (u32)sizeof *a)))
+		return fail(c, "out of memory");
+	(void)jit_start(v, &it);
+	while (jit_next(&it, NULL, &x)) {
+		if (!vstr(c, x, OMCID_LIB_NAME_MAX, "was: a name", &a[p->nwas]) || !name_ok(a[p->nwas]))
+			return fail(c, "was: a former name is a device name");
+		p->nwas++;
+	}
+	p->was = a;
+	return true;
+}
+
+/* HOW A DEVICE IS FOUND: everything of its entry that a choice reads (its name is read before) — by the configured identity (the
+ * evidence word, the match list), by a name (the former ones). A start reads this of every device and the rest of the one it finds; a
+ * member another way of finding a device reads belongs here */
+static bool found_by(struct pctx *c, struct jv e, struct omcid_persona *p)
+{
+	return evidence_of(c, e, p) && match_of(c, e, p) && was_of(c, e, p);
+}
+
+/* the device whose entry e (and model) could not be read (c->err): it costs itself alone. p keeps its name, its former names, its label and its
+ * identity, so that the owner's list names it and choosing it says why; every statement of it is dropped. false = out of memory */
+static bool device_unread(struct pctx *c, struct jv e, struct omcid_persona *p)
+{
+	struct omcid_persona k = { .name = p->name, .label = p->label ? p->label : p->name, .kind = OMCID_PK_MODEL };
+	if (!(k.unread = lstrn(c, c->err, (u32)strlen(c->err))))
+		return false;
+	c->err[0] = 0;
+	if (!found_by(c, e, &k)) {   /* (the entry's identity itself: no identity chooses it, no former name) */
+		k.evidence = OMCID_PEV_PROVISIONAL;
+		k.ids = NULL;
+		k.nids = 0;
+		k.was = NULL;
+		k.nwas = 0;
+		c->err[0] = 0;
+	}
+	*p = k;
+	return true;
+}
+
+static const char *const MODEL_INLINE_KEYS[] = { "mib_rows_text", "rows_in_force", NULL };
 static bool oem_link(struct pctx *c, struct jv o, struct omcid_persona *p);
 static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_persona *p)
 {
@@ -3079,9 +2949,11 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 	struct jit it;
 	u32 w;
 	s64 i64;
-	const char *mib = NULL, *pad = NULL;
+	const char *pad = NULL;
 	p->kind = OMCID_PK_MODEL;
 	p->unsupported = OMCID_UNSUP_DEFAULT;
+	if (c->ship && member(o, "mib_text", &v))
+		return fail(c, "it was made for a model a newer one has replaced: import the profile again");
 	if (!keys_ok(c, e, ENTRY_KEYS, "the entry", NULL) || !keys_ok(c, o, MODEL_KEYS, "the model", c->ship ? MODEL_INLINE_KEYS : NULL))
 		return false;
 	if (!fstr(c, e, "label", OMCID_LIB_LABEL_MAX, true, &p->label) || !fstr(c, e, "oem", 200, false, &p->oem))
@@ -3108,7 +2980,7 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 		p->evidence_from = 0;
 		p->local = true;
 	}
-	if (!match_of(c, e, p))
+	if (!match_of(c, e, p) || !was_of(c, e, p))
 		return false;
 	if (member(e, "provisional_in_force", &v)) {
 		static const char *const ok[] = { "by", "date", NULL };
@@ -3138,32 +3010,13 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 		p->unsupported = UNSUP_OF[w];
 		p->unsupported_set = true;   /* the model states it (the row `unsupported`'s in_force.from: model) */
 	}
-	/* the shape's source: the device's own template (`mib`; a profile document: `mib_text`), a module template by name
-	 * (`module_mib`), or neither */
-	if (!fstr(c, o, "mib", OMCID_LIB_MIB_FILE_MAX, false, &mib) || !opt_value(c, o, "module_mib", "gpon.onu.mib_file", false, &p->module_mib))
+	/* the shape's source: a module template by name (`module_mib`), or the module's own */
+	if (!opt_value(c, o, "module_mib", "gpon.onu.mib_file", false, &p->module_mib))
 		return false;
-	if (c->ship && mib)
-		return fail(c, "mib: a profile document carries its template inline (mib_text)");
-	if (member(o, "mib_text", &v)) {
-		char *t, nm[40];
-		bool ok;
-		if (!(t = malloc(OMCID_LIB_TMPL_MAX)))
-			return fail(c, "out of memory");
-		snprintf(nm, sizeof nm, "%s.ini", p->name);
-		ok = jv_is(v, '"') && str_rfc(v, t, OMCID_LIB_TMPL_MAX) && t[0] ? template_keep(c, nm, t, (u32)strlen(t), p) :
-		     fail(c, "mib_text must be a template's text of at most 32 KiB");
-		free(t);
-		if (!ok)
-			return false;
-	} else if (mib && !read_template(c, mib, p)) {
+	if (!builds_of(c, e, p))
 		return false;
-	}
-	if (!mib_values_of(c, o, p) || !builds_of(c, e, p))
-		return false;
-	if (p->mib && p->module_mib)
-		return fail(c, "mib and module_mib: a device has one template");
 	/* its MODES — stated by the entry, or (oem_tables) its OEM table's, merged at the attach; then the modes whose MIB is
-	 * not known, and its own template's [mode...] sections, against them (a table device's: at the attach) */
+	 * not known against them (a table device's: at the attach) */
 	if (member(o, "modes", &v) && member(o, "oem_tables", &x))
 		return fail(c, "modes beside oem_tables: the OEM table states its modes");
 	if (!modes_of(c, o, p) || !identify_of(c, o, p) || !mib_unknown_of(c, o, p) ||
@@ -3176,8 +3029,6 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 	    !opt_value(c, o, "pon_slot", "gpon.onu.pon_slot", true, &p->pon_slot) ||
 	    !opt_value(c, o, "ip_hosts", "gpon.onu.ip_hosts", true, &p->ip_hosts))
 		return false;
-	if (p->mib && (p->uni_type || p->veip_layout))
-		return fail(c, "uni_type / veip_layout choose the module's template: a device with its own (mib) has none");
 	if (!row_value(c, o, "ident_pad", &pad))
 		return false;
 	if (pad)
@@ -3216,28 +3067,15 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 		p->iop_mask = (u32)i64;
 		p->iop_set = true;
 	}
-	if (member(o, "router_point", &v)) {
-		if (!vint(c, v, 11, 329, "router_point", &i64) || (i64 != 11 && i64 != 329))
-			return fail(c, "router_point 11 or 329");
-		p->router_cls = (u16)i64;
-	}
-	/* the SHAPE-BOUND facts need the device's own template (omcid_profile.h R4: they apply only while it is the shape). The
-	 * other three a template device shipped with — me_types, sw_images, test_readings — apply under any shape, so a device
-	 * without a template of its own may state them: an export of a template device under a template the owner named keeps
-	 * them */
-	if (!p->mib && (p->router_cls || member(o, "sink_classes", &v)))
-		return fail(c, "router_point / sink_classes shape a template device (mib)");
 	if (!shape_of(c, o, p))
 		return false;
-	if (member(o, "sink_classes", &v)) {
-		if (!vids(c, v, "sink_classes", false, &p->sink, &p->nsink))
+	if (member(o, "me_types", &v)) {
+		static const u16 empty[1];
+		if (!vids(c, v, "me_types", false, &p->me_types, &p->nme_types))
 			return false;
-		for (u32 k = 0; k < p->nsink; k++)
-			if (!omcid_model_find(p->sink[k]))
-				return fail(c, "sink class %u is not one of omcid's model classes", (unsigned)p->sink[k]);
+		if (!p->me_types)   /* a list stated empty: the pointer says that it is stated */
+			p->me_types = empty;
 	}
-	if (member(o, "me_types", &v) && !vids(c, v, "me_types", false, &p->me_types, &p->nme_types))
-		return false;
 	if (member(o, "policy", &v)) {
 		if (!policy_of(c, v, &p->policy))
 			return false;
@@ -3423,14 +3261,35 @@ static bool model_find(struct pctx *c, const struct model_ix *ix, u32 n, const c
 	return fail(c, "model \"%s\" is not a model of the library", id);
 }
 
+/* the device of entry x and the model it names into out, the library's device i (at a start: its name and identity alone) */
+static bool entry_device(struct pctx *c, struct jv x, const struct model_ix *ix, u32 nm_models, u8 *used, u32 i,
+			 struct omcid_persona *out)
+{
+	struct jv mv, m;
+	char mid[48];
+	if (!member(x, "model", &mv) || !jv_str(mv, mid, sizeof mid) || !model_id_ok(mid))
+		return fail(c, "a device names its model (1-40 of A-Z, a-z, 0-9, _)");
+	if (!model_find(c, ix, nm_models, mid, used, &m))
+		return false;
+	if (!c->later)
+		return device_held(c, x, m, out);
+	out->kind = OMCID_PK_MODEL;
+	if (!found_by(c, x, out))
+		return false;
+	c->later->dev[i].e = x;
+	c->later->dev[i].m = m;
+	return true;
+}
+
 /* the entries of one kind into out (room for every element of list): the devices (each with the model it names, of the
  * nm_models models of ix) or the families */
 static bool entries_of(struct pctx *c, struct jv list, struct jv models, const struct model_ix *ix, u32 nm_models, bool dev,
 		       struct omcid_persona *out, u32 *n)
 {
 	struct jit it;
-	struct jv x, nm, mv, m;
-	char name[32], mid[48];
+	struct jv x, nm;
+	char name[32];
+	u32 lost = 0;
 	const char *kind = dev ? "device" : "family";
 	u8 *used = NULL;
 	u32 d0 = mv_depth();
@@ -3463,18 +3322,14 @@ static bool entries_of(struct pctx *c, struct jv list, struct jv models, const s
 		if (!(out[*n].name = lstrn(c, name, (u32)strlen(name))))
 			return fail(c, "out of memory");
 		if (dev) {
-			if (!member(x, "model", &mv) || !jv_str(mv, mid, sizeof mid) || !model_id_ok(mid))
-				return fail(c, "a device names its model (1-40 of A-Z, a-z, 0-9, _)");
-			if (!model_find(c, ix, nm_models, mid, used, &m))
-				return false;
-			if (c->later) {
-				out[*n].kind = OMCID_PK_MODEL;
-				if (!evidence_of(c, x, &out[*n]) || !match_of(c, x, &out[*n]))
-					return false;
-				c->later->dev[*n].e = x;
-				c->later->dev[*n].m = m;
-			} else if (!device_held(c, x, m, &out[*n])) {
-				return false;
+			if (!entry_device(c, x, ix, nm_models, used, *n, &out[*n])) {   /* (this device alone is lost) */
+				if (!c->lost[0])
+					snprintf(c->lost, sizeof c->lost, "%s", c->err);
+				if (!device_unread(c, x, &out[*n]))
+					return fail(c, "out of memory");
+				if (c->later)
+					c->later->dev[*n].done = true;
+				lost++;
 			}
 		} else if (!family_of(c, x, &out[*n]) || !identify_of(c, x, &out[*n])) {   /* its rules, beside its modes */
 			return false;
@@ -3482,7 +3337,11 @@ static bool entries_of(struct pctx *c, struct jv list, struct jv models, const s
 		c->where[0] = 0;
 		(*n)++;
 	}
-	for (u32 i = 0; i < nm_models; i++)
+	if (lost && lost == *n) {   /* (none can be read: a library of nothing) */
+		snprintf(c->err, sizeof c->err, "%s", c->lost);
+		return false;
+	}
+	for (u32 i = 0; i < nm_models && !lost; i++)   /* (a device lost may be the one that names it) */
 		if (!used[i])
 			return fail(c, "a model no device names (the models list's entry %u)", (unsigned)i + 1u);
 	return true;
@@ -3532,8 +3391,8 @@ static bool cross_checks(struct pctx *c, struct omcid_persona *p, u32 ndev, u32 
 			for (u32 a = 0; omcid_persona_automatic(&p[j]) && a < p[i].nids; a++)
 				for (u32 b = 0; b < p[j].nids; b++) {
 					const struct omcid_persona_id *x = &p[i].ids[a], *y = &p[j].ids[b];
-					if (str_eq(x->vendor, y->vendor) && (str_startswith(x->equip, y->equip) ||
-									  str_startswith(y->equip, x->equip)))
+					if ((!x->vendor[0] || !y->vendor[0] || str_eq(x->vendor, y->vendor)) &&
+					    (str_startswith(x->equip, y->equip) || str_startswith(y->equip, x->equip)))
 						return fail(c, "devices %s and %s: %s / %s and %s / %s overlap (the choice would depend "
 							    "on the order)", p[i].name, p[j].name, x->vendor, x->equip, y->vendor, y->equip);
 				}
@@ -3606,7 +3465,7 @@ static bool tabs_of(struct pctx *c, struct src *S, struct jv v)
 }
 
 /* ONE OEM table document (oem_tables/<sha256>.json: {id, sha256, known_classes, classes} — its index entry's id and
- * OEM binary) -> t->p: library data of evidence model, its classes read as a template device's (no template: a device
+ * OEM binary) -> t->p: library data of evidence model, its classes read as a table's (a device
  * without its own registers none) */
 static bool tab_body(struct pctx *c, struct oem_tab *t, const char *text, u32 len)
 {
@@ -3627,7 +3486,6 @@ static bool tab_body(struct pctx *c, struct oem_tab *t, const char *text, u32 le
 	t->p.kind = OMCID_PK_MODEL;
 	t->p.evidence = OMCID_PEV_MODEL;
 	t->p.name = t->id;
-	t->p.mib = "";
 	/* the OEM firmware's own modes (its front end's), before the class entries that name them */
 	if (!modes_of(c, x, &t->p) || !identify_of(c, x, &t->p) || !ids_fact(c, x, "known_classes", OMCID_PF_KNOWN, &t->p))
 		return false;
@@ -3700,7 +3558,7 @@ static bool ship_parse_held(struct pctx *c, struct src *S, const char *text, u32
 
 /* the shipped library's text parsed: a text that did not load carries the reason (ok false). NULL = out of memory. later (it
  * names this text; NULL = read whole): the index alone is read, and a text that loads keeps later */
-static struct src *ship_new(const char *text, u32 len, const char *tmpl_dir, omcid_lib_read_fn rd, void *user, struct later *later)
+static struct src *ship_new(const char *text, u32 len, struct later *later)
 {
 	struct pctx c;
 	struct src *S = calloc(1, sizeof *S);
@@ -3708,20 +3566,22 @@ static struct src *ship_new(const char *text, u32 len, const char *tmpl_dir, omc
 		return NULL;
 	memset(&c, 0, sizeof c);
 	c.A = &S->A;
-	c.tmpl_dir = tmpl_dir;
-	c.rd = rd;
-	c.user = user;
 	c.later = later;
 	if (!text || !len) {
 		snprintf(S->error, sizeof S->error, "no library file");
 	} else if (ship_parse_held(&c, S, text, len)) {
 		S->ok = true;
 		S->later = later;
+		snprintf(S->error, sizeof S->error, "%s", c.lost);
 	} else {
 		snprintf(S->error, sizeof S->error, "%s", c.err[0] ? c.err : "the library does not load");
+		/* (nothing of it is left: the asks and the tables' index are the arena's too — left standing, the list's writer and a
+		 * local profile's check read freed memory) */
 		arena_free(&S->A);
 		S->p = NULL;
-		S->n = S->ndev = 0;
+		S->fasks = NULL;
+		S->tabs = NULL;
+		S->n = S->ndev = S->nfasks = S->ntabs = 0;
 	}
 	return S;
 }
@@ -4101,51 +3961,47 @@ static void view_tables_at(struct lib_full *V, const char *shipped_path, omcid_l
 
 static void att_sweep(const struct omcid_persona *const *bases, u32 nb);
 
-/* the library whose reading was left unfinished does not load after all: it holds no device from here on (as one refused at once) */
-static void ship_refuse(struct src *S, const char *why)
+/* what of a library in use could not be read (the first reason stands): the rest of it goes on */
+static void ship_lost(struct src *S, const char *why)
 {
-	S->ok = false;
-	snprintf(S->error, sizeof S->error, "%s", why[0] ? why : "the library does not load");
-	later_free(S);
+	if (!S->error[0])
+		snprintf(S->error, sizeof S->error, "%s", why);
 	for (struct lib_full *V = g_views; V; V = V->next)
-		if (V->ship == S) {
-			V->pub.loaded = false;
-			V->pub.n = V->pub.ndev = 0;
+		if (V->ship == S)
 			snprintf(V->pub.error, sizeof V->pub.error, "%s", S->error);
-		}
 }
 
-/* the device i of S read whole, in place (and in every library that holds a copy of its entry); false = the library was refused */
-static bool entry_read(struct src *S, u32 i)
+/* the device i of S read whole, in place (and in every library that holds a copy of its entry) */
+static void entry_read(struct src *S, u32 i)
 {
 	struct later *t = S->later;
 	struct omcid_persona p;
 	struct pctx c;
 	if (!t || i >= S->ndev || t->dev[i].done)
-		return true;
+		return;
 	memset(&c, 0, sizeof c);
 	c.A = &S->A;
 	c.tabs = S->tabs;
 	c.ntabs = S->ntabs;
 	c.fasks = S->fasks;
 	c.nfasks = S->nfasks;
-	c.tmpl_dir = t->tmpl_dir;
-	c.rd = t->rd;
-	c.user = t->user;
 	memset(&p, 0, sizeof p);
 	p.name = S->p[i].name;
 	WHY_FITS("device %s", 0, OMCID_LIB_NAME_MAX, sizeof c.where);
 	snprintf(c.where, sizeof c.where, "device %s", p.name);
-	if (!device_held(&c, t->dev[i].e, t->dev[i].m, &p)) {
-		ship_refuse(S, c.err);
-		return false;
-	}
 	t->dev[i].done = true;
+	if (!device_held(&c, t->dev[i].e, t->dev[i].m, &p)) {
+		ship_lost(S, c.err);
+		if (!device_unread(&c, t->dev[i].e, &p)) {
+			p = S->p[i];   /* (its index entry: name and identity) */
+			p.label = p.name;
+			p.unread = "out of memory";
+		}
+	}
 	S->p[i] = p;
 	for (struct lib_full *V = g_views; V; V = V->next)
 		if (V->ship == S && V->arr)
 			V->arr[i] = p;
-	return true;
 }
 
 static bool entry_of(const struct omcid_persona *d, struct lib_full **pv, struct src **ps, u32 *pi);
@@ -4154,7 +4010,9 @@ const struct omcid_persona *omcid_library_entry(const struct omcid_persona *d)
 	struct lib_full *V;
 	struct src *S;
 	u32 i;
-	return d && entry_of(d, &V, &S, &i) && !entry_read(S, i) ? NULL : d;
+	if (d && entry_of(d, &V, &S, &i))
+		entry_read(S, i);
+	return d;
 }
 
 #define WHY_LIB_READ "%s: %s"
@@ -4216,8 +4074,10 @@ bool omcid_library_step(void)
 	t = S->later;
 	while (t->next < S->ndev && t->dev[t->next].done)
 		t->next++;
-	if (t->next < S->ndev)
-		return entry_read(S, t->next);
+	if (t->next < S->ndev) {
+		entry_read(S, t->next);
+		return true;
+	}
 	if (t->hashed < t->len) {
 		u32 n = MIN(t->len - t->hashed, 16384u);
 		sha256_update(&t->h, t->text + t->hashed, n);
@@ -4225,10 +4085,8 @@ bool omcid_library_step(void)
 		return true;
 	}
 	memset(&c, 0, sizeof c);
-	if (!cross_checks(&c, S->p, S->ndev, S->n)) {
-		ship_refuse(S, c.err);
-		return false;
-	}
+	if (!cross_checks(&c, S->p, S->ndev, S->n))
+		ship_lost(S, c.err);
 	sha256_final(&t->h, S->key);
 	later_free(S);
 	for (struct lib_full *V = g_views; V; V = V->next)
@@ -4237,8 +4095,17 @@ bool omcid_library_step(void)
 	return false;
 }
 
-static const struct omcid_library *refresh(const char *shipped_path, const char *tmpl_dir, const char *local_dir,
-					   omcid_lib_read_fn rd, omcid_lib_list_fn ls, void *user, bool index)
+/* the devices of S that could not be read */
+static u32 src_unread(const struct src *S)
+{
+	u32 n = 0;
+	for (u32 i = 0; i < S->ndev; i++)
+		n += S->p[i].unread != NULL;
+	return n;
+}
+
+static const struct omcid_library *refresh(const char *shipped_path, const char *local_dir, omcid_lib_read_fn rd,
+					   omcid_lib_list_fn ls, void *user, bool index, bool keep)
 {
 	char *sbuf;
 	struct later *later = NULL;
@@ -4247,10 +4114,11 @@ static const struct omcid_library *refresh(const char *shipped_path, const char 
 	sbuf = malloc(OMCID_LIB_TEXT_MAX);
 	if (!sbuf)
 		return omcid_library_current();
-	bool too_long = path_long(shipped_path) || path_long(tmpl_dir) || path_long(local_dir);
+	bool too_long = path_long(shipped_path) || path_long(local_dir);
 	long sn = too_long ? -ENAMETOOLONG : rd ? rd(user, shipped_path, sbuf, OMCID_LIB_TEXT_MAX) : -ENOENT;
 	struct sha256 h;
 	u8 key[SHA256_LEN];
+	char lost[OMCID_LIB_WHY_MAX];
 	struct src *ship;
 	struct lset L;
 	struct lib_full *V;
@@ -4262,11 +4130,8 @@ static const struct omcid_library *refresh(const char *shipped_path, const char 
 		later->text = sbuf;
 		later->len = (u32)sn;
 		later->h = h;
-		later->tmpl_dir = tmpl_dir;
-		later->rd = rd;
-		later->user = user;
 		memset(key, 0, sizeof key);
-		ship = ship_new(sbuf, (u32)sn, tmpl_dir, rd, user, later);
+		ship = ship_new(sbuf, (u32)sn, later);
 		if (ship && ship->later) {
 			sbuf = NULL;   /* (the text is the library's now) */
 			goto shipped;
@@ -4280,7 +4145,7 @@ static const struct omcid_library *refresh(const char *shipped_path, const char 
 		sha256_update(&h, sn == -ENOENT ? "a" : sn == -EFBIG ? "b" : sn == 0 ? "e" : sn == -ENAMETOOLONG ? "n" : "x", 1);
 	sha256_final(&h, key);
 	if (!(ship = src_find(key, NULL))) {
-		if (!(ship = ship_new(sn > 0 ? sbuf : NULL, sn > 0 ? (u32)sn : 0u, tmpl_dir, rd, user, NULL))) {
+		if (!(ship = ship_new(sn > 0 ? sbuf : NULL, sn > 0 ? (u32)sn : 0u, NULL))) {
 			free(sbuf);
 			return omcid_library_current();
 		}
@@ -4294,6 +4159,17 @@ static const struct omcid_library *refresh(const char *shipped_path, const char 
 		memcpy(ship->key, key, sizeof key);
 	}
 shipped:
+	/* (the daemon's reload: a text that does not load, or that loses devices the one in use has, replaces nothing) */
+	lost[0] = 0;
+	if (keep && g_cur && g_cur != &g_empty && g_cur->loaded) {
+		struct src *now = ((const struct lib_full *)(const void *)g_cur)->ship;
+		if (ship != now && (!ship->ok || src_unread(ship) > src_unread(now))) {
+			snprintf(lost, sizeof lost, "%s", ship->error);
+			if (!ship->cached)
+				src_free(ship);
+			ship = now;
+		}
+	}
 	free(sbuf);
 	planned_read(rd, user);
 	/* the local profiles (each read into a buffer of its own: locals_load) */
@@ -4305,6 +4181,7 @@ shipped:
 			if (!ship->cached)
 				src_free(ship);
 			view_tables_at(V, shipped_path, rd, user);
+			snprintf(V->pub.error, sizeof V->pub.error, "%s", lost[0] ? lost : V->ship->error);
 			return g_cur = &V->pub;
 		}
 	if (!(V = view_new(ship, &L))) {
@@ -4314,6 +4191,8 @@ shipped:
 		return omcid_library_current();
 	}
 	view_tables_at(V, shipped_path, rd, user);
+	if (lost[0])
+		snprintf(V->pub.error, sizeof V->pub.error, "%s", lost);
 	memcpy(V->pub.key, key, sizeof key);
 	src_cache(ship);
 	for (u32 i = 0; i < V->nloc; i++)
@@ -4323,16 +4202,22 @@ shipped:
 	return g_cur = &V->pub;
 }
 
-const struct omcid_library *omcid_library_refresh(const char *shipped_path, const char *tmpl_dir, const char *local_dir,
-						  omcid_lib_read_fn rd, omcid_lib_list_fn ls, void *user)
+const struct omcid_library *omcid_library_refresh(const char *shipped_path, const char *local_dir, omcid_lib_read_fn rd,
+						  omcid_lib_list_fn ls, void *user)
 {
-	return refresh(shipped_path, tmpl_dir, local_dir, rd, ls, user, false);
+	return refresh(shipped_path, local_dir, rd, ls, user, false, false);
 }
 
-const struct omcid_library *omcid_library_start(const char *shipped_path, const char *tmpl_dir, const char *local_dir,
-						omcid_lib_read_fn rd, omcid_lib_list_fn ls, void *user)
+const struct omcid_library *omcid_library_reload(const char *shipped_path, const char *local_dir, omcid_lib_read_fn rd,
+						 omcid_lib_list_fn ls, void *user)
 {
-	return refresh(shipped_path, tmpl_dir, local_dir, rd, ls, user, true);
+	return refresh(shipped_path, local_dir, rd, ls, user, false, true);
+}
+
+const struct omcid_library *omcid_library_start(const char *shipped_path, const char *local_dir, omcid_lib_read_fn rd,
+						  omcid_lib_list_fn ls, void *user)
+{
+	return refresh(shipped_path, local_dir, rd, ls, user, true, false);
 }
 
 void omcid_library_keep(const struct omcid_library *const *live, u32 n, const struct omcid_persona *const *bases, u32 nb)
@@ -4872,19 +4757,6 @@ static bool rows_frame(struct pctx *c, const char *text, u32 len, const char *wa
 	return true;
 }
 
-/* a framed rows document's instances.beside_text -> *out (true; absent = false: the rows are the model's whole
- * statement of instances); false = why. The one reader: the rows (rows_body) and a profile document (rows_named_of) */
-static bool rows_beside_of(struct pctx *c, struct jv doc, bool *out)
-{
-	struct jv v, y;
-	*out = false;
-	if (!member(doc, "instances", &v) || !jv_is(v, '{') || !member(v, "beside_text", &y))
-		return true;
-	if (!jv_bool(y, out) || !*out)
-		return fail(c, "instances.beside_text is true (the rows stand beside the model's MIB text) or absent");
-	return true;
-}
-
 /* ONE compiled upload plan's records (hex of the packed records, THE COMPILED ROWS `upload`) -> pl, in c's
  * arena. The loader BOUNDS what it reads (the compile checked the facts: lib_dist.py upload_compile): 1-OMCID_UPLOAD_RECS_MAX
  * records of class (2) id (2) mask (2) kind (1) length (1) body; a PLAIN record no body, a RAW one at most 26 bytes, a VALUES one
@@ -4995,7 +4867,7 @@ static bool upload_plans(struct pctx *c, struct jv doc, const struct omcid_perso
 static bool rows_body(struct pctx *c, const struct omcid_persona *p, const char *text, u32 len, const char *want_id,
 		      bool shipped, struct omcid_inst *out)
 {
-	static const char *const INST[] = { "rows", "not_created", "not_decoded", "ids_alone", "values_not_decoded", "beside_text",
+	static const char *const INST[] = { "rows", "not_created", "not_decoded", "ids_alone", "values_not_decoded",
 					    "value_unknown", NULL };
 	static const char *const TEXTS[] = { "model", "provisional", NULL };
 	struct jv x, v, y;
@@ -5007,8 +4879,6 @@ static bool rows_body(struct pctx *c, const struct omcid_persona *p, const char 
 	memset(out, 0, sizeof *out);
 	if (!rows_frame(c, text, len, want_id, &x))
 		return false;
-	if (!text_rows_one(c, p, x))
-		return false;
 	if (!upload_plans(c, x, p, out))   /* the upload plans (x is the document until the rows reuse it) */
 		return false;
 	if (!member(x, "texts", &v) || !jv_is(v, '{') || !keys_ok(c, v, TEXTS, "texts", NULL))
@@ -5017,14 +4887,7 @@ static bool rows_body(struct pctx *c, const struct omcid_persona *p, const char 
 		if (member(v, TEXTS[e], &y) && !inst_text(c, y, p, TEXTS[e], out, e))
 			return false;
 	if (!member(x, "instances", &v) || !jv_is(v, '{') || !keys_ok(c, v, INST, "instances", NULL))
-		return fail(c, "instances: {rows, not_created, not_decoded, ids_alone, value_unknown, values_not_decoded, beside_text}");
-	if (!rows_beside_of(c, x, &out->beside_text))
-		return false;
-	/* a SHIPPED model's index says whether it states its own MIB text, and its rows must say the same */
-	if (shipped && p->mib && !out->beside_text)
-		return fail(c, "the model states its MIB text and the rows do not say they stand beside it (beside_text)");
-	if (shipped && !p->mib && out->beside_text)
-		return fail(c, "beside_text: the rows stand beside a MIB text the model does not state");
+		return fail(c, "instances: {rows, not_created, not_decoded, ids_alone, value_unknown, values_not_decoded}");
 	if (!member(v, "rows", &y) || !jv_is(y, '[') || (n = jv_count(y)) > OMCID_INST_ROWS_MAX)
 		return fail(c, "instances.rows is a list of at most %u rows", (unsigned)OMCID_INST_ROWS_MAX);
 	if (!(rows = aalloc(c->A, (n ? n : 1u) * (u32)sizeof *rows)))
@@ -5072,16 +4935,12 @@ static bool rows_body(struct pctx *c, const struct omcid_persona *p, const char 
 		for (u32 i = 0; i < out->nids_alone && !alone; i++)
 			alone = out->ids_alone[i] == rows[r].cls;
 		bool qos = rows[r].cls == 262 || rows[r].cls == 277 || rows[r].cls == 278;
-		bool uni = omcid_shown_over_owned(rows[r].cls);
 		if (!rows[r].parent && rows[r].not_uploaded && !alone && !qos)
 			return fail(c, "row %u (class %u): not_uploaded on a list row of a class not in ids_alone (its lines carry it)",
 				    (unsigned)r, (unsigned)rows[r].cls);
-		if (rows[r].nidv && !alone && !qos && !uni)
-			return fail(c, "row %u (class %u): id_values on a list row of a class not in ids_alone (its lines carry them)",
-				    (unsigned)r, (unsigned)rows[r].cls);
-		if ((rows[r].ngdv || rows[r].gown) && !alone && !uni)
-			return fail(c, "row %u (class %u): id_get_values on a list row of a class not in ids_alone, nor the UNI / VEIP",
-				    (unsigned)r, (unsigned)rows[r].cls);
+		if ((rows[r].ngdv || rows[r].gown) && qos)
+			return fail(c, "row %u (class %u): id_get_values on a T-CONT, queue or scheduler row", (unsigned)r,
+				    (unsigned)rows[r].cls);
 	}
 	if (member(v, "values_not_decoded", &y)) {
 		char *w;
@@ -5226,12 +5085,10 @@ static bool rows_owned(struct pctx *c, const struct omcid_persona *p, const stru
 			      text_has_class(in->text[1], in->text_len[1], w->cls)))
 			return fail(c, WHY_OWN_TEXT, (unsigned)w->cls);
 		/* (a class the original lacks — outside its OEM table's class set — with no line anywhere: nothing makes the row's
-		 * instances, and no template gives the class either; the original's own classes are the compile's; rows beside a text
-		 * the document does not carry — an export off its text — are not judged: the lines are that text's) */
-		if (!alone && tab && kv && (p->mib || !in->beside_text) && !omcid_engine_owned(w->cls) && !omcid_module_made(w->cls) &&
+		 * instances, and no template gives the class either; the original's own classes are the compile's) */
+		if (!alone && tab && kv && !omcid_engine_owned(w->cls) && !omcid_module_made(w->cls) &&
 		    !omcid_shown_over_owned(w->cls) &&
-		    !text_has_class(in->text[0], in->text_len[0], w->cls) && !text_has_class(in->text[1], in->text_len[1], w->cls) &&
-		    !(p->mib && omcid_mibfile_text_inst(p->mib, p->mib_len, w->cls) >= 0))
+		    !text_has_class(in->text[0], in->text_len[0], w->cls) && !text_has_class(in->text[1], in->text_len[1], w->cls))
 			return fail(c, WHY_OWN_NONE, (unsigned)w->cls);
 		if (!own_values(c, w->cls, k, kv, w->idv, w->nidv) || !own_values(c, w->cls, k, kv, w->gdv, w->ngdv))
 			return false;
@@ -5615,6 +5472,10 @@ const struct omcid_persona *omcid_library_attach(const struct omcid_persona *d, 
 		cap = sizeof w;
 	}
 	why[0] = 0;
+	if (d && d->unread) {
+		snprintf(why, cap, "%s", d->unread);
+		return NULL;
+	}
 	if (!d || (!d->oem_id && !d->rows_named) || d->oem_merged || d->inst)
 		return d;
 	if (!entry_of(d, &V, &S, &idx)) {
@@ -5785,7 +5646,7 @@ u32 omcid_library_rows_held(u32 *bytes)
 
 static u16 rows_drive_clash(const struct omcid_persona *a)
 {
-	for (u32 r = 0; omcid_persona_rows_whole(a) && r < a->inst->nrows; r++) {
+	for (u32 r = 0; a->inst && r < a->inst->nrows; r++) {
 		u16 cls = a->inst->rows[r].cls;
 		bool module = omcid_module_keeps(cls);
 		for (u32 k = 0; module && k < a->nclasses; k++) {
@@ -5811,7 +5672,7 @@ bool omcid_library_check_tables(const struct omcid_library *lib, char *why, size
 	for (u32 i = 0; lib && i < lib->ndev; i++) {
 		const struct omcid_persona *a;
 		u16 bad;
-		if (!lib->p[i].oem_id && !lib->p[i].rows_named)
+		if (!lib->p[i].oem_id && !lib->p[i].rows_named && !lib->p[i].unread)
 			continue;
 		if (!(a = omcid_library_attach(&lib->p[i], w, sizeof w))) {
 			snprintf(why, cap, WHY_CHECK_DEV, lib->p[i].name, w);

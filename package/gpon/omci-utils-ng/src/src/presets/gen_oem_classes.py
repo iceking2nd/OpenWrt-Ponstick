@@ -53,7 +53,7 @@ THE RULES:
                  lays the entry on it and the module registers it while the entry is in force, whatever OMCC version an owner
                  types; one that fits several restates the first, reported. Where it fits none (a common attribute of another
                  size in every layout) the OEM's class is another class and `replaces` omcid's — only where the model GIVES the
-                 class's instances (a template device's every class, a row model's stated classes); any other is left out,
+                 class's instances (a row model's stated classes); any other is left out,
                  reported. An attribute omcid's class lacks is written with its own size and access: the loader appends it (a
                  DERIVED class: omcid's class + the OEM's attributes, stored and presented, never driven) — except one with no
                  wire size read or a table attribute (no row store to append it to): left out, reported.
@@ -819,7 +819,7 @@ def restated(tl, model, defined_opts, rep, whole=True, at=None):
 
 def expand(ref, pr=HERE, model=None, template=True, alone=frozenset(), omcc=None):
     """(known_classes, [classes entries], report lines) of a device's `oem_tables` reference {file}: the table document, its
-    True = every class (a model with a MIB text: a template device, as built), else a set of class ids (the classes a row model
+    True = every class (a host tool's reading of the whole table), else a set of class ids (the classes a row model
     states; empty: none). The OEM's class of another layout than omcid's REPLACES omcid's (`replaces`) only for such a class.
     alone: the classes the model's ROWS give instances of — in each `known` false entry (a mode no table of which holds it) and,
     where no mode's table holds it at all, in one `known` false entry of every mode, each carries its record: as the class's
@@ -874,7 +874,7 @@ def main(argv):
         import lib_dist
         dev, mod = lib_dist.source_device(argv[2], HERE)
         ref = {"file": mod["tables"]["document"]} if "tables" in mod else None
-        import lib_dist   # (the classes the model gives: its text's every class, its rows' — lib_dist.template_of)
+        import lib_dist   # (the classes the model's rows give — lib_dist.template_of)
         tpl, alone = lib_dist.template_of(mod, HERE)
         known, cl, rep = expand(ref, template=tpl, alone=alone, omcc=lib_dist.stated_omcc(mod))
     except (OSError, ValueError) as e:

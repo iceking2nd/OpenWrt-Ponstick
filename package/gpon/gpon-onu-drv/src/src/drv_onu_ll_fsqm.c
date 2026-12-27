@@ -343,7 +343,7 @@ void fsqm_pause_write(const bool on, const uint32_t thr_assert, const uint32_t t
 	struct fsqm_pause_write w[2];
 	unsigned int i;
 
-	fsqm_pause_writes(on, thr_assert & FSQM_FSQT1_FSQT_MASK, thr_release & FSQM_FSQT3_FSQT_MASK, w);
+	fsqm_pause_writes(on, fsqm_pause_thr[0], thr_assert & FSQM_FSQT1_FSQT_MASK, thr_release & FSQM_FSQT3_FSQT_MASK, w);
 	for (i = 0; i < 2; i++) {
 		if (w[i].reg == FSQM_PAUSE_REG_ASSERT) {
 			fsqm_w32(w[i].val, fsqt1);

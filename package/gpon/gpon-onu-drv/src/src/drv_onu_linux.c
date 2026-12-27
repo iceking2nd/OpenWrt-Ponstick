@@ -1404,7 +1404,7 @@ STATIC void onu_lof_events_dump(struct seq_file *s)
 
 	onu_lofev_put_t(s, "clock=monotonic now=", k.now_ns);
 	seq_printf(s, " drv_ms=%u count_hz=%u lof=%u lof_open=%u ploam=%u fsm=%u\n",
-		   (uint32_t)IFXOS_ElapsedTimeMSecGet(0), k.hz, ln, lo, pn, fn);
+		   onu_ploam_change_ms(IFXOS_ElapsedTimeMSecGet(0)), k.hz, ln, lo, pn, fn);
 
 	/* the three rings, each oldest first, merged by time */
 	a = ln > ONU_LOFEV_LOF_N ? ln - ONU_LOFEV_LOF_N : 0;

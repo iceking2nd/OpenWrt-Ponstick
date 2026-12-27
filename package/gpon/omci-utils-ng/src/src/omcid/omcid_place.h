@@ -15,6 +15,9 @@ struct mib;
  * model: the number of entries in force, < 0 = a write was refused (the map says which in conflicts) */
 int  omcid_place_compile(struct omci_ctx *ctx, const struct omcid_intent *in, u32 now_ms);
 bool omcid_place_lan_owner(struct omci_ctx *ctx, u16 bp_inst);
+/* R5: while the last compile of THIS MIB carries the services of a port the module lacks (another LAN port of the original's, its
+ * VEIP) to the router's port: true, and that port */
+bool omcid_place_routed_from(const struct mib *mib, u16 *cls, u16 *inst);
 /* bp_uni_core, after the LAN owner wrote the LAN port's own row: which bridge port holds the LAN now (the compile re-runs the
  * update of the port it names when another one holds it) */
 void omcid_place_lan_bound(struct omci_ctx *ctx, u16 bp_inst);
@@ -25,10 +28,16 @@ void omcid_place_olt_78(struct omci_ctx *ctx, struct mib *mib, u16 inst, const u
  * runs: the LOCAL TP-6 port a service profile pointer gave that ME 281 (omcid_place.c place_mc_attach) is deleted first — the
  * OLT's port wins and the GEM port is never bridged twice; the next compile names none */
 void omcid_place_olt_bp(struct omci_ctx *ctx, struct mib *mib, u8 action, u16 inst, const u8 *content, u32 len);
+/* R5, the join: is OLT bridge port `bp_inst` (class 47) one the last compile of THIS MIB joined to the router's bridge? Asked by
+ * vtfd_update (omcid_me_vlan.c): an ALCL OLT's extra TCI 0 is not added to its list, which is the VLANs it brings and no more */
+bool omcid_place_joined(const struct mib *mib, u16 bp_inst);
 bool omcid_place_mc_tags(const struct mib *mib, u16 sub, u8 *us_ctrl, u16 *us_tci, u8 *ds_ctrl, u16 *ds_tci);
 bool omcid_place_me78_rows(const struct mib *mib, u16 inst, u8 (*rows)[16], u32 max, u32 *n, u32 *lan, u16 *drop, u32 *ndrop);
 u32  omcid_place_owner_rows(const struct mib *mib, u16 inst, u8 (*rows)[16], u32 max);
 u32  omcid_place_owner_drops(const struct mib *mib, u16 inst, u16 *vids, u32 max);
+/* R7: does ME 171 `inst` hold the owner's rows of the last compile of THIS MIB where
+ * the OLT's downstream mode is 1 — its downstream set is then the owner's rules and a pass for every other frame */
+bool omcid_place_owner_ds_alone(const struct mib *mib, u16 inst);
 bool omcid_place_outer_row(const u8 *row, u16 *outer, u16 *inner);
 /* is `row` the row of an owner's tvlan "R:S.R" (the router's VLAN R carried inside operator VLAN S) the last compile placed (P's
  * ME 171 or the ME 78 merge) — true + *outer S / *inner R (either may be NULL). Its upstream action is the vendor table's (S
@@ -97,7 +106,8 @@ struct omcid_pl_igmp {
 	u32 groups;                       /* the dynamic access control list's rows (309 attr 7 / 65531 attr 7) */
 };
 struct omcid_pl_svc {
-	u16 me47, bridge, tp_cls, tp_inst;
+	u16 me47, bridge, tp_cls, tp_inst;  /* bridge: the OLT's */
+	bool joined;                      /* R5, the join: it reaches the router in the router's bridge, the OLT put it in another */
 	u8  port_num, ngem, nus, nds;
 	bool mc;
 	bool unbridged;
@@ -123,7 +133,7 @@ struct omcid_pl_svc {
 		u8  nolt;
 		struct { s32 router_vid, olt_vid; } olt[OMCID_PL_VIDS];   /* the pairs the OLT's own rows at P give it */
 	} plan;
-	const char *decision;             /* passed | translated | routed | stored_only | owner_override | not_delivered */
+	const char *decision;             /* passed | translated | routed | joined | admitted | stored_only | owner_override | not_delivered */
 	const char *reason;
 	const char *purpose;              /* internet | tv | voice | management | unknown */
 	const char *purpose_src;          /* how it was decided (NULL with unknown) */
@@ -161,6 +171,8 @@ struct omcid_pl_svc {
 		s32 router_vid;                   /* the router form judged (a VID, OMCID_PL_VID_UNTAGGED) */
 	} gap;
 };
+#define OMCID_PL_REASON_VLAN_RULE "router_vlan_rule"   /* not delivered: a service of another bridge the VLAN handling of the
+						    * router's port would change (R5, the join) */
 #define OMCID_PL_REASON_PBIT_GAP "pbit_gap"
 /* how the router's untagged frames are handled (untagged.source) — reported, never chosen by the module */
 #define OMCID_PL_UT_NONE   0u   /* the router's port is on no bridge of the OLT's yet */

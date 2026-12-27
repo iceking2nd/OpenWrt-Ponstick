@@ -24765,3 +24765,18 @@ msgstr ""
 
 msgid "Restoring the EEPROM writes only changed bytes in the SFF-8472 identity area (A0h bytes 0–95). A0h bytes 96–255 and A2h are never modified so the transceiver's internal optical calibration is preserved."
 msgstr ""
+
+msgid "Not readable"
+msgstr ""
+
+msgid "the first four letters of the serial number"
+msgstr ""
+
+msgid "Not known for this model:"
+msgstr ""
+
+msgid "Type the values of the operator's ONT under ONU Configuration › ONT Identity."
+msgstr ""
+
+msgid "The model this profile was made for has been replaced by a newer one: the profile's own values are used on the new model, its old entity list is left out."
+msgstr ""

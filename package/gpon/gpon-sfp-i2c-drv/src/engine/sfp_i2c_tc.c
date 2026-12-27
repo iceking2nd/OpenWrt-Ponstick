@@ -51,8 +51,9 @@ static int sr_whole;	/* TC2 was present across the SDA fall rx_bits last returne
  * rx_bits pulls SDA low right after that bit's SCL fall — the join, the bank lookup and the counters then run behind the drive,
  * inside the ninth clock's low phase (the drive does not wait for them: it comes 20 instructions after the look that saw the
  * fall; waiting for them would make the ACK too late at 400 kHz). Three guards:
- * - the drive's check is the look that saw the eighth bit's fall itself, with no away in the byte (away_max): TC2 held from the
- * fall past the ninth clock's rise sees SCL still high there, records the away, and the ordinary path judges the byte. (A
+ * - the drive's check is the look that saw the eighth bit's fall itself, with nothing missed: no away in the byte as long as a
+ * phase (a shorter one hides no clock), and none over that fall that comes within 60 ticks (0.3 us) of the shortest low phase (the
+ * ninth clock may have risen since). Everything else takes the ordinary path, which judges the byte. (A
  * separate read before the drive would only open a window between the check and the drive — a hold landing there drives under
  * the ninth clock's high phase, a START condition.)
  * - the look right after the drive: TC2 away for a phase since the fall and the ninth clock possibly gone by under it = released
@@ -247,7 +248,9 @@ static int rx_bits(int n, int v)
 				return R_TMO;
 			}
 		}
-		drv = ack_early && !away_max;	/* the early ACK (E_NONE): never after an away in the byte */
+		/* the early ACK (E_NONE): never when a clock can have been missed. An away as such does not forbid it: at 100 kHz
+		 * most bytes have one, and the ordinary path then comes too late for the ninth clock */
+		drv = ack_early && (!away_max || !lost(away_max)) && (hdr.aways == as || away_last + 60u < ph[0]);
 		if (drv)
 			gw(G_DIRSET, sda);	/* first thing after the byte's last fall; OUT is low already */
 		away_bit = hdr.aways != as ? away_last : 0;	/* a gap over the fall (ack() asks whether TC2 was away since) */

@@ -48,8 +48,9 @@ struct omcid_present_ent {
 			       * a class the module never uploads); the upload reads this alone (omcid_mib.c shown_uploaded) */
 	u16  unknown;         /* the attributes of the image no source gave (zero: VALUE UNKNOWN) */
 	u16  unknown_bytes;   /* their bytes */
-	u16  run_cls, run_id; /*@ a QoS entity shown alone (W1440 S4c): its class, and the engine queue a pointer to it is carried
-			       * on (0 none); any other SHOWN entry: 0 */
+	u16  wrote;           /* the attributes the OLT wrote since the MIB was built: any other value is the model's, what the OLT reads and
+			       * nothing it asked for */
+	u16  run_cls, run_id;
 	struct me me;         /* class_id + instance = the id the OLT sees; cls = the layout; data = the image */
 };
 
@@ -90,9 +91,6 @@ void omcid_present_over_taken(const struct omci_msg *m, const struct omci_rsp *r
  * module | shown, default: hex (what the OLT reads with no unit value: a module card through THE ACCESSOR, a shown card its image),
  * unit: hex | null} — every card of class 5 / 6 the model in force presents, at each kind its layout holds at the kind's width;
  * set_aside[] {class, instance, attr} (a unit value whose card is not presented); taken, refused, shown, set_aside_n */
-struct omcid_rb_ops;
-void omcid_present_unit_render(struct omci_ctx *ctx, struct mib *mib, const struct omcid_rb_ops *rb);
-/* persona.json `presented[]` */ /*@ STATUS_SCHEMA.md §24.1 */
 struct omcid_rb_ops;
 void omcid_present_render(const struct omcid_rb_ops *rb);
 

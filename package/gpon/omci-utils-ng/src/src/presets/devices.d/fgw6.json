@@ -1,7 +1,7 @@
 {
  "name": "fgw6",
  "label": "MEO FGW6 (Altice Labs GR141IG)",
- "oem": "Altice Labs (PT Inovacao) FGW6 home gateway, Broadcom BCA OMCI stack v5.4.3 in promiscuous mode, firmware 3GN9030300r32",
+ "oem": "Altice Labs (PT Inovacao) FGW6 home gateway, Broadcom BCA OMCI stack v5.4.3 in promiscuous mode, firmware release r20 of the 3GN9030300 line",
  "src": "DATA: the model's own firmware, and a recording of a line",
  "evidence": "model",
  "evidence_src": "the model's own firmware, and a recording of a line",

@@ -72,6 +72,10 @@
  * literal 0xc0340704 @0x4342a4; SPEC_ioctl_abi D1 "LAN PORT_CFG 0x80340703/0xc0340704 (52B)") */
 #define OMCID_IOC_LAN_PORT_CFG_GET 0xc0340704u
 #define OMCID_LAN_PORT_CFG_SIZE    52u
+/* the link of a LAN port as its ME 11's create read it (FIO_LAN_PORT_STATUS_GET: status 2-5 = up at 10 M, 100 M, 1 G, 2.5 G; duplex
+ * 2 = half): see omcid_alarm.c, link_tick */
+#define OMCID_LINK_SETTLE_MS 3000u
+void omcid_alarm_link_read(struct omci_ctx *ctx, u8 port, u32 status, u32 duplex);
 
 /* ===================================================================== the outbound-notification seam
  * ONE entry for every autonomous ONU->OLT frame (Alarm, AVC, TCA — and the PM agent's TCAs if it wants it): a complete

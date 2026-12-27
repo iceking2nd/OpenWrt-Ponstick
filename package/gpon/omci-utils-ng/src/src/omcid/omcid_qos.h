@@ -230,12 +230,20 @@ struct omci_pq_params {        /* the 15 hardware-relevant attributes, in stock2
 	u8  prob_green, prob_yellow;            /* attr 14 */
 	u8  avg_coef;                           /* attr 15 */
 	u8  dpcm;                               /* attr 16, drop precedence colour marking */
+	bool longer;                            /* twice the length, at most OMCID_PQ_LONG: a download queue of a port at 1 Gbit/s */
 };
+/* the length a download queue is given at most where it is made longer, in the driver's unit (512 bytes). mod_onu's PAUSE marks at
+ * 1 Gbit/s lie above it (drv_onu_fsqm_pause.h FSQM_PAUSE_DOWN_1G = 8 segments of 64 bytes a unit): change both together */
+#define OMCID_PQ_LONG 1024u
+/* the driver says a LAN port's link is up at `speed` (its status words: 4 = 1 Gbit/s, 5 = 2.5): that port's download queues get the
+ * length that goes with it. The speed is kept over MIB builds; queues made later take it */
+void omcid_qos_port_speed(struct omci_ctx *ctx, u8 port, u32 speed);
 int omci_api_priority_queue_create(struct omci_ctx *ctx, u16 me_id, u32 related_port, u16 sched_ptr,
 				   const struct omci_pq_params *p);
 int omci_api_priority_queue_update(struct omci_ctx *ctx, u16 me_id, const struct omci_pq_params *p);
 int omci_api_priority_queue_destroy(struct omci_ctx *ctx, u16 me_id);
-int omci_api_priority_queue_alloc_size_get(struct omci_ctx *ctx, u16 me_id, u16 *size);
+/* own = NULL: the size as the driver holds it; else the size these thresholds make (a queue made longer than they say) */
+int omci_api_priority_queue_alloc_size_get(struct omci_ctx *ctx, u16 me_id, const struct omci_pq_params *own, u16 *size);
 int omci_api_priority_scale_get(struct omci_ctx *ctx, u32 *scale);
 int omci_api_priority_queue_drop_precedence_color_marking_set(struct omci_ctx *ctx, u8 dir, u8 lan, u8 cm);
 int omci_api_uni2lan(struct omci_ctx *ctx, u16 uni_me_id, u8 *lport);

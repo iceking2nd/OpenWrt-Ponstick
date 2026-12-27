@@ -12,6 +12,9 @@
 #define HP_A0_TRIES	3	/* attempts at reading an occupied 0x50's bytes 0-255 */
 #define HP_HALF_US	5u	/* half an SCL period: ~100 kHz at most */
 #define HP_STRETCH_US	1000u
+#define HP_RISES	3	/* the clock's own rise is timed so often */
+#define HP_SLOW_US	100u	/* a rise longer than this: nobody pulls the bus up (the weakest pull-up and the longest wires: a few us) */
+#define HP_PULL_MAX_US	20u	/* with the pads' own pull-ups the clock must be up within this, or they are no help */
 #define HP_HOLD_MAX_US	25000u	/* a clock held past HP_STRETCH_US is waited for this long more (SMBus's 25 ms clock-low limit) */
 
 enum hp_verdict { HP_UNKNOWN = 0, HP_FREE, HP_OCCUPIED };
@@ -28,6 +31,10 @@ struct hp_result {
 	unsigned char hold_open;	/* the longest hold was still on when the census stopped waiting for it */
 	unsigned char hold_sda_low;	/* SDA read low when a hold was found (a device drives SDA as well as the clock) */
 	unsigned long hold_us;		/* the longest hold, from our release of SCL (at least this long when hold_open) */
+	unsigned char rises;		/* how often the clock's own rise was timed (hp_rise) */
+	unsigned long rise_min, rise_max;	/* ... the shortest and the longest, us (HP_HOLD_MAX_US and more = not high by then) */
+	unsigned char pulled;		/* 1: asked again with the pads' own pull-ups on (nobody else pulls that bus up) */
+	unsigned long pull_rise;	/* ... the clock's shortest rise with them, us */
 	unsigned char nodrive;
 	unsigned char a0_read;		/* 1: a0[] holds the device at 0x50's bytes 0-255 */
 	unsigned char a0[256];
@@ -40,8 +47,11 @@ static inline const char *hp_verdict_name(int v)
 	return v == HP_FREE ? "free" : v == HP_OCCUPIED ? "occupied" : "unknown";
 }
 
+/* half an SCL period of the census: HP_HALF_US, longer on a bus only the pads' own pull-ups lift (hp_own_pull) */
+static unsigned long hp_half = HP_HALF_US;
+
 /* one clock with our SDA already set: SCL released and seen high, SDA judged AT ONCE (bit_rel: we released it, so low = another
- * master), then held high HP_HALF_US — SCL falling early is another master's clock. *sda_out = SDA as first seen high. */
+ * master), then held high hp_half — SCL falling early is another master's clock. *sda_out = SDA as first seen high. */
 static int hp_clock(void *c, int bit_rel, int *sda_out)
 {
 	unsigned long t0 = HP_NOW(c);
@@ -55,7 +65,7 @@ static int hp_clock(void *c, int bit_rel, int *sda_out)
 	if (bit_rel && !sd)
 		return HP_E_LOST;
 	t0 = HP_NOW(c);
-	while (HP_NOW(c) - t0 < HP_HALF_US) {
+	while (HP_NOW(c) - t0 < hp_half) {
 		if (!HP_GET_SCL(c))
 			return HP_E_LOST;
 		if (bit_rel && !HP_GET_SDA(c))
@@ -74,7 +84,7 @@ static int hp_scl_high(void *c)
 	while (!HP_GET_SCL(c))
 		if (HP_NOW(c) - t0 > HP_STRETCH_US)
 			return HP_E_STUCK;
-	HP_DELAY(c, HP_HALF_US);
+	HP_DELAY(c, hp_half);
 	return HP_OK;
 }
 
@@ -129,16 +139,16 @@ static int hp_rstart(void *c)
 	int r;
 
 	HP_SDA(c, 1);
-	HP_DELAY(c, HP_HALF_US);
+	HP_DELAY(c, hp_half);
 	r = hp_scl_high(c);
 	if (r)
 		return r;
 	if (!HP_GET_SDA(c))
 		return HP_E_LOST;	/* someone else holds SDA */
 	HP_SDA(c, 0);
-	HP_DELAY(c, HP_HALF_US);
+	HP_DELAY(c, hp_half);
 	HP_SCL(c, 0);
-	HP_DELAY(c, HP_HALF_US);
+	HP_DELAY(c, hp_half);
 	return HP_OK;
 }
 
@@ -147,15 +157,27 @@ static int hp_rstart(void *c)
 static __attribute__((__noinline__)) int hp_begin(void *c)	/* never inlined: its interrupt mask keeps its own name */
 {
 	int r = hp_wait_idle(c);
+	unsigned long t0;
 
 	if (r)
 		return r;
 	HP_SDA(c, 0);
-	HP_DELAY(c, HP_HALF_US);
+	/* the clock falling while we hold our START = another master began at the same moment. It may clock several times faster than
+	 * we can look, so its arbitration cannot be followed: SDA let go at once, before its first bit, and the transfer is its own.
+	 * A clock that then stays low is a device holding it, no master */
+	for (t0 = HP_NOW(c); HP_NOW(c) - t0 < hp_half;)
+		if (!HP_GET_SCL(c)) {
+			HP_SDA(c, 1);
+			HP_IRQ_ON(c);
+			for (t0 = HP_NOW(c); !HP_GET_SCL(c);)
+				if (HP_NOW(c) - t0 > HP_STRETCH_US)
+					return HP_E_STUCK;
+			return HP_E_LOST;
+		}
 	r = HP_GET_SDA(c) ? HP_E_NODRIVE : HP_OK;	/* SDA high while we drive it low: the drive did not arrive */
 	HP_SCL(c, 0);
 	HP_IRQ_ON(c);
-	HP_DELAY(c, HP_HALF_US);
+	HP_DELAY(c, hp_half);
 	if (!r && HP_GET_SCL(c))
 		r = HP_E_NODRIVE;	/* our drive did not reach the wires: nothing this census reads would be evidence */
 	return r;
@@ -167,7 +189,7 @@ static int hp_tx_bit(void *c, int bit)
 	int r;
 
 	HP_SDA(c, bit);
-	HP_DELAY(c, HP_HALF_US);
+	HP_DELAY(c, hp_half);
 	r = hp_clock(c, bit, NULL);	/* judged as SCL rises, and through our high time */
 	if (r)
 		return r;
@@ -181,7 +203,7 @@ static int hp_rx_bit(void *c, int *bit)
 	int r;
 
 	HP_SDA(c, 1);
-	HP_DELAY(c, HP_HALF_US);
+	HP_DELAY(c, hp_half);
 	r = hp_clock(c, 0, bit);	/* the slave's bit as SCL rises; SCL falling early = another master */
 	if (r)
 		return r;
@@ -226,12 +248,12 @@ static int hp_stop(void *c)
 	int r;
 
 	HP_SDA(c, 0);
-	HP_DELAY(c, HP_HALF_US);
+	HP_DELAY(c, hp_half);
 	r = hp_scl_high(c);
 	if (r)
 		return r;
 	HP_SDA(c, 1);
-	HP_DELAY(c, HP_HALF_US);
+	HP_DELAY(c, hp_half);
 	return HP_GET_SDA(c) ? HP_OK : HP_E_LOST;
 }
 
@@ -309,16 +331,111 @@ static int hp_hold(void *c, struct hp_result *res)
 	return !open;
 }
 
-/* the whole measurement */
-static void hp_probe(void *c, struct hp_result *res)
+/* the clock's own rise: an idle bus, the clock low for hp_half with SDA left high (no START), then let go and timed: us, or -1 (no
+ * idle bus, or our drive did not reach the wire). Never inlined: its interrupt mask (hp_wait_idle's) keeps its own name */
+static __attribute__((__noinline__)) long hp_rise(void *c)
+{
+	unsigned long t0;
+	int low;
+
+	if (hp_wait_idle(c))
+		return -1;
+	HP_SCL(c, 0);
+	HP_DELAY(c, hp_half);
+	low = !HP_GET_SCL(c);
+	t0 = HP_NOW(c);
+	HP_SCL(c, 1);
+	HP_IRQ_ON(c);
+	if (!low)
+		return -1;
+	while (!HP_GET_SCL(c) && HP_NOW(c) - t0 < HP_HOLD_MAX_US)
+		if (HP_NOW(c) - t0 > HP_STRETCH_US)
+			HP_DELAY(c, 1000);
+	return (long)(HP_NOW(c) - t0);
+}
+
+/* does nobody pull this bus up? The clock's rise with nothing asked, HP_RISES times: 1 = slow every time. res (may be NULL) keeps the times */
+static int hp_slow(void *c, struct hp_result *res)
+{
+	int k, slow = 1;
+
+	for (k = 0; k < HP_RISES; k++) {
+		long us = hp_rise(c);
+
+		if (us < 0)
+			return 0;
+		slow &= us > (long)HP_SLOW_US;
+		if (!res)
+			continue;
+		if (!res->rises || (unsigned long)us < res->rise_min)
+			res->rise_min = (unsigned long)us;
+		if ((unsigned long)us > res->rise_max)
+			res->rise_max = (unsigned long)us;
+		res->rises++;
+	}
+	return slow;
+}
+
+/* the pads' own pull-ups off again, and the ordinary bit time */
+static void hp_pull_off(void *c)
+{
+	hp_release(c);
+	HP_PULL(c, 0);
+	hp_half = HP_HALF_US;
+}
+
+/* the pads' own pull-ups on -> the clock's rise with them, us, and hp_half as long as that rise needs: a low phase holds it twice and
+ * HP_HALF_US more, for the data line rises no faster and a chip may read high later than our pads do. -1 = no help, off again */
+static long hp_pull_on(void *c)
+{
+	long pull = -1;
+	int k;
+
+	HP_PULL(c, 1);
+	for (k = 0; k < HP_RISES; k++) {	/* the shortest counts: an interrupt can only make one longer */
+		long us = hp_rise(c);
+
+		if (us >= 0 && (pull < 0 || us < pull))
+			pull = us;
+	}
+	if (pull < 0 || pull > (long)HP_PULL_MAX_US) {
+		hp_pull_off(c);
+		return -1;
+	}
+	hp_half = HP_HALF_US + 2 * (unsigned long)pull;
+	return pull;
+}
+
+/* a try has failed on the clock: if nobody pulls the bus up (asked once) and the pads' own pull-ups lift it, the census begins anew with
+ * them -> 1. hp_probe switches them off at its end */
+static int hp_own_pull(void *c, struct hp_result *res)
+{
+	long us;
+
+	if (res->rises || !hp_slow(c, res))
+		return 0;
+	us = hp_pull_on(c);
+	if (us < 0)
+		return 0;
+	res->pulled = 1;
+	res->pull_rise = (unsigned long)us;
+	res->verdict[0] = res->verdict[1] = HP_UNKNOWN;
+	res->acks[0] = res->acks[1] = res->naks[0] = res->naks[1] = 0;
+	return 1;
+}
+
+/* the questions, and an occupied 0x50's bytes */
+static void hp_ask(void *c, struct hp_result *res)
 {
 	int t, n;
 
 	res->verdict[0] = res->verdict[1] = HP_UNKNOWN;
 	res->acks[0] = res->acks[1] = res->naks[0] = res->naks[1] = 0;
 	res->tries = res->lost = res->busy = res->stuck = res->nodrive = res->a0_read = 0;
-	res->holds = res->hold_open = res->hold_sda_low = 0;
-	res->hold_us = 0;
+	res->holds = res->hold_open = res->hold_sda_low = res->rises = 0;
+	res->hold_us = res->rise_min = res->rise_max = 0;
+	res->pulled = 0;
+	res->pull_rise = 0;
 	hp_release(c);
 	for (t = 0; t < HP_TRIES && (res->verdict[0] == HP_UNKNOWN || res->verdict[1] == HP_UNKNOWN); t++) {
 		int r = HP_OK;
@@ -337,8 +454,14 @@ static void hp_probe(void *c, struct hp_result *res)
 			}
 			hp_release(c);
 			if (r == HP_E_STUCK) {
-				if (hp_hold(c, res))
-					continue;	/* let go: this try counts for nothing */
+				int let_go = hp_hold(c, res);
+
+				if (hp_own_pull(c, res)) {
+					t = -1;		/* nobody held it: the tries begin anew */
+					continue;
+				}
+				if (let_go)
+					continue;	/* this try counts for nothing */
 				res->stuck = 1;
 				return;
 			}
@@ -353,6 +476,8 @@ static void hp_probe(void *c, struct hp_result *res)
 			}
 			if (r) {			/* another master: this try counts for nothing */
 				res->lost++;
+				if (t + 1 == HP_TRIES && hp_own_pull(c, res))
+					t = -1;		/* no master: a line too slow for our bits */
 				continue;
 			}
 			for (n = 0; n < 2; n++)
@@ -387,6 +512,14 @@ static void hp_probe(void *c, struct hp_result *res)
 		}
 		res->a0_read = !r && ok;
 	}
+}
+
+/* the whole measurement. The pads' own pull-ups are off again at its end: what the router finds is what it would find without us */
+static void hp_probe(void *c, struct hp_result *res)
+{
+	hp_ask(c, res);
+	if (res->pulled)
+		hp_pull_off(c);
 }
 
 #ifdef HP_WP
@@ -500,7 +633,7 @@ static int hp_w_high(struct hp_w *w, int judge, int *sda)
 	if (sda)
 		*sda = sd;
 	t0 = w->last;
-	while (w->last - t0 < HP_HALF_US) {
+	while (w->last - t0 < hp_half) {
 		scl = !!HP_GET_SCL(c);
 		sd = !!HP_GET_SDA(c);
 		if (hp_w_tick(w))
@@ -530,13 +663,13 @@ static int hp_w_tx_byte(struct hp_w *w, unsigned int v, int *ack)
 
 	for (i = 7; i >= 0; i--) {
 		HP_SDA(w->c, (v >> i) & 1);	/* our clock is low: SDA is ours to change */
-		HP_DELAY(w->c, HP_HALF_US);
+		HP_DELAY(w->c, hp_half);
 		r = hp_w_clock(w, (v >> i) & 1, NULL);
 		if (r)
 			return r;
 	}
 	HP_SDA(w->c, 1);
-	HP_DELAY(w->c, HP_HALF_US);
+	HP_DELAY(w->c, hp_half);
 	r = hp_w_clock(w, 0, &b);
 	*ack = !b;
 	return r;
@@ -565,31 +698,35 @@ static __attribute__((__noinline__)) int hp_stop_masked(struct hp_w *w)
 }
 
 /* STOP (entered with SCL low): SDA low, the clock high and held, SDA released in hp_stop_masked. It was a STOP only if both
- * lines then read high at every look for HP_HALF_US: while we hold SDA low another master can pull it low unseen and then take
+ * lines then read high at every look for hp_half: while we hold SDA low another master can pull it low unseen and then take
  * the clock, and SDA read high later on (its next 1) proves nothing — the chip would still be in our transfer, taking that
- * master's bits into the page */
+ * master's bits into the page. Where only the pads' own pull-ups lift the lines SDA takes a moment to rise: as long as hp_half was
+ * made longer for it, with the clock seen high at every look, so what ends that rise is the STOP. No moment on any other bus */
 static int hp_w_stop(struct hp_w *w)
 {
-	unsigned long t0;
-	int r, scl, sda;
+	unsigned long t0, off;
+	int r, scl, sda, up = 0;
 
 	HP_SDA(w->c, 0);
-	HP_DELAY(w->c, HP_HALF_US);
+	HP_DELAY(w->c, hp_half);
 	r = hp_w_high(w, 0, NULL);
 	if (r)
 		return r;
 	r = hp_stop_masked(w);		/* the last look and the SDA release: one piece */
 	if (r)
 		return r;
-	t0 = w->last;
+	t0 = off = w->last;
 	do {
 		scl = !!HP_GET_SCL(w->c);
 		sda = !!HP_GET_SDA(w->c);
 		if (hp_w_tick(w))
 			return HP_E_AWAY;
-		if (!scl || !sda)
+		if (!scl || (!sda && (up || w->last - off >= hp_half - HP_HALF_US)))
 			return HP_E_LOST;
-	} while (w->last - t0 < HP_HALF_US);
+		up |= sda;
+		if (!sda)
+			t0 = w->last;
+	} while (w->last - t0 < hp_half);
 	return HP_OK;
 }
 
@@ -643,7 +780,7 @@ static int hp_w_quiet(void *c)
 			if (t - held >= HP_IDLE_US) {	/* nothing for HP_IDLE_US: a chip holds it — clock it free */
 				for (k = 0; k < 9 && !HP_GET_SDA(c); k++) {
 					HP_SCL(c, 0);
-					HP_DELAY(c, HP_HALF_US);
+					HP_DELAY(c, hp_half);
 					r = hp_scl_high(c);
 					if (r)
 						return r;
@@ -668,7 +805,7 @@ static int hp_w_rx_nack(struct hp_w *w)
 
 	HP_SDA(w->c, 1);
 	for (i = 0; i < 9; i++) {
-		HP_DELAY(w->c, HP_HALF_US);
+		HP_DELAY(w->c, hp_half);
 		r = hp_w_clock(w, i == 8, &b);
 		if (r)
 			return r;
@@ -787,11 +924,11 @@ static int hp_w_readback(struct hp_w *w, const unsigned char *old, const unsigne
 }
 
 static int hp_chip_write(void *c, const unsigned char *old, const unsigned char *target, const unsigned char *allow,
-			 struct hp_w_result *res)
+			 int pulled, struct hp_w_result *res)
 {
 	struct hp_w w;
 	unsigned int todo = 0, p;
-	int i, n = 0, code = HP_W_OK;
+	int i, n = 0, code = HP_W_OK, lifted = 0;
 
 	w.c = c;
 	w.res = res;
@@ -822,6 +959,7 @@ static int hp_chip_write(void *c, const unsigned char *old, const unsigned char 
 		goto out;
 	}
 	hp_release(c);
+	lifted = pulled && hp_slow(c, NULL) && hp_pull_on(c) >= 0;
 	for (p = 0; p < 256 / HP_W_PAGE && code == HP_W_OK; p++) {
 		int t, r = HP_OK, nak = 0;
 
@@ -861,6 +999,8 @@ out:
 		code = HP_W_WP_ON;
 	if (w.began)
 		code = hp_w_readback(&w, old, target, code);
+	if (lifted)
+		hp_pull_off(c);
 	res->code = code;
 	res->ok = code == HP_W_OK || code == HP_W_SAME;
 	return code;

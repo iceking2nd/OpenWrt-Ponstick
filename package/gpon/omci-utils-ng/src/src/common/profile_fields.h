@@ -134,14 +134,12 @@ const struct profile_field PROFILE_FIELDS[] = {
 	{ "sw_hash_1", "model", "7.1.6", NULL, "cells.7.1.6", NULL, "none", "value", true, "diagnostic", "7.1.6", "hex:16", "Image 1 hash", "values", false, "The 16-byte hash of software image 1 the OLT reads. None unless the model states it." },
 	{ "sw_image_state", "model", "7.2-7.4", NULL, "cells", NULL, "the unit's", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
 	/* ==== model: the shape (the MIB the OLT uploads) — ONE group with one source ==== */
-	{ "shape.template", "model", "the MIB upload", "gpon.onu.mib_file", "mib module_mib", NULL, "automatic", "shape", true, "diagnostic", NULL, NULL, "MIB template", "ports", false, NULL },
+	{ "shape.template", "model", "the MIB upload", "gpon.onu.mib_file", "module_mib", NULL, "automatic", "shape", true, "diagnostic", NULL, NULL, "MIB template", "ports", false, NULL },
 	{ "shape.uni_type", "model", "the MIB upload", "gpon.onu.uni_type", "uni_type", NULL, "pptp", "shape", true, "diagnostic", NULL, NULL, "UNI type", "ports", false, NULL },
 	{ "shape.veip_layout", "model", "the MIB upload", "gpon.onu.veip_layout", "veip_layout", NULL, "stock", "shape", true, "diagnostic", NULL, NULL, "VEIP layout", "ports", false, NULL },
 	{ "shape.pon_slot", "model", "the MIB upload", "gpon.onu.pon_slot", "pon_slot", NULL, "the template's", "shape", true, "diagnostic", NULL, NULL, "PON slot", "ports", false, NULL },
 	{ "shape.ip_hosts", "model", "the MIB upload", "gpon.onu.ip_hosts", "ip_hosts", NULL, "1", "shape", true, "diagnostic", NULL, NULL, "IP hosts", "ports", false, NULL },
 	/* ==== model: the answer facts ==== */
-	{ "sink_classes", "model", "the answers", NULL, "sink_classes", NULL, "none", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
-	{ "router_point", "model", "the answers", NULL, "router_point", NULL, "the placement's own rule", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
 	{ "me_types", "model", "287.1", NULL, "me_types", NULL, "omcid's own list", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
 	{ "test_readings", "model", "the ANI-G test result", NULL, "test_readings", NULL, "none", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
 	{ "ext_lengths", "model", "the answers", NULL, "ext_lengths", "ext_lengths", "G.988's lengths", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
@@ -200,7 +198,7 @@ const struct profile_field PROFILE_FIELDS[] = {
 	{ "hardware.eeprom_a0", "hardware", NULL, NULL, NULL, NULL, "the module", "meta", false, NULL, NULL, NULL, NULL, NULL, false, NULL },
 };
 #endif
-#define PROFILE_FIELDS_N 63u
+#define PROFILE_FIELDS_N 61u
 PROFILE_TABLE(struct profile_field, PROFILE_FIELDS, PROFILE_FIELDS_N);
 
 /*@ THE DOCUMENT FORMAT this firmware reads — the shipped library, an installed local profile, an export: library format 4
@@ -256,15 +254,13 @@ const struct profile_fact PROFILE_FACTS[] = {
 	{ "fixed_answers", "Fixed answers", "Requests the stock ONT always answers with one result.", true },
 	{ "classes", "Class facts", "How the stock ONT lays out a class's attributes and which of them it lets the OLT read or set.", true },
 	{ "ext_lengths", "Extended lengths", "The lengths of the stock ONT's extended answers.", true },
-	{ "sink_classes", NULL, NULL, false },
-	{ "router_point", NULL, NULL, false },
 	{ "sw_images", NULL, NULL, false },
 	{ "test_readings", NULL, NULL, false },
 	{ "me_types", NULL, NULL, false },
 	{ "instances", "Instances", "The instances the stock ONT makes by itself, and their values.", true },
 };
 #endif
-#define PROFILE_FACTS_N 14u
+#define PROFILE_FACTS_N 12u
 PROFILE_TABLE(struct profile_fact, PROFILE_FACTS, PROFILE_FACTS_N);
 
 /*@ PROFILE_POLICY (W1334 §5.5 "THE TABLES", §5.5.2 F1) — THE VOCABULARY of the answer policy and its ONE HOME: the slots of a
@@ -291,8 +287,8 @@ enum profile_policy_row {
 	PP_UNKNOWN_CLASS = 0, PP_CREATE_UNKNOWN_CLASS, PP_ABSENT_INSTANCE, PP_ABSENT_ACTION, PP_GET_UNDEFINED,   /* the slots */
 	PP_TABLE_WITH_OTHERS,                     /* (omcid_persona.h OMCID_POL_*) */
 	PP_UNSUPPORTED,
-	PP_EXT_VLAN_TPID_8100, PP_CP_VENDOR_FROM_MIB, PP_CP_TYPE_ANY, PP_DYN_PWR_LATER, PP_ANI_G_TEST_ANY_SELECT,   /* behaviours */
-	PP_ACTIVATE_KEEPS_COMMIT, PP_EXT_PM_ANY_PARENT, PP_VLAN_TAG_ANY_MODE,
+	PP_EXT_VLAN_TPID_8100, PP_CP_VENDOR_FROM_MIB, PP_CP_TYPE_ANY, PP_ANI_G_TEST_ANY_SELECT,   /* behaviours */
+	PP_ACTIVATE_KEEPS_COMMIT, PP_SYNC_WHEN_IDLE, PP_EXT_PM_ANY_PARENT, PP_VLAN_TAG_ANY_MODE,
 	PP_CARD_IDENTITY, PP_IOP_MASK, PP_DYING_GASP,
 	PP__N
 };
@@ -306,20 +302,20 @@ struct profile_policy { const char *name, *role, *group, *words, *form, *title, 
 const struct profile_policy PROFILE_POLICY[PP__N] = {
 	[PP_UNKNOWN_CLASS] = { "unknown_class", "slot", "answers", "default|4|0", NULL, "Unknown class", "The module's own answer|Unknown entity (result 4)|Done, with nothing (result 0)", "What the module answers when the OLT asks about a class the stock ONT does not have. Done, with nothing: the module answers success, keeps nothing, carries nothing out and returns no values." },
 	[PP_CREATE_UNKNOWN_CLASS] = { "create_unknown_class", "slot", "answers", "unknown_class|default|4|0", NULL, "Create of an unknown class", "As for an unknown class|The module's own answer|Unknown entity (result 4)|Done, with nothing (result 0)", "What the module answers when the OLT creates an entity of a class the stock ONT does not have. As for an unknown class: the same answer as for any other request about that class." },
-	[PP_ABSENT_INSTANCE] = { "absent_instance", "slot", "answers", "default|5", NULL, "Absent instance", "The module's own answer|Unknown instance (result 5)", "What the module answers when the OLT asks about an instance the stock ONT does not have." },
-	[PP_ABSENT_ACTION] = { "absent_action", "slot", "answers", "default|2", NULL, "Request the class does not take", "The module's own answer|Command not supported (result 2)", "What the module answers when the OLT creates or sets an entity whose class, in the stock ONT, does not take that request." },
-	[PP_GET_UNDEFINED] = { "get_undefined", "slot", "answers", "default|1|3|9_bare|9_masks", NULL, "Undefined attribute", "The module's own answer|Processing error (result 1)|Parameter error (result 3)|Attribute failed (result 9) without masks|Attribute failed (result 9) with masks", "What the module answers when the OLT reads a value the entity does not have." },
+	[PP_ABSENT_INSTANCE] = { "absent_instance", "slot", "answers", "default|5|1", NULL, "Absent instance", "The module's own answer|Unknown instance (result 5)|Processing error on a read (result 1)", "What the module answers when the OLT addresses an instance the stock ONT does not have." },
+	[PP_ABSENT_ACTION] = { "absent_action", "slot", "answers", "default|2", NULL, "Request unsupported by the class", "The module's own answer|Command not supported (result 2)", "What the module answers when the OLT creates or sets an entity whose class, in the stock ONT, does not take that request." },
+	[PP_GET_UNDEFINED] = { "get_undefined", "slot", "answers", "default|1|3|9_bare|9_masks|0", NULL, "Undefined attribute", "The module's own answer|Processing error (result 1)|Parameter error (result 3)|Attribute failed (result 9) without masks|Attribute failed (result 9) with masks|Done, with the values it has (result 0)", "What the module answers when the OLT reads a value the entity does not have." },
 	[PP_TABLE_WITH_OTHERS] = { "table_with_others", "slot", "answers", "stock|all", NULL, "Table with other values", "As the stock ONT|All of them", "A read of a table together with other values answers all of them at once." },
 	[PP_UNSUPPORTED] = { "unsupported", "rule", "answers", "default|refuse|success", NULL, "What the module cannot carry out", "Accept and store|Refuse|Accept without storing", "What the module answers when the OLT requests something it cannot carry out. Accept and store: the module answers done and keeps the request; the Connection page lists it. Refuse: the module answers that it cannot do it. As the model: the rule of the operator's ONT model above." },
 	[PP_EXT_VLAN_TPID_8100] = { "ext_vlan_tpid_8100", "behaviour", "answers", "off|on", NULL, "VLAN rule tag type read as 0x8100", "Off|On", "The OLT reads the tag type 0x8100 in a new VLAN rule table, as this model reports it. Traffic uses 0x8100 either way until the OLT sets one." },
 	[PP_CP_VENDOR_FROM_MIB] = { "cp_vendor_from_mib", "behaviour", "answers", "off|on", NULL, "Card vendor code from the MIB", "Off|On", "The cards report the vendor code of the MIB template, not the module's." },
 	[PP_CP_TYPE_ANY] = { "cp_type_any", "behaviour", "answers", "off|on", NULL, "Card of any type", "Off|On", "A cardholder or circuit pack of any plug-in type is accepted." },
-	[PP_DYN_PWR_LATER] = { "dyn_pwr_later", "behaviour", "answers", "off|on", NULL, "Power saving, newer layout", "Off|On", "Power saving is reported in the newer layout; the module itself never sleeps." },
-	[PP_ANI_G_TEST_ANY_SELECT] = { "ani_g_test_any_select", "behaviour", "answers", "off|on", NULL, "Optical test of any kind", "Off|On", "Any optical test the OLT asks for runs the self test." },
+	[PP_ANI_G_TEST_ANY_SELECT] = { "ani_g_test_any_select", "behaviour", "answers", "off|on", NULL, "Optical test of any kind", "Off|On", "Any optical test the OLT requests runs the self test." },
 	[PP_ACTIVATE_KEEPS_COMMIT] = { "activate_keeps_commit", "behaviour", "answers", "off|on", NULL, "Activation keeps the commit", "Off|On", "When the OLT activates the other software image, the module reports it running and keeps the committed one, as this model does. Until the OLT commits it, a restart of the module comes back on the committed image." },
+	[PP_SYNC_WHEN_IDLE] = { "sync_when_idle", "behaviour", "answers", "off|on", NULL, "Late change counter", "Off|On", "The change counter the OLT reads takes in its latest writes six seconds after the last one, as this model's does. The module itself applies every write at once." },
 	[PP_EXT_PM_ANY_PARENT] = { "ext_pm_any_parent", "behaviour", "answers", "off|on", NULL, "Extended PM parent classes", "Off|On", "The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown parent with a parameter error, as this model does." },
 	[PP_VLAN_TAG_ANY_MODE] = { "vlan_tag_any_mode", "behaviour", "answers", "off|on", NULL, "VLAN tagging operation modes", "Off|On", "The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity." },
-	[PP_CARD_IDENTITY] = { "card_identity", "setting", "values", "0|1|all", NULL, "Card identity", "Off|The ONT version on every card|The ONT version, vendor ID and equipment ID on every card", "The OLT reads a hardware version for the module and again for each of its cards. Some OLTs refuse the module when the two differ after the ONT Version was copied from the operator's ONT. \"Version = ONT Version\" copies the ONT Version to every card; the third choice also copies the vendor and equipment ID, when all three are set. Use it only if the OLT refuses the module after the identity was copied. It does nothing while the ONT Version is empty." },
+	[PP_CARD_IDENTITY] = { "card_identity", "setting", "values", "0|1|all", NULL, "Card identity", "Off|The ONT version on every card|The ONT version, vendor ID and equipment ID on every card", "Use this only if the OLT rejects the module after you copy the identity from the operator's ONT. The OLT reads hardware versions for the module and each card. Some OLTs reject mismatches. The second choice copies the ONT Version to every card. The third choice also copies the vendor and equipment ID when all three are set. If ONT Version is empty, this setting has no effect." },
 	[PP_IOP_MASK] = { "iop_mask", "setting", "iop", NULL, "num:0:4294967295", "Compatibility switches", NULL, "One switch per bit of the compatibility mask the GPON service starts with; each switch shows its bit value." },
 	[PP_DYING_GASP] = { "dying_gasp", "setting", "leave", "on|off", NULL, "Dying Gasp", "Announce it|Do not announce it", "A Dying Gasp tells the OLT that the module is about to go off the line, so the OLT does not report a fault." },
 };

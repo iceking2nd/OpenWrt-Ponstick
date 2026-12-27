@@ -251,7 +251,36 @@ void mib_data_sync_bump(struct mib *m)
 	mib_data_sync_set(m, m->mib_data_sync == 255u ? 1u : (u8)(m->mib_data_sync + 1u));  /* wrap 1..255, skip 0 */
 }
 
-/* ---- the lock (skeleton: a depth guard; TODO: a real rw_lock in the daemon — omcid.h struct mib_lock) ------ */
+#define SYNC_IDLE_MS 6000u
+
+static u64 sync_now(const struct omci_ctx *ctx) { return ctx && ctx->run.now_ms ? ctx->run.now_ms() : 0; }
+
+static bool sync_waits(const struct omci_ctx *ctx, const struct mib *m)
+{
+	return m->sync_write_ms && omcid_persona_quirk(OMCID_PQ_SYNC_WHEN_IDLE) && sync_now(ctx) - m->sync_write_ms < SYNC_IDLE_MS;
+}
+
+u8 mib_data_sync_shown(const struct omci_ctx *ctx, const struct mib *m)
+{
+	return sync_waits(ctx, m) ? m->sync_shown : m->mib_data_sync;
+}
+
+void mib_data_sync_write(const struct omci_ctx *ctx, struct mib *m, u8 action)
+{
+	if (action != OMCI_ACT_CREATE && action != OMCI_ACT_DELETE && action != OMCI_ACT_SET)
+		return;
+	if (!sync_waits(ctx, m))
+		m->sync_shown = m->mib_data_sync;
+	m->sync_write_ms = sync_now(ctx);
+}
+
+void mib_data_sync_at_once(struct mib *m)
+{
+	mib_data_sync_bump(m);
+	m->sync_shown = m->sync_shown == 255u ? 1u : (u8)(m->sync_shown + 1u);
+}
+
+/* ---- the lock: a depth counter that checks lock and unlock pair up; it does not keep two threads apart ---- */
 void mib_lock(struct mib *m)   { m->lock.depth++; }
 void mib_unlock(struct mib *m) { if (m->lock.depth > 0) m->lock.depth--; }
 
@@ -1138,6 +1167,7 @@ int mib_reset_ex(struct omci_ctx *ctx, struct mib *m, bool force)
 			omcid_persona_record_reset();   /*@ W1140 F2: and the record of what was kept / refused for it */
 			omcid_olt_build(m);     /* each MIB build fixes the modes on the kept OLT (the classes, the template) */ /*@ W1344 */
 			mib_data_sync_set(m, 0);
+			m->sync_write_ms = 0;
 			m->copy_num = 0;
 			m->copy_expire_ms = 0;
 			/*@ W1299 F2: a class the dispatcher re-pointed to an OLT's entry goes back to the build's (its ONU-created
@@ -1295,10 +1325,7 @@ static void me_image(struct omci_ctx *ctx, struct mib *m, const struct me *me, u
 	memcpy(data, me->data, OMCID_ME_DATA_MAX);
 	omcid_overlay_olt_image(me, data);   /* the OLT's own values, never the overlay's */ /*@ TASKS #672; W973 */
 	if (me->class_id == 2)
-		data[0] = m->mib_data_sync;
-	/*@ me_data_read (@0x40b9c6; its result is NOT tested — DATA: v0 unused after the call): every attribute's get handler.
-	 * The equipment group's getters are one class-switched function (ONU-G / ONU2-G / ANI-G / circuit pack; upload = 1
-	 * as stock2's ctx+1304 during the latch); any other class's live values come from its data_read hook. */
+		data[0] = mib_data_sync_shown(ctx, m);
 	(void)omcid_equip_volatile_read(ctx, me, data, 0xFFFFu, true);
 	if (cls && cls->data_read)
 		(void)cls->data_read(ctx, m, me, data);

@@ -1,0 +1,21 @@
+{
+ "name": "avm_fritzbox_5530",
+ "label": "AVM FRITZ!Box 5530 Fiber",
+ "oem": "AVM FRITZ!Box 5530 Fiber router on a GPON line: MaxLinear PRX321, MaxLinear omcid 8.14.0, FRITZ!OS 08.25; one PPTP Ethernet UNI (veip off, as shipped)",
+ "src": "DATA: the model's own firmware",
+ "evidence": "provisional",
+ "evidence_src": "the model's own firmware alone: chosen by name until a line has run it",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware",
+ "match": [
+  {
+   "equipment_id_prefix": "F!Box5530",
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "model": "avm_fritzbox_5530",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

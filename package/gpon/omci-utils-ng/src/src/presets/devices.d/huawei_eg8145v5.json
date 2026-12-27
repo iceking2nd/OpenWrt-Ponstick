@@ -1,5 +1,6 @@
 {
  "name": "huawei_eg8145v5",
+ "was": ["hwtc_eg8145v5"],
  "label": "Huawei EG8145V5 (V500R020C10SPC195B235)",
  "oem": "Huawei EG8145V5 GPON HGU, Huawei OMCI core, build V500R020C10SPC195B235",
  "src": "DATA: the model's own firmware",

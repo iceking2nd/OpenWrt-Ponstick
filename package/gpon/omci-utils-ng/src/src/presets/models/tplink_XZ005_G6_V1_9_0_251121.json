@@ -14,7 +14,7 @@
  "identity": {
   "src": "DATA: the model's own firmware",
   "256.1": {
-   "per_unit": "the data model's DEV2_OMCI_CAP vendor id (the web page's \"Vendor ID\") — \"HWTC\" in OLT mode 5; PON_VENDOR_ID or the GPON serial's first 4 bytes where that record does not read",
+   "per_unit": "the ONT's own: its web page shows it as Vendor ID",
    "src": "the model's own firmware"
   },
   "256.2": {
@@ -27,7 +27,7 @@
    "inferred": "The firmware's builder writes 2 here, and its settings hold no other value as shipped; a unit whose settings were changed may report another."
   },
   "257.1": {
-   "per_unit": "the data model's DEV2_OMCI_CAP equipment id (read by the firmware's identity step) — \"462Z\" in OLT mode 2; GPON_ONU_MODEL or the driver's device id string where that record does not read",
+   "per_unit": "the ONT's own: its web page or its label gives it",
    "src": "the model's own firmware"
   },
   "257.2": {
@@ -39,7 +39,7 @@
    "src": "the model's own firmware"
   },
   "7.0.1": {
-   "per_unit": "swver<n> of /tmp/bootflag (a Get of #1 re-reads it)",
+   "per_unit": "the ONT's own firmware version: its web page gives it",
    "src": "the model's own firmware"
   },
   "7.0.2": {
@@ -75,6 +75,8 @@
   "class": 11,
   "src": "DATA: the model's own firmware"
  },
+ "iop_mask": 8,
+ "iop_mask_src": "DATA: the model's own firmware",
  "mib": {
   "configuration": {
    "fe": {

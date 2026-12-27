@@ -87,6 +87,16 @@ function cellOf(d, id) {
 	return (c && c.state === 'value' && c.value != null && c.value !== '') ? String(c.value) : null;
 }
 
+/* the vendor ID that a search for an entry matches: its value, else the code its original units carry (the ONT takes it from the serial number) */
+function vidOf(d) {
+	return cellOf(d, 'vendor_id') || cellAt(d, 'vendor_id').vendor_code || null;
+}
+
+/* the entry's cell `id` as it is ({} = none) */
+function cellAt(d, id) {
+	return ((d && Array.isArray(d.cells)) ? d.cells.filter(function(x) { return x && x.id === id; })[0] : null) || {};
+}
+
 /* the best version of a row: the strongest evidence, then the most lines */
 function bestOf(devs) {
 	return devs.slice().sort(function(a, b) { return evRank(a) - evRank(b) || (+b.lines || 0) - (+a.lines || 0); })[0];
@@ -120,8 +130,9 @@ function models(lib) {
 	((lib && Array.isArray(lib.devices)) ? lib.devices : []).forEach(function(d) {
 		if (!d || !d.name)
 			return;
-		const eid = cellOf(d, 'equipment_id'), vid = cellOf(d, 'vendor_id');
-		const key = eid ? 'm:' + (vid || '') + '\u0001' + eid : 'd:' + d.name;
+		const eid = cellOf(d, 'equipment_id'), vid = vidOf(d);
+		/* (an inferred equipment ID makes no two entries one model) */
+		const key = (eid && !cellAt(d, 'equipment_id').inferred) ? 'm:' + (vid || '') + '\u0001' + eid : 'd:' + d.name;
 		let r = byKey[key];
 		if (!r) {
 			r = byKey[key] = { key: key, vid: vid, eid: eid, local: false, devices: [] };
@@ -135,6 +146,7 @@ function models(lib) {
 		r.best = bestOf(r.devices);
 		r.lines = Math.max.apply(null, r.devices.map(function(d) { return +d.lines || 0; }));
 		r.versions = (r.devices.length > 1) ? r.devices.map(function(d) { return { name: String(d.name), text: versionText(r, d) }; }) : null;
+		r.unread = r.devices.every(function(d) { return d.error; }) ? String(r.devices[0].error) : null;
 		const sps = r.devices.map(spOf);
 		r.sp = (sps[0] && sps.every(function(x) { return x === sps[0]; })) ? sps[0] : null;
 		const gs = r.devices.map(function(d) { return +d.g || 0; }), ls = r.devices.map(function(d) { return d.l; });
@@ -157,7 +169,7 @@ function suggest(rows, ctx) {
 	rows.forEach(function(r) {
 		let rank = 9;
 		r.devices.forEach(function(d) {
-			const dv = cellOf(d, 'vendor_id') || '', de = cellOf(d, 'equipment_id') || '';
+			const dv = vidOf(d) || '', de = cellOf(d, 'equipment_id') || '';
 			if (vid && dv === vid && eidHit(eid, de)) rank = Math.min(rank, 0);
 			else if (eidHit(eid, de)) rank = Math.min(rank, 1);
 			else if (stack && d.family === stack) rank = Math.min(rank, 2);
@@ -174,7 +186,7 @@ function suggest(rows, ctx) {
 function fieldsOf(r, makers) {
 	const f = [];
 	r.devices.forEach(function(d) {
-		const vid = cellOf(d, 'vendor_id'), eid = cellOf(d, 'equipment_id');
+		const vid = vidOf(d), eid = cellOf(d, 'equipment_id');
 		if (eid) f.push([ 'e', eid ]);
 		if (vid) f.push([ 'v', vid ]);
 		f.push([ 'l', devLabel(d) ]);
@@ -207,10 +219,10 @@ function tokenScore(tok, fields) {
 
 function makerRows(rows, code) {
 	const c = code ? String(code) : '';
-	const mine = c ? rows.filter(function(r) { return r.devices.some(function(d) { return cellOf(d, 'vendor_id') === c; }); }) : [];
+	const mine = c ? rows.filter(function(r) { return r.devices.some(function(d) { return vidOf(d) === c; }); }) : [];
 	const fam = {};
 	mine.forEach(function(r) {
-		r.devices.forEach(function(d) { if (cellOf(d, 'vendor_id') === c && d.family) fam[String(d.family)] = true; });
+		r.devices.forEach(function(d) { if (vidOf(d) === c && d.family) fam[String(d.family)] = true; });
 	});
 	return { rows: mine.sort(byStrength), families: Object.keys(fam).length };
 }
@@ -278,6 +290,13 @@ const WHY = function(i) {
 		_('Same maker as the Vendor ID') ][i] || '';
 };
 
+/* the mark of a model the module could not read, its reason in the tooltip */
+function unreadChip(why) {
+	const c = gpon.chip('warn', null, _('Not readable'));
+	c.title = String(why);
+	return c;
+}
+
 function open(o) {
 	injectStyle();
 	o = o || {};
@@ -301,7 +320,8 @@ function open(o) {
 			return false;
 		if (sel.kind === 'row' && sel.row.versions && !sel.version)
 			return false;
-		return true;
+		/* a model the module could not read gives no model */
+		return !(devOfSel() || {}).error;
 	};
 	const sync = function() { const b = useBtn(); if (b) b.disabled = !canUse(); };
 	const devOfSel = function() {
@@ -331,7 +351,12 @@ function open(o) {
 			name: [ section, title, sub ? sub.textContent : '' ].filter(function(x) { return x; }).join(', ') }, extra || {});
 	};
 	const rowItem = function(r, section, why) {
-		return item('r:' + r.key, section, withSp(r.title, r.sp) + r.mark, rowLine2(r, why), { kind: 'row', row: r });
+		const it = item('r:' + r.key, section, withSp(r.title, r.sp) + r.mark, rowLine2(r, why), { kind: 'row', row: r });
+		if (r.unread) {
+			it.node.firstChild.appendChild(unreadChip(r.unread));
+			it.name += ', ' + _('Not readable');
+		}
+		return it;
 	};
 	const baseOf = function(p) {
 		return (lib && Array.isArray(lib.devices)) ? lib.devices.filter(function(d) { return d && d.name === p.base; })[0] || null : null;
@@ -418,10 +443,19 @@ function open(o) {
 			return kids;
 		const vals = [ 'vendor_id', 'equipment_id', 'ont_version', 'sw_version_0' ].map(function(k) { return cellOf(d, k); })
 			.filter(function(x) { return x != null; }).map(valueText);
+		if (cellAt(d, 'vendor_id').vendor_code)
+			vals.unshift(_('the first four letters of the serial number'));
 		if (vals.length)
 			kids.push(E('p', {}, [ _('The model\'s values:'), ' ', E('code', {}, [ vals.join(' · ') ]) ]));
+		/* the texts the model does not state (the field itself carries the model's words on it) */
+		const lack = [ [ 'vendor_id', 'vendor_id' ], [ 'equipment_id', 'equipment_id' ], [ 'ont_version', 'ont_version' ], [ 'sw_version_0', 'omcid_version' ] ]
+			.filter(function(k) { return cellOf(d, k[0]) == null && !cellAt(d, k[0]).vendor_code; });
+		if (lack.length && !d.error)
+			kids.push(E('p', { 'data-lack': lack.map(function(k) { return k[0]; }).join(' ') }, [ _('Not known for this model:'), ' ',
+				lack.map(function(k) { return gpon.optionName(k[1]); }).join(', '), '. ',
+				_('Type the values of the operator\'s ONT under ONU Configuration › ONT Identity.') ]));
 		const more = [];
-		const vid = cellOf(d, 'vendor_id'), eid = cellOf(d, 'equipment_id');
+		const vid = vidOf(d), eid = cellOf(d, 'equipment_id');
 		if (d.auto === true && vid && eid)
 			more.push(_('Automatic picks it for %s + %s.').format(vid, eid));
 		if (d.router_advice === true)
@@ -454,12 +488,14 @@ function open(o) {
 		}
 		else {
 			const r = sel.row, d = devOfSel();
-			kids.push(E('h5', {}, [ d ? withSp(devLabel(d), spOf(d)) + ppfid.mark(d.g, d.l) : withSp(r.title, r.sp) + r.mark ]));
+			const unread = d ? d.error : r.unread;
+			kids.push(E('h5', {}, [ d ? withSp(devLabel(d), spOf(d)) + ppfid.mark(d.g, d.l) : withSp(r.title, r.sp) + r.mark ]
+				.concat(unread ? [ ' ', unreadChip(unread) ] : [])));
 			if (r.versions) {
 				const vs = E('select', { 'class': 'cbi-input-select', 'id': 'ppm-version' },
 					[ E('option', { 'value': '' }, [ _('Choose a version') ]) ].concat(r.versions.map(function(v) {
 						const vd = r.devices.filter(function(d) { return d.name === v.name; })[0] || {};
-						return E('option', { 'value': v.name }, [ (r.sp ? v.text : withSp(v.text, spOf(vd))) + ppfid.mark(vd.g, vd.l) ]);
+						return E('option', { 'value': v.name }, [ (r.sp ? v.text : withSp(v.text, spOf(vd))) + ppfid.mark(vd.g, vd.l) + (vd.error ? ' — ' + _('Not readable') : '') ]);
 					})));
 				vs.value = sel.version || '';
 				vs.addEventListener('change', function() { sel.version = vs.value || null; drawDetail(); const f = document.getElementById('ppm-version'); if (f) f.focus(); });

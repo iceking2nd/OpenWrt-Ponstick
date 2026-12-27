@@ -2773,7 +2773,7 @@
      "read": true,
      "write": false,
      "sbc": false,
-     "option": 1,
+     "option": 0,
      "avc": false,
      "omcc_mask": "0x3ff",
      "prop": "R---O---NE-"
@@ -2801,7 +2801,7 @@
      "read": true,
      "write": false,
      "sbc": false,
-     "option": 1,
+     "option": 0,
      "avc": false,
      "omcc_mask": "0x3ff",
      "prop": "R---O---NE-"
@@ -13186,7 +13186,7 @@
      "read": true,
      "write": false,
      "sbc": false,
-     "option": 1,
+     "option": 0,
      "avc": false,
      "omcc_mask": "0x3ff",
      "prop": "R---O---NE-"
@@ -13200,7 +13200,7 @@
      "read": true,
      "write": false,
      "sbc": false,
-     "option": 1,
+     "option": 0,
      "avc": false,
      "omcc_mask": "0x3ff",
      "prop": "R---O---NE-"
@@ -13214,7 +13214,7 @@
      "read": true,
      "write": true,
      "sbc": false,
-     "option": 1,
+     "option": 0,
      "avc": false,
      "omcc_mask": "0x3ff",
      "prop": "RW--O---NE-"
@@ -13228,7 +13228,7 @@
      "read": true,
      "write": false,
      "sbc": false,
-     "option": 1,
+     "option": 0,
      "avc": false,
      "omcc_mask": "0x3ff",
      "prop": "R---O---NE-"
@@ -13256,7 +13256,7 @@
      "read": true,
      "write": true,
      "sbc": false,
-     "option": 1,
+     "option": 0,
      "avc": false,
      "omcc_mask": "0x3ff",
      "prop": "RW--O---NE-"
@@ -13270,7 +13270,7 @@
      "read": true,
      "write": true,
      "sbc": false,
-     "option": 1,
+     "option": 0,
      "avc": false,
      "omcc_mask": "0x3ff",
      "prop": "RW--O---NE-"
@@ -13284,7 +13284,7 @@
      "read": true,
      "write": false,
      "sbc": false,
-     "option": 1,
+     "option": 0,
      "avc": false,
      "omcc_mask": "0x3ff",
      "prop": "R---O---NE-"
@@ -13298,7 +13298,7 @@
      "read": true,
      "write": false,
      "sbc": false,
-     "option": 1,
+     "option": 0,
      "avc": false,
      "omcc_mask": "0x3ff",
      "prop": "R---O---NE-"
@@ -13312,7 +13312,7 @@
      "read": true,
      "write": true,
      "sbc": false,
-     "option": 1,
+     "option": 0,
      "avc": false,
      "omcc_mask": "0x3ff",
      "prop": "RW--O---NE-"

@@ -164,6 +164,9 @@ void omcid_swimage_hooks_set(const struct omcid_swimage_hooks *h);   /* copied; 
 int  omcid_swimage_boot_read(void);
 /* the snapshot taken again (and the pretence re-read) — the in-process re-registration standing in for a restart */ /*@ TASKS #620 */
 int  omcid_swimage_reboot_read(void);
+/* the next omcid_swimage_reboot_read stands for a restart of the module that followed no Activate: an image activated and never
+ * committed gives way to the committed one, as at a restart */
+void omcid_swimage_restarted(void);
 /* the snapshot of one image (0/1): version (14 B), committed, active, valid — false if img > 1 */
 bool omcid_swimage_boot_values(u32 img, u8 version[OMCID_SWIMAGE_VERSION_LEN], u8 *committed, u8 *active, u8 *valid);
 /* the REAL boot values (no pretence laid over), for the tests and the document */

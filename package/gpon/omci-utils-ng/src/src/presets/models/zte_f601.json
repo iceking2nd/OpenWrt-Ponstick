@@ -16,16 +16,18 @@
    "text": "ZTEG"
   },
   "256.2": {
-   "per_unit": "the unit's flash holds it, not the firmware: enter it from the box",
-   "src": "the model's own firmware"
+   "text": "V6.0",
+   "inferred": "The version F601 units with a V6.0 software report. An operator's own F601 may report another: compare it with the ONT's label or status page.",
+   "src": "INFERENCE: a public list of ONTs"
   },
   "256.4": {
    "v": 2,
    "src": "the model's own firmware"
   },
   "257.1": {
-   "per_unit": "the unit's flash holds it, not the firmware: enter it from the box",
-   "src": "the model's own firmware"
+   "text": "F601V6.0",
+   "inferred": "The F601 sends its model name followed by its ONT version. An operator's own F601 may report another: compare it with the ONT's label or status page.",
+   "src": "INFERENCE: the model's own firmware, and a public list of ONTs"
   },
   "257.2": {
    "v": 162,
@@ -127,13 +129,15 @@
   ],
   "evidence": "provisional",
   "src": "DATA: the model's own firmware, and a recording of a line",
-  "values_not_decoded": "the decode reads the instance ids and, of the attribute values, only ME 247 a1 / 2; ME 256 a4; ME 257 a2 / 4 / 5 / 6 / 7 / 9 / 11 / 13; ME 263 a2 / 3 (the cells among them are the evidence's) and each T-CONT, priority queue and traffic scheduler's own record (its pointers under the configuration; never a T-CONT's Alloc-ID): an attribute no row states is not decoded, never zero. No recording of an F601 upload exists — one settles the uploaded attributes, a decode of each create routine's record the rest",
   "classes": [
    {
     "class": 2,
     "ids": [
      0
     ],
+    "values": {
+     "1": "00"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
     "rule": "a constant in the routine",
@@ -146,6 +150,13 @@
      259,
      384
     ],
+    "values": {
+     "3": "00",
+     "4": "0000000000000000000000000000000000000000",
+     "5": "0000000000000000000000000000000000000000",
+     "6": "00",
+     "7": "00"
+    },
     "values_by_id": {
      "257": {
       "1": "2f",
@@ -172,23 +183,37 @@
      259,
      384
     ],
+    "values": {
+     "2": "01",
+     "6": "00",
+     "7": "00",
+     "8": "00",
+     "10": "00",
+     "13": "00",
+     "14": "00000000"
+    },
     "values_by_id": {
      "257": {
       "1": "2f",
-      "2": "01",
+      "11": "00",
       "12": "08"
      },
      "259": {
       "1": "30",
-      "2": "01",
+      "11": "00",
       "12": "08"
      },
      "384": {
       "1": "f8",
-      "2": "01",
       "11": "0f",
       "12": "78"
      }
+    },
+    "per_unit": {
+     "3": "the unit's GPON serial, as its ONU-G carries it",
+     "4": "the unit's version, as its ONU-G carries it",
+     "5": "the vendor, as its ONU-G carries it",
+     "9": "the unit's product name"
     },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
@@ -225,6 +250,10 @@
      "13": "00",
      "14": "00",
      "15": "00"
+    },
+    "per_unit": {
+     "6": "the port's operational state",
+     "7": "the port's link"
     },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
@@ -326,6 +355,12 @@
     "ids": [
      0
     ],
+    "values": {
+     "1": "00000000",
+     "2": "0000000000000000000000000000000000000000",
+     "3": "0000000000000000000000000000",
+     "4": "0000000000000000000000000000"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
     "rule": "a constant in the routine",
@@ -334,7 +369,35 @@
    {
     "class": 134,
     "ids": [
-     0,
+     0
+    ],
+    "values": {
+     "1": "00",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "00000000",
+     "5": "00000000",
+     "6": "00000000",
+     "7": "00000000",
+     "8": "00000000",
+     "14": "00000000000000000000000000000000000000000000000000"
+    },
+    "per_unit": {
+     "2": "the address settings in use of the host's own connection",
+     "9": "the address settings in use of the host's own connection",
+     "10": "the address settings in use of the host's own connection",
+     "11": "the address settings in use of the host's own connection",
+     "12": "the address settings in use of the host's own connection",
+     "13": "the address settings in use of the host's own connection",
+     "15": "the address settings in use of the host's own connection"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "ten rows of type 8 (literal count 10): id = the row index 0-9",
+    "src": "DATA: the model's own firmware"
+   },
+   {
+    "class": 134,
+    "ids": [
      1,
      2,
      3,
@@ -345,6 +408,23 @@
      8,
      9
     ],
+    "values": {
+     "1": "00",
+     "2": "000000000000",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "00000000",
+     "5": "00000000",
+     "6": "00000000",
+     "7": "00000000",
+     "8": "00000000",
+     "9": "00000000",
+     "10": "00000000",
+     "11": "00000000",
+     "12": "00000000",
+     "13": "00000000",
+     "14": "00000000000000000000000000000000000000000000000000",
+     "15": "00000000000000000000000000000000000000000000000000"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
     "rule": "ten rows of type 8 (literal count 10): id = the row index 0-9",
@@ -380,7 +460,8 @@
      257
     ],
     "values": {
-     "1": "ff"
+     "1": "ff",
+     "2": "0000"
     },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
@@ -409,7 +490,20 @@
     "values": {
      "1": "64",
      "2": "64",
-     "12": "00000064"
+     "4": "00000064",
+     "5": "00",
+     "6": "00000000",
+     "7": "00000000",
+     "8": "00000000",
+     "9": "00000000",
+     "11": "00000000",
+     "12": "00000064",
+     "13": "00",
+     "14": "00",
+     "15": "0000"
+    },
+    "per_unit": {
+     "3": "the unit's product name"
     },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
@@ -457,7 +551,10 @@
      257
     ],
     "values": {
-     "1": "00000200"
+     "1": "00000200",
+     "2": "00",
+     "3": "0000",
+     "4": "00"
     },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
@@ -469,8 +566,15 @@
     "ids": [
      0
     ],
+    "values": {
+     "5": "00",
+     "7": "00",
+     "8": "00",
+     "9": "00"
+    },
     "per_unit": {
-     "3": "the unit's GPON serial (the identity)"
+     "3": "the unit's GPON serial (the identity)",
+     "6": "whether the unit runs on a battery"
     },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
@@ -487,16 +591,20 @@
      "5": "01",
      "6": "0078",
      "7": "0f",
+     "8": "01",
      "9": "0100",
      "11": "007f",
+     "12": "00",
      "13": "003f",
-     "8": "01",
      "14": "0001"
     },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
     "rule": "0",
-    "src": "DATA: the model's own firmware"
+    "src": "DATA: the model's own firmware",
+    "get_values": {
+     "10": "00000000"
+    }
    },
    {
     "class": 262,
@@ -521,6 +629,9 @@
      "2": "01",
      "3": "01"
     },
+    "per_unit": {
+     "1": "the alloc-id the OLT assigns"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
     "rule": "the model's own firmware",
@@ -532,20 +643,31 @@
      32769
     ],
     "values": {
+     "1": "01",
      "2": "000f",
      "3": "0030",
-     "1": "01",
+     "4": "00",
+     "5": "00",
      "6": "05",
      "7": "09",
+     "8": "00",
+     "9": "00",
      "11": "ff",
      "12": "ff",
      "15": "81",
      "16": "81"
     },
+    "per_unit": {
+     "10": "the received optical level of the last self-test",
+     "14": "the transmitted optical level of the last self-test"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "0x8001",
-    "src": "DATA: the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware",
+    "get_values": {
+     "13": "0000"
+    }
    },
    {
     "class": 264,
@@ -553,6 +675,12 @@
      257,
      769
     ],
+    "values": {
+     "1": "000e",
+     "2": "00",
+     "3": "00",
+     "4": "0000"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
     "rule": "the model's own firmware",
@@ -3286,7 +3414,10 @@
      769
     ],
     "values": {
+     "1": "00",
      "2": "01",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "0000",
      "5": "ffff"
     },
     "routine": "the model's own firmware",
@@ -3299,6 +3430,17 @@
     "ids": [
      0
     ],
+    "values": {
+     "1": "00000000000000000000000000000000"
+    },
+    "per_unit": {
+     "3": "the state of the authentication with the OLT",
+     "4": "the state of the authentication with the OLT",
+     "8": "the state of the authentication with the OLT",
+     "9": "the state of the authentication with the OLT",
+     "10": "the state of the authentication with the OLT",
+     "12": "the state of the authentication with the OLT"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
     "rule": "a constant in the routine",
@@ -3310,6 +3452,7 @@
      769
     ],
     "values": {
+     "1": "01",
      "2": "ffff",
      "3": "ffff"
     },
@@ -3321,7 +3464,30 @@
    {
     "class": 347,
     "ids": [
-     1281,
+     1281
+    ],
+    "values": {
+     "1": "00",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "5": "00000000000000000000000000000000",
+     "6": "00000000000000000000000000000000",
+     "7": "00000000000000000000000000000000",
+     "8": "00000000000000000000000000000000",
+     "13": "0000000000000000000000000000000000"
+    },
+    "per_unit": {
+     "2": "the address settings in use of the host's own connection",
+     "4": "the address settings in use of the host's own connection",
+     "12": "the address settings in use of the host's own connection"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "ten rows of type 16: id = slot << 8 | (index + 1); slot = its type group (5 here)",
+    "src": "DATA: the model's own firmware"
+   },
+   {
+    "class": 347,
+    "ids": [
      1282,
      1283,
      1284,
@@ -3332,6 +3498,18 @@
      1289,
      1290
     ],
+    "values": {
+     "1": "00",
+     "2": "000000000000",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "00000000000000000000000000000000",
+     "5": "00000000000000000000000000000000",
+     "6": "00000000000000000000000000000000",
+     "7": "00000000000000000000000000000000",
+     "8": "00000000000000000000000000000000",
+     "12": "00000000000000000000000000000000000000000000000000",
+     "13": "0000000000000000000000000000000000"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
     "rule": "ten rows of type 16: id = slot << 8 | (index + 1); slot = its type group (5 here)",
@@ -3343,7 +3521,12 @@
      0
     ],
     "values": {
-     "4": "00015180"
+     "1": "0000",
+     "2": "00000000",
+     "3": "00000000",
+     "4": "00015180",
+     "5": "00",
+     "6": "00"
     },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
@@ -3355,6 +3538,15 @@
     "ids": [
      0
     ],
+    "values": {
+     "1": "00",
+     "2": "00",
+     "3": "00",
+     "4": "00000000",
+     "5": "00000000",
+     "6": "00000000",
+     "7": "00000000"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
     "rule": "a constant in the routine",
@@ -3365,6 +3557,9 @@
     "ids": [
      0
     ],
+    "values": {
+     "1": "00"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
     "rule": "a constant in the routine",
@@ -3410,9 +3605,19 @@
     "ids": [
      32769
     ],
+    "per_unit": {
+     "1": "the optical module's identification",
+     "2": "the optical module's identification",
+     "3": "the optical module's identification",
+     "4": "the optical module's identification",
+     "5": "the optical module's identification",
+     "6": "the optical module's identification",
+     "7": "the optical module's identification",
+     "8": "the optical module's identification"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "0x8001",
+    "rule": "the model's own firmware",
     "src": "DATA: the model's own firmware"
    },
    {
@@ -3446,6 +3651,8 @@
     ],
     "values": {
      "1": "43544300",
+     "2": "00",
+     "3": "00",
      "4": "01"
     },
     "routine": "the model's own firmware",
@@ -3482,17 +3689,17 @@
    },
    {
     "class": 82,
-    "when": "one per port-table row of type 7; the F601's board census has no CATV",
+    "when": "the model's own firmware",
     "address": "the model's own firmware"
    },
    {
     "class": 90,
-    "when": "beside each video row (type 7); the F601's board census has no CATV",
+    "when": "the model's own firmware",
     "address": "the model's own firmware"
    },
    {
     "class": 162,
-    "when": "one per port-table row of type 14; the F601's board census has no MoCA",
+    "when": "the model's own firmware",
     "address": "the model's own firmware"
    },
    {
@@ -3708,7 +3915,11 @@
      {
       "class": 263,
       "id": 32769,
-      "mask": "ffff"
+      "mask": "ffff",
+      "upload_values": {
+       "10": "0000",
+       "14": "0000"
+      }
      },
      {
       "class": 262,
@@ -5252,12 +5463,22 @@
      {
       "class": 332,
       "id": 0,
-      "mask": "b180"
+      "mask": "b180",
+      "upload_values": {
+       "3": "00",
+       "4": "00",
+       "8": "00",
+       "9": "00"
+      }
      },
      {
       "class": 332,
       "id": 0,
-      "mask": "0050"
+      "mask": "0050",
+      "upload_values": {
+       "10": "00000000000000000000000000000000",
+       "12": "0000"
+      }
      },
      {
       "class": 242,
@@ -5267,7 +5488,10 @@
      {
       "class": 134,
       "id": 0,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5277,12 +5501,21 @@
      {
       "class": 134,
       "id": 0,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 0,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5292,12 +5525,18 @@
      {
       "class": 134,
       "id": 0,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 1,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5307,12 +5546,21 @@
      {
       "class": 134,
       "id": 1,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 1,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5322,12 +5570,18 @@
      {
       "class": 134,
       "id": 1,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 2,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5337,12 +5591,21 @@
      {
       "class": 134,
       "id": 2,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 2,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5352,12 +5615,18 @@
      {
       "class": 134,
       "id": 2,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 3,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5367,12 +5636,21 @@
      {
       "class": 134,
       "id": 3,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 3,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5382,12 +5660,18 @@
      {
       "class": 134,
       "id": 3,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 4,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5397,12 +5681,21 @@
      {
       "class": 134,
       "id": 4,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 4,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5412,12 +5705,18 @@
      {
       "class": 134,
       "id": 4,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 5,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5427,12 +5726,21 @@
      {
       "class": 134,
       "id": 5,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 5,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5442,12 +5750,18 @@
      {
       "class": 134,
       "id": 5,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 6,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5457,12 +5771,21 @@
      {
       "class": 134,
       "id": 6,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 6,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5472,12 +5795,18 @@
      {
       "class": 134,
       "id": 6,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 7,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5487,12 +5816,21 @@
      {
       "class": 134,
       "id": 7,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 7,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5502,12 +5840,18 @@
      {
       "class": 134,
       "id": 7,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 8,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5517,12 +5861,21 @@
      {
       "class": 134,
       "id": 8,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 8,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5532,12 +5885,18 @@
      {
       "class": 134,
       "id": 8,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 9,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5547,12 +5906,21 @@
      {
       "class": 134,
       "id": 9,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 9,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5562,12 +5930,18 @@
      {
       "class": 134,
       "id": 9,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
       "id": 1281,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5577,7 +5951,10 @@
      {
       "class": 347,
       "id": 1281,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5602,7 +5979,10 @@
      {
       "class": 347,
       "id": 1281,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5612,7 +5992,10 @@
      {
       "class": 347,
       "id": 1282,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5622,7 +6005,10 @@
      {
       "class": 347,
       "id": 1282,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5647,7 +6033,10 @@
      {
       "class": 347,
       "id": 1282,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5657,7 +6046,10 @@
      {
       "class": 347,
       "id": 1283,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5667,7 +6059,10 @@
      {
       "class": 347,
       "id": 1283,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5692,7 +6087,10 @@
      {
       "class": 347,
       "id": 1283,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5702,7 +6100,10 @@
      {
       "class": 347,
       "id": 1284,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5712,7 +6113,10 @@
      {
       "class": 347,
       "id": 1284,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5737,7 +6141,10 @@
      {
       "class": 347,
       "id": 1284,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5747,7 +6154,10 @@
      {
       "class": 347,
       "id": 1285,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5757,7 +6167,10 @@
      {
       "class": 347,
       "id": 1285,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5782,7 +6195,10 @@
      {
       "class": 347,
       "id": 1285,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5792,7 +6208,10 @@
      {
       "class": 347,
       "id": 1286,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5802,7 +6221,10 @@
      {
       "class": 347,
       "id": 1286,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5827,7 +6249,10 @@
      {
       "class": 347,
       "id": 1286,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5837,7 +6262,10 @@
      {
       "class": 347,
       "id": 1287,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5847,7 +6275,10 @@
      {
       "class": 347,
       "id": 1287,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5872,7 +6303,10 @@
      {
       "class": 347,
       "id": 1287,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5882,7 +6316,10 @@
      {
       "class": 347,
       "id": 1288,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5892,7 +6329,10 @@
      {
       "class": 347,
       "id": 1288,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5917,7 +6357,10 @@
      {
       "class": 347,
       "id": 1288,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5927,7 +6370,10 @@
      {
       "class": 347,
       "id": 1289,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5937,7 +6383,10 @@
      {
       "class": 347,
       "id": 1289,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5962,7 +6411,10 @@
      {
       "class": 347,
       "id": 1289,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5972,7 +6424,10 @@
      {
       "class": 347,
       "id": 1290,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5982,7 +6437,10 @@
      {
       "class": 347,
       "id": 1290,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -6007,7 +6465,10 @@
      {
       "class": 347,
       "id": 1290,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,

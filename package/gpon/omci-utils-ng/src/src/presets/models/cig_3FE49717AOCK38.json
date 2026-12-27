@@ -81,20 +81,24 @@
   "src": "DATA: the model's own firmware"
  },
  "mib": {
-  "file": "g010g_r.ini",
   "configuration": {
+   "CUSTOMER": {
+    "v": "UAL (mode alu), CIG (mode cig)",
+    "kind": "operator",
+    "src": "DATA: the model's own firmware"
+   },
+   "BBFMODE": {
+    "v": "absent (mode alu), no (mode cig)",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
    "EepHwFunctionMajor": {
-    "v": "0xa9",
-    "kind": "assumed",
+    "not_known": "not the one value under which the ONT counts its schedulers otherwise",
+    "kind": "unit",
     "src": "DATA: the model's own firmware"
    },
    "EepHwFunctionMinor": {
     "v": "01",
-    "kind": "assumed",
-    "src": "DATA: the model's own firmware"
-   },
-   "manager_replies": {
-    "v": "empty: the optics, LAN PHY and GTC managers answered nothing",
     "kind": "assumed",
     "src": "DATA: the model's own firmware"
    }
@@ -103,102 +107,282 @@
    "3FE49717AOCK38"
   ],
   "evidence": "model",
+  "src": "DATA: the model's own firmware",
   "classes": [
    {
-    "class": 46,
-    "ids": "parent",
-    "parents": [
-     {
-      "class": 45
-     }
-    ],
-    "values": {
-     "2": "0000",
-     "5": "00"
-    },
-    "routine": "the model's own firmware",
-    "address": "the model's own firmware",
-    "rule": "beside every bridge 45 the OLT creates, at its id; 3 / 4 the class's defaults (spaces)",
-    "src": "a recording of a line"
-   },
-   {
-    "class": 305,
-    "ids": "parent",
-    "parents": [
-     {
-      "class": 45
-     }
-    ],
-    "routine": "the model's own firmware",
-    "address": "the model's own firmware",
-    "rule": "beside every bridge 45 the OLT creates, at its id",
-    "src": "a recording of a line"
-   },
-   {
-    "class": 49,
-    "ids": "parent",
-    "parents": [
-     {
-      "class": 47
-     }
-    ],
-    "routine": "the model's own firmware",
-    "address": "the model's own firmware",
-    "rule": "beside every bridge port 47 the OLT creates, at its id",
-    "src": "a recording of a line"
-   },
-   {
-    "class": 50,
-    "ids": "parent",
-    "parents": [
-     {
-      "class": 47
-     }
-    ],
-    "routine": "the model's own firmware",
-    "address": "the model's own firmware",
-    "rule": "beside every bridge port 47 the OLT creates, at its id",
-    "src": "a recording of a line"
-   },
-   {
-    "class": 161,
+    "class": 256,
     "ids": [
-     257,
-     384
+     0
     ],
-    "values_by_id": {
-     "257": {
-      "1": "01",
-      "2": "0b000000000000000000000000000000"
-     },
-     "384": {
-      "1": "01",
-      "2": "28000000000000000000000000000000"
-     }
+    "per_unit": {
+     "3": "the unit's GPON serial"
     },
-    "not_uploaded": true,
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "made at start, never uploaded; 3-9 zero (the class's defaults)",
-    "src": "the model's own firmware"
+    "rule": "the model's own firmware"
    },
    {
-    "class": 65530,
+    "class": 257,
     "ids": [
      0
     ],
     "values": {
-     "1": "43544300"
+     "4": "01",
+     "5": "01",
+     "6": "0040",
+     "7": "0a",
+     "8": "01",
+     "9": "0020",
+     "11": "007f",
+     "12": "06",
+     "13": "0002",
+     "14": "0001"
     },
     "per_unit": {
-     "2": "the unit's LOID, from the U-Boot environment",
-     "3": "the unit's LOID password, from the U-Boot environment"
+     "10": "the time since the start"
     },
-    "not_uploaded": true,
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "made at start, never uploaded; 4 the class's default (00)",
-    "src": "the model's own firmware"
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "alu"
+    ],
+    "values": {
+     "3": "01"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "2f",
+      "2": "2f"
+     },
+     "384": {
+      "1": "f8",
+      "2": "f8"
+     }
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "cig"
+    ],
+    "values": {
+     "3": "01"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "22",
+      "2": "22"
+     },
+     "384": {
+      "1": "f8",
+      "2": "f8"
+     }
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 6,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "alu"
+    ],
+    "values": {
+     "2": "01",
+     "5": "414c434c"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "2f"
+     },
+     "384": {
+      "1": "f8"
+     }
+    },
+    "per_unit": {
+     "3": "the unit's GPON serial",
+     "4": "the unit's own version, as its ONU-G carries it"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 6,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "cig"
+    ],
+    "values": {
+     "2": "01",
+     "5": "414c434c"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "22"
+     },
+     "384": {
+      "1": "f8"
+     }
+    },
+    "per_unit": {
+     "3": "the unit's GPON serial",
+     "4": "the unit's own version, as its ONU-G carries it"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 40,
+    "ids": [
+     32769
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 263,
+    "ids": [
+     32769
+    ],
+    "values": {
+     "1": "01",
+     "2": "0008",
+     "3": "0030",
+     "4": "00",
+     "5": "00",
+     "6": "05",
+     "7": "09",
+     "8": "00",
+     "9": "05",
+     "11": "ff",
+     "12": "ff",
+     "15": "00",
+     "16": "0a"
+    },
+    "get_values": {
+     "13": "88b8"
+    },
+    "per_unit": {
+     "10": "the received optical level",
+     "14": "the transmitted optical level"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 262,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "values": {
+     "2": "01",
+     "3": "01"
+    },
+    "per_unit": {
+     "1": "the alloc-id the OLT assigns"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 278,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "values": {
+     "2": "0000",
+     "3": "01",
+     "4": "00"
+    },
+    "values_by_id": {
+     "32768": {
+      "1": "8000"
+     },
+     "32769": {
+      "1": "8001"
+     },
+     "32770": {
+      "1": "8002"
+     },
+     "32771": {
+      "1": "8003"
+     },
+     "32772": {
+      "1": "8004"
+     },
+     "32773": {
+      "1": "8005"
+     },
+     "32774": {
+      "1": "8006"
+     },
+     "32775": {
+      "1": "8007"
+     }
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 11,
@@ -223,11 +407,13 @@
      "14": "00",
      "15": "00"
     },
-    "evidence": "model",
+    "per_unit": {
+     "2": "the type sensed at the port",
+     "6": "the port's operational state"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware",
-    "src": "a recording of a line"
+    "rule": "the model's own firmware"
    },
    {
     "class": 11,
@@ -238,6 +424,7 @@
      "cig"
     ],
     "values": {
+     "1": "22",
      "3": "00",
      "4": "00",
      "5": "00",
@@ -251,11 +438,13 @@
      "14": "00",
      "15": "00"
     },
-    "evidence": "model",
+    "per_unit": {
+     "2": "the type sensed at the port",
+     "6": "the port's operational state"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware",
-    "src": "the model's own firmware, and a recording of a line"
+    "rule": "the model's own firmware"
    },
    {
     "class": 264,
@@ -268,33 +457,9 @@
      "3": "02",
      "4": "0000"
     },
-    "evidence": "model",
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware",
-    "src": "a recording of a line"
-   },
-   {
-    "class": 262,
-    "ids": [
-     32768,
-     32769,
-     32770,
-     32771,
-     32772,
-     32773,
-     32774,
-     32775
-    ],
-    "values": {
-     "2": "01",
-     "3": "01"
-    },
-    "evidence": "model",
-    "routine": "the model's own firmware",
-    "address": "the model's own firmware",
-    "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class (attribute 1, the Alloc-ID, not taken)",
-    "src": "the model's own firmware"
+    "rule": "the model's own firmware"
    },
    {
     "class": 277,
@@ -610,11 +775,9 @@
       "6": "80070007"
      }
     },
-    "evidence": "model",
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
-    "src": "the model's own firmware"
+    "rule": "the model's own firmware"
    },
    {
     "class": 277,
@@ -1001,14 +1164,204 @@
       "7": "8007"
      }
     },
-    "evidence": "model",
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware",
-    "src": "the model's own firmware, and a recording of a line"
+    "rule": "the model's own firmware"
    },
    {
-    "class": 278,
+    "class": 134,
+    "ids": [
+     0
+    ],
+    "per_unit": {
+     "2": "the unit's own MAC address"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 131,
+    "ids": [
+     0
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 133,
+    "ids": [
+     0
+    ],
+    "values": {
+     "2": "1c20",
+     "4": "0258"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 160,
+    "ids": [
+     0
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65296,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "alu"
+    ],
+    "values": {
+     "7": "d03986f8",
+     "12": "04000c00000000000000000000000000000000000000000000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65297,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65301,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65302,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65304,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65305,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65308,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65318,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65528,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "alu"
+    ],
+    "values": {
+     "1": "43544300",
+     "2": "0001",
+     "3": "0001"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 158,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 161,
+    "ids": [
+     257,
+     384
+    ],
+    "values": {
+     "1": "01"
+    },
+    "values_by_id": {
+     "257": {
+      "2": "0b000000000000000000000000000000"
+     },
+     "384": {
+      "2": "28000000000000000000000000000000"
+     }
+    },
+    "not_uploaded": true,
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 261,
     "ids": [
      32768,
      32769,
@@ -1019,52 +1372,107 @@
      32774,
      32775
     ],
-    "values": {
-     "2": "0000",
-     "3": "01",
-     "4": "00"
-    },
-    "values_by_id": {
-     "32768": {
-      "1": "8000"
-     },
-     "32769": {
-      "1": "8001"
-     },
-     "32770": {
-      "1": "8002"
-     },
-     "32771": {
-      "1": "8003"
-     },
-     "32772": {
-      "1": "8004"
-     },
-     "32773": {
-      "1": "8005"
-     },
-     "32774": {
-      "1": "8006"
-     },
-     "32775": {
-      "1": "8007"
-     }
-    },
-    "evidence": "model",
+    "not_uploaded": true,
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
-    "src": "the model's own firmware"
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65530,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "43544300"
+    },
+    "per_unit": {
+     "2": "the unit's LOID",
+     "3": "the unit's LOID password"
+    },
+    "not_uploaded": true,
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 46,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45
+     }
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 305,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45
+     }
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 49,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 50,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    }
   ],
-  "src": "DATA: the model's own firmware",
+  "not_created": [
+   {
+    "class": 250,
+    "when": "not under every OLT: which maker's OLT it met last decides",
+    "address": "the model's own firmware"
+   },
+   {
+    "class": 289,
+    "when": "not under every OLT: which maker's OLT it met last decides"
+   },
+   {
+    "class": 350,
+    "when": "not under every OLT: which maker's OLT it met last decides"
+   },
+   {
+    "class": 353,
+    "when": "not under every OLT: which maker's OLT it met last decides"
+   },
+   {
+    "class": 367,
+    "when": "not under every OLT: which maker's OLT it met last decides"
+   }
+  ],
   "upload": [
    {
-    "src": "the model's own firmware",
-    "evidence": "model",
     "modes": [
      "alu"
     ],
+    "evidence": "model",
+    "src": "the model's own firmware",
     "records": [
      {
       "class": 256,
@@ -2116,14 +2524,15 @@
       "id": 0,
       "mask": "e000"
      }
-    ]
+    ],
+    "src": "the model's own firmware"
    },
    {
     "modes": [
      "cig"
     ],
     "evidence": "model",
-    "src": "the model's own firmware, and a recording of a line",
+    "src": "the model's own firmware",
     "records": [
      {
       "class": 256,
@@ -3110,9 +3519,11 @@
       "id": 0,
       "mask": "c000"
      }
-    ]
+    ],
+    "src": "the model's own firmware"
    }
-  ]
+  ],
+  "src": "DATA: the model's own firmware"
  },
  "tables": {
   "document": "cig_3FE49717AOCK38",
@@ -3122,7 +3533,8 @@
  "dying_gasp_src": "DATA: the model's own firmware",
  "policy": {
   "behaviours": [
-   "activate_keeps_commit"
+   "activate_keeps_commit",
+   "cp_type_any"
   ],
   "behaviours_src": "DATA: the model's own firmware",
   "unknown_class": "4",
@@ -3138,10 +3550,6 @@
   "6.5": "vendor_id"
  },
  "cp_hw_ver_sync_src": "DATA: the model's own firmware",
- "sink_classes": [
-  65528
- ],
- "sink_classes_src": "the model's own firmware",
  "classes": [
   {
    "class": 65281,

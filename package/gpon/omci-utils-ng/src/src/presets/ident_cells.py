@@ -22,8 +22,13 @@ A CELL is one object in ONE of three states, plus the texts `src` / `note` (read
                                  the text as its option holds it (\\0 a zero byte, \\xHH any byte), decoding to the value's bytes
                                  exactly — the text every rule reads in place of the bytes' own (an export writes it where the
                                  two differ: the padding written out); without it the bytes' text is read
+              + "behind": "000000…"  beside 257.1's text alone: the bytes the ONT sends after the text, in hex, where they are not
+                                 padding; they go out behind the same text whoever states it, the model or the owner
   PER UNIT    {"per_unit": "what a unit holds, and where to read it"}      the OEM value differs per unit: nothing is presented
                                  from the model (the owner's own value, else the module's)
+              + "vendor_code": "ZYWN"  beside 256.1's per_unit alone: the ONT's own program takes its vendor id from the first
+                                 four letters of the GPON serial, and so does the module (the serial in force); the text is
+                                 the code its original units carry, for finding the model — never sent
   NOT KNOWN   {"not_known": "what would settle it"}                        no evidence yet: nothing is presented from the model
   PER MODE    (256.4 alone) `modes` {MODE: {"v": N}} beside the cell's state: what the OLT reads in that mode of the
                                  model (its modes: the table document's or its own); a mode it does not name reads as the cell
@@ -79,10 +84,6 @@ NUM = {'257.2': ('omcc', 0, 255), '256.4': ('tm_option', 0, 2), '257.3': ('produ
 FLAGS = ('committed', 'active', 'valid')
 FILLER = {'256.1': b'\0' * 4, '256.2': b'\0' * 14, '257.1': b'\0' * 20, '257.2': 0, '257.3': 0}
 TM_RUN = 2
-# the filler as the template loader's line spells it, by (class, field index): vendor id, version; equipment id, OMCC
-# version, vendor product code
-FILLER_TEXT = {('256', 2): '\\0' * 4, ('256', 3): '\\0' * 14, ('257', 2): '\\0' * 20, ('257', 3): '0x00', ('257', 4): '0x0000'}
-_FIELD = re.compile(r'"[^"]*"|[^ \t]+')
 
 
 def coord_of(cls, inst, attr):
@@ -115,7 +116,7 @@ def state(cell):
     """value | per_unit | not_known — Bad on a cell in no or in several states"""
     if not isinstance(cell, dict):
         raise Bad('a cell is an object')
-    extra = sorted(set(cell) - set(STATES) - set(TEXTS) - {'inferred', 'typed', 'modes'})
+    extra = sorted(set(cell) - set(STATES) - set(TEXTS) - {'inferred', 'typed', 'behind', 'modes', 'vendor_code'})
     if extra:
         raise Bad('unknown member %s' % ', '.join(extra))
     got = [k for k in STATES if k in cell]
@@ -151,6 +152,11 @@ def value(coord, cell):
                 isinstance(k, str) and isinstance(v, dict) and set(v) == {'v'} and isinstance(v['v'], int) and
                 not isinstance(v['v'], bool) and NUM[coord][1] <= v['v'] <= NUM[coord][2] for k, v in pm.items()):
             raise Bad('%s: modes is {MODE: {"v": 0-2}} for 1-8 of the model\'s modes' % coord)
+    if 'vendor_code' in cell and not (coord == '256.1' and st == 'per_unit' and isinstance(cell['vendor_code'], str) and
+                                        re.fullmatch(r'[A-Z]{4}', cell['vendor_code'])):
+        raise Bad('%s: vendor_code is four capital letters beside 256.1\'s per_unit' % coord)
+    if 'behind' in cell and 'text' not in cell:
+        raise Bad('%s: behind stands beside a text' % coord)
     if st != 'value':
         return None
     if 'typed' in cell and kind != 'text' and not coord.endswith('.1'):
@@ -166,6 +172,9 @@ def value(coord, cell):
         if not isinstance(t, str) or not TEXT_OK.match(t) or len(t) > width:
             raise Bad('%s: a text of 1-%d printable ASCII characters, no blank at either end' % (coord, width))
         typed_of(coord, cell, t.encode('ascii').ljust(width, b'\0'), width)
+        if 'behind' in cell and not (coord == '257.1' and isinstance(cell['behind'], str) and
+                                     re.fullmatch(r'(?:[0-9a-f]{2})+', cell['behind']) and len(t) + len(cell['behind']) // 2 <= width):
+            raise Bad('%s: behind is the hex of the bytes after 257.1\'s text, within its 20 bytes' % coord)
         if kind == 'text':
             return t
         return t.encode('ascii').ljust(width, b'\0')
@@ -322,23 +331,6 @@ def check_filler(text, where='identity'):
     return bad
 
 
-def fill(text):
-    """text with the FILLER in the five identity fields of its `256 0` / `257 0` lines — every other field, blank and line as it
-    is (lib_dist.lift: an exported profile's own text, whatever identity it held, becomes a text of the library)"""
-    out = []
-    for line in text.split('\n'):
-        s = line.lstrip()
-        cls = s.split(' ', 1)[0] if s.startswith(('256 0 ', '257 0 ')) else None
-        if cls:
-            spans = [m.span() for m in _FIELD.finditer(line)]
-            for k in sorted((k for c, k in FILLER_TEXT if c == cls), reverse=True):
-                if k < len(spans):
-                    x, y = spans[k]
-                    line = line[:x] + FILLER_TEXT[(cls, k)] + line[y:]
-        out.append(line)
-    return '\n'.join(out)
-
-
 def selftest():
     bad = 0
 
@@ -396,6 +388,8 @@ def selftest():
             ('an image hash of the wrong width', {'7.0.6': {'hex': '00' * 15}}),
             ('a product code with no version to ride on', {'7.1.1': {'not_known': 'x'}, '7.1.5': {'text': 'CXC'}}),
             ('an image hash beside a version that is the unit\'s own', {'7.1.6': {'hex': 'ab' * 16}}),
+            ('the serial\'s letters beside a value', {'256.1': {'text': 'ZYWN', 'vendor_code': 'ZYWN'}}),
+            ('the serial\'s letters at another coordinate', {'257.1': {'per_unit': 'the unit\'s flash', 'vendor_code': 'ZYWN'}}),
             ('inferred on a per-unit cell', {'257.1': {'per_unit': 'the unit\'s flash', 'inferred': 'x'}}),
             ('inferred on a not-known cell', {'256.2': {'not_known': 'a label', 'inferred': 'x'}}),
             ('an empty inferred', {'256.1': {'text': 'ALCL', 'inferred': ' '}}),
@@ -410,15 +404,12 @@ def selftest():
         d.update(mut)
         expect('refused: ' + name, lambda d=d: compile_cells(d), 'Bad')
     held = '256 0 ALCL 3FE49165BDAA\\0\\0 00000000 2 0 1 0 0\n257 0 G-010G-R\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0 0xa0 0x0154 1 1\n'
-    fl = fill(held)
-    expect('fill(): the filler in the five fields, every other field kept', lambda: fl,
-           '256 0 ' + '\\0' * 4 + ' ' + '\\0' * 14 + ' 00000000 2 0 1 0 0\n257 0 ' + '\\0' * 20 + ' 0x00 0x0000 1 1\n')
+    fl = '256 0 ' + '\\0' * 4 + ' ' + '\\0' * 14 + ' 00000000 2 0 1 0 0\n257 0 ' + '\\0' * 20 + ' 0x00 0x0000 1 1\n'
     expect('a text holding the filler', lambda: check_filler(fl), [])
     expect('a text holding the filler as one NUL a field (the loader zero-fills: a generated line)',
            lambda: check_filler('256 0 \\0 \\0 \\0 0x02\n257 0 \\0 0x00 0x0000\n'), [])
     expect('the text that held the identity: all five refused', lambda: len(check_filler(held)), 5)
     expect('the 4th field of ONU-G read apart (the option the module runs)', lambda: mib_identity(fl)['tm'], TM_RUN)
-    expect('fill() keeps a line it does not own', lambda: fill('7 0 V1\\0 1 1 1\n'), '7 0 V1\\0 1 1 1\n')
     expect('a generated line: the vendor id field is the filler', lambda: cell_field(256, 0, 1, 4), b'\0' * 4)
     expect('a generated line: ONU-G\'s 4th field is the option the module runs', lambda: cell_field(256, 0, 4, 1),
            bytes([TM_RUN]))

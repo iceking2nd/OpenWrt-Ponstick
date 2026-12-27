@@ -853,6 +853,29 @@ struct imported {
 	char *ans;
 };
 
+/* a profile of a model that was a text (pf.h THE OLD MODELS), made on today's shipped model of that name. 0, or -1 and why */
+#define PF_LIBRARY OMNG_LIBRARY_DIR "personas.json"
+static int renew(struct imported *x, char *why, u32 cap)
+{
+	char path[256], id[64] = "";
+	char *lib = slurp(rp(PF_LIBRARY), 1u << 20, NULL, NULL), *rows = NULL;
+	struct jv doc, e, m;
+	int r = -1;
+	if (!lib || !jv_strict(lib, (u32)strlen(lib), 32, true, &doc)) {
+		snprintf(why, cap, "the device profiles of this firmware cannot be read");
+		free(lib);
+		return -1;
+	}
+	if (pf_library_model(doc, x->imp.old_base, &e, &m) && jv_get_str(m, "id", id, sizeof id)) {
+		snprintf(path, sizeof path, OMNG_LIBRARY_DIR "mib_rows/%s.json", id);
+		rows = slurp(rp(path), 64u << 10, NULL, NULL);
+	}
+	r = pf_import_renew(&x->imp, doc, rows, &x->dev, why, cap);
+	free(rows);
+	free(lib);
+	return r;
+}
+
 /* x->text (malloc()ed, x->n bytes: x owns it from here) scanned, staged and judged by the loader. THE SCAN FIRST, over the file
  * as it came, by the one reading `scan FILE` uses (pf_scan_file: its paths name the fields): the reader's and the loader's
  * refusals name a member or quote a line of the file, so none is said before the scan has found no value of this unit in it */
@@ -866,6 +889,8 @@ static int prepare_text(struct imported *x)
 	if (!x->devb) return done_err(RC_FAIL, "failed", NULL, "out of memory");
 	sb_init(&x->dev, x->devb, PF_DEVICE_MAX + 1);
 	if (pf_import_read(x->text, x->n, &x->imp, &x->dev, why, sizeof why))
+		return done_err(RC_LOADER, "refused", NULL, "%s", why);
+	if (x->imp.old_base[0] && renew(x, why, sizeof why))
 		return done_err(RC_LOADER, "refused", NULL, "%s", why);
 	/* the staged file: exactly the bytes that get installed */
 	snprintf(x->g.dir, sizeof x->g.dir, "%s/tmp/omng_profile.XXXXXX", root());
@@ -1022,9 +1047,14 @@ static int trial(struct imported *x, const char *file)
 		sb_puts(&sb, ",\"revert_in_s\":");
 		if (rin >= 0) sb_printf(&sb, "%lld", (long long)rin);
 		else sb_puts(&sb, "null");
+		if (x->imp.old_base[0]) {
+			sb_puts(&sb, ",\"note\":");
+			omng_json_str(&sb, PF_RENEWED);
+		}
 		sb_puts(&sb, ",\"error\":null}\n");
 		io_write_str(1, sb_str(&sb));
 	} else {
+		if (x->imp.old_base[0]) dprintf(1, "%s\n", PF_RENEWED);
 		dprintf(1, "the profile %s is installed and on trial (%s): it reverts by itself in %lld s, and is removed, unless the "
 			"line then holds — omng agent status shows the trial\n", x->imp.name, id[0] ? id : "trial", (long long)rin);
 	}
@@ -1039,6 +1069,8 @@ static void plan_say(const char *pb, u32 n, const char *file)
 	struct jit it;
 	char name[PF_NAME_MAX + 1] = "", label[160] = "";
 	u32 k = 0;
+	char note[256] = "";
+	if (jv_get_str(d, "note", note, sizeof note)) dprintf(1, "%s\n", note);
 	(void)jv_get_str(d, "name", name, sizeof name);
 	(void)jv_get_str(d, "label", label, sizeof label);
 	dprintf(1, "a trial of %s%s%s%s installs it and makes it the model to use; no other setting changes\n", name,
@@ -1101,9 +1133,11 @@ static int cmd_import(const char *file, bool plan, bool only, bool replace)
 		rc = install(&x, &was, replace);
 		if (!rc) {
 			if (g_json) {
-				dprintf(1, "{\"ok\":true,\"code\":\"%s\",\"name\":\"%s\",\"file\":\"%s/%s.json\"}\n", was ? "unchanged" : "installed",
-					x.imp.name, OMNG_MODELS_DIR, x.imp.name);
+				dprintf(1, "{\"ok\":true,\"code\":\"%s\",\"name\":\"%s\",\"file\":\"%s/%s.json\"%s%s%s}\n", was ? "unchanged" : "installed",
+					x.imp.name, OMNG_MODELS_DIR, x.imp.name, x.imp.old_base[0] ? ",\"note\":\"" : "",
+					x.imp.old_base[0] ? PF_RENEWED : "", x.imp.old_base[0] ? "\"" : "");
 			} else {
+				if (x.imp.old_base[0]) dprintf(1, "%s\n", PF_RENEWED);
 				dprintf(1, "the profile %s is %s %s (the line does not change until it is chosen)\n", x.imp.name,
 					was ? "already installed in" : "installed in", OMNG_MODELS_DIR);
 			}

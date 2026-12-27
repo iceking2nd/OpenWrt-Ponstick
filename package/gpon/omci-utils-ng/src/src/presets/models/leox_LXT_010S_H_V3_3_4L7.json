@@ -14,12 +14,14 @@
  "identity": {
   "src": "DATA: the model's own firmware",
   "256.1": {
-   "per_unit": "PON_VENDOR_ID when the setting store holds it (the firmware's identity step; LEOX by configd's default)",
-   "src": "the model's own firmware"
+   "text": "LEOX",
+   "inferred": "The firmware's settings hold LEOX as shipped; a unit whose settings were changed may report another.",
+   "src": "INFERENCE: the model's own firmware"
   },
   "256.2": {
-   "per_unit": "HW_HWVER when the setting store holds it (LXT-010S-H)",
-   "src": "the model's own firmware"
+   "text": "LXT-010S-H",
+   "inferred": "The firmware's settings hold LXT-010S-H as shipped; a unit whose settings were changed may report another.",
+   "src": "INFERENCE: the model's own firmware"
   },
   "256.4": {
    "v": 2,
@@ -27,8 +29,9 @@
    "inferred": "The firmware's builder writes 2 here, and its settings hold no other value as shipped; a unit whose settings were changed may report another."
   },
   "257.1": {
-   "per_unit": "GPON_ONU_MODEL when the setting store holds it (LXT-010S-H)",
-   "src": "the model's own firmware"
+   "text": "LXT-010S-H",
+   "inferred": "The firmware's settings hold LXT-010S-H as shipped; a unit whose settings were changed may report another.",
+   "src": "INFERENCE: the model's own firmware"
   },
   "257.2": {
    "v": 128,
@@ -40,8 +43,9 @@
    "src": "the model's own firmware"
   },
   "7.0.1": {
-   "per_unit": "sw_version<n> of the boot environment (the first word of /etc/version), OMCI_SW_VER1 / 2 when the setting store holds them",
-   "src": "the model's own firmware"
+   "text": "V3.3.4L7",
+   "inferred": "The version of this firmware. A unit with another firmware reports its own.",
+   "src": "INFERENCE: the model's own firmware"
   },
   "7.0.2": {
    "per_unit": "sw_commit == n",
@@ -76,6 +80,8 @@
   "class": 11,
   "src": "DATA: the model's own firmware"
  },
+ "iop_mask": 8,
+ "iop_mask_src": "DATA: the model's own firmware",
  "mib": {
   "configuration": {
    "fe": {
@@ -3239,6 +3245,9 @@
  "policy_src": "the model's own firmware",
  "unsupported": "success",
  "unsupported_src": "DATA: the model's own firmware",
- "cp_hw_ver_sync": {"6.3": "serial", "6.5": "serial_vendor"},
+ "cp_hw_ver_sync": {
+  "6.3": "serial",
+  "6.5": "serial_vendor"
+ },
  "cp_hw_ver_sync_src": "DATA: the model's own firmware"
 }

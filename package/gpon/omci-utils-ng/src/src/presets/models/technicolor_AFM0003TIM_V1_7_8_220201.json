@@ -14,12 +14,14 @@
  "identity": {
   "src": "DATA: the model's own firmware",
   "256.1": {
-   "per_unit": "the first 4 bytes of the GPON serial omci_app is given (PON_VENDOR_ID when the setting store holds it: the firmware's identity step)",
-   "src": "the model's own firmware"
+   "text": "TMBB",
+   "inferred": "A public list of ONTs gives this for the AFM0003TIM with this firmware. The firmware reads it from the unit: compare it with the ONT's label or status page.",
+   "src": "INFERENCE: a public list of ONTs"
   },
   "256.2": {
-   "per_unit": "\"R\" + the driver's version string (HW_HWVER when the setting store holds it)",
-   "src": "the model's own firmware"
+   "text": "R2",
+   "inferred": "A public list of ONTs gives this for the AFM0003TIM with this firmware. The firmware reads it from the unit: compare it with the ONT's label or status page.",
+   "src": "INFERENCE: a public list of ONTs"
   },
   "256.4": {
    "v": 2,
@@ -27,8 +29,9 @@
    "inferred": "The firmware's builder writes 2 here, and its settings hold no other value as shipped; a unit whose settings were changed may report another."
   },
   "257.1": {
-   "per_unit": "the driver's device id string (GPON_ONU_MODEL when the setting store holds it)",
-   "src": "the model's own firmware"
+   "text": "AFM0003",
+   "inferred": "A public list of ONTs gives this for the AFM0003TIM with this firmware. The firmware reads it from the unit: compare it with the ONT's label or status page.",
+   "src": "INFERENCE: a public list of ONTs"
   },
   "257.2": {
    "v": 128,
@@ -40,8 +43,9 @@
    "src": "the model's own firmware"
   },
   "7.0.1": {
-   "per_unit": "sw_version<n> of the boot environment (OMCI_SW_VER1 / 2 when the setting store holds it)",
-   "src": "the model's own firmware"
+   "text": "V1_7_8_220201",
+   "inferred": "The version of this firmware. A unit with another firmware reports its own.",
+   "src": "INFERENCE: the model's own firmware, and a public list of ONTs"
   },
   "7.0.2": {
    "per_unit": "sw_commit == n",
@@ -76,6 +80,8 @@
   "class": 11,
   "src": "DATA: a recording of a line"
  },
+ "iop_mask": 8,
+ "iop_mask_src": "DATA: the model's own firmware",
  "mib": {
   "configuration": {
    "fe": {
@@ -3305,6 +3311,9 @@
   "get_undefined": "9_masks"
  },
  "policy_src": "DATA: the model's own firmware",
- "cp_hw_ver_sync": {"6.3": "serial", "6.5": "serial_vendor"},
+ "cp_hw_ver_sync": {
+  "6.3": "serial",
+  "6.5": "serial_vendor"
+ },
  "cp_hw_ver_sync_src": "DATA: the model's own firmware"
 }

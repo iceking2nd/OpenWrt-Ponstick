@@ -12,12 +12,8 @@ its own selftest:
 A decode writes TWO documents, never one mixing both:
   the ROW document  (format mib-rows-1)      {"format", "model", "oem", "image", "binary", "sha256"[, "image_sha256"], "mib": MIB}
                     MIB is exactly what a model's `mib` member holds under the ruling — a landing pastes it. It is THE shape of
-                    every model's `mib` but `{"not_decoded": WORDS}` alone (lib_dist.mib_form: a model that knows nothing), a
-                    TEXT alone included (one shape, on a text as on rows):
-                      file          a text of persona/ (its lines), and / or
-                      classes       [ROW…]; a class stated in both is refused (the landing checks `file`, this library cannot)
-                                    — but a T-CONT / queue / scheduler row (ENGINE_VALUED) beside the text's own lines of its
-                                    class (the rows are what the OLT is SHOWN, the text what the module RUNS)
+                    every model's `mib` but `{"not_decoded": WORDS}` alone (lib_dist.mib_form: a model that knows nothing):
+                      classes       [ROW…]
                       not_created   [{class, when, address}]   decoded: the stock ONT makes none under this configuration, or never
                       not_decoded   [class…]
                       values_not_decoded  WORDS: the decode did not read the objects whole (what it read; what settles the
@@ -34,7 +30,7 @@ A decode writes TWO documents, never one mixing both:
                                     did NOT read: what the model states naming no mode loads in it as it is, and the owner is
                                     told — compiled to `mib_not_known`
                       upload        [PLAN…]   THE UPLOAD PLAN: the OEM's MIB upload record list, per
-                                    mode — only beside rows (it is compiled into the rows document). PLAN = {"records": [REC…],
+                                    mode (it is compiled into the rows document). PLAN = {"records": [REC…],
                                     "src": WORDS[, "modes": [NAME…]][, "evidence": model | provisional]}: at most one plan holds
                                     in a mode (no `modes` = every mode); `evidence` defaults to mib.evidence. REC = {"class",
                                     "id", "mask": 4 lowercase hex digits} in the OEM's order, each one upload-next record, plus
@@ -47,12 +43,9 @@ A decode writes TWO documents, never one mixing both:
                                     lib_dist.py's (upload_compile)
                       src           where the document comes from
                     THE MODEL HAS ROWS (has_rows) iff it states `classes`, `not_created` or `not_decoded` — exactly the members
-                    the compiled rows document carries; an empty one is refused (it states nothing). WITH rows: `configuration`,
-                    `builds` and `evidence` are required. WITHOUT (a text alone): `configuration` and `builds` TOGETHER or not at
-                    all — they say what the MODEL is (one build under one named configuration), not what its rows are —; and
-                    `evidence` / `values_not_decoded`, which speak of rows, are refused (a text is graded by its entry). NO
-                    STATEMENT NAMES A MODE STATED NOT KNOWN: a row's `modes` / `not_uploaded_in` naming a key of `mib.modes` is
-                    refused (the text's `[mode …]` headers are lib_dist.py's: this library cannot read the text).
+                    the compiled rows document carries; an empty one is refused (it states nothing). `configuration`, `builds` and
+                    `evidence` are required. NO STATEMENT NAMES A MODE STATED NOT KNOWN: a row's `modes` / `not_uploaded_in`
+                    naming a key of `mib.modes` is refused.
                     ROW = {"class", "ids": [n…] | "parent", "parents": [{"class"[, "except_ids"]}…], "modes", "values" {ATTR: hex},
                            "values_by_id" {ID: {ATTR: hex}}, "get_values" {ATTR: hex}, "get_values_by_id" {ID: {ATTR: hex}},
                            "get_own" [attr…], "per_unit" {ATTR: WORDS}, "not_uploaded": true | [id…], "not_uploaded_in", "evidence", "routine",
@@ -62,9 +55,9 @@ A decode writes TWO documents, never one mixing both:
                     (`values` / `values_by_id`: both, the upload and the Get); an attribute stated only there is uploaded
                     as it too (one stated, the other follows). `get_own` [attr…] (ascending): a Get answers the module's
                     own value there whatever the row uploads (an OEM that uploads a stored value and answers a Get from a
-                    live read — the Realtek trio's 263.1). Only on a list row of a class whose instance the MODULE
-                    holds (a class decoded in its ids alone, the UNI 11 / VEIP 329, the ANI-G 263 — of a model without a text only
-                    at an attribute the OLT cannot write): lib_dist.py refuses it elsewhere.
+                    live read — the Realtek trio's 263.1). On a list row, never a T-CONT / queue / scheduler one; where the
+                    row's lines make the instance only at an attribute the OLT cannot write (a constant where the module
+                    answers live: the up time an ONT never sets): lib_dist.py refuses it elsewhere.
                     A ROW NAMES NO CELL COORDINATE: `values`, `values_by_id` and `per_unit`
                     hold no attribute at a coordinate of ident_cells.COORDS (256.1 / .2 / .4, 257.1 / .2 / .3, 7.I.1-6 — read
                     from that module, never a list of this one's): the cell is the one carrier. split_cells() moves such
@@ -109,9 +102,7 @@ daemon's omcid_module_keeps (omcid_persona.c: keeps_driven, the build's validato
 known-false entry read it): such a class is never the model's own (no `replaces`, no layout for the MIB alone, no model entry
 with `attrs`); its table entry is the restatement in every mode, a row's value there is laid on the module's layout.
 THE INSTANCES THE MODULE'S OWN CODE NEEDS: a model
-WITH ROWS gives — in every mode of its list — each instance the module's own code addresses by a constant: BY A LINE OF ITS TEXT
-where it has one (the text's alone: rows can be set aside or held, a text cannot — a row giving one beside a text is refused),
-else by list rows naming the id or by leaving the class to the module (the module's template); lib_dist.mandatory_missing
+WITH ROWS gives — in every mode of its list — each instance the module's own code addresses by a constant: by list rows naming the id or by leaving the class to the module (the module's template); lib_dist.mandatory_missing
 refuses the model by name otherwise. DERIVED FROM THE MODULE'S CODE, never G.988's list of mandatory entities (a model states
 what the STOCK ONT holds:
 a row set without the addressee of the MIB upload is a decode that did not read it). TWO SOURCES, ONE HOME — mandatory(), the one
@@ -135,7 +126,7 @@ within the row's own modes) and that, in each mode, an id is given by ONE row of
 (a class whose rows hold in several modes); modes=[] = the model HAS no modes: a row
 or `mib.modes` naming one is refused. Without `modes` (None) none of the names is checked (the front ends' own call).
 
-LIMITS: check() reads the document alone — it cannot see a `file` text's classes (so "a class in both" is the landing's check), a
+LIMITS: check() reads the document alone — it cannot see a
 table document's attribute sizes (a value's width is not checked against the class) or whether a decode's `per_unit` words are
 right. It checks the shape, never the facts. The two checks that need a table document — a `model` row's uploaded attributes
 under `values_not_decoded`, a row's class having a layout — are lib_dist.py's. The cell coordinates are those of the
@@ -149,7 +140,7 @@ import re
 FORMAT = 'mib-rows-1'
 EVIDENCE_FORMAT = 'mib-evidence-1'
 HEAD = ('format', 'model', 'oem', 'image', 'binary', 'sha256', 'image_sha256', 'mib')
-MIB_MEMBERS = ('file', 'classes', 'not_created', 'not_decoded', 'values_not_decoded', 'configuration', 'builds', 'evidence',
+MIB_MEMBERS = ('classes', 'not_created', 'not_decoded', 'values_not_decoded', 'configuration', 'builds', 'evidence',
                'modes', 'upload', 'src')
 PLAN_MEMBERS = ('records', 'src', 'modes', 'evidence')
 REC_MEMBERS = ('class', 'id', 'mask', 'upload_values', 'raw')
@@ -170,6 +161,12 @@ HANDLED = (2, 5, 6, 7, 11, 24, 45, 46, 47, 48, 49, 50, 51, 52, 53, 78, 79, 83, 8
            158, 171, 256, 257, 262, 263, 264, 266, 267, 268, 272, 273, 274, 276, 277, 278, 280, 281, 287, 288, 289, 290, 296, 298,
            301, 302, 303, 304, 305, 309, 310, 311, 312, 321, 322, 329, 334, 336, 341, 343, 347, 349, 425, 441, 65282, 65528,
            65530, 65531)
+
+# A NUMBER TWO MAKERS GAVE TWO CLASSES: 65282 is ZTE's multicast profile (the handler group's) and the Alcatel-Lucent Ethernet
+# performance history, 289 G.988's attribute entity and CIG's voice image. No code and no template of the module makes an instance
+# of them, so a model whose tables hold another layout there gives its class whatever its rows state. Checked equal to the
+# daemon's (omcid_persona.c SHARED_NUMBERS)
+SHARED_NUMBERS = (289, 65282)
 
 
 def keeps(c):
@@ -269,6 +266,9 @@ def split_cells(r, src):
         if kind == 'bytes':
             return {'hex': h}
         t = b.rstrip(b'\0')
+        if coord == '257.1' and b'\0' in t:               # (bytes of its own behind the text: ident_cells `behind`)
+            t, behind = t[:t.index(b'\0')], t[t.index(b'\0'):]
+            return dict(of_hex(coord, t.hex()), behind=behind.hex())
         if not all(0x20 <= x <= 0x7e for x in t):
             raise ValueError('%s: %s is not text' % (coord, h))
         return {'text': t.decode('ascii')}
@@ -315,6 +315,42 @@ def move_cells(rows):
     return out, {k: cells[k] for k in sorted(cells, key=lambda k: [int(x) for x in k.split('.')])}
 
 
+# the attributes of the module's own instance it answers itself at every Get and upload, that no OLT writes: read live (None), or its
+# constant (the ANI-G's status reporting indication: 1). The ONU2-G's is its up time, the ANI-G's its levels and its response time
+MODULE_READS = {257: {10: None}, 263: {1: '01', 10: None, 13: None, 14: None}}
+
+
+def module_answers(c, a, h):
+    """a stated value the module's own answer would overwrite on the instance's line"""
+    m = MODULE_READS.get(c, {})
+    return int(a) in m and m[int(a)] != h
+
+
+def stored_reads(rows):
+    """the rows with a STORED value of the ONT's (a constant its Get answers) at an attribute the module answers itself moved from `values` /
+    `values_by_id` to `get_values` / `get_values_by_id`: on a line the module's answer would overwrite it, unseen"""
+    out = []
+    for r in rows:
+        r = dict(r)
+        for k in ('values', 'values_by_id'):
+            m = r.get(k)
+            if not m or r['ids'] == 'parent' or r['class'] not in MODULE_READS:
+                continue
+            by = {i: dict(v) for i, v in m.items()} if k == 'values_by_id' else {None: dict(m)}
+            got = {i: {a: v.pop(a) for a in sorted(v, key=int) if module_answers(r['class'], a, v[a])} for i, v in by.items()}
+            if not any(got.values()):
+                continue
+            if k == 'values':
+                r['values'], r['get_values'] = by[None], dict(got[None], **r.get('get_values') or {})
+            else:
+                r['values_by_id'] = {i: v for i, v in by.items() if v}
+                r['get_values_by_id'] = {i: v for i, v in got.items() if v}
+            if not r[k]:
+                del r[k]
+        out.append(r)
+    return out
+
+
 def _attr_map(where, m, words=False):
     out = []
     if not isinstance(m, dict) or not m:
@@ -358,36 +394,26 @@ def check(doc, modes=None):
     for k in mib:
         if k not in MIB_MEMBERS:
             bad.append('mib.%s is not a member%s' % (k, ' (old shape: belongs in %s)' % OLD_TOKENS[k] if k in OLD_TOKENS else ''))
-    if 'file' not in mib and 'classes' not in mib:
-        bad.append('mib states neither file nor classes')
-    if 'file' in mib and not (isinstance(mib['file'], str) and mib['file'].endswith('.ini')):
-        bad.append('mib.file: a text of persona/ (NAME.ini)')
-    rows = has_rows(mib)
+    if 'classes' not in mib:
+        bad.append('mib states no classes')
     for k in ROWS:
         if k in mib and mib[k] == []:
             bad.append('mib.%s is empty — it states nothing: leave it out' % k)
-    if rows and mib.get('evidence') not in EVIDENCE:
+    if mib.get('evidence') not in EVIDENCE:
         bad.append('mib.evidence: one of %s' % ', '.join(EVIDENCE))
-    if not rows and 'evidence' in mib:
-        bad.append('mib.evidence beside no rows — it is the rows\' default word; a text is graded by its device entry')
     if not (isinstance(mib.get('src'), str) and mib['src'].strip()):
         bad.append('mib.src: missing')
-    if rows or 'configuration' in mib or 'builds' in mib:
-        if 'configuration' not in mib or 'builds' not in mib:
-            said = [k for k in ('configuration', 'builds') if k in mib]
-            bad.append('%s — the two say together what the model is (one build under one named configuration)%s' % (
-                'mib.%s without mib.%s' % (said[0], 'builds' if said == ['configuration'] else 'configuration') if said else
-                'mib.configuration and mib.builds missing', ', required with rows' if rows else ''))
-        b = mib.get('builds')
-        if 'builds' in mib and not (isinstance(b, list) and b and all(isinstance(x, str) and x for x in b)
-                                    and len(set(b)) == len(b)):
-            bad.append('mib.builds: a non-empty list of distinct build names')
-        if 'configuration' in mib and not (isinstance(mib['configuration'], dict) and mib['configuration']):
-            bad.append('mib.configuration: {INPUT: {v, kind, src}}, not empty')
+    if 'configuration' not in mib or 'builds' not in mib:
+        bad.append('%s missing — the two say together what the model is (one build under one named configuration)' % (
+            ' and '.join('mib.' + k for k in ('configuration', 'builds') if k not in mib)))
+    b = mib.get('builds')
+    if 'builds' in mib and not (isinstance(b, list) and b and all(isinstance(x, str) and x for x in b)
+                                and len(set(b)) == len(b)):
+        bad.append('mib.builds: a non-empty list of distinct build names')
+    if 'configuration' in mib and not (isinstance(mib['configuration'], dict) and mib['configuration']):
+        bad.append('mib.configuration: {INPUT: {v, kind, src}}, not empty')
     if 'values_not_decoded' in mib and not (isinstance(mib['values_not_decoded'], str) and mib['values_not_decoded'].strip()):
         bad.append('mib.values_not_decoded: words (what the decode read; what settles the rest), not empty')
-    if 'values_not_decoded' in mib and not mib.get('classes'):
-        bad.append('mib.values_not_decoded beside no classes — it says what the rows\' values leave unread')
     cfg = mib.get('configuration') if isinstance(mib.get('configuration'), dict) else {}
     mm = mib.get('modes') if 'modes' in mib else {}
     if 'modes' in mib and not (isinstance(mm, dict) and mm and all(isinstance(k, str) and k for k in mm)):
@@ -581,8 +607,6 @@ def check(doc, modes=None):
         bad.append('the binding attributes (277 attributes 6 and 7, 278 attributes 1 and 2) are stated at some ids and not at %s'
                    ' — a partial statement engages no binding: state them at every id, or at none' % ', '.join(lack))
     if 'upload' in mib:
-        if not rows:
-            bad.append('mib.upload beside no rows — the plan is compiled into the rows document')
         bad += check_upload(mib['upload'], modes, set(mm))
     return bad
 
@@ -998,11 +1022,6 @@ def selftest_upload(good):
         ['a', 'b'])
     mut('a plan of every mode beside one of mode a', lambda x: up(x).append(dict(plan, modes=['a'])), 'one plan a mode',
         ['a', 'b'])
-    def text_only(x):
-        for k in ROWS + ('evidence', 'values_not_decoded'):
-            x['mib'].pop(k, None)
-        x['mib']['file'] = 'm.ini'
-    mut('an upload beside no rows', text_only, 'mib.upload beside no rows')
     out.append(('value_unknown: a raw record with a byte not held or per unit, or no byte under a mask; never a constant one '
                 'nor a plain record', [value_unknown(r) for r in (
                     {'mask': 'f800', 'raw': {'bytes': '0001', 'sources': 'cn'}},
@@ -1052,7 +1071,6 @@ def selftest_shape(good):
     refused) -> [(why, ok)]"""
     import copy
     out = []
-    text = {'format': FORMAT, 'model': 'm', 'oem': 'o', 'image': 'b', 'mib': {'file': 'm.ini', 'src': 's'}}
     cfg = {'board': {'v': 'b1', 'kind': 'product', 'src': 's'}}
     nk = {'b': {'not_known': 'the mode b upload, not read', 'src': 's'}}
 
@@ -1069,37 +1087,27 @@ def selftest_shape(good):
     nu = copy.deepcopy(nkrows)
     nu['mib']['classes'][0].update(not_uploaded=True, not_uploaded_in=['b'])
     cases = [   # (why, the document, the model's modes or None, the refusal's words — None: it holds)
-        ('a text alone', text, None, None),
-        ('a text with configuration and builds', doc(text, configuration=cfg, builds=['b']), None, None),
-        ('a text with configuration, builds and a mode not known', doc(text, configuration=cfg, builds=['b'], modes=nk),
-         ['a', 'b'], None),
         ('rows with a mode not known (a row of the mode known)', nkrows, ['a', 'b'], None),
-        ('a text with configuration alone', doc(text, configuration=cfg), None, 'mib.configuration without mib.builds'),
-        ('a text with builds alone', doc(text, builds=['b']), None, 'mib.builds without mib.configuration'),
         ('rows without configuration and builds', doc(good, configuration=None, builds=None), None,
          'mib.configuration and mib.builds missing'),
-        ('rows without builds', doc(good, builds=None), None, 'mib.configuration without mib.builds'),
-        ('evidence on a text', doc(text, evidence='model'), None, 'mib.evidence beside no rows'),
+        ('rows without builds', doc(good, builds=None), None, 'mib.builds missing'),
+        ('rows without configuration', doc(good, configuration=None), None, 'mib.configuration missing'),
+        ('no rows', doc(good, classes=None, evidence='model'), None, 'mib states no classes'),
         ('rows without evidence', doc(good, evidence=None), None, 'mib.evidence: one of'),
-        ('values_not_decoded on a text', doc(text, values_not_decoded='w'), None, 'values_not_decoded beside no classes'),
-        ('values_not_decoded beside not_created alone', doc(text, not_created=[{'class': 53, 'when': 'w'}],
-                                                             configuration=cfg, builds=['b'], evidence='model',
-                                                             values_not_decoded='w'), None,
-         'values_not_decoded beside no classes'),
-        ('an empty classes list', doc(text, classes=[], configuration=cfg, builds=['b'], evidence='model'), None,
+        ('an empty classes list', doc(good, classes=[]), None,
          'mib.classes is empty'),
         ('an empty not_created list', doc(good, not_created=[]), None, 'mib.not_created is empty'),
         ('an empty not_decoded list', doc(good, not_decoded=[]), None, 'mib.not_decoded is empty'),
         ('a row naming a mode stated not known', doc(nkrows, modes={'a': nk['b']}), ['a', 'b'],
          'modes names a, stated not known'),
         ('a row\'s not_uploaded_in naming a mode stated not known', nu, None, 'not_uploaded_in names b, stated not known'),
-        ('mib.modes naming a mode the model lacks', doc(text, modes={'c': nk['b']}), ['a', 'b'],
+        ('mib.modes naming a mode the model lacks', doc(good, modes={'c': nk['b']}), ['a', 'b'],
          'mib.modes names c, not one of the model\'s modes'),
-        ('mib.modes on a model with no modes', doc(text, modes=nk), [], 'mib.modes names b, not one of'),
+        ('mib.modes on a model with no modes', doc(good, modes=nk), [], 'mib.modes names b, not one of'),
         ('a row naming modes on a model with none', nkrows, [], 'names modes and the model has none'),
-        ('a mode stated not known without words', doc(text, modes={'b': {'not_known': ' '}}), None,
+        ('a mode stated not known without words', doc(good, modes={'b': {'not_known': ' '}}), None,
          'mib.modes.b: exactly {"not_known"'),
-        ('a mode stated not known with another member', doc(text, modes={'b': dict(nk['b'], v=1)}), None,
+        ('a mode stated not known with another member', doc(good, modes={'b': dict(nk['b'], v=1)}), None,
          'mib.modes.b: exactly {"not_known"'),
     ]
     for why, d, ms, needle in cases:
@@ -1107,22 +1115,17 @@ def selftest_shape(good):
         ok = got == [] if needle is None else any(needle in g for g in got)
         out.append(('%s: %s' % ('holds' if needle is None else 'refused', why), ok))
     out.append(('has_rows: rows, not_created, a not_decoded list — never configuration, builds or a mode not known',
-                [has_rows(x) for x in ({'file': 'f', 'configuration': cfg, 'builds': ['b'], 'modes': nk}, {'not_decoded': 'w'},
+                [has_rows(x) for x in ({'configuration': cfg, 'builds': ['b'], 'modes': nk}, {'not_decoded': 'w'},
                                        {'not_decoded': [48]}, {'not_created': [{'class': 53, 'when': 'w'}]},
                                        {'classes': [{}]})] == [False, False, True, True, True]))
     # the mutants: each rule taken out of a copy of this module — its case's verdict moves
     src = open(os.path.realpath(__file__), encoding='utf-8').read()
     by = {c[0]: c for c in cases}
     for why, needle, repl, case in (
-            ('the pair stated one without the other', "        if 'configuration' not in mib or 'builds' not in mib:\n",
-             '        if False:\n', 'a text with configuration alone'),
-            ('rows not required to state the pair', "    if rows or 'configuration' in mib or 'builds' in mib:\n",
-             "    if 'configuration' in mib or 'builds' in mib:\n", 'rows without configuration and builds'),
-            ('evidence taken on a text', "    if not rows and 'evidence' in mib:\n", '    if False:\n', 'evidence on a text'),
-            ('evidence not required with rows', "    if rows and mib.get('evidence') not in EVIDENCE:\n", '    if False:\n',
+            ('the pair not required', "    if 'configuration' not in mib or 'builds' not in mib:\n",
+             '    if False:\n', 'rows without configuration and builds'),
+            ('evidence not required with rows', "    if mib.get('evidence') not in EVIDENCE:\n", '    if False:\n',
              'rows without evidence'),
-            ('values_not_decoded taken beside no classes', "    if 'values_not_decoded' in mib and not mib.get('classes'):\n",
-             '    if False:\n', 'values_not_decoded on a text'),
             ('an empty list taken', "        if k in mib and mib[k] == []:\n", '        if False:\n', 'an empty not_created list'),
             ('a row naming a mode stated not known taken', '            if nk:\n', '            if False:\n',
              'a row naming a mode stated not known'),
@@ -1133,11 +1136,7 @@ def selftest_shape(good):
              'a row naming modes on a model with none'),
             ('a mode stated not known taken without words',
              "        if not (isinstance(v, dict) and set(v) - {'src'} == {'not_known'} and isinstance(v['not_known'], str)\n",
-             '        if False and not (isinstance(v, dict)\n', 'a mode stated not known without words'),
-            ('has_rows counting configuration (a text given rows)',
-             "    return isinstance(mib, dict) and (any(k in mib for k in ROWS[:2]) or isinstance(mib.get('not_decoded'), list))\n",
-             "    return isinstance(mib, dict) and (any(k in mib for k in ROWS[:2] + ('configuration',)) or "
-             "isinstance(mib.get('not_decoded'), list))\n", 'a text with configuration and builds')):
+             '        if False and not (isinstance(v, dict)\n', 'a mode stated not known without words')):
         ok = src.count(needle) == 1
         if ok:
             ns = {'__name__': 'mib_rows_mutant', '__file__': os.path.realpath(__file__)}

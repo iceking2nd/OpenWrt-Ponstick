@@ -219,8 +219,6 @@ static u32 fact_n(const struct omcid_persona *q, u8 kind, int ev)
 			n += class_first(q, i, ev);
 		return n;
 	case OMCID_PF_EXT_LEN:  return q->next_len;
-	case OMCID_PF_SINK:     return q->nsink;
-	case OMCID_PF_ROUTER:   return q->router_cls ? 1u : 0u;
 	case OMCID_PF_SWIMG:    return omcid_persona_picture(q) ? 2u : 0u;
 	case OMCID_PF_READINGS: return q->nreadings;
 	case OMCID_PF_ME_TYPES: return q->nme_types;
@@ -244,8 +242,6 @@ static const struct { u8 unit, own, beside, fam; } UNIT[OMCID_PF__N] = {
 	[OMCID_PF_FIXED]    = { U_ROW, C_FAMILY, NO_BESIDE, 1 },
 	[OMCID_PF_CLASSES]  = { U_ROW, C_FAMILY, NO_BESIDE, 1 },
 	[OMCID_PF_EXT_LEN]  = { U_WHOLE, C_FAMILY, NO_BESIDE, 1 },
-	[OMCID_PF_SINK]     = { U_PLAIN, C_NONE, NO_BESIDE, 0 },
-	[OMCID_PF_ROUTER]   = { U_PLAIN, C_NONE, NO_BESIDE, 0 },
 	[OMCID_PF_SWIMG]    = { U_PLAIN, C_NONE, NO_BESIDE, 0 },
 	[OMCID_PF_READINGS] = { U_PLAIN, C_NONE, NO_BESIDE, 0 },
 	[OMCID_PF_ME_TYPES] = { U_PLAIN, C_NONE, NO_BESIDE, 0 },
@@ -278,11 +274,9 @@ static bool stated(const struct omcid_persona *q, u8 kind)
 	case OMCID_PF_FIXED:    return q->nfixed != 0;
 	case OMCID_PF_CLASSES:  return q->nclasses != 0;
 	case OMCID_PF_EXT_LEN:  return q->next_len != 0;
-	case OMCID_PF_SINK:     return q->nsink != 0;
-	case OMCID_PF_ROUTER:   return q->router_cls != 0;
 	case OMCID_PF_SWIMG:    return omcid_persona_picture(q);
 	case OMCID_PF_READINGS: return q->nreadings != 0;
-	case OMCID_PF_ME_TYPES: return q->nme_types != 0;
+	case OMCID_PF_ME_TYPES: return q->me_types != NULL;
 	case OMCID_PF_INSTANCES: return q->inst && q->inst->nrows != 0;
 	default:                return false;
 	}
@@ -918,24 +912,13 @@ static void prof_core(struct omcid_profile *p, const struct omcid_prof_opts *c)
 
 const char *omcid_prof_shape_uni(const struct omcid_persona *d)
 {
-	if (d && d->mib)
-		return d->router_cls == 11u ? "pptp" : d->router_cls == 329u ? "veip" : NULL;
 	return d && d->module_mib ? d->uni_type : NULL;
 }
 
 const char *omcid_prof_model_uni(const struct omcid_persona *d, u8 *from)
 {
-	*from = d && (d->mib || d->module_mib || d->uni_type) ? (u8)OMCID_BY_MODEL : (u8)OMCID_BY_MODULE;
-	return !d ? NULL : d->mib || d->module_mib ? omcid_prof_shape_uni(d) : d->uni_type;
-}
-
-static void prof_shape(struct omcid_profile *p)
-{
-	int l = omcid_prof_role(p, OMCID_PK_MODEL);
-	if (p->shape_device || l < 0)
-		return;
-	layer_off(p, (u32)l, OMCID_PF_SINK, OMCID_PW_SHAPE);
-	layer_off(p, (u32)l, OMCID_PF_ROUTER, OMCID_PW_SHAPE);
+	*from = d && (d->module_mib || d->uni_type) ? (u8)OMCID_BY_MODEL : (u8)OMCID_BY_MODULE;
+	return d ? d->uni_type : NULL;
 }
 
 static void layers_set(struct omcid_profile *p)
@@ -962,20 +945,23 @@ void omcid_profile_of(struct omcid_profile *p, const struct omcid_persona *d, co
 	layers_set(p);
 	p->idmatch = -1;
 	rows_module(p);
-	p->shape_device = d && d->mib;
 	prof_core(p, own);
 	omcid_cfg_cell_loop(p, NULL, 0);
-	prof_shape(p);
 }
 
 /* the validator's list: this library's own device names (gpon_keys.c gk_check takes no other) */
 static void names_set(const struct omcid_library *lib)
 {
-	static char dn[GK_PERSONA_LIST_MAX];
-	strbuf db;
+	static char dn[GK_PERSONA_LIST_MAX], wn[1024];
+	strbuf db, wb;
 	sb_init(&db, dn, sizeof dn);
-	for (u32 i = 0; lib && i < lib->ndev; i++)
+	sb_init(&wb, wn, sizeof wn);
+	for (u32 i = 0; lib && i < lib->ndev; i++) {
 		sb_printf(&db, i ? "|%s" : "%s", lib->p[i].name);
+		for (u32 k = 0; k < lib->p[i].nwas; k++)
+			sb_printf(&wb, "%s%s=%s", wb.len ? "|" : "", lib->p[i].was[k], lib->p[i].name);
+	}
+	(void)gk_persona_former_set(sb_ok(&wb) && wb.len ? wn : NULL);
 	(void)gk_persona_devices_set(sb_ok(&db) && db.len ? dn : NULL);
 }
 
@@ -1024,12 +1010,18 @@ void omcid_profile_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 {
 	struct omcid_profile *p = &c->prof;
 	const struct omcid_persona *d, *s = NULL;
-	const char *choice = c->persona_opt;
+	const char *choice = c->persona_opt, *now;
 	char ckey[48] = "gpon.onu.persona";
 	memset(p, 0, sizeof *p);   /* (every option was read by omcid_cfg_resolve: the profile reads none itself) */
 	p->omcc_run = omcid_cfg_omcc_run(c, io);   /* (the run its owner's rows are judged under) */
 	rows_module(p);
 	names_set(c->lib);
+	/* a device chosen under a name an earlier release gave it: the choice is the device, under its present name from here on (the
+	 * documents, an export, the pages) */
+	if ((now = gk_persona_now(c->persona_opt)) != c->persona_opt)
+		strlcpy(c->persona_opt, now, sizeof c->persona_opt);
+	if ((now = gk_persona_now(c->prof_base)) != c->prof_base)
+		strlcpy(c->prof_base, now, sizeof c->prof_base);
 	/* R1: the base. Empty / auto = the device the configured identity names (an AUTOMATIC one: omcid_persona_match_id);
 	 * generic = none; a device's name = that device, whatever the identity says. THE validator decides (gpon_keys.c gk_check
 	 * over this library's names): a name it refuses is NAMED (base_bad: a log line, omcid.json persona.base.option.rejected,
@@ -1090,7 +1082,6 @@ void omcid_profile_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 
 void omcid_profile_finish(struct omcid_cfg *c)
 {
-	prof_shape(&c->prof);
 	keys_build(&c->prof, c);
 }
 
@@ -1288,12 +1279,6 @@ static void shape_build(struct pview *v)
 	}
 	v->slot = c->xf.slot;
 	v->prx126 = c->xf.prx126;
-	if (v->p->shape_device && v->d) {
-		v->tmpl = v->d->mib_file;
-		v->uni_type = omcid_prof_shape_uni(v->d);
-		v->ip_hosts = c->xf.ip_hosts ? c->xf.ip_hosts : -1;   /* (none added: the text's own) */
-		return;
-	}
 	v->tmpl = base_of(c->tmpl);
 	v->ip_hosts = c->xf.ip_hosts ? c->xf.ip_hosts : 1;
 	if (c->tmpl_src == OMCID_SRC_AUTO) {
@@ -1315,8 +1300,6 @@ static const char *shape_unread(const struct pview *v, const struct profile_fiel
 		return "a MIB template is named: this is the template's";
 	if (ut)
 		return NULL;
-	if (v->p->shape_device)
-		return "the template in force is the device's own";
 	if (c->tmpl_src == OMCID_SRC_PERSONA)
 		return "the device names the module's template";
 	return v->veip_layout ? NULL : "it applies to the veip port type only";
@@ -1712,7 +1695,7 @@ static void k_class(struct sha256 *h, const struct omcid_persona *owner, const s
 		k_mode(h, 'Y', owner, lc->mode);
 	for (u8 i = 0; i < lc->nrefuse; i++) {
 		const struct omcid_val_refusal *x = &lc->refuse[i];
-		k_u32(h, 'R', (u32)x->n << 16 | (u32)x->result << 8);
+		k_u32(h, 'R', (u32)x->n << 16 | (u32)x->result << 8 | x->alone);
 		if (x->mode)
 			k_mode(h, 'z', owner, x->mode);
 		k_u32(h, 'l', x->min);
@@ -1885,9 +1868,7 @@ static void fact_digest(const struct omcid_persona *p, u8 kind, struct sha256 *h
 	case OMCID_PF_KNOWN:    k_ids(h, 'k', p->known, p->nknown); break;
 	case OMCID_PF_ABSENT:   k_ids(h, 'k', p->absent, p->nabsent); break;
 	case OMCID_PF_SUCCESS:  k_ids(h, 'k', p->success, p->nsuccess); break;
-	case OMCID_PF_SINK:     k_ids(h, 'k', p->sink, p->nsink); break;
-	case OMCID_PF_ME_TYPES: k_ids(h, 'k', p->me_types, p->nme_types); break;
-	case OMCID_PF_ROUTER:   k_u32(h, 'r', p->router_cls); break;
+	case OMCID_PF_ME_TYPES: k_ids(h, p->me_types && !p->nme_types ? 'K' : 'k', p->me_types, p->nme_types); break;
 	case OMCID_PF_REFUSALS:
 		for (u32 i = 0; i < p->nrefusals; i++) {
 			k_u32(h, 'c', p->refusals[i].cls);
@@ -2018,11 +1999,6 @@ static void k_facts(struct sha256 *h, const struct omcid_profile *p)
 		k_u32(h, 'x', xl[i].actions);
 		k_u32(h, 'X', (u32)xl[i].results << 8 | xl[i].len);
 	}
-	/* the base's shape facts in force */
-	if (omcid_prof_model_on(p, OMCID_PF_SINK))
-		k_ids(h, 's', d->sink, d->nsink);
-	if (omcid_prof_model_on(p, OMCID_PF_ROUTER))
-		k_u32(h, 'P', d->router_cls);
 	/* (the ME 7 picture's VERSIONS are the two software version rows — the owner's typed version over them is a value, and an
 	 * export folds it into the picture: only the picture's state flags are a fact of their own) */
 	if (omcid_prof_model_on(p, OMCID_PF_SWIMG))
@@ -2041,17 +2017,11 @@ static void keys_build(struct omcid_profile *p, const struct omcid_cfg *c)
 {
 	static const u8 LEN[OMCID_PL__N] = { 4, 20, 14, 14, 14 };
 	const struct omcid_persona *d = p->base;
-	u8 tmpl[SHA256_LEN], facts[SHA256_LEN], fixed[SHA256_LEN];
+	u8 facts[SHA256_LEN], fixed[SHA256_LEN];
 	struct sha256 fh, rr;
 	struct pview v;
 	struct k2 k;
 	view_build(&v, c, NULL);
-	if (d && d->mib) {
-		struct sha256 h;
-		sha256_init(&h);
-		sha256_update(&h, d->mib, d->mib_len);
-		sha256_final(&h, tmpl);
-	}
 	sha256_init(&k.full);
 	sha256_init(&k.model);
 	for (u32 i = 0; i < v.nrow; i++) {
@@ -2065,11 +2035,8 @@ static void keys_build(struct omcid_profile *p, const struct omcid_cfg *c)
 		else
 			k2_item(&k, label, 'V', r->val.text, (u32)strlen(r->val.text));
 	}
-	/* the shape: the device's own template by the digest of its text, a template of /etc/mibs by its name; the transforms */
-	if (p->shape_device && d && d->mib)
-		k2_item(&k, false, 'T', tmpl, sizeof tmpl);
-	else
-		k2_item(&k, false, 'N', v.tmpl ? v.tmpl : "", v.tmpl ? (u32)strlen(v.tmpl) : 0u);
+	/* the shape: the template of /etc/mibs by its name; the transforms */
+	k2_item(&k, false, 'N', v.tmpl ? v.tmpl : "", v.tmpl ? (u32)strlen(v.tmpl) : 0u);
 	k2_u32(&k, 'x', v.prx126);
 	k2_u32(&k, 'o', (u32)v.slot);
 	k2_u32(&k, 'h', (u32)v.ip_hosts);
@@ -2080,12 +2047,9 @@ static void keys_build(struct omcid_profile *p, const struct omcid_cfg *c)
 	sha256_final(&fh, facts);
 	k2_item(&k, false, 'E', facts, sizeof facts);
 	/* the reload plan's key (omcid_reload.c): what of the profile the OLT must re-read to see and no other part of the plan
-	 * compares — the base's own template (its text), the answer rule, the answer facts but the fixed answers. (The presented
-	 * values, the template's name and the transforms are the plan's own comparisons; the Dying Gasp rule and the fixed
-	 * answers apply at once) */
+	 * compares — the answer rule, the answer facts but the fixed answers. (The presented values, the template's name and
+	 * the transforms are the plan's own comparisons; the Dying Gasp rule and the fixed answers apply at once) */
 	sha256_init(&rr);
-	if (p->shape_device && d && d->mib)
-		k_item(&rr, 'T', tmpl, sizeof tmpl);
 	k_u32(&rr, 'A', p->unsupported);
 	k_item(&rr, 'E', facts, sizeof facts);
 	if (d && d->inst) {
@@ -2120,8 +2084,6 @@ static void keys_build(struct omcid_profile *p, const struct omcid_cfg *c)
 		for (u32 i = 0; i < OMCID_PL__N; i++)
 			if (dev_sample(d, i, b, LEN[i]))
 				k_item(&h, (char)('0' + i), b, LEN[i]);
-		if (d->mib)
-			k_item(&h, 'T', tmpl, sizeof tmpl);
 		k_str(&h, 'N', d->module_mib);
 		k_str(&h, 'u', d->uni_type);
 		k_str(&h, 'y', d->veip_layout);
@@ -2137,6 +2099,11 @@ static void keys_build(struct omcid_profile *p, const struct omcid_cfg *c)
 			u32 w = omcid_card_word(d->card);
 			omcid_card_preset(w, pre);
 			k_u32(&h, 'P', (u32)d->ident_pad << 8 | (d->card_stated ? 1u + w : 0u));
+			if (d->equip_behind_len)
+				k_item(&h, 'E', d->equip_behind, d->equip_behind_len);
+			const struct omcid_cell *vc = omcid_persona_cell(d, 256, 0, 1);
+			if (vc && vc->state == OMCID_CELL_PER_UNIT && vc->vendor_code)
+				k_str(&h, 'V', vc->vendor_code);
 			for (u32 i = 0; d->card_stated && memcmp(pre, d->card, sizeof pre) && i < sizeof d->card; i++)
 				k_u32(&h, 'C', d->card[i]);
 		}
@@ -2206,16 +2173,11 @@ static void fact_render(const struct omcid_rb_ops *rb, const struct omcid_profil
 	}
 	case OMCID_PF_SUCCESS:
 	case OMCID_PF_ABSENT:
-	case OMCID_PF_SINK:
-	case OMCID_PF_ROUTER:
 	case OMCID_PF_CLASSES: {
-		const u16 *a = kind == OMCID_PF_SUCCESS ? q->success : kind == OMCID_PF_SINK ? q->sink :
-			       kind == OMCID_PF_ABSENT ? q->absent : NULL;
+		const u16 *a = kind == OMCID_PF_SUCCESS ? q->success : kind == OMCID_PF_ABSENT ? q->absent : NULL;
 		rb->array_open(rb->u, "items");
 		for (u32 i = 0; a && i < n; i++)
 			rb->u32(rb->u, NULL, a[i]);
-		if (kind == OMCID_PF_ROUTER)
-			rb->u32(rb->u, NULL, q->router_cls);
 		for (u32 i = 0; kind == OMCID_PF_CLASSES && i < q->nclasses; i++)
 			if (class_first(q, i, ev))   /* each class once, at its first entry */
 				rb->u32(rb->u, NULL, q->classes[i].cls.class_id);
@@ -2406,11 +2368,11 @@ static void advice_render(const struct omcid_rb_ops *rb, const struct omcid_rout
 	rb->table_close(rb->u);
 }
 
-/* what a model document holds of the stock ONT's own instances — rows, a text, or nothing known (the
- * picker's and the status's one word) */
+/* what a model document holds of the stock ONT's own instances — rows, or nothing known (the picker's and
+ * the status's one word) */
 static const char *inst_known(const struct omcid_persona *d)
 {
-	return d->rows_named ? "rows" : d->mib ? "text" : "no";
+	return d->rows_named ? "rows" : "no";
 }
 
 static void instances_render(const struct omcid_rb_ops *rb, const struct omcid_profile *p)
@@ -2430,7 +2392,7 @@ static void instances_render(const struct omcid_rb_ops *rb, const struct omcid_p
 		held = held || p->why[slot][OMCID_PF_INSTANCES] == OMCID_PW_PROVISIONAL;
 	}
 	rb->table_open(rb->u, "instances");
-	rb->str(rb->u, "source", on || p->shape_device ? "oem" : "module");
+	rb->str(rb->u, "source", on ? "oem" : "module");
 	rb->str(rb->u, "known", inst_known(d));
 	rb->boolean(rb->u, "held", held);
 	omcid_rb_kstr(rb, "words", d->inst ? d->inst->words : NULL);
@@ -2446,7 +2408,7 @@ static const char *const CELL_STATE[] = { "value", "per unit", "not known" };   
 /* a cell row's form (gk_cell_form) — ONE buffer for the two renderers that read it, persona.cells[] and library.json's cells[]
  * (each fills it and reads it before it returns; neither calls the other) */
 static char g_cell_form[GK_PERSONA_LIST_MAX + 64];
-/* (the port type where the base's own MIB text states none: what the model says of the row) */
+/* (the port type where nothing states one: what the model says of the row) */
 #define CELL_UNI_NOT_KNOWN "The model's own MIB layout states no port type: the layout itself decides."
 
 /* a value of an attribute row in the row's form, from its bytes: an identity text in its grammar (omng_ident_render), a hex
@@ -2600,6 +2562,8 @@ static void cell_attr(const struct omcid_rb_ops *rb, const struct pview *v, u32 
 		cv_value(rb, v, w, u, form, u->bytes, u->len);
 	else
 		cv_value(rb, v, -1, NULL, form, mod ? mb : NULL, mod ? mn : 0u);
+	if (u && u->state == OMCID_CELL_PER_UNIT && u->vendor_code)
+		rb->boolean(rb->u, "serial_letters", true);
 	model_close(rb, u ? u->state : (u8)OMCID_CELL_VALUE, u ? r->under_from : (u8)OMCID_BY_MODULE,
 		    u ? (uv ? NULL : u->words) : f->module, uv ? u->words : NULL);
 	if (own) {
@@ -2623,6 +2587,9 @@ static void cell_attr(const struct omcid_rb_ops *rb, const struct pview *v, u32 
 	} else if (r->cell && r->cell->state == OMCID_CELL_VALUE) {
 		ib = r->cell->bytes, in = r->cell->len;
 		cv_text_of(rb, form, ib, in);
+	} else if (r->from == OMCID_BY_MODEL && w == OMCID_PL_VENDOR) {   /* (the serial's letters: the text the loop laid) */
+		ib = NULL, in = 0;
+		omcid_rb_kstr(rb, "value", v->p->text[w]);
 	} else {
 		ib = r->from == OMCID_BY_MODULE && mod ? mb : NULL, in = r->from == OMCID_BY_MODULE && mod ? mn : 0u;
 		cv_text_of(rb, form, ib, in);
@@ -2660,8 +2627,8 @@ static void cell_shape(const struct omcid_rb_ops *rb, const struct pview *v, u32
 	rb->str(rb->u, "id", f->id);
 	model_open(rb, f->report);
 	cv_word(rb, s->under);
-	/* (no value under him: the template's own value — the module's, in the table's words — or a base whose own text states no
-	 * port type) */
+	/* (no value under him: the template's own value — the module's, in the table's words — or a base that names a module template
+	 * and states no port type) */
 	model_close(rb, s->under || s->under_from == OMCID_BY_MODULE ? (u8)OMCID_CELL_VALUE : (u8)OMCID_CELL_NOT_KNOWN, s->under_from,
 		    s->under_from == OMCID_BY_MODULE ? f->module : s->under ? NULL : CELL_UNI_NOT_KNOWN, NULL);
 	if (own) {
@@ -2882,7 +2849,7 @@ void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_c
 		rb->table_open(rb->u, "matched");   /* (personal: the configured identity's vendor id and equipment id prefix) */
 		rb->str(rb->u, "device", p->matched->name);
 		omcid_rb_kstr(rb, "label", p->matched->label);
-		omcid_rb_kstr(rb, "vendor_id", p->matched_id ? p->matched_id->vendor : NULL);
+		omcid_rb_kstr(rb, "vendor_id", p->matched_id && p->matched_id->vendor[0] ? p->matched_id->vendor : NULL);
 		omcid_rb_kstr(rb, "equipment_id_prefix", p->matched_id ? p->matched_id->equip : NULL);
 		rb->table_close(rb->u);
 	} else {
@@ -2971,18 +2938,9 @@ void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_c
 	rb->array_close(rb->u);
 	rb->table_close(rb->u);
 	/* what the OLT HAS set up (an ME the live MIB holds, or a request the default policy stored) and the module never
-	 * delivers (stored only): a template device's sinks (while its template is the shape) and its own classes */
+	 * delivers (stored only): the own classes of a model that states its MIB */
 	rb->array_open(rb->u, "not_delivered");
-	for (u32 i = 0; d && d->mib && omcid_prof_model_on(p, OMCID_PF_SINK) && i < d->nsink; i++) {
-		const struct omcid_model_class *mc = omcid_model_find(d->sink[i]);
-		if (!class_held(mib, d->sink[i]))
-			continue;   /* what the OLT has set up, as for its own classes below */
-		rb->table_open(rb->u, NULL);
-		rb->u32(rb->u, "class", d->sink[i]);
-		omcid_rb_kstr(rb, "name", mc ? mc->name : NULL);
-		rb->table_close(rb->u);
-	}
-	for (int l = omcid_prof_role(p, OMCID_PK_MODEL); l >= 0 && d && d->mib; l = -1) {
+	for (int l = omcid_prof_role(p, OMCID_PK_MODEL); l >= 0 && d && d->inst; l = -1) {
 		const struct omcid_persona *q = omcid_prof_layer(p, (u32)l);
 		for (u32 i = 0; i < q->nclasses; i++) {
 			const struct me_class *k = &q->classes[i].cls;
@@ -3299,9 +3257,22 @@ static void lib_cells(const struct omcid_rb_ops *rb, const struct omcid_persona 
 			rb->null(rb->u, "value");
 		}
 		rb->str(rb->u, "state", CELL_STATE[x->state % 3u]);
+		if (x->state == OMCID_CELL_VALUE && x->words)
+			rb->boolean(rb->u, "inferred", true);
+		if (x->state == OMCID_CELL_PER_UNIT && x->vendor_code)
+			rb->str(rb->u, "vendor_code", x->vendor_code);
 		rb->table_close(rb->u);
 	}
 	rb->array_close(rb->u);
+}
+
+/* did an earlier release give device d the name? */
+static bool named_was(const struct omcid_persona *d, const char *name)
+{
+	for (u32 k = 0; k < d->nwas; k++)
+		if (str_eq(d->was[k], name))
+			return true;
+	return false;
 }
 
 static const struct omcid_persona *fid_device(const struct omcid_persona *d, const struct omcid_library *lib)
@@ -3311,7 +3282,7 @@ static const struct omcid_persona *fid_device(const struct omcid_persona *d, con
 	if (!d->local)
 		return d->fid ? d : NULL;
 	for (u32 i = 0; d->based_on && lib && i < lib->ndev; i++)
-		if (!lib->p[i].local && str_eq(lib->p[i].name, d->based_on)) {
+		if (!lib->p[i].local && (str_eq(lib->p[i].name, d->based_on) || named_was(&lib->p[i], d->based_on))) {
 			const struct omcid_persona *b = omcid_library_entry(&lib->p[i]);
 			return b && b->fid ? b : NULL;
 		}
@@ -3396,11 +3367,17 @@ void omcid_profile_library_render(const struct omcid_rb_ops *rb, const struct om
 		rb->table_open(rb->u, NULL);
 		rb->str(rb->u, "name", d->name);
 		omcid_rb_kstr(rb, "label", d->label);   /* (personal: an installed model's is the owner's own text) */
+		if (d->unread)   /* (the library could not read this device: choosing it gives no model) */
+			rb->str(rb->u, "error", d->unread);
 		omcid_rb_kstr(rb, "oem", own ? NULL : d->oem);
 		omcid_rb_kstr(rb, "family", d->family_name);
 		rb->str(rb->u, "grade", ev_word(d->evidence));
 		evfrom_render(rb, "evidence_from", d);
 		rb->u32(rb->u, "lines", own ? 0u : d->nlines);
+		rb->array_open(rb->u, "was");
+		for (u32 k = 0; k < d->nwas; k++)
+			rb->str(rb->u, NULL, d->was[k]);
+		rb->array_close(rb->u);
 		rb->array_open(rb->u, "operators");
 		for (u32 k = 0; !own && k < d->noperators; k++)
 			rb->str(rb->u, NULL, d->operators[k]);
@@ -3544,6 +3521,12 @@ static void x_cell_val(struct xcells *xc, const char *coord, const u8 *b, u32 wi
 	}
 	if (typed)
 		rb->str(rb->u, "typed", typed);
+	if (str_eq(coord, "257.1") && text && xc->p && xc->p->base && xc->p->base->equip_behind_len) {
+		u8 laid[20];
+		omcid_cfg_label_lay(xc->p, OMCID_PL_EQUIP, b, n, laid);
+		if (n + xc->p->base->equip_behind_len <= sizeof laid && !memcmp(laid + n, xc->p->base->equip_behind, xc->p->base->equip_behind_len))
+			rb->hex(rb->u, "behind", xc->p->base->equip_behind, xc->p->base->equip_behind_len);
+	}
 	if (inferred && inferred[0])   /* (absent, never null: the loader takes a text or nothing) */
 		rb->str(rb->u, "inferred", inferred);
 	rb->table_close(rb->u);
@@ -3626,6 +3609,8 @@ static void x_cells_rest(struct xcells *xc)
 		if (u->state != OMCID_CELL_VALUE) {
 			xc->rb->table_open(xc->rb->u, f->cell);
 			xc->rb->str(xc->rb->u, u->state == OMCID_CELL_PER_UNIT ? "per_unit" : "not_known", u->words);
+			if (u->state == OMCID_CELL_PER_UNIT && u->vendor_code)
+				xc->rb->str(xc->rb->u, "vendor_code", u->vendor_code);
 			x_tm_modes(xc, f->cell);
 			xc->rb->table_close(xc->rb->u);
 			x_done(xc, f->cell);
@@ -3887,6 +3872,8 @@ static void x_class(const struct omcid_rb_ops *rb, const struct omcid_persona *o
 			rb->u32(rb->u, "result", r->result);
 			if (r->mode)
 				rb->str(rb->u, "mode", mode_name(owner, r->mode));
+			if (r->alone)
+				rb->boolean(rb->u, "alone", true);
 			rb->table_close(rb->u);
 		}
 		rb->array_close(rb->u);
@@ -3901,9 +3888,13 @@ static void x_label(struct xcells *xc, const char *coord, const struct omcid_cfg
 {
 	static const char *const OPT[] = { "gpon.onu.vendor_id", "gpon.onu.equipment_id", "gpon.onu.ont_version" };
 	static const u8 W[] = { 4, 20, 14 };
-	const char *t = omcid_cfg_label_text(c, which, NULL);
-	u8 b[20];
+	u8 b[20], from;
+	const char *t = omcid_cfg_label_text(c, which, &from);
 	u32 n;
+	if (which == OMCID_PL_EQUIP && from == OMCID_BY_MODULE && c->id.equip_src == OMCID_ID_CONFIG)
+		return;   /* (sent unset: the model states it as not known, and x_cells_rest writes that) */
+	if (which == OMCID_PL_VENDOR && from == OMCID_BY_MODEL && !c->prof.cell[omcid_prof_row("vendor_id")].cell)
+		return;   /* (the serial's letters: this unit's; x_cells_rest writes the model's statement) */
 	memset(b, 0, sizeof b);
 	if (t && gk_check(OPT[which], t, NULL, NULL, NULL, 0) == GK_OK) {
 		(void)omng_ident_decode(t, b, W[which]);
@@ -4197,14 +4188,13 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 	const char *w;
 	u32 n, nf, ne, nfx, nx, from_stack = 0, bit, leaves, bad;
 	struct omcid_policy mstack;
-	bool set, dev_set = false, shape_own;
+	bool set, dev_set = false;
 	if (why && cap)
 		why[0] = 0;
 	memset(&mstack, 0, sizeof mstack);
 	if (!c->from_uci)
 		return x_refuse(why, cap, "omcid was started with a MIB file on its command line: it reads no configuration to export");
 	view_build(&v, c, NULL);
-	shape_own = p->shape_device && d && d->mib;
 	nfx = eff_fixed(p, fx, (u32)ARRAY_LEN(fx), &from_stack);
 	nx = from_stack;   /* (the owner's rows and the model's, then the family's held rows in force: the fold) */
 	for (u32 i = from_stack; i < nfx; i++)
@@ -4368,25 +4358,17 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 		rb->str(rb->u, "unsupported", omcid_library_unsup_word(p->unsupported));
 	if (p->dying_gasp_by != OMCID_BY_MODULE)
 		rb->boolean(rb->u, "dying_gasp", p->dying_gasp);
-	if (shape_own) {
-		rb->str(rb->u, "mib_text", d->mib);
-		if (c->xf.slot >= 0)
-			rb->u32(rb->u, "pon_slot", (u32)c->xf.slot);
-		if (c->xf.ip_hosts)
-			rb->u32(rb->u, "ip_hosts", c->xf.ip_hosts);
-	} else {
-		if (c->tmpl_src != OMCID_SRC_AUTO)
-			rb->str(rb->u, "module_mib", v.tmpl);
-		else if (v.uni_type && (str_eq(v.uni_type, "veip") || c->uni_type[0] || (d && d->uni_type)))
-			rb->str(rb->u, "uni_type", v.uni_type);
-		if (c->tmpl_src == OMCID_SRC_AUTO && v.prx126)
-			rb->str(rb->u, "veip_layout", "prx126");
-		if (c->xf.slot >= 0 && !c->slot_row &&
-		    !(v.prx126 && c->xf.slot == 14 && (!c->pon_slot[0] || c->slot_bad) && !(d && d->pon_slot)))
-			rb->u32(rb->u, "pon_slot", (u32)c->xf.slot);
-		if (c->xf.ip_hosts)
-			rb->u32(rb->u, "ip_hosts", c->xf.ip_hosts);
-	}
+	if (c->tmpl_src != OMCID_SRC_AUTO)
+		rb->str(rb->u, "module_mib", v.tmpl);
+	else if (v.uni_type && (str_eq(v.uni_type, "veip") || c->uni_type[0] || (d && d->uni_type)))
+		rb->str(rb->u, "uni_type", v.uni_type);
+	if (c->tmpl_src == OMCID_SRC_AUTO && v.prx126)
+		rb->str(rb->u, "veip_layout", "prx126");
+	if (c->xf.slot >= 0 && !c->slot_row &&
+	    !(v.prx126 && c->xf.slot == 14 && (!c->pon_slot[0] || c->slot_bad) && !(d && d->pon_slot)))
+		rb->u32(rb->u, "pon_slot", (u32)c->xf.slot);
+	if (c->xf.ip_hosts)
+		rb->u32(rb->u, "ip_hosts", c->xf.ip_hosts);
 	if (rows_txt) {
 		rb->str(rb->u, "mib_rows_text", rows_txt);
 		rb->array_open(rb->u, "rows_in_force");
@@ -4396,10 +4378,6 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 				rb->str(rb->u, NULL, e ? "provisional" : "model");
 		rb->array_close(rb->u);
 	}
-	if (omcid_prof_model_on(p, OMCID_PF_ROUTER))
-		rb->u32(rb->u, "router_point", d->router_cls);
-	if (omcid_prof_model_on(p, OMCID_PF_SINK))
-		x_ids(rb, "sink_classes", d->sink, d->nsink);
 	if (omcid_prof_model_on(p, OMCID_PF_ME_TYPES))
 		x_ids(rb, "me_types", d->me_types, d->nme_types);
 	if (omcid_prof_model_on(p, OMCID_PF_READINGS)) {

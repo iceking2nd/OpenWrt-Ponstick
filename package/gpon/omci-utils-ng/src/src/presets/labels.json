@@ -54,78 +54,6 @@
    "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:22"
   },
   {
-   "name": "hwtc_eg8145v5",
-   "label": "Huawei EG8145V5",
-   "evidence": "provisional",
-   "engine": "huawei",
-   "identity": {
-    "256.1": {
-     "text": "HWTC"
-    },
-    "256.2": {
-     "text": "26AD.A"
-    },
-    "257.1": {
-     "text": "EG8145V5"
-    },
-    "257.2": {
-     "v": 128
-    },
-    "7.0.1": {
-     "text": "V5R020C10S195"
-    }
-   },
-   "src": "a preset table of a Realtek stick firmware's web interface"
-  },
-  {
-   "name": "hwtc_f600wv5_0_t001",
-   "label": "Huawei F600WV5.0 — G010E0VN10T001",
-   "evidence": "provisional",
-   "engine": "huawei",
-   "identity": {
-    "256.1": {
-     "text": "HWTC"
-    },
-    "256.2": {
-     "text": "ONT070404E"
-    },
-    "257.1": {
-     "text": "F600WV5.0"
-    },
-    "257.2": {
-     "v": 133
-    },
-    "7.0.1": {
-     "text": "G010E0VN10T001"
-    }
-   },
-   "src": "a preset table of a Realtek stick firmware's web interface"
-  },
-  {
-   "name": "hwtc_f600wv5_0_t005",
-   "label": "Huawei F600WV5.0 — G020E2VN00T005",
-   "evidence": "provisional",
-   "engine": "huawei",
-   "identity": {
-    "256.1": {
-     "text": "HWTC"
-    },
-    "256.2": {
-     "text": "ONT072EB1F"
-    },
-    "257.1": {
-     "text": "F600WV5.0"
-    },
-    "257.2": {
-     "v": 133
-    },
-    "7.0.1": {
-     "text": "G020E2VN00T005"
-    }
-   },
-   "src": "a preset table of a Realtek stick firmware's web interface"
-  },
-  {
    "name": "hwtc_hg8045a",
    "label": "Huawei HG8045A",
    "evidence": "provisional",
@@ -157,6 +85,9 @@
    "identity": {
     "256.1": {
      "text": "HWTC"
+    },
+    "256.2": {
+     "not_known": "read it on the operator's ONT: its label or its status page"
     },
     "257.1": {
      "text": "HG8120H"
@@ -285,30 +216,6 @@
    "src": "github.com/Anime4000/RTL960x Docs/Stock_ONU.md:23"
   },
   {
-   "name": "hwtc_hg8240h5",
-   "label": "Huawei HG8240H5 (Huawei OLT preset)",
-   "evidence": "provisional",
-   "engine": "huawei",
-   "identity": {
-    "256.1": {
-     "text": "HWTC"
-    },
-    "256.2": {
-     "text": "168D.A"
-    },
-    "257.1": {
-     "text": "HG8240H5"
-    },
-    "257.2": {
-     "v": 176
-    },
-    "7.0.1": {
-     "text": "V5R019C00S125"
-    }
-   },
-   "src": "Nijika mod (M110 240408 rel250326) omci_info.asp:328, \"Huawei Mode\""
-  },
-  {
    "name": "hwtc_hg8245q2",
    "label": "Huawei HG8245Q2",
    "evidence": "provisional",
@@ -368,6 +275,9 @@
     "256.2": {
      "text": "V3.0"
     },
+    "257.1": {
+     "not_known": "ZTE's ONTs usually send their model name followed by the ONT version, like F601V6.0"
+    },
     "7.0.1": {
      "text": "V2.30.20P6T14S"
     }
@@ -389,6 +299,9 @@
     },
     "256.2": {
      "text": "V1.1"
+    },
+    "257.1": {
+     "not_known": "ZTE's ONTs usually send their model name followed by the ONT version, like F601V6.0"
     },
     "7.0.1": {
      "text": "V2.11.00P5T2"
@@ -412,6 +325,9 @@
     "256.2": {
      "text": "V6.0"
     },
+    "257.1": {
+     "not_known": "ZTE's ONTs usually send their model name followed by the ONT version, like F601V6.0"
+    },
     "7.0.1": {
      "text": "V6.0.10P1T15"
     }
@@ -431,6 +347,14 @@
     "256.1": {
      "text": "ZTEG"
     },
+    "256.2": {
+     "text": "V6.0",
+     "inferred": "The version F601 units with a V6.0 software report. An operator's own F601 may report another: compare it with the ONT's label or status page."
+    },
+    "257.1": {
+     "text": "F601V6.0",
+     "inferred": "The F601 sends its model name followed by its ONT version. An operator's own F601 may report another: compare it with the ONT's label or status page."
+    },
     "257.2": {
      "v": 162
     },
@@ -439,7 +363,7 @@
     }
    },
    "src": "the model's own upgrade image (its header)",
-   "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware — enter them from the box · ZTE's ONU sends this version in both software images"
+   "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware · ZTE's ONU sends this version in both software images"
   },
   {
    "name": "zteg_f601_v601p1t10",
@@ -450,6 +374,14 @@
     "256.1": {
      "text": "ZTEG"
     },
+    "256.2": {
+     "text": "V6.0",
+     "inferred": "The version F601 units with a V6.0 software report. An operator's own F601 may report another: compare it with the ONT's label or status page."
+    },
+    "257.1": {
+     "text": "F601V6.0",
+     "inferred": "The F601 sends its model name followed by its ONT version. An operator's own F601 may report another: compare it with the ONT's label or status page."
+    },
     "257.2": {
      "v": 162
     },
@@ -458,7 +390,7 @@
     }
    },
    "src": "the model's own upgrade image (its header)",
-   "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware — enter them from the box · ZTE's ONU sends this version in both software images"
+   "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware · ZTE's ONU sends this version in both software images"
   },
   {
    "name": "zteg_f601_v601p1t12",
@@ -469,6 +401,14 @@
     "256.1": {
      "text": "ZTEG"
     },
+    "256.2": {
+     "text": "V6.0",
+     "inferred": "The version F601 units with a V6.0 software report. An operator's own F601 may report another: compare it with the ONT's label or status page."
+    },
+    "257.1": {
+     "text": "F601V6.0",
+     "inferred": "The F601 sends its model name followed by its ONT version. An operator's own F601 may report another: compare it with the ONT's label or status page."
+    },
     "257.2": {
      "v": 162
     },
@@ -477,7 +417,7 @@
     }
    },
    "src": "the model's own upgrade image (its header)",
-   "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware — enter them from the box · ZTE's ONU sends this version in both software images"
+   "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware · ZTE's ONU sends this version in both software images"
   },
   {
    "name": "zteg_f670l_v1",
@@ -488,12 +428,18 @@
     "256.1": {
      "text": "ZTEG"
     },
+    "256.2": {
+     "not_known": "read it on the operator's ONT: its label or its status page"
+    },
+    "257.1": {
+     "not_known": "ZTE's ONTs usually send their model name followed by the ONT version, like F601V6.0"
+    },
     "7.0.1": {
      "text": "V1.1.20P3N6B"
     }
    },
    "src": "the model's own upgrade image (its header)",
-   "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware — enter them from the box"
+   "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware"
   },
   {
    "name": "zteg_f620",
@@ -675,6 +621,9 @@
     "256.2": {
      "text": "3FE45458AFAA"
     },
+    "257.1": {
+     "not_known": "ONTs with this start of the part number are listed as __________G-010G-P__ and as GTO100I_SFP"
+    },
     "257.2": {
      "v": 160
     },
@@ -686,7 +635,7 @@
     "Movistar"
    ],
    "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
-   "note": "UNVERIFIED: the firmware picks its Movistar behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+   "note": "UNVERIFIED: the firmware picks its Movistar behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware · the software version is the one this image carries; the operator may plan another"
   },
   {
    "name": "alcl_sfu_3fe_47211_afaa",
@@ -700,6 +649,10 @@
     "256.2": {
      "text": "3FE47211AFAA"
     },
+    "257.1": {
+     "text": "__________G-010G-Q__",
+     "inferred": "Other Nokia ONTs whose part number starts with 3FE47211 are the G-010G-Q and report this text. Compare it with the ONT's label or status page."
+    },
     "257.2": {
      "v": 160
     },
@@ -711,7 +664,7 @@
     "BT Openreach"
    ],
    "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
-   "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+   "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware · the software version is the one this image carries; the operator may plan another"
   },
   {
    "name": "alcl_sfu_3fe_47211_bfaa",
@@ -725,6 +678,10 @@
     "256.2": {
      "text": "3FE47211BFAA"
     },
+    "257.1": {
+     "text": "__________G-010G-Q__",
+     "inferred": "Other Nokia ONTs whose part number starts with 3FE47211 are the G-010G-Q and report this text. Compare it with the ONT's label or status page."
+    },
     "257.2": {
      "v": 160
     },
@@ -736,7 +693,7 @@
     "BT Openreach"
    ],
    "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
-   "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+   "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware · the software version is the one this image carries; the operator may plan another"
   },
   {
    "name": "alcl_sfu_3fe_47211_bfab",
@@ -750,6 +707,10 @@
     "256.2": {
      "text": "3FE47211BFAB"
     },
+    "257.1": {
+     "text": "__________G-010G-Q__",
+     "inferred": "Other Nokia ONTs whose part number starts with 3FE47211 are the G-010G-Q and report this text. Compare it with the ONT's label or status page."
+    },
     "257.2": {
      "v": 160
     },
@@ -761,7 +722,7 @@
     "BT Openreach"
    ],
    "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
-   "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+   "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware · the software version is the one this image carries; the operator may plan another"
   },
   {
    "name": "alcl_sfu_3fe_47211_dhaa",
@@ -775,6 +736,10 @@
     "256.2": {
      "text": "3FE47211DHAA"
     },
+    "257.1": {
+     "text": "__________G-010G-Q__",
+     "inferred": "Other Nokia ONTs whose part number starts with 3FE47211 are the G-010G-Q and report this text. Compare it with the ONT's label or status page."
+    },
     "257.2": {
      "v": 160
     },
@@ -786,7 +751,7 @@
     "Bouygues Telecom"
    ],
    "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
-   "note": "UNVERIFIED: the firmware picks its Bouygues Telecom behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+   "note": "UNVERIFIED: the firmware picks its Bouygues Telecom behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware · the software version is the one this image carries; the operator may plan another"
   },
   {
    "name": "alcl_sfu_3fe_49165_acaa",
@@ -800,6 +765,10 @@
     "256.2": {
      "text": "3FE49165ACAA"
     },
+    "257.1": {
+     "text": "__________G-010G-R__",
+     "inferred": "Other Nokia ONTs whose part number starts with 3FE49165 are the G-010G-R and report this text. Compare it with the ONT's label or status page."
+    },
     "257.2": {
      "v": 160
     },
@@ -808,7 +777,7 @@
     }
    },
    "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
-   "note": "UNVERIFIED: the firmware picks its variant behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another · the firmware also requires its hardware function code 242 for this variant (a CIG G-97CL board; \"AU\": INFERENCE, Australia)"
+   "note": "UNVERIFIED: the firmware picks its variant behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware · the software version is the one this image carries; the operator may plan another · the firmware also requires its hardware function code 242 for this variant (a CIG G-97CL board; \"AU\": INFERENCE, Australia)"
   },
   {
    "name": "alcl_sfu_3fe_49165_baaa",
@@ -822,6 +791,10 @@
     "256.2": {
      "text": "3FE49165BAAA"
     },
+    "257.1": {
+     "text": "__________G-010G-R__",
+     "inferred": "Other Nokia ONTs whose part number starts with 3FE49165 are the G-010G-R and report this text. Compare it with the ONT's label or status page."
+    },
     "257.2": {
      "v": 160
     },
@@ -833,7 +806,7 @@
     "Bouygues Telecom"
    ],
    "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
-   "note": "UNVERIFIED: the firmware picks its Bouygues Telecom behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+   "note": "UNVERIFIED: the firmware picks its Bouygues Telecom behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware · the software version is the one this image carries; the operator may plan another"
   },
   {
    "name": "alcl_sfu_3fe_49165_cbaa",
@@ -847,6 +820,10 @@
     "256.2": {
      "text": "3FE49165CBAA"
     },
+    "257.1": {
+     "text": "__________G-010G-R__",
+     "inferred": "Other Nokia ONTs whose part number starts with 3FE49165 are the G-010G-R and report this text. Compare it with the ONT's label or status page."
+    },
     "257.2": {
      "v": 160
     },
@@ -858,7 +835,7 @@
     "BT Openreach"
    ],
    "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
-   "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+   "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware · the software version is the one this image carries; the operator may plan another"
   },
   {
    "name": "alcl_sfu_3fe_49715_acaa",
@@ -872,6 +849,10 @@
     "256.2": {
      "text": "3FE49715ACAA"
     },
+    "257.1": {
+     "text": "__________G-010G-T__",
+     "inferred": "Other Nokia ONTs whose part number starts with 3FE49715 are the G-010G-T and report this text. Compare it with the ONT's label or status page."
+    },
     "257.2": {
      "v": 160
     },
@@ -883,7 +864,7 @@
     "Cox"
    ],
    "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
-   "note": "UNVERIFIED: the firmware picks its Cox behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+   "note": "UNVERIFIED: the firmware picks its Cox behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware · the software version is the one this image carries; the operator may plan another"
   },
   {
    "name": "alcl_sfu_3fe_49715_acab",
@@ -897,6 +878,10 @@
     "256.2": {
      "text": "3FE49715ACAB"
     },
+    "257.1": {
+     "text": "__________G-010G-T__",
+     "inferred": "Other Nokia ONTs whose part number starts with 3FE49715 are the G-010G-T and report this text. Compare it with the ONT's label or status page."
+    },
     "257.2": {
      "v": 160
     },
@@ -908,7 +893,7 @@
     "Cox"
    ],
    "src": "UNVERIFIED (the model's own firmware, never an OLT session with this box)",
-   "note": "UNVERIFIED: the firmware picks its Cox behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries; the operator may plan another"
+   "note": "UNVERIFIED: the firmware picks its Cox behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware · the software version is the one this image carries; the operator may plan another"
   },
   {
    "name": "alcl_g_010s_a_8afga95",
@@ -917,6 +902,9 @@
    "identity": {
     "256.1": {
      "text": "ALCL"
+    },
+    "256.2": {
+     "not_known": "read it on the operator's ONT: its label or its status page"
     },
     "257.1": {
      "text": "G-010S-A"
@@ -936,6 +924,9 @@
     "256.1": {
      "text": "ALCL"
     },
+    "256.2": {
+     "not_known": "read it on the operator's ONT: its label or its status page"
+    },
     "257.1": {
      "text": "G-010S-A"
     },
@@ -953,6 +944,9 @@
    "identity": {
     "256.1": {
      "text": "ALCL"
+    },
+    "256.2": {
+     "not_known": "read it on the operator's ONT: its label or its status page"
     },
     "257.1": {
      "text": "G-010S-A"
@@ -972,6 +966,9 @@
     "256.1": {
      "text": "ALCL"
     },
+    "256.2": {
+     "not_known": "read it on the operator's ONT: its label or its status page"
+    },
     "257.1": {
      "text": "G-010S-A"
     },
@@ -989,6 +986,9 @@
    "identity": {
     "256.1": {
      "text": "ALCL"
+    },
+    "256.2": {
+     "not_known": "read it on the operator's ONT: its label or its status page"
     },
     "257.1": {
      "text": "G-010S-A"
@@ -1008,6 +1008,9 @@
     "256.1": {
      "text": "ALCL"
     },
+    "256.2": {
+     "not_known": "read it on the operator's ONT: its label or its status page"
+    },
     "257.1": {
      "text": "G-010S-A"
     },
@@ -1026,6 +1029,9 @@
     "256.1": {
      "text": "ALCL"
     },
+    "256.2": {
+     "not_known": "read it on the operator's ONT: its label or its status page"
+    },
     "257.1": {
      "text": "G-010S-A"
     },
@@ -1043,6 +1049,9 @@
    "identity": {
     "256.1": {
      "text": "ALCL"
+    },
+    "256.2": {
+     "not_known": "read it on the operator's ONT: its label or its status page"
     },
     "257.1": {
      "text": "G-010S-A"
@@ -1177,6 +1186,9 @@
     },
     "257.1": {
      "text": "I-240E-T"
+    },
+    "7.0.1": {
+     "not_known": "read it on the operator's ONT: its label or its status page"
     }
    },
    "src": "the model's own firmware",
@@ -1591,13 +1603,37 @@
      "text": "XZ000-G3"
     },
     "257.2": {
-     "v": 128
+     "v": 160
     },
     "7.0.1": {
      "text": "V3.1.4-220830"
     }
    },
-   "src": "a preset table of a Realtek stick firmware's web interface"
+   "src": "a preset table of a Realtek stick firmware's web interface",
+   "note": "the OMCC version is the box's own (a unit's public read-out and the model's own firmware say 160); the preset table says 128"
+  },
+  {
+   "name": "tplg_xz000_g7",
+   "label": "TP-Link XZ000-G7",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "TPLG"
+    },
+    "256.2": {
+     "text": "v1.20"
+    },
+    "257.1": {
+     "text": "XZ000-G7"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "V0.7.0-3.0.0"
+    }
+   },
+   "src": "read from an XZ000-G7 unit (hardware v1.20) by its user"
   },
   {
    "name": "zyxe_pmg4506_t20b",
@@ -1635,6 +1671,9 @@
     },
     "257.1": {
      "text": "1110"
+    },
+    "7.0.1": {
+     "not_known": "read it on the operator's ONT: its label or its status page"
     }
    },
    "src": "a preset table of a GPON stick firmware"
@@ -1655,6 +1694,9 @@
     },
     "257.2": {
      "v": 176
+    },
+    "7.0.1": {
+     "not_known": "read it on the operator's ONT: its label or its status page"
     }
    },
    "service_point": {
@@ -1682,6 +1724,9 @@
     },
     "257.2": {
      "v": 160
+    },
+    "7.0.1": {
+     "not_known": "read it on the operator's ONT: its label or its status page"
     }
    },
    "service_point": {
@@ -1847,6 +1892,9 @@
     },
     "257.2": {
      "v": 160
+    },
+    "7.0.1": {
+     "not_known": "read it on the operator's ONT: its label or its status page"
     }
    },
    "src": "the model's own firmware"

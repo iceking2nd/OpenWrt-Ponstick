@@ -20,14 +20,18 @@
    "text": "3TN01036BBAA01"
   },
   "256.4": {
-   "not_known": "the firmware's default for this value is not decoded: the ONU-G object's constructor in its OMCI program, or a recording of this model, settles it",
-   "src": "the model's own firmware"
+   "v": 2,
+   "src": "DATA: the model's own firmware"
   },
   "257.1": {
    "text": "__________G-010G-D__"
   },
   "257.2": {
    "v": 163,
+   "src": "DATA: the model's own firmware"
+  },
+  "257.3": {
+   "per_unit": "the unit's factory code, two characters from its own memory (zero where it has none). Nothing is presented from the model",
    "src": "DATA: the model's own firmware"
   },
   "7.0.1": {
@@ -63,9 +67,11 @@
   }
  },
  "service_point": {
-  "not_known": "the firmware builds its UNIs in code that is not decoded, and it has a VEIP manager; the unit read was configured as a single-family unit. A recording of this model's MIB upload, or the decode, settles it",
-  "src": "the model's own firmware"
+  "class": 11,
+  "src": "DATA: the model's own firmware"
  },
+ "me_types": [],
+ "me_types_src": "DATA: the model's own firmware",
  "mib": {
   "configuration": {
    "hcfg": {
@@ -141,9 +147,9 @@
     "src": "the model's own firmware"
    },
    "voip_type": {
-    "v": null,
+    "v": 0,
     "kind": "assumed",
-    "src": "the model's own firmware"
+    "src": "INFERENCE: the model's own firmware"
    },
    "spec": {
     "v": 0,
@@ -166,34 +172,62 @@
   ],
   "evidence": "provisional",
   "src": "DATA: the model's own firmware, and a recording of a line",
-  "values_not_decoded": "the decode reads each instance's id, its record count and its attribute masks, never an attribute value: an attribute no row states is not decoded, never zero. No recording of this build exists: a recording of its own upload settles the uploaded attributes, a decode of the objects omciMgr makes the rest — but the T-CONT / priority-queue / traffic-scheduler rows, whose values the G-010G-D's own code gives (each row's src)",
+  "values_not_decoded": "the uploaded attributes are what the ONT's own program uploads; an attribute it never uploads and no row states is not decoded, never zero. No recording of this build exists",
   "classes": [
    {
     "class": 2,
     "ids": [
      0
     ],
+    "values": {
+     "1": "00"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 5,
     "ids": [
      257
     ],
+    "values": {
+     "1": "2f",
+     "2": "2f"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 6,
     "ids": [
      257
     ],
+    "values": {
+     "1": "2f",
+     "2": "01",
+     "4": "33544e3031303336424241413031",
+     "6": "00",
+     "7": "00",
+     "8": "00",
+     "9": "5f5f5f5f5f5f5f5f5f5f472d303130472d445f5f",
+     "10": "00",
+     "11": "00",
+     "12": "00",
+     "13": "00",
+     "14": "00000000"
+    },
+    "per_unit": {
+     "3": "the unit's serial number",
+     "5": "the unit's vendor id"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 7,
@@ -203,16 +237,37 @@
     ],
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 11,
     "ids": [
      257
     ],
+    "values": {
+     "1": "2f",
+     "2": "2f",
+     "3": "00",
+     "4": "00",
+     "5": "01",
+     "8": "07d0",
+     "9": "00",
+     "10": "0000",
+     "11": "00",
+     "12": "00",
+     "13": "00",
+     "14": "00",
+     "15": "00"
+    },
+    "per_unit": {
+     "6": "the port's operational state",
+     "7": "the link's duplex and speed"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 46,
@@ -255,27 +310,83 @@
     "ids": [
      0
     ],
+    "values": {
+     "1": "20202020",
+     "2": "2020202020202020202020202020202020202020",
+     "3": "3030303030303030303030303000",
+     "4": "0000000000000000000000000000"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 133,
     "ids": [
      0
     ],
+    "values": {
+     "1": "0000",
+     "2": "0000",
+     "3": "0000",
+     "4": "0000",
+     "6": "0000",
+     "8": "0000",
+     "11": "0000"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 134,
     "ids": [
      0
     ],
+    "values": {
+     "1": "00",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "00000000",
+     "5": "00000000",
+     "6": "00000000",
+     "7": "00000000",
+     "8": "00000000"
+    },
+    "per_unit": {
+     "2": "the unit's MAC address",
+     "9": "the management host's address settings in use",
+     "10": "the management host's address settings in use",
+     "11": "the management host's address settings in use",
+     "12": "the management host's address settings in use",
+     "13": "the management host's address settings in use",
+     "14": "the management host's name in use",
+     "15": "the management host's name in use"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
+   },
+   {
+    "class": 138,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "01",
+     "2": "00",
+     "3": "00000001",
+     "4": "00",
+     "5": "ffff",
+     "6": "00",
+     "7": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 158,
@@ -292,27 +403,45 @@
     "ids": [
      0
     ],
+    "values": {
+     "1": "5400",
+     "2": "0000"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 247,
     "ids": [
      0
     ],
+    "values": {
+     "1": "00",
+     "2": "00",
+     "3": "472d303130472d4400000000",
+     "4": "00"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 253,
     "ids": [
      257
     ],
+    "values": {
+     "1": "00",
+     "2": "00",
+     "3": "00"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 256,
@@ -320,10 +449,17 @@
      0
     ],
     "values": {
-     "6": "00"
+     "5": "00",
+     "6": "00",
+     "7": "00",
+     "8": "00",
+     "9": "00",
+     "12": "00"
     },
     "per_unit": {
-     "3": "the unit's GPON serial (the identity)"
+     "3": "the unit's GPON serial (the identity)",
+     "10": "the unit's LOID",
+     "11": "the unit's LOID password"
     },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
@@ -342,7 +478,13 @@
      "7": "20",
      "8": "01",
      "9": "0100",
-     "12": "05"
+     "10": "00000000",
+     "11": "0050",
+     "12": "05",
+     "13": "0000"
+    },
+    "per_unit": {
+     "14": "never set by the program: whatever its memory held"
     },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
@@ -407,7 +549,20 @@
      "2": "0020",
      "3": "0030",
      "4": "01",
-     "5": "00"
+     "5": "00",
+     "6": "05",
+     "7": "09",
+     "8": "00",
+     "9": "00",
+     "11": "ff",
+     "12": "ff",
+     "13": "88b8",
+     "15": "81",
+     "16": "81"
+    },
+    "per_unit": {
+     "10": "the optical power received",
+     "14": "the optical power sent"
     },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
@@ -419,9 +574,16 @@
     "ids": [
      257
     ],
+    "values": {
+     "1": "0000",
+     "2": "00",
+     "3": "00",
+     "4": "0000"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 277,
@@ -695,7 +857,14 @@
      "1": "01",
      "4": "0000",
      "5": "0000",
-     "15": "09"
+     "9": "0000",
+     "10": "00000000",
+     "11": "0000",
+     "12": "0000",
+     "13": "0000000000000000",
+     "14": "0000",
+     "15": "09",
+     "16": "00"
     },
     "values_by_id": {
      "1": {
@@ -2711,9 +2880,27 @@
     "ids": [
      257
     ],
+    "values": {
+     "1": "00",
+     "2": "03",
+     "3": "00",
+     "4": "00",
+     "5": "00",
+     "6": "00",
+     "7": "00",
+     "8": "0000",
+     "9": "0000",
+     "10": "0000",
+     "11": "00",
+     "12": "00"
+    },
+    "get_values": {
+     "2": "00"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 305,
@@ -2752,18 +2939,34 @@
     "ids": [
      0
     ],
+    "per_unit": {
+     "2": "the reason of the last restart"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 456,
     "ids": [
      0
     ],
+    "values": {
+     "1": "4e4f4b49410000000000000000000000000000000000000000",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "472d303130472d440000000000000000000000000000000000",
+     "6": "33544e30313033364242414100000000000000000000000000",
+     "7": "00000000000000000000000000000000000000000000000000"
+    },
+    "per_unit": {
+     "2": "the unit's vendor id, where its memory names one",
+     "5": "the unit's programming date"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65295,
@@ -2780,72 +2983,188 @@
     "ids": [
      0
     ],
+    "values": {
+     "1": "01",
+     "2": "00",
+     "4": "00",
+     "5": "00",
+     "6": "00",
+     "8": "00",
+     "9": "00",
+     "11": "00000019",
+     "12": "84c00e00000000000000000000000000000000000000000000",
+     "13": "000000000000",
+     "14": "0000"
+    },
+    "per_unit": {
+     "3": "the clock",
+     "7": "the clock",
+     "10": "the unit's vendor id and second serial number"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65297,
     "ids": [
      257
     ],
+    "values": {
+     "1": "02",
+     "2": "00",
+     "3": "1000",
+     "4": "08",
+     "5": "00",
+     "6": "00",
+     "7": "00",
+     "8": "0a",
+     "9": "0a",
+     "10": "00",
+     "11": "02"
+    },
+    "get_values": {
+     "1": "00",
+     "3": "0000",
+     "4": "00",
+     "8": "00",
+     "9": "00",
+     "11": "00"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "spec 0"
+    "rule": "spec 0",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65301,
     "ids": [
      257
     ],
+    "values": {
+     "1": "00",
+     "2": "ffffffff",
+     "3": "ffffffff",
+     "4": "ffffffff",
+     "5": "ffffffff",
+     "6": "ffffffff",
+     "7": "ffffffff",
+     "8": "ffffffff",
+     "9": "ffffffff",
+     "10": "ffffffffffff",
+     "11": "ffffffffffff",
+     "12": "ffffffffffff",
+     "13": "ffffffffffff"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "spec 0"
+    "rule": "spec 0",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65304,
     "ids": [
      0
     ],
+    "values": {
+     "1": "00",
+     "2": "01",
+     "3": "00000000",
+     "4": "00000000",
+     "5": "00000000",
+     "6": "01",
+     "7": "0000",
+     "8": "00000000000000000000000000000000",
+     "9": "00000000",
+     "10": "0000"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65305,
     "ids": [
      257
     ],
+    "values": {
+     "1": "02"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65311,
     "ids": [
      257
     ],
+    "values": {
+     "1": "01",
+     "2": "00000000000000000000000000000000000000000000000000",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "ffff",
+     "5": "000000000000",
+     "6": "02",
+     "7": "01",
+     "8": "05dc",
+     "9": "00",
+     "10": "00",
+     "11": "05dc",
+     "12": "0000ffff",
+     "13": "0000000000000000"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65312,
     "ids": [
      32769
     ],
+    "values": {
+     "1": "0080",
+     "2": "ffff",
+     "3": "ffff",
+     "4": "0080",
+     "5": "ffff",
+     "6": "ffff",
+     "7": "0080",
+     "8": "ffff",
+     "9": "ffff",
+     "10": "0080",
+     "11": "ffff",
+     "12": "ffff",
+     "13": "ff",
+     "14": "81",
+     "15": "00",
+     "16": "ff"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "mov w0,#-0x7fff"
+    "rule": "mov w0,#-0x7fff",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65318,
     "ids": [
      257
     ],
+    "values": {
+     "1": "02"
+    },
+    "get_values": {
+     "1": "00"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "after the PPTP succeeded"
+    "rule": "after the PPTP succeeded",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65324,
@@ -2871,18 +3190,36 @@
     "ids": [
      0
     ],
+    "values": {
+     "2": "0100",
+     "3": "0100",
+     "4": "d000"
+    },
+    "per_unit": {
+     "1": "the operator code"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65529,
     "ids": [
      0
     ],
+    "values": {
+     "2": "ff",
+     "3": "00",
+     "4": "02"
+    },
+    "per_unit": {
+     "1": "the operator code"
+    },
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware"
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65530,
@@ -2949,7 +3286,6 @@
   ],
   "not_decoded": [
    48,
-   138,
    65306
   ],
   "upload": [
@@ -6013,6 +6349,11 @@
       "mask": "2000"
      },
      {
+      "class": 138,
+      "id": 0,
+      "mask": "fe00"
+     },
+     {
       "class": 7,
       "id": 0,
       "mask": "f000"
@@ -6132,8 +6473,8 @@
       "id": 0,
       "mask": "2000",
       "raw": {
-       "bytes": "000000000000000000000000",
-       "sources": "nnnnnnnnnnnn"
+       "bytes": "472d303130472d4400000000",
+       "sources": "cccccccccccc"
       }
      },
      {
@@ -6142,43 +6483,71 @@
       "mask": "4000",
       "raw": {
        "bytes": "00",
-       "sources": "n"
+       "sources": "c"
       }
      },
      {
       "class": 456,
       "id": 0,
-      "mask": "8000"
+      "mask": "8000",
+      "raw": {
+       "bytes": "4e4f4b49410000000000000000000000000000000000000000",
+       "sources": "ccccccccccccccccccccccccc"
+      }
      },
      {
       "class": 456,
       "id": 0,
-      "mask": "4000"
+      "mask": "4000",
+      "raw": {
+       "bytes": "00000000000000000000000000000000000000000000000000",
+       "sources": "uuuuuuuuuuuuuuuuuuuuuuuuu"
+      }
      },
      {
       "class": 456,
       "id": 0,
-      "mask": "2000"
+      "mask": "2000",
+      "raw": {
+       "bytes": "00000000000000000000000000000000000000000000000000",
+       "sources": "ccccccccccccccccccccccccc"
+      }
      },
      {
       "class": 456,
       "id": 0,
-      "mask": "1000"
+      "mask": "1000",
+      "raw": {
+       "bytes": "472d303130472d440000000000000000000000000000000000",
+       "sources": "ccccccccccccccccccccccccc"
+      }
      },
      {
       "class": 456,
       "id": 0,
-      "mask": "0800"
+      "mask": "0800",
+      "raw": {
+       "bytes": "00000000000000000000000000000000000000000000000000",
+       "sources": "uuuuuuuuuuuuuuuuuuuuuuuuu"
+      }
      },
      {
       "class": 456,
       "id": 0,
-      "mask": "0400"
+      "mask": "0400",
+      "raw": {
+       "bytes": "33544e30313033364242414100000000000000000000000000",
+       "sources": "ccccccccccccccccccccccccc"
+      }
      },
      {
       "class": 456,
       "id": 0,
-      "mask": "0200"
+      "mask": "0200",
+      "raw": {
+       "bytes": "00000000000000000000000000000000000000000000000000",
+       "sources": "ccccccccccccccccccccccccc"
+      }
      }
     ]
    }
@@ -6190,5 +6559,325 @@
  },
  "unknown_class_src": "DATA: the model's own firmware",
  "absent_instance_src": "DATA: the model's own firmware",
- "get_undefined_src": "DATA: the model's own firmware"
+ "get_undefined_src": "DATA: the model's own firmware",
+ "classes": [
+  {
+   "class": 171,
+   "refuse": [
+    {
+     "n": 7,
+     "result": 3,
+     "alone": true
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 262,
+   "refuse": [
+    {
+     "n": 3,
+     "result": 3,
+     "alone": true
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 277,
+   "refuse": [
+    {
+     "n": 1,
+     "result": 3,
+     "alone": true
+    },
+    {
+     "n": 2,
+     "result": 3,
+     "alone": true
+    },
+    {
+     "n": 6,
+     "result": 3,
+     "alone": true
+    },
+    {
+     "n": 9,
+     "result": 3,
+     "alone": true
+    },
+    {
+     "n": 10,
+     "result": 3,
+     "alone": true
+    },
+    {
+     "n": 11,
+     "result": 3,
+     "alone": true
+    },
+    {
+     "n": 12,
+     "result": 3,
+     "alone": true
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 278,
+   "refuse": [
+    {
+     "n": 1,
+     "result": 1,
+     "alone": true
+    },
+    {
+     "n": 3,
+     "result": 3,
+     "alone": true
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 138,
+   "refuse": [
+    {
+     "n": 2,
+     "max": 0,
+     "result": 3
+    },
+    {
+     "n": 2,
+     "min": 2,
+     "result": 3
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 290,
+   "refuse": [
+    {
+     "n": 2,
+     "max": 1,
+     "result": 3
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 65296,
+   "refuse": [
+    {
+     "n": 6,
+     "result": 3
+    },
+    {
+     "n": 11,
+     "result": 3
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  },
+  {
+   "class": 65297,
+   "refuse": [
+    {
+     "n": 1,
+     "result": 3
+    }
+   ],
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "fixed_answers": [
+  {
+   "class": 6,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 13,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 23,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 282,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 283,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 284,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 285,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 286,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 335,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 65285,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 65286,
+   "action": "create",
+   "result": 2
+  },
+  {
+   "class": 160,
+   "action": "get",
+   "result": 2
+  },
+  {
+   "class": 332,
+   "action": "get",
+   "result": 2
+  },
+  {
+   "class": 65301,
+   "action": "get",
+   "result": 2
+  },
+  {
+   "class": 65305,
+   "action": "get",
+   "result": 2
+  },
+  {
+   "class": 65335,
+   "action": "get",
+   "result": 2
+  },
+  {
+   "class": 160,
+   "action": "set",
+   "result": 2
+  }
+ ],
+ "fixed_answers_src": "DATA: the model's own firmware",
+ "refusals": [
+  {
+   "class": 13,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 23,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 282,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 283,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 284,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 285,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 286,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 335,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 65285,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 65286,
+   "actions": [
+    "delete",
+    "set",
+    "get"
+   ],
+   "result": 2
+  },
+  {
+   "class": 6,
+   "actions": [
+    "delete"
+   ],
+   "result": 2
+  }
+ ],
+ "refusals_src": "DATA: the model's own firmware"
 }

@@ -91,6 +91,13 @@ void omcid_onu3g_boot_source(bool (*fn)(struct omci_ctx *ctx, struct omcid_onu3g
 	g_have_code = g_set_ok = g_lost = false;
 }
 
+void omcid_onu3g_restarted(void)
+{
+	g_code = OMCID_ONU3G_OMCI;
+	g_have_code = true;
+	g_set_ok = g_lost = false;
+}
+
 /* Nokia's code for our last reset (the order is sal_get_latest_restart_reason's precedence where ours overlaps it: a crash
  * record first, then U-Boot's hardware answer, then the requester of a software reboot) */
 u8 omcid_onu3g_code(const struct omcid_onu3g_boot *b)

@@ -13,47 +13,72 @@
  },
  "answers_src": "DATA: the model's own firmware",
  "identity": {
-  "src": "NOT DECODED: the model's own firmware",
+  "src": "DATA: the model's own firmware",
   "256.1": {
-   "not_known": "the firmware's value of ONU-G vendor id is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "text": "HWTC",
+   "src": "the model's own firmware"
   },
   "256.2": {
-   "not_known": "the firmware's value of ONU-G version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "text": "26AD.A",
+   "inferred": "One unit's hardware version, as a preset gives it for this release: the product code and version letters are the unit's own.",
+   "src": "an identity preset"
   },
   "256.4": {
    "not_known": "mode huawei: run-time — OMCI_ME_OntInit sets it from the GPON service's traffic-management byte, which the OLT's own Set of ONU-G or of ME 350 attribute 3 writes; a Get of 256.4 on a unit its Huawei OLT provisioned settles it",
-   "modes": {"third_party": {"v": 0}, "dasan": {"v": 0}},
+   "modes": {
+    "third_party": {
+     "v": 0
+    },
+    "dasan": {
+     "v": 0
+    }
+   },
    "src": "DATA: the model's own firmware"
   },
   "257.1": {
-   "not_known": "the firmware's value of ONU2-G equipment id is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "text": "EG8145V5",
+   "src": "the model's own firmware"
   },
   "257.2": {
-   "not_known": "the firmware's value of ONU2-G OMCC version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "v": 176,
+   "src": "the model's own firmware"
+  },
+  "257.3": {
+   "v": 345,
+   "src": "the model's own firmware"
   },
   "7.0.1": {
-   "not_known": "the firmware's value of software image 0 version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "text": "V5R020C10S195",
+   "inferred": "The build's name in the short form these ONTs report (a preset gives V5R020C10S195 for V500R020C10SPC195); the unit's own text was not read.",
+   "src": "INFERENCE: the model's own firmware"
   },
   "7.0.2": {
-   "not_known": "the firmware's value of software image 0 is committed is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware"
   },
   "7.0.3": {
-   "not_known": "the firmware's value of software image 0 is active is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware"
   },
   "7.0.4": {
-   "not_known": "the firmware's value of software image 0 is valid is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware"
   },
   "7.1.1": {
-   "not_known": "the firmware's value of software image 1 version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "per_unit": "the version of the unit's other image: what that unit was last upgraded from",
+   "src": "the model's own firmware"
   },
   "7.1.2": {
-   "not_known": "the firmware's value of software image 1 is committed is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware"
   },
   "7.1.3": {
-   "not_known": "the firmware's value of software image 1 is active is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware"
   },
   "7.1.4": {
-   "not_known": "the firmware's value of software image 1 is valid is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware"
   }
  },
  "service_point": {
@@ -220,7 +245,7 @@
    "pd:0x11000045": {
     "v": "",
     "kind": "operator",
-    "src": "the model's own firmware"
+    "src": "a recording of a line"
    },
    "ft:FT_ETHPON_BIND_DEPEND_SWITCH": {
     "v": 0,
@@ -527,10 +552,10 @@
     "kind": "product",
     "src": "5117EG8145V5.cfg key 0x11 pdt_type"
    },
-   "assumed:BLL_GMAC_GetSRIndication": {
-    "v": "succeeds",
-    "kind": "assumed",
-    "src": "a run-time read of the unit's state: its value unknown"
+   "spec:AMP_SPEC_SRINDICATION": {
+    "v": "1",
+    "kind": "product",
+    "src": "/etc/wap/spec/amp/base_amp_spec.cfg"
    },
    "assumed:BLL_GMAC_GetGemBlockLen": {
     "v": "succeeds",
@@ -7170,8 +7195,8 @@
       "id": 0,
       "mask": "fff8",
       "raw": {
-       "bytes": "00000000000000000000000000000000",
-       "sources": "nnnnnnnnnnnnnnnn"
+       "bytes": "00000000000000000000000000020000",
+       "sources": "cccccnnccccccccc"
       }
      },
      {
@@ -7185,7 +7210,7 @@
       "mask": "0001",
       "raw": {
        "bytes": "00",
-       "sources": "n"
+       "sources": "c"
       }
      },
      {
@@ -7894,6 +7919,10 @@
      "264": {
       "1": "28",
       "2": "28"
+     },
+     "384": {
+      "1": "f8",
+      "2": "f8"
      }
     },
     "evidence": "provisional",
@@ -7922,6 +7951,7 @@
       "1": "2f",
       "2": "04",
       "11": "00",
+      "12": "20",
       "13": "02"
      },
      "258": {
@@ -7946,8 +7976,10 @@
       "13": "00"
      },
      "384": {
+      "1": "f8",
       "2": "01",
       "11": "08",
+      "12": "40",
       "13": "02"
      }
     },
@@ -8345,6 +8377,7 @@
     "values": {
      "4": "01",
      "5": "01",
+     "6": "0040",
      "7": "02",
      "8": "01",
      "9": "0020",
@@ -8369,6 +8402,7 @@
     "values": {
      "4": "01",
      "5": "01",
+     "6": "0040",
      "7": "02",
      "8": "01",
      "9": "0020",
@@ -8442,6 +8476,7 @@
      32769
     ],
     "values": {
+     "1": "01",
      "2": "0008",
      "4": "00",
      "5": "00",
@@ -9074,7 +9109,7 @@
     "evidence": "provisional",
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "the model's own firmware",
+    "rule": "parent: beside each 302; 302 itself is registered only with BBSP_FT_1731 (libomci_ethoam_init 0xe7c0-0xe7e0) — 0 on this board, so a 303 does not arise here",
     "src": "the model's own firmware"
    },
    {
@@ -9157,18 +9192,22 @@
      "0": {
       "2": "01",
       "3": "01",
-      "4": "01"
+      "4": "01",
+      "6": "00000000"
      },
      "1": {
       "2": "00",
       "3": "00",
       "4": "00",
-      "5": "00000000"
+      "5": "00000000",
+      "7": "00000000000000000000000000000000000000000000000000"
      },
      "2": {
       "2": "01",
       "3": "01",
-      "4": "01"
+      "4": "01",
+      "6": "00000000",
+      "7": "00000000000000000000000000000000000000000000000000"
      }
     },
     "not_uploaded": true,
@@ -9741,6 +9780,196 @@
      65453,
      65454
     ],
+    "values_by_id": {
+     "53": {
+      "1": "ffe0",
+      "2": "53535353535353535151530000000000"
+     },
+     "130": {
+      "1": "ffff",
+      "2": "57575757575757575757535757717153"
+     },
+     "256": {
+      "1": "fff8",
+      "2": "51515153515353515151515351000000"
+     },
+     "350": {
+      "1": "ffff",
+      "2": "53515353515351535351515151515351"
+     },
+     "351": {
+      "1": "ffff",
+      "2": "51575151515151515151515151515151"
+     },
+     "352": {
+      "1": "fe00",
+      "2": "57575757575757000000000000000000"
+     },
+     "353": {
+      "1": "ff00",
+      "2": "51515151535151710000000000000000"
+     },
+     "367": {
+      "1": "f800",
+      "2": "53535353730000000000000000000000"
+     },
+     "370": {
+      "1": "ffc0",
+      "2": "53535153515151517151000000000000"
+     },
+     "373": {
+      "1": "fff8",
+      "2": "51515151515151515151515151000000"
+     },
+     "375": {
+      "1": "ffff",
+      "2": "57575757575757575757575757575757"
+     },
+     "376": {
+      "1": "8000",
+      "2": "71000000000000000000000000000000"
+     },
+     "377": {
+      "1": "ffff",
+      "2": "51515151515151515151515151515151"
+     },
+     "65368": {
+      "1": "fff0",
+      "2": "57575757535357575757717100000000"
+     },
+     "65381": {
+      "1": "ffe0",
+      "2": "57575351515151515151510000000000"
+     },
+     "65384": {
+      "1": "ff80",
+      "2": "57575757535353537100000000000000"
+     },
+     "65392": {
+      "1": "ff00",
+      "2": "57575757575757570000000000000000"
+     },
+     "65397": {
+      "1": "ff80",
+      "2": "57575757575757715700000000000000"
+     },
+     "65399": {
+      "1": "ffe0",
+      "2": "57535353535353535353530000000000"
+     },
+     "65400": {
+      "1": "8000",
+      "2": "57000000000000000000000000000000"
+     },
+     "65408": {
+      "1": "ffff",
+      "2": "52535151515351535153535353515153"
+     },
+     "65409": {
+      "1": "fc00",
+      "2": "51515171517100000000000000000000"
+     },
+     "65410": {
+      "1": "8000",
+      "2": "51000000000000000000000000000000"
+     },
+     "65411": {
+      "1": "ffff",
+      "2": "53735353535353535351535351535353"
+     },
+     "65414": {
+      "1": "fff0",
+      "2": "51515151515151515151515100000000"
+     },
+     "65415": {
+      "1": "e000",
+      "2": "53717100000000000000000000000000"
+     },
+     "65417": {
+      "1": "ff00",
+      "2": "53535353535353530000000000000000"
+     },
+     "65418": {
+      "1": "ff80",
+      "2": "57575757575757575700000000000000"
+     },
+     "65419": {
+      "1": "8000",
+      "2": "57000000000000000000000000000000"
+     },
+     "65420": {
+      "1": "e000",
+      "2": "57575700000000000000000000000000"
+     },
+     "65421": {
+      "1": "c000",
+      "2": "57570000000000000000000000000000"
+     },
+     "65423": {
+      "1": "fffe",
+      "2": "51515151535353515153515153535300"
+     },
+     "65424": {
+      "1": "fc00",
+      "2": "51515151717100000000000000000000"
+     },
+     "65425": {
+      "1": "fe00",
+      "2": "53515153535353000000000000000000"
+     },
+     "65426": {
+      "1": "c000",
+      "2": "53530000000000000000000000000000"
+     },
+     "65430": {
+      "1": "ffff",
+      "2": "51515151515151515151515153515151"
+     },
+     "65431": {
+      "1": "8000",
+      "2": "53000000000000000000000000000000"
+     },
+     "65440": {
+      "1": "f800",
+      "2": "51515151510000000000000000000000"
+     },
+     "65444": {
+      "1": "8000",
+      "2": "71000000000000000000000000000000"
+     },
+     "65446": {
+      "1": "e000",
+      "2": "57557100000000000000000000000000"
+     },
+     "65447": {
+      "1": "8000",
+      "2": "53000000000000000000000000000000"
+     },
+     "65449": {
+      "1": "e000",
+      "2": "57717100000000000000000000000000"
+     },
+     "65450": {
+      "1": "fc00",
+      "2": "51515151515100000000000000000000"
+     },
+     "65451": {
+      "1": "e000",
+      "2": "57575300000000000000000000000000"
+     },
+     "65452": {
+      "1": "8000",
+      "2": "57000000000000000000000000000000"
+     },
+     "65453": {
+      "1": "e000",
+      "2": "53537300000000000000000000000000"
+     },
+     "65454": {
+      "1": "fe00",
+      "2": "53535151515151000000000000000000"
+     }
+    },
     "not_uploaded": true,
     "not_uploaded_in": [
      "dasan",
@@ -9760,6 +9989,10 @@
     "modes": [
      "huawei"
     ],
+    "values": {
+     "1": "8000",
+     "2": "51000000000000000000000000000000"
+    },
     "evidence": "provisional",
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
@@ -10077,7 +10310,7 @@
     "address": "the model's own firmware"
    }
   ],
-  "values_not_decoded": "the decode reads each instance's id (the firmware's registration table and its automatic instances per OLT type) and its upload flag, never the record bytes but those of the T-CONTs, priority queues and traffic schedulers (their creation records, which no writer rewrites before an upload): no other attribute value is stated, and an attribute no row states is not decoded, never zero. A recording of this build's own upload settles the uploaded attributes (none exists); a decode of each init function's record stores the rest"
+  "values_not_decoded": "the decode reads each instance's id, its upload flag and the record the firmware creates it with; an attribute no row states is the unit's own, is written while the unit runs, or was not read: not decoded, never zero. A recording of this build's own upload settles those (none exists)"
  },
  "tables": {
   "document": "huawei_V500R020C10SPC195B235",

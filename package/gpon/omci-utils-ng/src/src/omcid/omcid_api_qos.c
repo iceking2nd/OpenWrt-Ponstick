@@ -564,6 +564,20 @@ int omci_api_priority_scale_get(struct omci_ctx *ctx, u32 *scale)
  * drop_probability = p * 16 + ((15 * p + 255) >> 8), coloring_mode = dpcm, reservation_threshold 40; sbin_enable, size and
  * drop_threshold_red keep the driver's values; FIO_GPE_EGRESS_QUEUE_CFG_SET. (4.5.0-mod set sbin_enable 1 and not
  * wred_enable — stock2 the reverse: `sw v0,104(sp)` @0x440236, nothing at +8.) */
+static u32 pq_threshold(const struct omci_pq_params *p, u16 value, u32 scale)
+{
+	u32 t = (u32)(value * scale) >> 9;
+	return p->longer && t < OMCID_PQ_LONG ? MIN(2u * t, OMCID_PQ_LONG) : t;
+}
+
+static void pq_thresholds(struct gpe_equeue_cfg *c, const struct omci_pq_params *p, u32 scale)
+{
+	c->drop_threshold_yellow_min = pq_threshold(p, p->yellow_min, scale);
+	c->drop_threshold_green_min = pq_threshold(p, p->green_min, scale);
+	c->drop_threshold_yellow_max = pq_threshold(p, p->yellow_max, scale);
+	c->drop_threshold_green_max = pq_threshold(p, p->green_max, scale);
+}
+
 int omci_api_priority_queue_update(struct omci_ctx *ctx, u16 me_id, const struct omci_pq_params *p)
 {
 	struct gpe_equeue_cfg c;
@@ -579,10 +593,7 @@ int omci_api_priority_queue_update(struct omci_ctx *ctx, u16 me_id, const struct
 	c.weight = p->weight;
 	c.wred_enable = 1;
 	c.avg_weight = p->avg_coef < 15u ? p->avg_coef : 3u;
-	c.drop_threshold_yellow_min = (u32)(p->yellow_min * scale) >> 9;
-	c.drop_threshold_green_min = (u32)(p->green_min * scale) >> 9;
-	c.drop_threshold_yellow_max = (u32)(p->yellow_max * scale) >> 9;
-	c.drop_threshold_green_max = (u32)(p->green_max * scale) >> 9;
+	pq_thresholds(&c, p, scale);
 	c.drop_probability_green = (u32)p->prob_green * 16u + (u32)((15 * (int)p->prob_green + 255) >> 8);
 	c.drop_probability_yellow = (u32)p->prob_yellow * 16u + (u32)((15 * (int)p->prob_yellow + 255) >> 8);
 	c.coloring_mode = p->dpcm;
@@ -662,11 +673,7 @@ int omci_api_priority_queue_destroy(struct omci_ctx *ctx, u16 me_id)
 	return omci_api_issue(ctx, OMCID_IOC_GPE_EQUEUE_DELETE, &i, sizeof i);
 }
 
-/*@ DATA (stock2 @0x440654, the get handler of ME 277 attrs 2 AND 3 — attribute record word n-0x24 = 0x422d01 for both,
- * wrapper alloc_queue_size_get @0x422d00; not in 4.5.0, whose getters were `#if 0`): scale_get (its failure returned);
- * FIO_GPE_EGRESS_QUEUE_CFG_GET {me_id & 0xff} (failure returned); the largest of green_max / green_min / yellow_max /
- * yellow_min, * 512 / scale, 0xffff when that reaches 0x10000. */
-int omci_api_priority_queue_alloc_size_get(struct omci_ctx *ctx, u16 me_id, u16 *size)
+int omci_api_priority_queue_alloc_size_get(struct omci_ctx *ctx, u16 me_id, const struct omci_pq_params *own, u16 *size)
 {
 	struct gpe_equeue_cfg c;
 	u32 scale = 1, m, v;
@@ -678,6 +685,8 @@ int omci_api_priority_queue_alloc_size_get(struct omci_ctx *ctx, u16 me_id, u16 
 	rc = omci_api_issue(ctx, OMCID_IOC_GPE_EQUEUE_CFG_GET, &c, sizeof c);
 	if (rc != 0)
 		return rc;
+	if (own)
+		pq_thresholds(&c, own, scale);
 	m = c.drop_threshold_green_max;
 	if (m < c.drop_threshold_green_min)
 		m = c.drop_threshold_green_min;

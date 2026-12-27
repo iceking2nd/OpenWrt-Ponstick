@@ -593,7 +593,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .report = "diagnostic",
 	  .meaning = GK_T("Fixed answers, one per item: CLASS.ACTION[.INSTANCE][/MASK]=RESULT answers the OLT's matching request (/MASK: that attribute mask only) with RESULT before anything else, nothing carried out (0 = done)") },
 	{ .key = "gpon.@profile.policy", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
-	  .kind = GKF_PPOLICY, .hi = 16u, .side = GKS_OLT,
+	  .kind = GKF_PPOLICY, .hi = 20u, .side = GKS_OLT,
 	  .report = "diagnostic",
 	  .meaning = GK_T("The answer policy and the settings that replace the model's, one per item: NAME=WORD, NAME a row of the answer policy (unknown_class, unsupported, card_identity, iop_mask, dying_gasp, …), each at most once, WORD one of its words or a number in its range") },
 	{ .key = "gpon.@profile.fact", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
@@ -841,6 +841,20 @@ const struct gpon_key GPON_KEYS[] = {
 	  .risk = GK_T("re-registration (an attempt: omcid moves the LCT ME); a device netifd does not have cuts LuCI, SSH and this API "
 		  "on the LAN: use --heartbeat") },
 	/* ==== everything else (not in LuCI's declaration: the page's texts for these are its own) ==== */
+	/* the router's access to the EEPROM: mod_sfp_i2c must know it before it asks the router's bus at its start, so the EEPROM monitor
+	 * copies it into the U-Boot environment (sfp_i2c_mode, only when it differs) at its start and at the same SIGHUP (sfp_i2c.c
+	 * sfp_re_sync) */
+	{ .key = "sfp_eeprom.default.router_eeprom", .trigger = "change", .effect = "next_boot", .owner = "sfp_i2c", .reader = GK_SFPI2C,
+	  .flags = GK_DECL | GK_LUCI,
+	  .kind = GKF_ENUM, .arg = "full|off", .def = "|full", .side = GKS_ROUTER,
+	  .meaning = GK_T("The router's access to the module's EEPROM: full (or empty) = normal; off = the module never drives the router's I2C lines, and "
+		  "the router reads no identity and no live values from it"),
+	  .detail = GK_T("Every SFP module gives the router a small data page: maker, type, speed and live readings. The router reads it over"
+		  " an I2C bus.\nSome routers use the same bus for other parts of their own. If that bus locks up with the module fitted,"
+		  " \"Off\" keeps the module away from it. The internet service itself does not use this bus."),
+	  .when = GK_T("the router's I2C bus locks up with the module fitted (its log: lost arbitration, timeout waiting for bus ready; seen on UniFi)"),
+	  .verify = GK_T("doc:sfp_i2c router_eeprom: stored at once, now after the module's next start"),
+	  .risk = GK_T("with off the router may refuse the module or need the port's speed set by hand; a board's own EEPROM chip still answers it") },
 	/* the a0_* vendor fields above written into the board's OWN EEPROM chip, where that chip answers the router at A0h — only
 	 * with this switch; read by the EEPROM monitor at the same SIGHUP (sfp_daemon.c a0v_live -> sfp_chipw.c) and at every start
 	 * (an unfinished write is completed only while it is 1). The switch of ONU Configuration › Module EEPROM, shown only on a
@@ -1159,15 +1173,13 @@ const struct gpon_key GPON_KEYS[] = {
 	  .tech = GK_T("The module's upload queue is short. When the module's packet memory fills, it sends the router Ethernet PAUSE frames, so the router holds the packets instead of the module dropping them."),
 	  .flags = GK_LUCI, .judge = GKJ_HOST, .kind = GKF_ENUM, .arg = "auto|on|off", .def = "|auto", .side = GKS_ROUTER,
 	  .meaning = GK_T("auto or empty (the default): the chip sends the router PAUSE frames while more than 6,144 of its 18,432 "
-		  "packet-memory segments are in use, only while the link to the router runs at 2.5 Gbit/s; on: at any speed; off: "
+		  "packet-memory segments are in use (9,728 while the link to the router runs at 1 Gbit/s); on: the same; off: "
 		  "never. auto and on also ask for PAUSE in the link page (flow word 2: both pause bits offered, PAUSE sent when the "
 		  "router's page has the PAUSE bit, never obeyed; off: 4) and send it unasked on a link with no page"),
-	  .detail = GK_T("Automatic uses it when the link to the router runs at 2.5 Gbit/s. It has an effect when the router accepts"
+	  .detail = GK_T("Automatic and On both hold the router back. This has an effect when the router accepts"
 		  " PAUSE frames (flow control) on the port the module is in. The module asks for that when the link is negotiated, and"
 		  " a router that offers it switches it on by itself. Where the router declines, or the link is not negotiated and the"
-		  " router ignores the frames, PAUSE reception has to be switched on at the router.\nOn a 1 Gbit/s link choose On only"
-		  " if the line's download speed is not above 1 Gbit/s: a faster download would fill the module's memory too and hold"
-		  " the router back.\nChoose Off if the router's link becomes unstable."),
+		  " router ignores the frames, PAUSE reception has to be switched on at the router.\nChoose Off if the router's link becomes unstable."),
 	  .also = GK_T("the router lane's flow word (co_knobs.c co_knob_host_link): the link to the router goes down and up once") },
 	{ .key = "gpon.onu.line", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
 	  .flags = GK_LUCI, .kind = GKF_ENUM, .arg = "on|off", .def = "|on", .side = GKS_OLT,
@@ -2019,8 +2031,12 @@ unsigned gk_list_items(const char *value);
 #define GK_PERSONA_LIST_MAX 4992u      /* 192 x 26 */
 bool gk_persona_devices_set(const char *list);
 const char *gk_persona_devices(void);   /* the list kept (NULL = none known) */
+/* the former names of the library's devices, "OLD=NEW|…" (a device's `was`): a stored choice of OLD is the device NEW. gk_check takes OLD
+ * too; the forms and the texts name the present names alone. NULL = none */
+bool gk_persona_former_set(const char *list);
+const char *gk_persona_now(const char *name);   /* the present name of a former one; any other name itself */
 bool gk_persona_name_ok(const char *s);  /* a device name by the library's rule (omcid_library.c name_ok) */
-/* the answer of `omcid --library-names` (one line per name: "d DEVICE") -> the list above. NULL, or a line of another shape, or a
+/* the answer of `omcid --library-names` (one line per name: "d DEVICE", and "w OLD NEW" per former name) -> the lists above. NULL, or a line of another shape, or a
  * name the rule refuses, or a list that does not fit: the list set to NULL (none known), false */
 #define GK_LIBRARY_NAMES_MAX 8192u     /* the most bytes that answer holds: (2 + 24 + 1) x (196 devices + 64 stacks) = 7020 */
 bool gk_library_names_set(const char *text);

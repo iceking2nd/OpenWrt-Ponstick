@@ -60,7 +60,10 @@ int ag_model_report(int argc, char **argv)
 	else if (o5_s < (s64)AG_MODEL_READY_S) sb_puts(&sb, "\"the line has not been in O5 for an hour yet\"");
 	else sb_puts(&sb, "\"no internet service is delivered\"");
 	sb_puts(&sb, "},\"model\":{\"device\":");
-	put_or_null(&sb, pd, "persona.name");
+	/* (a model the owner installed from a file bears the name its author gave it: personal) */
+	bool mine = false;
+	if (pd.n && jv_get(pd, "persona.local", &v)) jv_bool(v, &mine);
+	put_or_null(&sb, mine && !personal ? (struct jv){ NULL, 0 } : pd, "persona.name");
 	sb_puts(&sb, ",\"model_key\":");
 	put_or_null(&sb, pd, "persona.model_key");
 	sb_puts(&sb, ",\"family\":");

@@ -13,8 +13,8 @@
 #include <gpon_island.h>
 
 static enum fsqm_pause_mode usp_mode = FSQM_PAUSE_AUTO;
-static unsigned int usp_assert = 6144;		/* segments in use (of 18,432): pause_1 asserted above */
-static unsigned int usp_release = 5120;		/* and released below */
+static unsigned int usp_assert;			/* the owner's marks, segments in use (of 18,432): pause_1 asserted above */
+static unsigned int usp_release;		/* and released below; 0 = the lane's own (fsqm_pause_lane_marks) */
 static bool usp_lane_2500;			/* the router's lane rate as last programmed (false until it reports) */
 static enum fsqm_pause_why usp_refused;		/* the marks' refusal as last judged (FSQM_PAUSE_OK = taken) */
 static unsigned int usp_applies;		/* writes of the pair since load */
@@ -28,7 +28,7 @@ static const char *const usp_mode_word[] = { "off", "on", "auto" };
 static void usp_apply(void)
 {
 	struct fsqm_pause_state st;
-	uint32_t ta = 0, tr = 0;
+	uint32_t ta = 0, tr = 0, a, r;
 	enum fsqm_pause_why why = FSQM_PAUSE_OK;
 	bool on;
 
@@ -36,13 +36,14 @@ static void usp_apply(void)
 	fsqm_pause_state(&st);
 	if (!st.ready)
 		return;					/* fsqm_init calls again once the free list exists */
-	on = fsqm_pause_in_force(usp_mode, usp_lane_2500);
+	on = usp_mode != FSQM_PAUSE_OFF;
+	fsqm_pause_lane_marks(usp_lane_2500, usp_assert, usp_release, &a, &r);
 	if (on) {
-		why = fsqm_pause_marks(st.pool, usp_assert, usp_release, &ta, &tr);
+		why = fsqm_pause_marks(st.pool, a, r, &ta, &tr);
 		if (why != FSQM_PAUSE_OK) {
 			if (why != usp_refused)
 				ONU_DEBUG_ERR("us_pause: marks %u / %u segments in use of %u refused (%d): no PAUSE frames",
-					      usp_assert, usp_release, st.pool, (int)why);
+					      a, r, st.pool, (int)why);
 			on = false;
 		}
 	}
@@ -138,12 +139,13 @@ static const struct kernel_param_ops usp_mode_ops = { .set = usp_mode_set, .get 
 static const struct kernel_param_ops usp_mark_ops = { .set = usp_mark_set, .get = param_get_uint };
 
 module_param_cb(us_pause, &usp_mode_ops, NULL, 0644);
-MODULE_PARM_DESC(us_pause, "Let the chip send the router PAUSE frames while its packet memory fills: auto (default: only while "
-		 "the router's link runs at 2.5 Gbit/s), on, off");
+MODULE_PARM_DESC(us_pause, "Let the chip send the router PAUSE frames while its packet memory fills: auto (default), "
+		 "on, off");
 module_param_cb(us_pause_assert, &usp_mark_ops, &usp_assert, 0644);
-MODULE_PARM_DESC(us_pause_assert, "PAUSE frames start above this many 64-byte segments in use of the packet memory (default 6144)");
+MODULE_PARM_DESC(us_pause_assert, "PAUSE frames start above this many 64-byte segments in use of the packet memory (0, the "
+		 "default: 6144 while the router's link runs at 2.5 Gbit/s, 9728 at 1 Gbit/s)");
 module_param_cb(us_pause_release, &usp_mark_ops, &usp_release, 0644);
-MODULE_PARM_DESC(us_pause_release, "and stop below this many (default 5120; below us_pause_assert)");
+MODULE_PARM_DESC(us_pause_release, "and stop below this many (0, the default: 5120 / 8704; below us_pause_assert)");
 
 /* ---- the view ---- */
 
@@ -153,20 +155,20 @@ void onu_us_pause_dump(struct seq_file *s)
 	static const char *const flow[] = { "auto", "rx", "tx", "rxtx", "none" };
 	struct fsqm_pause_state st;
 	struct lan_host_lane h;
-	uint32_t ta, tr;
+	uint32_t ta, tr, a, r;
 	int stored = -1, mac = -1;
-	bool want, in_force;
+	bool in_force;
 	const char *why;
 
 	fsqm_pause_state(&st);
-	want = fsqm_pause_in_force(usp_mode, usp_lane_2500);
+	fsqm_pause_lane_marks(usp_lane_2500, usp_assert, usp_release, &a, &r);
 	in_force = st.thr_assert != 0 && st.thr_release != 0;
-	why = in_force ? "-" : !st.ready ? "no_memory" : usp_mode == FSQM_PAUSE_OFF ? "off" : !want ? "1g"
-	    : fsqm_pause_marks(st.pool, usp_assert, usp_release, &ta, &tr) != FSQM_PAUSE_OK ? "marks" : "-";
+	why = in_force ? "-" : !st.ready ? "no_memory" : usp_mode == FSQM_PAUSE_OFF ? "off"
+	    : fsqm_pause_marks(st.pool, a, r, &ta, &tr) != FSQM_PAUSE_OK ? "marks" : "-";
 	seq_printf(s, "us_pause_version=1\nmode=%s\nlane_2500=%u\nin_force=%u\nwhy=%s\n", usp_mode_word[usp_mode],
 		   usp_lane_2500 ? 1U : 0U, in_force ? 1U : 0U, why);
 	seq_printf(s, "assert_used=%u\nrelease_used=%u\npool=%u\nfsqt1=%u\nfsqt3=%u\nfsqt1_read=%u\nfsqt3_read=%u\n"
-		   "free_now=%u\nused_now=%u\napplies=%u\n", usp_assert, usp_release, st.pool, st.thr_assert, st.thr_release,
+		   "free_now=%u\nused_now=%u\napplies=%u\n", a, r, st.pool, st.thr_assert, st.thr_release,
 		   st.rd_assert, st.rd_release, st.free_now, st.pool >= st.free_now ? st.pool - st.free_now : 0U, usp_applies);
 	lan_host_lane_get(&onu_control[0], &h);
 	if (h.port >= 0 && h.port < ONU_GPE_MAX_ETH_UNI) {

@@ -25,6 +25,7 @@
 static struct omcid_equip_hooks g_hooks;
 static u64  g_start_us;      /* the SysUpTime origin (stock2: the timeval omci_init stores at ctx+8/+12) */
 static bool g_started;
+static u64  g_shown_us;      /* the origin the OLT is shown: moved by a re-registration that stands for a restart */
 
 void omcid_equip_hooks_set(const struct omcid_equip_hooks *h)
 {
@@ -33,7 +34,7 @@ void omcid_equip_hooks_set(const struct omcid_equip_hooks *h)
 	else
 		memset(&g_hooks, 0, sizeof g_hooks);
 	g_started = g_hooks.clock_us != NULL;
-	g_start_us = g_started ? g_hooks.clock_us(g_hooks.user) : 0;
+	g_start_us = g_shown_us = g_started ? g_hooks.clock_us(g_hooks.user) : 0;
 }
 
 bool omcid_equip_uptime_us(u64 *us)
@@ -42,6 +43,17 @@ bool omcid_equip_uptime_us(u64 *us)
 		return false;
 	*us = g_hooks.clock_us(g_hooks.user) - g_start_us;
 	return true;
+}
+
+void omcid_equip_restarted(void)
+{
+	if (g_started)
+		g_shown_us = g_hooks.clock_us(g_hooks.user);
+}
+
+u32 omcid_equip_sysuptime(void)
+{
+	return g_started ? (u32)((g_hooks.clock_us(g_hooks.user) - g_shown_us) / 10000u) : 0u;
 }
 
 const struct omcid_equip_hooks *omcid_equip_hooks_get(void) { return &g_hooks; }

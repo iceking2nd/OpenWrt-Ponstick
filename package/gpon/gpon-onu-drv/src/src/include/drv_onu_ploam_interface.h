@@ -1194,7 +1194,7 @@ struct ploam_state_data_get {
 	enum ploam_state curr_state;
 	/** Previous FSM state.*/
 	enum ploam_state previous_state;
-	/** Elapsed time (milliseconds).*/
+	/** When the state was set: milliseconds since the kernel started (mod 2^32).*/
 	uint32_t elapsed_msec;
 } __PACKED__;
 

@@ -170,8 +170,8 @@ struct omcid_layer {
 	bool consent;                              /* a model only a name chooses (not automatic): its provisional statements apply */
 };
 /* why a stated fact is not in force (persona.facts[].why: omcid_profile_why_text) — OMCID_PW_OWN_FACT: an upper layer states
- * its own; OMCID_PW_EXPORTED: an installed model's rows of an evidence class its `rows_in_force` does not name */ /*@ W1334 part O6b */
-enum { OMCID_PW_NONE = 0, OMCID_PW_PROVISIONAL, OMCID_PW_ASIDE, OMCID_PW_SHAPE, OMCID_PW_OWN_RULE, OMCID_PW_OWN_FACT,
+ * its own; OMCID_PW_EXPORTED: an installed model's rows of an evidence class its `rows_in_force` does not name */
+enum { OMCID_PW_NONE = 0, OMCID_PW_PROVISIONAL, OMCID_PW_ASIDE, OMCID_PW_OWN_RULE, OMCID_PW_OWN_FACT,
        OMCID_PW_NO_SET, OMCID_PW_OWNER_RULE, OMCID_PW_LEAVES, OMCID_PW_EXPORTED, OMCID_PW__N };
 /* why the base choice is refused (struct omcid_profile.base_why): the option names no device of the library · no section of
  * that custom profile's name (or one that is no `profile`) · the custom profile's `base` is refused */
@@ -226,7 +226,6 @@ struct omcid_profile {
 	u8   build_why;
 	bool build_held;                           /* the presented version names a build of the device (else: the default's shape) */
 	/* R4 */
-	bool shape_device;                         /* the base's own template is the shape: its sinks and router point apply */
 	struct omcid_prof_shape shape[OMCID_SH__N];   /* the shape step's rows: both halves and `same` (struct omcid_prof_shape) */
 	/*@ R3, THE CELL LOOP (omcid_config.c): each value row's two halves and what is in force (struct omcid_prof_cell), the five
 	 * identity texts in force (OMCID_PL_*: the owner's option, else the model's cell in its option's grammar; "" = the module's
@@ -278,7 +277,7 @@ struct omcid_profile {
 	u8   pol_pick[PP__N], pol_item[PP__N];
 	u32  pol_num;
 	/* the keys (computed once, at the resolve). rereg_key / answer_key are the reload plan's (omcid_reload.c): the part of
-	 * the profile the OLT must re-read to see that no other comparison of the plan covers (the base's own template, the
+	 * the profile the OLT must re-read to see that no other comparison of the plan covers (the
 	 * answer rule, the answer facts but the fixed answers), and the fixed answers — which apply at once */
 	char key[OMCID_PROFILE_KEY_HEX + 1], model_key[OMCID_PROFILE_KEY_HEX + 1], base_key[OMCID_PROFILE_KEY_HEX + 1];
 	char rereg_key[OMCID_PROFILE_KEY_HEX + 1], answer_key[OMCID_PROFILE_KEY_HEX + 1];
@@ -288,11 +287,11 @@ struct omcid_profile {
  * identity (omcid_config.c) sit between them:
  *   omcid_profile_resolve   R1, R2, the owner's rows, R5, R6 (the base, the family, unsupported, the Dying Gasp rule, the facts in
  *                           force). It reads c's option texts (the resolve has read them) and c->lib
- *   omcid_profile_finish    once c's shape and identity are resolved: the shape-bound facts (R4) and the three keys */
+ *   omcid_profile_finish    once c's shape and identity are resolved: the three keys */
 void omcid_profile_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io);
 void omcid_profile_finish(struct omcid_cfg *c);
-/* R4: the port type of the base d's OWN shape — its text's service point (`router_point` 11 -> "pptp", 329 -> "veip"), the
- * `uni_type` it states beside a module template it names; NULL = d has no shape of its own, or states no port type for it */
+/* R4: the port type of the base d's OWN shape — the `uni_type` it states beside a module template it names; NULL = d has no
+ * shape of its own, or states no port type for it */
 const char *omcid_prof_shape_uni(const struct omcid_persona *d);
 /*@ THE MODEL'S PORT TYPE (W1334 §5.6: its service point) — ONE reader for the shape step's model half (omcid_config.c) and the
  * picker's `service_point` (omcid_profile_library_render): the word d states (pptp | veip; NULL = its own MIB layout states

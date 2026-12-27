@@ -52,6 +52,10 @@ static void sfp_tc_stats_show(struct seq_file *m);
 static bool sfpe_ioctl_seen;
 static void sfp_early_end(void);
 static void sfp_early_stats_show(struct seq_file *m);
+/* the owner's setting `off` (SECTION 5e reads it before anything else of init that could use the bus): the module never drives the
+ * router's two I2C lines. No check of the bus, no engine, no early answer, no chip write; both pins stay inputs. The character
+ * devices and their ioctls work as ever: the module's own programs keep the EEPROM's contents there. */
+static bool sfp_off;
 
 /* The single global staging buffer. Its size is load-bearing: the dispatcher's size check is
  * literally "does the claimed payload fit in here", comparing against 672. */
@@ -538,10 +542,12 @@ static u8 __maybe_unused i2c_eeprom_read_next_byte(struct sfp_i2c_instance *inst
 
 #define GPIO1_PHYS		0x1E800100u	/* GPIO1 (pins 32-63): the census reads its pads, SECTION 5c its interrupt registers */
 #define GPIO1_IN		0x04
+#define PADS1_PUEN_PHYS		0x1E800480u	/* the pads of pins 32-63: their own pull-ups, a bit per pin (PADC PUEN) */
 #define HP_SDA(c, rel)	((void)(c), sfp_hp_line(i2c_slave_dev->gpio_sda, (rel)))
 #define HP_SCL(c, rel)	((void)(c), sfp_hp_line(i2c_slave_dev->gpio_scl, (rel)))
 #define HP_GET_SDA(c)	((void)(c), sfp_hp_pad(i2c_slave_dev->gpio_sda))
 #define HP_GET_SCL(c)	((void)(c), sfp_hp_pad(i2c_slave_dev->gpio_scl))
+#define HP_PULL(c, on)	((void)(c), sfp_hp_pull(on))
 #define HP_DELAY(c, us)	((void)(c), sfp_hp_delay(us))
 #define HP_NOW(c)	((void)(c), (unsigned long)ktime_to_us(ktime_get()))
 static unsigned long sfp_hp_flags;
@@ -573,6 +579,20 @@ static __attribute__((__noinline__)) int sfp_hp_pad(unsigned int gpio)
 	return !!(__raw_readl(sfp_hp_gpio1 + GPIO1_IN) & BIT(gpio & 31));
 }
 
+/* the pads' own pull-ups of the two lines: on only inside the census and inside a chip write, both on this module's one CPU. Nothing else
+ * changes this register once the kernel has started (no pin state of the board names a pull). Off = as the board's description leaves them */
+static void __iomem *sfp_hp_puen;
+
+static __attribute__((__noinline__)) void sfp_hp_pull(int on)
+{
+	u32 pins = BIT(i2c_slave_dev->gpio_sda & 31) | BIT(i2c_slave_dev->gpio_scl & 31), v;
+
+	if (!sfp_hp_puen || i2c_slave_dev->gpio_sda / 32 != 1 || i2c_slave_dev->gpio_scl / 32 != 1)
+		return;
+	v = __raw_readl(sfp_hp_puen);
+	__raw_writel(on ? v | pins : v & ~pins, sfp_hp_puen);
+}
+
 static void sfp_hp_delay(unsigned long us)
 {
 	if (us >= 1000)
@@ -590,6 +610,7 @@ static void __init sfp_hp_run(void)
 	struct hp_result *r = &sfp_hp_res;
 
 	sfp_hp_gpio1 = ioremap(GPIO1_PHYS, 0x80);	/* kept: the chip write and chip_wp read pads through it (exit unmaps) */
+	sfp_hp_puen = ioremap(PADS1_PUEN_PHYS, 4);	/* kept as well: the chip write */
 	hp_probe(NULL, r);
 	hp_release(NULL);	/* both pins inputs again: the engine sets them up itself */
 	r->ran = 1;
@@ -599,16 +620,23 @@ static void __init sfp_hp_run(void)
 	else
 		pr_info("[%s] the router's I2C bus before the emulation: 0x50 %s, 0x51 %s (%u tr%s%s)\n", SFP_I2C_NAME,
 			hp_verdict_name(r->verdict[0]), hp_verdict_name(r->verdict[1]), r->tries, r->tries == 1 ? "y" : "ies",
-			r->stuck ? ", a device holds the clock" : r->busy == r->tries ? ", the bus never idle" : "");
+			r->stuck ? ", the clock stayed low" : r->busy == r->tries ? ", the bus never idle" : "");
 	if (r->holds)
-		pr_info("[%s] a device held the router's I2C clock low %u time(s) during that check, the longest %s%lu us%s\n",
+		pr_info("[%s] the router's I2C clock stayed low after the module let go of it, %u time(s) during that check, the longest %s%lu us%s\n",
 			SFP_I2C_NAME, r->holds, r->hold_open ? "over " : "", r->hold_us,
 			r->hold_sda_low ? " (the data line low as well)" : "");
+	if (r->rises)
+		pr_info("[%s] with nothing asked on that bus the clock took %lu to %lu us to rise (a powered bus: a few)\n", SFP_I2C_NAME,
+			r->rise_min, r->rise_max);
+	if (r->pulled)
+		pr_info("[%s] nobody pulls that bus up: checked with the module's own pull-ups (a rise of %lu us), which are off again\n",
+			SFP_I2C_NAME, r->pull_rise);
 }
 
 static DEFINE_MUTEX(sfp_cw_lock);
 static DEFINE_MUTEX(sfp_cw_data);
 static void sfp_cw_stats_show(struct seq_file *m);
+static const char *sfpe_env_why;	/* SECTION 5e: why the environment could not be read, NULL when it was */
 static ssize_t sfp_chip_a0_write_island(struct file *file, const char __user *ubuf, size_t len, loff_t *ppos);
 
 static int sfp_i2c_stats_show(struct seq_file *m, void *v)
@@ -620,14 +648,21 @@ static int sfp_i2c_stats_show(struct seq_file *m, void *v)
 	mutex_lock(&sfp_cw_data);	/* a chip write may drop the copy (SECTION 5f) */
 	a0_read = r->a0_read;
 	mutex_unlock(&sfp_cw_data);
-	sfp_tc_stats_show(m);
+	if (sfp_off)
+		seq_puts(m, "router_eeprom: off (the owner's setting: the module does not use the router's I2C bus)\nstate: not present\n");
+	else {
+		seq_printf(m, "router_eeprom: full%s%s\n", sfpe_env_why ? "; the setting could not be read: " : "",
+			   sfpe_env_why ? sfpe_env_why : "");
+		sfp_tc_stats_show(m);
+	}
 	seq_printf(m, "host_census: %s\nhost_a0: %s acks %u naks %u\nhost_a2: %s acks %u naks %u\n"
 		   "host_tries: %u lost %u busy %u stuck %u\nhost_hold: %u longest_us %lu%s sda_low %u\n"
+		   "host_rise: %u min_us %lu max_us %lu\nhost_own_pullups: %s rise_us %lu\n"
 		   "host_a0_read: %s\nloaded: %u %u\n",
-		   !r->ran ? "not run" : r->nodrive ? "not measured" : "ran",
+		   sfp_off ? "off" : !r->ran ? "not run" : r->nodrive ? "not measured" : "ran",
 		   hp_verdict_name(r->verdict[0]), r->acks[0], r->naks[0], hp_verdict_name(r->verdict[1]), r->acks[1], r->naks[1],
 		   r->tries, r->lost, r->busy, r->stuck, r->holds, r->hold_us, r->hold_open ? "+" : "", r->hold_sda_low,
-		   a0_read ? "yes" : "no", sfp_bank_loaded[0], sfp_bank_loaded[1]);
+		   r->rises, r->rise_min, r->rise_max, r->pulled ? "yes" : "no", r->pull_rise, a0_read ? "yes" : "no", sfp_bank_loaded[0], sfp_bank_loaded[1]);
 	sfp_cw_stats_show(m);
 	sfp_early_stats_show(m);
 	return 0;
@@ -1001,6 +1036,9 @@ static u64 sfpe_from_us, sfpe_until_us, sfpe_env_us;	/* ktime_get(), µs */
 static u32 sfpe_txn0, sfpe_rd0, sfpe_txn, sfpe_rd;	/* the engine's txn / rd_bytes at the start; their growth at the end */
 static struct work_struct sfpe_work;
 static bool sfpe_queued;
+static u8 *sfpe_env;				/* the environment's copies as init read them, until the work item is done with them */
+static const u8 *sfpe_env_data;			/* in it: the data area of the copy U-Boot boots, NULL when there is none to use */
+static u32 sfpe_env_len;
 
 static const volatile struct sfp_tc_hdr *sfpe_hdr(void)
 {
@@ -1023,42 +1061,63 @@ static const char *sfpe_banks_name(u8 b)
 	     : b == SFPE_BANK_A2 ? "A2h at 0x51" : "nothing";
 }
 
-static void sfpe_work_fn(struct work_struct *w)
+/* The environment read once, in init: the owner's setting is in it and must be known before the bus is asked; the work item below
+ * then takes the snapshot from the same bytes. When it cannot be read, or no copy of it can be used, sfpe_env_data stays NULL and
+ * sfpe_env_why says why: the module starts as without the setting. */
+static void __init sfpe_env_read(void)
 {
-	const volatile struct sfp_tc_hdr *h;
-	struct mtd_info *mtd;
-	u8 *buf = NULL, bin[SFPE_BIN_LEN], serve;
+	struct mtd_info *mtd = get_mtd_device_nm("uboot_env");
 	u64 t0 = sfpe_now_us();
-	u32 n, i, frac;
-	int r, tries;
+	u32 i, n, hdr;
+	int sel;
 
-	(void)w;
-	gpon_island_assert("sfp_i2c early");
-	mtd = get_mtd_device_nm("uboot_env");
 	if (IS_ERR(mtd)) {
-		sfpe_why = "no uboot_env partition";
-		goto out;
+		sfpe_env_why = "no uboot_env partition";
+		return;
 	}
 	n = sfpe_copies(mtd->size);
-	buf = n ? kvmalloc(n * SFPE_COPY_SIZE, GFP_KERNEL) : NULL;
-	if (!buf) {
-		put_mtd_device(mtd);
-		sfpe_why = n ? "no memory for the U-Boot environment" : "the uboot_env partition holds no environment copy";
-		goto out;
-	}
-	for (i = 0; i < n; i++) {
+	sfpe_env = n ? kvmalloc(n * SFPE_COPY_SIZE, GFP_KERNEL) : NULL;
+	if (!sfpe_env)
+		sfpe_env_why = n ? "no memory for the U-Boot environment" : "the uboot_env partition holds no environment copy";
+	for (i = 0; sfpe_env && i < n; i++) {
 		size_t got = 0;
+		int r = mtd_read(mtd, i ? SFPE_COPY1_OFF : 0, SFPE_COPY_SIZE, &got, sfpe_env + i * SFPE_COPY_SIZE);
 
-		r = mtd_read(mtd, i ? SFPE_COPY1_OFF : 0, SFPE_COPY_SIZE, &got, buf + i * SFPE_COPY_SIZE);
 		if ((r && !mtd_is_bitflip(r)) || got != SFPE_COPY_SIZE) {
-			put_mtd_device(mtd);
-			sfpe_why = "the U-Boot environment could not be read";
-			goto out;
+			sfpe_env_why = "the U-Boot environment could not be read";
+			kvfree(sfpe_env);
+			sfpe_env = NULL;
 		}
 	}
 	put_mtd_device(mtd);
 	sfpe_env_us = sfpe_now_us() - t0;
-	r = sfpe_load(n, buf, n == 2 ? buf + SFPE_COPY_SIZE : NULL, bin);
+	if (!sfpe_env)
+		return;
+	sel = sfpe_select(n, sfpe_env, n == 2 ? sfpe_env + SFPE_COPY_SIZE : NULL);
+	if (sel < 0) {
+		sfpe_env_why = sfpe_err_name(-sel);
+		kvfree(sfpe_env);
+		sfpe_env = NULL;
+		return;
+	}
+	hdr = n == 2 ? 5 : 4;	/* the CRC, and the flag of a redundant pair */
+	sfpe_env_data = sfpe_env + sel * SFPE_COPY_SIZE + hdr;
+	sfpe_env_len = SFPE_COPY_SIZE - hdr;
+}
+
+static void sfpe_work_fn(struct work_struct *w)
+{
+	const volatile struct sfp_tc_hdr *h;
+	u8 bin[SFPE_BIN_LEN], serve;
+	u32 frac;
+	int r, tries;
+
+	(void)w;
+	gpon_island_assert("sfp_i2c early");
+	r = sfpe_load(sfpe_env_data, sfpe_env_len, bin);
+	kvfree(sfpe_env);
+	sfpe_env = NULL;
+	sfpe_env_data = NULL;
 	if (r) {
 		sfpe_why = sfpe_err_name(-r);
 		goto out;
@@ -1102,10 +1161,8 @@ static void sfpe_work_fn(struct work_struct *w)
 		"(the environment read in %u ms; the census: 0x50 %s, 0x51 %s)\n", SFP_I2C_NAME, sfpe_banks_name(serve),
 		div_u64_rem(sfpe_from_us, 1000000, &frac), frac, sfpe_ms(sfpe_env_us), hp_verdict_name(sfp_hp_res.verdict[0]),
 		hp_verdict_name(sfp_hp_res.verdict[1]));
-	kvfree(buf);
 	return;
 out:
-	kvfree(buf);
 	pr_info("[%s] early EEPROM: nothing served before userland's load: %s\n", SFP_I2C_NAME, sfpe_why);
 }
 
@@ -1159,11 +1216,16 @@ static void sfp_early_stats_show(struct seq_file *m)
 		   sfpe_now_us());
 }
 
-/* init, after the census and the engine's start: the work reads the flash, the boot goes on */
+/* init, after the census and the engine's start: the work decodes the snapshot and waits for the engine, the boot goes on */
 static void sfp_early_start(void)
 {
-	if (!tc_running) {
-		sfpe_why = "the engine is not running";
+	if (sfp_off || !tc_running || !sfpe_env_data) {
+		sfpe_why = sfp_off ? "off by the owner's setting" : !tc_running ? "the engine is not running" : sfpe_env_why;
+		if (!sfp_off && tc_running)
+			pr_info("[%s] early EEPROM: nothing served before userland's load: %s\n", SFP_I2C_NAME, sfpe_why);
+		kvfree(sfpe_env);
+		sfpe_env = NULL;
+		sfpe_env_data = NULL;
 		return;
 	}
 	INIT_WORK(&sfpe_work, sfpe_work_fn);
@@ -1176,6 +1238,7 @@ static void sfp_early_start(void)
  * one write(2) of exactly 256 bytes at offset 0. The call returns when the write is over. What the module decides, in this
  * order, before anything is put on the bus:
  *   - the length and offset (EINVAL "target"); another write running (EBUSY "in_progress");
+ *   - the owner's setting keeps the module off the router's bus (ENODEV "off");
  *   - the census: it ran and measured, 0x50 answered, its bytes were read (and no later write lost them) and hold a module's
  *     data (ENODEV "no_chip"), and 0x51 was free (ENXIO "second_device");
  *   - the target against the module's copy of the chip (sfp_chip_target.h): equal = done (256, nothing written); only the
@@ -1357,6 +1420,11 @@ static __attribute__((__noipa__)) ssize_t sfp_chip_write(const char __user *ubuf
 		mutex_unlock(&sfp_cw_lock);
 		return -EFAULT;
 	}
+	if (sfp_off) {
+		reason = "off";
+		ret = -ENODEV;
+		goto out;
+	}
 	/* the census: a chip at 0x50 whose bytes were read and hold a module's data, and nothing at 0x51 */
 	if (!cen->ran || cen->nodrive || cen->verdict[0] != HP_OCCUPIED || !cen->a0_read || !sfp_ct_copy_valid(cen->a0)) {
 		reason = "no_chip";
@@ -1422,7 +1490,7 @@ static __attribute__((__noipa__)) ssize_t sfp_chip_write(const char __user *ubuf
 	sfp_hp_drives = 0;
 	sfp_cw_late = false;
 	sfp_cw_t0 = HP_NOW(NULL);
-	code = hp_chip_write(NULL, cen->a0, sfp_cw_target, allow, res);
+	code = hp_chip_write(NULL, cen->a0, sfp_cw_target, allow, cen->pulled, res);
 	ran = true;
 	if (code == HP_W_OK || code == HP_W_SAME) {
 		state = SFP_CW_OK;
@@ -1530,6 +1598,15 @@ static __attribute__((__noipa__)) int __init sfp_i2c_init(void)
 
 	ltq_sysctl_activate(SFP_I2C_SYSCTL_MODULE, SFP_I2C_SYSCTL_MASK);
 
+	gpio_direction_input(i2c_slave_dev->gpio_sda);
+	gpio_direction_input(i2c_slave_dev->gpio_scl);
+	sfpe_env_read();
+	sfp_off = sfpe_env_data && sfpe_mode_off(sfpe_env_data, sfpe_env_len);
+	if (sfp_off) {
+		pr_info("[%s] off by the owner's setting: the module does not use the router's I2C bus, the router reads no module "
+			"data from it\n", SFP_I2C_NAME);
+		goto started;
+	}
 	sfp_hp_run();
 
 	tc_smp = num_possible_cpus() > 1;
@@ -1544,6 +1621,7 @@ static __attribute__((__noipa__)) int __init sfp_i2c_init(void)
 	}
 	if (!tc_running)
 		pr_err("[%s] engine <%s> did not start: the EEPROM is NOT emulated\n", SFP_I2C_NAME, SFP_TC_FW_NAME);
+started:
 	sfp_early_start();
 
 	sfp_i2c_stats_create();
@@ -1571,8 +1649,13 @@ static __attribute__((__noipa__)) void __exit sfp_i2c_exit(void)
 	if (sfp_hp_gpio1)
 		iounmap(sfp_hp_gpio1);
 	sfp_hp_gpio1 = NULL;
+	if (sfp_hp_puen)
+		iounmap(sfp_hp_puen);
+	sfp_hp_puen = NULL;
 	if (sfpe_queued)
 		cancel_work_sync(&sfpe_work);
+	kvfree(sfpe_env);	/* a work item cancelled before it ran */
+	sfpe_env = NULL;
 
 	sfp_tc_stop();
 	gpio_direction_input(i2c_slave_dev->gpio_sda);

@@ -345,9 +345,10 @@ static bool bounded(const u8 *b, u32 n, u32 i, u32 len)
 	return (i == 0 || !is_alnum(b[i - 1])) && (i + len == n || !is_alnum(b[i + len]));
 }
 
+/* (one character twelve times is no unit's: six bytes of 0xff in a model's value read so) */
 static bool serial_at(const u8 *b, u32 n, u32 i)
 {
-	if (i + 12 <= n && bounded(b, n, i, 12)) {
+	if (i + 12 <= n && bounded(b, n, i, 12) && !one_byte(b + i, 12)) {
 		u32 k = 0;
 		while (k < 4 && is_alpha(b[i + k])) k++;
 		while (k >= 4 && k < 12 && is_hex(b[i + k])) k++;

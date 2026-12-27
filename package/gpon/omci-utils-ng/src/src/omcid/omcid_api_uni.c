@@ -3,6 +3,7 @@
 #include "omcid_misc.h"   /* omci_api_dotx_port_ext_pkg_pptp_eth_uni_update (one copy) */
 #include "omcid_qos.h"   /* omci_api_uni2lan / omci_api_lport2port (one copy) */
 #include "../common/omng_host_lane.h"
+#include "omcid_alarm.h"   /* omcid_alarm_link_read */
 #include "base/base.h"
 #include <string.h>
 
@@ -428,6 +429,8 @@ int omci_api_pptp_ethernet_uni_enabled(struct omci_ctx *ctx, u16 me_id)
 		rc = lan_port_idx_issue(ctx, OMCID_IOC_LAN_PORT_ENABLE, port);
 		if (rc != 0)
 			return rc;
+	} else {
+		omcid_alarm_link_read(ctx, port, st.link_status, st.phy_duplex);
 	}
 	rc = omci_api_lan_port_valid_set(ctx, (u16)idx, 1);
 	if (rc != 0)

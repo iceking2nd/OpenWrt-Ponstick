@@ -259,9 +259,6 @@ define Package/omci-utils-ng/install
 	# writes it always, EMPTY while no model has rows, where an install glob would fail the build. Gate 2kw clause R.
 	$(INSTALL_DIR) $(1)/usr/share/omci-ng/mib_rows
 	$(CP) $(PKG_BUILD_DIR)/build/mib_rows/. $(1)/usr/share/omci-ng/mib_rows/
-	# every template, never one by name: a template the library names but the image lacks fails the WHOLE library (r680's
-	# first image: g010g_r.ini missing -> no persona at all; gate 2kw, port_scoping/scripts/gate_persona_installed.py)
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/presets/persona/*.ini $(1)/usr/share/omci-ng/persona/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/src/omci_ngd/files/omci_ngd.init $(1)/etc/init.d/omci_ngd
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/src/monitor/files/monitor.init $(1)/etc/init.d/monitor
 	# TASKS #789 (W1337): the LLDP / MNDP announcements' service — an instance (`/usr/sbin/omng lldp_mndp run`, no link) only while

@@ -1,0 +1,88 @@
+# place.order — the order place.py lays the compiled engine's basic blocks out in (why and how: place.py). A name and a number is a block as
+# `place.py --blocks` lists it. `at` = an offset in the image, a multiple of 32 (a cache line).
+code d3ffe154e4c1f75682fe551ded22a7dcc59091c8a5e02b81cb10b96e46fbca3c
+
+at 0xc0		# the path a read takes
+engine_serve: 134
+wait_scl: 0-3
+engine_serve: 18-19 24-25
+rx_bits: 0-6 8-9 12-13
+engine_step: 5
+engine_serve: 0-2 4-6
+ack: 0 6-9 11-13
+engine_main: 11
+wait_stop: 0-1
+look1: 2-3
+bank_sync: 0 2
+rx_bits: 52-54
+engine_serve: 135-136 122
+engine_main: 3
+ours_at: 5-6
+rx_bits: 20-22
+lost: 0-3
+engine_serve: 146 148 11-12
+wait_scl: 8-10
+engine_serve: 28-31 126 83-84
+sample_sda: 6-9
+wait_stop: 2-3 7-9
+join_decide: 0-4
+rx_bits: 38-39
+engine_serve: 26-27 32 44-46 62
+wait_stop: 4-6 12
+engine_main: 8
+sample_sda: 11-12
+join_decide: 10
+engine_main: 23
+engine_serve: 128
+wait_stop: 10
+engine_serve: 120 67 70-76
+addr_lost: 0-1
+engine_serve: 111-113
+join_decide: 5-7
+engine_main: 2
+engine_step: 0-2 4
+engine_serve: 49 137-138 8-9
+rx_bits: 48-51 55-56 34
+sda_rel: 0
+addr_lost: 2
+engine_serve: 53 56-59
+rx_bits: 7 23 26-28
+look1: 0-1
+clock_gone: 0-4
+rx_bits: 17-19
+engine_serve: 116-119 3
+rx_bits: 15 29-30 57
+ours_at: 0-1
+engine_serve: 20 47-48
+wait_scl: 15-16 4 11
+engine_serve: 82
+wait_scl: 5-7 13
+engine_main: 21
+engine_serve: 13-17
+rx_bits: 32-33
+wait_scl: 14
+sample_sda: 13 0-3
+ack: 1
+engine_serve: 85-87 127 66 150-153
+sample_sda: 10 4-5 15
+engine_serve: 41 50 101
+away: 0-3
+rx_bits: 10-11 16 41-46
+look1: 4-5
+
+at 0x1420	# what a read does not run: other devices' transfers, late joins, writes, errors, the start
+join_decide: 8-9 11
+sample_sda: 14
+wait_scl: 12
+wait_stop: 11
+be32: 0
+bank_sync: 1
+ours_at: 2-4
+follow_rise: 0-7
+rx_bits: 14 24-25 31 35-37 40 47 58
+ack: 2-5 10
+store: 0-4
+engine_serve: 7 10 21-23 33-40 42-43 51-52 54-55 60-61 63-65 68-69 77-81 88-100 102-110 114-115 121 123-125 129-133 139-145 147 149
+engine_serve: 154-194
+engine_step: 3
+engine_main: 0-1 4-7 9-10 12-20 22

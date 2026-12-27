@@ -6,6 +6,7 @@
  "evidence": "model",
  "evidence_src": "the model's own firmware, and a recording of a line",
  "evidence_from": [
+  "firmware",
   "recording"
  ],
  "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",

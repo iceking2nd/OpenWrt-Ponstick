@@ -30456,3 +30456,18 @@ msgstr "ONU2-G 厂商产品码（0–65535，支持十进制或 0x 十六进制�
 
 msgid "Sets the 16-bit Vendor product code reported to the OLT in ONU2-G (ME 257 attribute 3), accepting decimal (e.g. 463) or hexadecimal with 0x prefix (e.g. 0x01cf).\nLeave empty to follow the selected ONT preset or MIB template."
 msgstr "设置上报给 OLT 的 ONU2-G（ME 257 属性 3）16 位厂商产品码，支持十进制（如 463）或带 0x 前缀的十六进制（如 0x01cf）。\n留空则跟随当前 ONT 预设或 MIB 模板默认值。"
+
+msgid "Not readable"
+msgstr "无法读取"
+
+msgid "the first four letters of the serial number"
+msgstr "序列号前 4 位字母"
+
+msgid "Not known for this model:"
+msgstr "此型号未提供以下字段："
+
+msgid "Type the values of the operator's ONT under ONU Configuration › ONT Identity."
+msgstr "请在＂ONU 配置 › ONT 身份伪装＂中填写原光猫的对应值。"
+
+msgid "The model this profile was made for has been replaced by a newer one: the profile's own values are used on the new model, its old entity list is left out."
+msgstr "此配置文件所基于的型号已由新版替换：自定义字段将应用到新模型，旧版实体列表已忽略。"

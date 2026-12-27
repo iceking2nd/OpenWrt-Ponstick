@@ -11,7 +11,7 @@
  },
  "answers_src": "DATA: the model's own firmware",
  "identity": {
-  "src": "DATA: the model's own firmware",
+  "src": "DATA: a recording of a line",
   "256.1": {
    "text": "PTIN"
   },
@@ -61,12 +61,388 @@
  },
  "service_point": {
   "class": 11,
-  "src": "a recording of a line"
+  "src": "DATA: a recording of a line"
  },
  "mib": {
-  "file": "fgw6.ini",
-  "src": "DATA: a recording of a line",
+  "configuration": {
+   "cid": {
+    "v": 1,
+    "kind": "operator",
+    "src": "DATA: the model's own firmware"
+   },
+   "rf_gpio": {
+    "v": 1,
+    "kind": "product",
+    "src": "DATA: the model's own firmware"
+   },
+   "power_mgmt_ok": {
+    "v": 1,
+    "kind": "assumed",
+    "src": "DATA: the model's own firmware"
+   },
+   "uni_alt_queue_map": {
+    "v": 0,
+    "kind": "assumed",
+    "src": "DATA: the model's own firmware"
+   },
+   "tmctl_def_qsize": {
+    "v": 682,
+    "kind": "assumed",
+    "src": "DATA: the model's own firmware"
+   },
+   "tmctl_auto_qsize": {
+    "v": 682,
+    "kind": "assumed",
+    "src": "DATA: the model's own firmware"
+   },
+   "tm_owner": {
+    "v": 1,
+    "kind": "assumed",
+    "src": "DATA: the model's own firmware"
+   },
+   "queue_map": {
+    "v": 1,
+    "kind": "assumed",
+    "src": "DATA: the model's own firmware"
+   },
+   "dba_sr_ind": {
+    "v": 0,
+    "kind": "assumed",
+    "src": "DATA: the model's own firmware"
+   },
+   "booted_partition": {
+    "v": 4,
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
+   "image_state": {
+    "v": 53,
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
+   "image_version_1": {
+    "v": "",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
+   "image_version_2": {
+    "v": "",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
+   "image_valid_0": {
+    "v": 1,
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
+   "image_valid_1": {
+    "v": 1,
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
+   "bootstate_line": {
+    "v": "",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
+   "sw1_image_name": {
+    "v": "",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
+   "sw2_image_name": {
+    "v": "",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
+   "version_txt_name": {
+    "v": "",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
+   "env_hw_version": {
+    "v": "",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
+   "env_equip_id": {
+    "v": "",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
+   "serial_placeholder": {
+    "v": "SSSSssss",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
+   "cp_serial_placeholder": {
+    "v": "SSSSssss",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
+   "mac_placeholder": {
+    "v": "02 aa aa aa aa 00",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
+   "omciSystem": {
+    "v": "the MDM default",
+    "kind": "product",
+    "src": "DATA: the model's own firmware"
+   },
+   "release": {
+    "v": "3GN9030300r20",
+    "kind": "product",
+    "src": "DATA: the model's own firmware, and a recording of a line"
+   }
+  },
+  "builds": [
+   "3GN9030300r20"
+  ],
+  "evidence": "model",
+  "src": "DATA: the model's own firmware, and a recording of a line",
   "classes": [
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257,
+     260,
+     384,
+     256,
+     259
+    ],
+    "values_by_id": {
+     "257": {
+      "1": "2f",
+      "2": "2f"
+     },
+     "260": {
+      "1": "30",
+      "2": "30"
+     },
+     "256": {
+      "1": "26",
+      "2": "26"
+     },
+     "259": {
+      "1": "26",
+      "2": "26"
+     }
+    },
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 6,
+    "ids": [
+     257,
+     260,
+     384,
+     256,
+     259
+    ],
+    "values": {
+     "2": "01"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "2f",
+      "12": "08"
+     },
+     "260": {
+      "1": "30",
+      "12": "08"
+     },
+     "256": {
+      "1": "26"
+     },
+     "259": {
+      "1": "26"
+     },
+     "384": {
+      "11": "08",
+      "12": "40",
+      "13": "10"
+     }
+    },
+    "per_unit": {
+     "3": "the unit's GPON serial"
+    },
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 11,
+    "ids": [
+     257
+    ],
+    "values": {
+     "1": "00",
+     "2": "2f",
+     "3": "00",
+     "4": "00",
+     "5": "00",
+     "6": "00",
+     "8": "05ee",
+     "9": "00",
+     "10": "0000",
+     "11": "02",
+     "12": "00",
+     "13": "00",
+     "14": "00",
+     "15": "00"
+    },
+    "values_by_id": {
+     "257": {
+      "7": "03"
+     }
+    },
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 82,
+    "ids": [
+     769
+    ],
+    "values": {
+     "1": "01"
+    },
+    "values_by_id": {
+     "769": {
+      "2": "01"
+     }
+    },
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 90,
+    "ids": [
+     0
+    ],
+    "values_by_id": {
+     "0": {
+      "2": "01",
+      "8": "12"
+     }
+    },
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 131,
+    "ids": [
+     0
+    ],
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 133,
+    "ids": [
+     0
+    ],
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 134,
+    "ids": [
+     1
+    ],
+    "per_unit": {
+     "2": "the unit's own MAC address"
+    },
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 158,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 256,
+    "ids": [
+     0
+    ],
+    "per_unit": {
+     "3": "the unit's GPON serial"
+    },
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 257,
+    "ids": [
+     0
+    ],
+    "values": {
+     "4": "01",
+     "5": "01",
+     "6": "0000",
+     "7": "00",
+     "8": "01",
+     "9": "0080",
+     "11": "007f",
+     "12": "00",
+     "13": "003f",
+     "14": "0600"
+    },
+    "per_unit": {
+     "10": "the time since the start"
+    },
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
    {
     "class": 262,
     "ids": [
@@ -83,12 +459,65 @@
      "2": "01",
      "3": "01"
     },
+    "per_unit": {
+     "1": "the alloc-id the OLT assigns"
+    },
     "unassigned_alloc_id": "ffff",
     "evidence": "model",
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class (attribute 1, the Alloc-ID, not taken)",
-    "src": "a recording of a line"
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 263,
+    "ids": [
+     32769
+    ],
+    "values": {
+     "2": "0008",
+     "3": "0030",
+     "4": "00",
+     "5": "00",
+     "6": "05",
+     "7": "09",
+     "8": "00",
+     "9": "00",
+     "11": "ff",
+     "12": "ff",
+     "15": "81",
+     "16": "81"
+    },
+    "evidence": "model",
+    "get_values": {
+     "10": "0000",
+     "13": "88b8",
+     "14": "0000"
+    },
+    "get_values_by_id": {
+     "32769": {
+      "1": "00"
+     }
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 264,
+    "ids": [
+     257
+    ],
+    "values": {
+     "1": "0000",
+     "2": "00",
+     "3": "00",
+     "4": "0000",
+     "5": "0000"
+    },
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 277,
@@ -101,6 +530,14 @@
      262,
      263,
      264,
+     60417,
+     60418,
+     60419,
+     60420,
+     60421,
+     60422,
+     60423,
+     60424,
      32768,
      32769,
      32770,
@@ -164,15 +601,7 @@
      32828,
      32829,
      32830,
-     32831,
-     60417,
-     60418,
-     60419,
-     60420,
-     60421,
-     60422,
-     60423,
-     60424
+     32831
     ],
     "values": {
      "1": "00",
@@ -214,6 +643,30 @@
       "6": "01010001"
      },
      "264": {
+      "6": "01010000"
+     },
+     "60417": {
+      "6": "01010007"
+     },
+     "60418": {
+      "6": "01010006"
+     },
+     "60419": {
+      "6": "01010005"
+     },
+     "60420": {
+      "6": "01010004"
+     },
+     "60421": {
+      "6": "01010003"
+     },
+     "60422": {
+      "6": "01010002"
+     },
+     "60423": {
+      "6": "01010001"
+     },
+     "60424": {
       "6": "01010000"
      },
      "32768": {
@@ -407,37 +860,12 @@
      },
      "32831": {
       "6": "80070000"
-     },
-     "60417": {
-      "6": "01010007"
-     },
-     "60418": {
-      "6": "01010006"
-     },
-     "60419": {
-      "6": "01010005"
-     },
-     "60420": {
-      "6": "01010004"
-     },
-     "60421": {
-      "6": "01010003"
-     },
-     "60422": {
-      "6": "01010002"
-     },
-     "60423": {
-      "6": "01010001"
-     },
-     "60424": {
-      "6": "01010000"
      }
     },
     "evidence": "model",
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
-    "src": "the model's own firmware"
+    "rule": "the model's own firmware"
    },
    {
     "class": 278,
@@ -517,39 +945,234 @@
     "evidence": "model",
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
-    "src": "the model's own firmware"
+    "rule": "the model's own firmware"
    },
    {
-    "class": 11,
+    "class": 287,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 329,
     "ids": [
      257
     ],
     "values": {
      "1": "00",
-     "3": "00",
-     "4": "00",
-     "5": "00",
-     "8": "05ee",
-     "9": "00",
-     "10": "0000",
-     "11": "02",
-     "12": "00",
-     "13": "00",
-     "14": "00",
-     "15": "00"
+     "2": "00",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "ffff",
+     "5": "ffff"
     },
     "evidence": "model",
     "routine": "the model's own firmware",
     "address": "the model's own firmware",
-    "rule": "a recording of a line",
-    "src": "a recording of a line"
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 336,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "04",
+     "3": "07d0",
+     "4": "07d0"
+    },
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 347,
+    "ids": [
+     2
+    ],
+    "per_unit": {
+     "2": "the unit's own MAC address"
+    },
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 350,
+    "ids": [
+     0
+    ],
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 367,
+    "ids": [
+     0
+    ],
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 373,
+    "ids": [
+     0
+    ],
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65296,
+    "ids": [
+     0
+    ],
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65297,
+    "ids": [
+     257
+    ],
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 46,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45,
+      "except_ids": [
+       0
+      ]
+     }
+    ],
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 48,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47,
+      "except_ids": [
+       0
+      ]
+     }
+    ],
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 49,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47,
+      "except_ids": [
+       0
+      ]
+     }
+    ],
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 50,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47,
+      "except_ids": [
+       0
+      ]
+     }
+    ],
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 79,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47,
+      "except_ids": [
+       0
+      ]
+     }
+    ],
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 348,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47,
+      "except_ids": [
+       0
+      ]
+     }
+    ],
+    "evidence": "model",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   }
+  ],
+  "not_created": [
+   {
+    "class": 162,
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
+   },
+   {
+    "class": 297,
+    "when": "the model's own firmware"
+   },
+   {
+    "class": 332,
+    "when": "the model's own firmware"
+   },
+   {
+    "class": 340,
+    "when": "the model's own firmware"
    }
   ],
   "upload": [
    {
-    "src": "the model's own firmware",
     "evidence": "model",
+    "src": "the model's own firmware, and a recording of a line",
     "records": [
      {
       "class": 2,
@@ -844,10 +1467,7 @@
      {
       "class": 263,
       "id": 32769,
-      "mask": "ffff",
-      "upload_values": {
-       "1": "00"
-      }
+      "mask": "ffff"
      },
      {
       "class": 264,
@@ -1839,20 +2459,15 @@
       "id": 257,
       "mask": "fe00"
      }
-    ]
-   }
-  ],
-  "configuration": {
-   "line": {
-    "v": "the OEM ONT on its operator's PTIN OLT, its first complete MIB upload after a MIB reset",
-    "kind": "operator",
+    ],
     "src": "a recording of a line"
    }
-  },
-  "builds": [
-   "3GN9030300r32"
   ],
-  "evidence": "model"
+  "src": "DATA: a recording of a line"
+ },
+ "tables": {
+  "document": "ptin_fgw6_3GN9030300r32",
+  "src": "DATA: the model's own firmware, and a recording of a line"
  },
  "dying_gasp": true,
  "dying_gasp_src": "DATA: the model's own firmware",
@@ -1861,15 +2476,10 @@
   "behaviours": [
    "ext_vlan_tpid_8100",
    "cp_vendor_from_mib",
-   "cp_type_any",
-   "dyn_pwr_later"
+   "cp_type_any"
   ]
  },
  "policy_src": "DATA: the model's own firmware",
- "sink_classes": [
-  329
- ],
- "sink_classes_src": "the model's own firmware",
  "me_types": [
   2,
   5,
@@ -1976,517 +2586,26 @@
  "classes": [
   {
    "class": 82,
-   "name": "PPTP video UNI",
-   "src": "G.988 9.13.1; the FGW6 class table (Pptp Video UNI, attributes 1-5, 2 read-only) and its upload 0x0301",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "Administrative state",
-     "size": 1,
-     "access": "RW"
-    },
+   "get_values": [
     {
      "n": 2,
-     "name": "Operational state",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 3,
-     "name": "ARC",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 4,
-     "name": "ARC interval",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 5,
-     "name": "Power control",
-     "size": 1,
-     "access": "RW"
+     "hex": "00",
+     "src": "INFERENCE: the video port's state is read from the file the video ANI's is, whose every recorded Get answered 0; its upload says 1"
     }
    ]
   },
   {
    "class": 90,
-   "name": "PPTP video ANI",
-   "src": "the model's own firmware",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "Administrative state",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 2,
-     "name": "Operational state",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 3,
-     "name": "ARC",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 4,
-     "name": "ARC interval",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 5,
-     "name": "Frequency range low",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 6,
-     "name": "Frequency range high",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 7,
-     "name": "Signal capability",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 8,
-     "name": "Optical signal level",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 9,
-     "name": "Pilot signal level",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 10,
-     "name": "Signal level min",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 11,
-     "name": "Signal level max",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 12,
-     "name": "Pilot frequency",
-     "size": 4,
-     "access": "RW"
-    },
-    {
-     "n": 13,
-     "name": "AGC mode",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 14,
-     "name": "AGC setting",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 15,
-     "name": "Video lower optical threshold",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 16,
-     "name": "Video upper optical threshold",
-     "size": 1,
-     "access": "RW"
-    }
-   ],
    "get_values": [
     {
      "n": 2,
      "hex": "00",
-     "src": "DATA: the model's own firmware"
+     "src": "DATA: a recording of a line: every Get answered 0 — the state of the video signal at the time; its upload says 1"
     },
     {
      "n": 8,
      "hex": "19",
-     "src": "DATA: the model's own firmware"
-    }
-   ]
-  },
-  {
-   "class": 330,
-   "name": "Generic status portal",
-   "creatable": true,
-   "src": "the model's own firmware",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "Status document table",
-     "size": 1,
-     "access": "R",
-     "table": true
-    },
-    {
-     "n": 2,
-     "name": "Configuration document table",
-     "size": 1,
-     "access": "R",
-     "table": true
-    },
-    {
-     "n": 3,
-     "name": "AVC report rate",
-     "size": 1,
-     "access": "RWS"
-    }
-   ]
-  },
-  {
-   "class": 350,
-   "name": "Huawei 350 (the FGW6's layout)",
-   "src": "the FGW6 class table (Huawei 350, 12 attributes) and MDM huawei350ParamArray (sizes, defaults = its upload's values)",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "attribute 1",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 2,
-     "name": "attribute 2",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 3,
-     "name": "attribute 3",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 4,
-     "name": "TLS",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 5,
-     "name": "MAC count",
-     "size": 4,
-     "access": "RW"
-    },
-    {
-     "n": 6,
-     "name": "attribute 6",
-     "size": 2,
-     "access": "RW"
-    },
-    {
-     "n": 7,
-     "name": "attribute 7",
-     "size": 2,
-     "access": "RW"
-    },
-    {
-     "n": 8,
-     "name": "attribute 8",
-     "size": 2,
-     "access": "RW"
-    },
-    {
-     "n": 9,
-     "name": "attribute 9",
-     "size": 2,
-     "access": "RW"
-    },
-    {
-     "n": 10,
-     "name": "Optical level",
-     "size": 2,
-     "access": "RW"
-    },
-    {
-     "n": 11,
-     "name": "Laser bias",
-     "size": 2,
-     "access": "RW"
-    },
-    {
-     "n": 12,
-     "name": "Temperature",
-     "size": 1,
-     "access": "RW"
-    }
-   ]
-  },
-  {
-   "class": 367,
-   "name": "Huawei 367 (the FGW6's layout)",
-   "src": "the FGW6's upload (mask 0xffff) and MDM huawei367ParamArray (sizes)",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "attribute 1",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 2,
-     "name": "VLAN extended",
-     "size": 2,
-     "access": "RW"
-    },
-    {
-     "n": 3,
-     "name": "attribute 3",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 4,
-     "name": "attribute 4",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 5,
-     "name": "attribute 5",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 6,
-     "name": "attribute 6",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 7,
-     "name": "attribute 7",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 8,
-     "name": "attribute 8",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 9,
-     "name": "attribute 9",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 10,
-     "name": "attribute 10",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 11,
-     "name": "attribute 11",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 12,
-     "name": "attribute 12",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 13,
-     "name": "attribute 13",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 14,
-     "name": "attribute 14",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 15,
-     "name": "attribute 15",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 16,
-     "name": "attribute 16",
-     "size": 1,
-     "access": "RW"
-    }
-   ]
-  },
-  {
-   "class": 373,
-   "name": "Huawei 373 (the FGW6's layout)",
-   "src": "the model's own firmware",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "attribute 1",
-     "size": 2,
-     "access": "RW"
-    },
-    {
-     "n": 2,
-     "name": "attribute 2",
-     "size": 2,
-     "access": "RW"
-    }
-   ]
-  },
-  {
-   "class": 65296,
-   "name": "ALU ONT generic V2 (the FGW6's layout)",
-   "src": "the model's own firmware",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "IGMP snoop enable",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 2,
-     "name": "Force data storage command",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 3,
-     "name": "Time of last storage operation",
-     "size": 4,
-     "access": "R"
-    },
-    {
-     "n": 4,
-     "name": "Craft enable",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 5,
-     "name": "Ethernet port-to-port traffic enable",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 6,
-     "name": "Static multicast VLAN translation",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 7,
-     "name": "ALU proprietary ME capabilities",
-     "size": 4,
-     "access": "R"
-    },
-    {
-     "n": 8,
-     "name": "Flexible PQ assignment capability",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 9,
-     "name": "SLID capability",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 10,
-     "name": "YP serial number",
-     "size": 24,
-     "access": "R"
-    }
-   ]
-  },
-  {
-   "class": 65297,
-   "name": "ALU UNI supplemental V2 (the FGW6's layout)",
-   "src": "the model's own firmware",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "Downstream tag handling mode",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 2,
-     "name": "IGMP access control mode",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 3,
-     "name": "Multicast VID",
-     "size": 2,
-     "access": "RW"
-    },
-    {
-     "n": 4,
-     "name": "Multicast P-bit",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 5,
-     "name": "IGMP channel bridge port number",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 6,
-     "name": "Upstream default priority",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 7,
-     "name": "IPTV already configured",
-     "size": 1,
-     "access": "RW"
-    }
-   ]
-  },
-  {
-   "class": 257,
-   "name": "ONU2-G",
-   "src": "DATA: the model's own firmware",
-   "not_uploaded": [
-    14
-   ]
-  },
-  {
-   "class": 278,
-   "name": "Traffic scheduler",
-   "src": "DATA: the model's own firmware",
-   "access": [
-    {
-     "n": 3,
-     "access": "RW"
+     "src": "DATA: a recording of a line: the level its first Get answered; its upload says 0x12"
     }
    ]
   }

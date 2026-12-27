@@ -597,6 +597,18 @@ gpon.onu.$opt="*|"gpon.onu.$opt="*) omng_say config_onu "The setting gpon.onu.$o
 	done
 	return 0
 }
+old_profiles() {
+	local f why
+	for f in /etc/omci-ng/models/x_*.json; do
+		grep -q -e '"mib_text"' -e 'beside_text' "$f" 2>/dev/null || continue
+		if why=$(omng profile import "$f" --install-only --replace 2>&1 >/dev/null); then
+			omng_say config_onu "The ONT profile ${f##*/} was made for an older model: it stands on this firmware's model of that name now."
+		else
+			failed "take over the ONT profile ${f##*/}, made for an older model: ${why#profile: }"
+		fi
+	done
+}
+
 if [ "${1:-}" = --report-retired ]; then
 	report_retired
 	exit 0
@@ -612,15 +624,22 @@ leftovers
 uni_default
 identity_reset
 mac_home
-case "$CHANGED" in *" gpon "*) uci -q commit gpon || { ONCE_NEW=""; IDENTITY_FILES=""; } ;; esac
-case "$CHANGED" in *" sfp_eeprom "*) uci -q commit sfp_eeprom ;; esac
-case "$CHANGED" in *" sfp_pins "*) uci -q commit sfp_pins ;; esac
-case "$CHANGED" in *" nmea "*) uci -q commit nmea ;; esac
-case "$CHANGED" in *" synce "*) uci -q commit synce ;; esac
-case "$CHANGED" in *" pon_watch "*) uci -q commit pon_watch ;; esac
+host_link
+old_profiles
+case "$CHANGED" in *" gpon "*) uci -q commit gpon || { ONCE_NEW=""; IDENTITY_FILES=""; failed "save /etc/config/gpon"; } ;; esac
+case "$CHANGED" in *" sfp_eeprom "*) uci -q commit sfp_eeprom || failed "save /etc/config/sfp_eeprom" ;; esac
+case "$CHANGED" in *" sfp_pins "*) uci -q commit sfp_pins || failed "save /etc/config/sfp_pins" ;; esac
+case "$CHANGED" in *" nmea "*) uci -q commit nmea || failed "save /etc/config/nmea" ;; esac
+case "$CHANGED" in *" synce "*) uci -q commit synce || failed "save /etc/config/synce" ;; esac
+case "$CHANGED" in *" pon_watch "*) uci -q commit pon_watch || failed "save /etc/config/pon_watch" ;; esac
 identity_files
 for w in $ONCE_NEW; do
 	[ -d /etc/omci-ng ] || mkdir -p /etc/omci-ng || break
 	echo "$w" >> "$ONCE_FILE"
 done
+if [ "${FAILED:-0}" -gt 0 ]; then
+	s=s
+	[ "$FAILED" = 1 ] && s=
+	omng_say config_onu "The settings migration finished with $FAILED failed step$s, each named above; every other step was made."
+fi
 exit 0

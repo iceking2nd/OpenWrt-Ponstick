@@ -349,8 +349,27 @@ static const struct me_attr pq_attrs[] = {
  * pq_set runs dp_set. */
 static u16 pq_upd_mask = 0xFFFFu;
 
+/* THE DOWNLOAD QUEUES OF A PORT AT 1 GBIT/S. The fibre brings up to 2.5 Gbit/s, so the queue to the router fills there, and the
+ * template's length drops packets too early. Twice the length then, OMCID_PQ_LONG at most. A queue whose thresholds the OLT set
+ * (attribute 13) keeps them, and a Get and the MIB upload always answer the attribute's own size */
+static u8  g_port_1g;        /* bit n: LAN port n's link last came up at 1 Gbit/s (the driver's state: no MIB build resets it) */
+static u32 g_pq_olt[8];      /* bit n: the thresholds of downstream queue n are the OLT's */
+
+/* does the queue get the longer length with the ports in `ports` at 1 Gbit/s */
+static bool pq_longer_at(struct omci_ctx *ctx, const struct me *me, u8 ports)
+{
+	u32 q = me->instance & 0xffu;
+	u8 lport = 0, port = 0;
+	return ports && !(me->instance & 0x8000u) && !(g_pq_olt[q >> 5] >> (q & 31u) & 1u) &&
+	       omci_api_uni2lan(ctx, get_be16(me->data + 9), &lport) == 0 && omci_api_lport2port(ctx, lport, &port) == 0 &&
+	       (ports >> (port & 7u) & 1u);
+}
+
+static bool pq_longer(struct omci_ctx *ctx, const struct me *me) { return pq_longer_at(ctx, me, g_port_1g); }
+
 static void pq_params(const u8 *d, struct omci_pq_params *p)
 {
+	p->longer = false;
 	p->discard_block_cnt_reset_interval = get_be16(d + 5);
 	p->discard_block_thr = get_be16(d + 7);
 	p->weight = d[15];
@@ -410,12 +429,14 @@ static enum omci_result pq_update(struct omci_ctx *ctx, struct mib *mib, struct 
 	int rc;
 	if (!(me->flags & OMCI_ME_F_INITIALIZED)) {
 		pq_params(d, &p);
+		p.longer = pq_longer(ctx, me);
 		rc = omci_api_priority_queue_create(ctx, me->instance, q32(d, 9), get_be16(d + 13), &p);
 		me->flags |= OMCI_ME_F_INITIALIZED;
 	} else {
 		if (get_be16(d + 13) == 0)
 			d[15] = 0;
 		pq_params(d, &p);
+		p.longer = pq_longer(ctx, me);
 		rc = omci_api_priority_queue_update(ctx, me->instance, &p);
 	}
 	if (omcid_omcc_isset(ctx, 1020u) && (pq_upd_mask & 0x0001u))
@@ -423,12 +444,42 @@ static enum omci_result pq_update(struct omci_ctx *ctx, struct mib *mib, struct 
 	return rc ? OMCI_MR_PROC_ERR : OMCI_MR_OK;
 }
 
+/* the thresholds of a queue that is there, written again as its attributes and its length now say */
+static void pq_again(struct omci_ctx *ctx, const struct me *me)
+{
+	struct omci_pq_params p;
+	pq_params(me->data, &p);
+	p.longer = pq_longer(ctx, me);
+	(void)omci_api_priority_queue_update(ctx, me->instance, &p);
+}
+
+void omcid_qos_port_speed(struct omci_ctx *ctx, u8 port, u32 speed)
+{
+	u8 bit = (u8)(1u << (port & 7u)), was = g_port_1g;
+	if (port > 7u)
+		return;
+	g_port_1g = speed == 4u ? (u8)(was | bit) : (u8)(was & ~bit);
+	if (g_port_1g == was || !ctx->mib)
+		return;
+	for (struct me *m = mib_me_next(ctx->mib, 277, NULL); m; m = mib_me_next(ctx->mib, 277, m))
+		if ((m->flags & OMCI_ME_F_INITIALIZED) && pq_longer_at(ctx, m, was) != pq_longer(ctx, m))
+			pq_again(ctx, m);
+}
+
 static enum omci_result pq_set(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 			       const struct omci_msg *req, struct omci_rsp *rsp)
 {
 	enum omci_result r;
+	bool l = pq_longer(ctx, me);
+	u32 q = me->instance & 0xffu, was = g_pq_olt[q >> 5];
 	pq_upd_mask = req->content_len >= 2 ? (u16)((u32)req->content[0] << 8 | req->content[1]) : 0u;
+	if ((pq_upd_mask & 0x0008u) && !(me->instance & 0x8000u))
+		g_pq_olt[q >> 5] |= 1u << (q & 31u);
 	r = dp_set(ctx, mib, me, req, rsp);
+	if (r != OMCI_MR_OK && r != OMCI_MR_ATTR_FAILED)
+		g_pq_olt[q >> 5] = was;
+	else if (l && !pq_longer(ctx, me))
+		pq_again(ctx, me);   /* (the OLT's thresholds may be the ones stored: no update ran) */
 	pq_upd_mask = 0xFFFFu;
 	return r;
 }
@@ -445,6 +496,8 @@ static enum omci_result pq_get(struct omci_ctx *ctx, struct mib *mib, struct me 
 			       const struct omci_msg *req, struct omci_rsp *rsp)
 {
 	struct me tmp;
+	struct omci_pq_params own;
+	bool longer = pq_longer(ctx, me);
 	u16 mask, failed = 0;
 	u32 used = 0, max;
 	if (req->content_len < 2)
@@ -452,7 +505,8 @@ static enum omci_result pq_get(struct omci_ctx *ctx, struct mib *mib, struct me 
 	mask = (u16)((u32)req->content[0] << 8 | req->content[1]);
 	max = req->extended ? 1959u : OMCI_BASELINE_GET_VALUES_MAX;
 	tmp = *me;
-	for (u8 a = 1; a <= 16; a++) {          /* one whole-ME read per requested attribute that fits (0x429b2a-0x429b8e) */
+	pq_params(me->data, &own);
+	for (u8 a = 1; a <= 16; a++) {          /* one whole-ME read per requested attribute that fits */
 		const struct me_attr *at = NULL;
 		bool bad = false;
 		if (!(mask & (0x8000u >> (a - 1))))
@@ -465,7 +519,7 @@ static enum omci_result pq_get(struct omci_ctx *ctx, struct mib *mib, struct me 
 		for (u8 n = 2; n <= 3; n++) {   /*@ me_data_read: every getter, in attribute order; the first error ends
 						 * the pass (the walker 0x40a9d4 returns it @0x40aab8-0x40aad0) */
 			u16 v = 0;
-			if (omci_api_priority_queue_alloc_size_get(ctx, me->instance, &v) != 0) {
+			if (omci_api_priority_queue_alloc_size_get(ctx, me->instance, longer ? &own : NULL, &v) != 0) {
 				bad = true;
 				break;
 			}
@@ -485,10 +539,13 @@ static enum omci_result pq_get(struct omci_ctx *ctx, struct mib *mib, struct me 
  * startup stream's 144 FIO_GPE_EQUEUE_CFG_GET rows 412-555 = 72 priority queues x 2) */
 static int pq_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
 {
+	struct omci_pq_params own;
+	bool longer = pq_longer(ctx, me);
 	(void)mib;
+	pq_params(me->data, &own);
 	for (u8 n = 2; n <= 3; n++) {
 		u16 v = 0;
-		if (omci_api_priority_queue_alloc_size_get(ctx, me->instance, &v) != 0)
+		if (omci_api_priority_queue_alloc_size_get(ctx, me->instance, longer ? &own : NULL, &v) != 0)
 			continue;
 		data[n == 2 ? 1 : 3] = (u8)(v >> 8);
 		data[n == 2 ? 2 : 4] = (u8)v;
@@ -572,6 +629,7 @@ static void qos_reset(struct omci_ctx *ctx)
 	(void)ctx;
 	memset(&g_tdu, 0, sizeof g_tdu);
 	g_tdu_set = false;
+	memset(g_pq_olt, 0, sizeof g_pq_olt);   /* (the queues went with it) */
 }
 
 /* registered, not auto-instantiated; its state lives in ctx->api.qos (emptied by the base group's MIB-Reset hook) and the unit's

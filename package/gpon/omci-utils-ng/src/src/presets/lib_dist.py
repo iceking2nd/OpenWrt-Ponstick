@@ -30,20 +30,17 @@ omcid; the loader's own rule, omcid_library.c is_text_key):
                                         derived ME 7 presents), each a value, PER UNIT or NOT KNOWN; every coordinate of
                                         ident_cells.CORE is stated; the section's own `src`
                          service_point  THE UNI the OLT provisions services on: {"class": 11 | 329, src} or {"not_known":
-                                        what would settle it} — ONE fact for every model (it compiles to `router_point` for
-                                        a model with its own MIB text, to `uni_type` for one on the module's)
+                                        what would settle it} — ONE fact for every model (it compiles to `uni_type`)
                          mib            {"not_decoded": WORDS, src} ALONE: the module presents its own; or ONE SHAPE,
                                         mib_rows.py's beside this file (its check() the ONE checker,
-                                        mib_form()): "file" (a MIB text of persona/, the template loader's line syntax; its
-                                        `[common]` / `[mode A B]` sections name the model's modes) and / or ROWS (`classes`
+                                        mib_form()): ROWS (`classes`
                                         [ROW…], not_created, not_decoded [class…], values_not_decoded) — the instances the OEM
                                         creates —, configuration + builds (what the model IS: together, required with rows),
-                                        evidence (with rows only), "modes": {mode: {"not_known": what would settle it}} (a mode
+                                        evidence, "modes": {mode: {"not_known": what would settle it}} (a mode
                                         whose MIB the decode did not read: what names no mode loads in it as it is — compiled
-                                        to the device's `mib_not_known`, with a text or rows alone), src. A model HAS ROWS
+                                        to the device's `mib_not_known`), src. A model HAS ROWS
                                         (has_rows: classes, not_created or a not_decoded list) and only then are they compiled:
-                                        rows_compile()'s joins (THE COMPILED ROWS, below); a text alone compiles as a text,
-                                        whatever else it states
+                                        rows_compile()'s joins (THE COMPILED ROWS, below)
                          modes          [{name, when, src}, ..., {name, src}] — what the stock ONT does
                                         per OLT maker: the first whose `when` holds on the OLT the module KEPT, the last
                                         unconditional (gen_oem_classes.check_modes); a model whose table document states two
@@ -58,7 +55,7 @@ omcid; the loader's own rule, omcid_library.c is_text_key):
                                         firmware's front end, checked by that tool), src}: its class set and class layouts
                                         (gen_oem_classes.py)
                        and the model facts not yet a section, under their library names: unsupported (refuse | success |
-                       default), dying_gasp, policy (the model's OWN slots and behaviours: the vocabulary of common/profile_fields.h PROFILE_POLICY), ident_pad, cp_hw_ver_sync, iop_mask, sink_classes, me_types, test_readings, classes,
+                       default), dying_gasp, policy (the model's OWN slots and behaviours: the vocabulary of common/profile_fields.h PROFILE_POLICY), ident_pad, cp_hw_ver_sync, iop_mask, me_types, test_readings, classes,
                        known_classes, success_classes, absent_classes, refusals, fixed_answers, ext_lengths, module_mib,
                        veip_layout, pon_slot, ip_hosts
   devices.d/NAME.json  one DEVICE ENTRY each: who the model is to the owner and the OLT — name (the file's), label, oem,
@@ -76,8 +73,8 @@ omcid; the loader's own rule, omcid_library.c is_text_key):
                        provisional, no match, chosen only by name): name, label, evidence, engine, identity (cells: the values
                        its public source gives), service_point, operators — written only by its generator
   oem_tables/*.json    the table documents the models name (written by the per-OEM front ends); every document named, by the
-                       models of ONE build (a table document is one per build — two models of it state a shared mib.builds)
-  persona/*.ini        the MIB texts the models name; every file named by one model, every name a file
+                       models of ONE build (a table document is one per build — two models of it state a shared mib.builds — or of the
+                       builds the document itself names in `builds`, which its front end read equal)
 
 THE OUTPUT (library format 4, omcid_library.h): the INDEX {"format": 4, "devices": [ENTRIES: devices.d by file name,
 then labels.json's — each names its "model"], "models": [each device's MODEL: its id, its `family` (absent: it names none —
@@ -103,16 +100,10 @@ an id the module does not hold presents, omcid_present.c; the values equal at ev
 id_values per id only the others, mib_rows.id_values_compiled)}],
 "not_created": [class…], "not_decoded": [class…], "ids_alone": [class…], "value_unknown": N (the bytes of its shown
 instances no row value or class default gives — the zeros the daemon counts, shown_value_unknown; absent = none),
-"values_not_decoded": WORDS, "beside_text": true}[,
+"values_not_decoded": WORDS}[,
 "upload": [{"modes": [name…], "evidence", "unknown": N, "records": HEX}…]]} — `upload` only where the model states mib.upload
 (upload_compile: THE UPLOAD PLAN, its records packed 8 bytes + body each, as hex).
-WHETHER THE ROWS ARE THE MODEL'S WHOLE STATEMENT: "beside_text": true where the model's `mib` states a `file` beside
-its rows — they are then NOT its whole statement of instances (its text states the rest where it is the shape in force, the
-template in force where it is not: a copy without the text says so too); absent = the rows are the whole statement. Beside a
-text a class is stated by ONE of the two — but a T-CONT / queue / scheduler row (ENGINE_VALUED) or a UNI / VEIP
-row (SHOWN_OVER_OWNED, compiled with no line there): it stands beside the text's own lines of its class, the text
-what the module RUNS, the row what the OLT is SHOWN (omcid_present.c THE BINDING RULE, THE SHOWN VALUES); an upload plan's record
-may then name an instance of the text. A class DECODED IN
+A class DECODED IN
 ITS IDS ALONE (ids_alone(): under values_not_decoded, a class one of whose rows leaves at one of its ids an
 attribute the class tables upload neither stated, defaulted nor per unit — values_left(), the one predicate; what the class
 IN FORCE uploads; under a table document whose lists are not whole, a not-read attribute omcid's class uploads too) is
@@ -128,31 +119,28 @@ not the attribute's bytes, or an attribute the class lacks; a line the loader ca
 size it cannot store, at or before the last attribute written; a layout differing by mode or release; a token over 254 bytes;
 a line over 1022); under values_not_decoded a `model` row leaving an attribute the class tables upload unsaid; WITHOUT it a row
 leaving a not-read attribute the class uploads (the model says its decode read the whole object, beside a list that is
-not whole); a class stated by
-the text and by a row; a row's instance of a cardholder (5.1, 5.2) or circuit pack (6.1) whose plug-in
+not whole); a row's instance of a cardholder (5.1, 5.2) or circuit pack (6.1) whose plug-in
 type — its value, else a default its class's table states — is outside the module's ONE list (mib_rows.PLUGIN_TYPES, equal to
 omcid_me_equip.c's) while the model's policy lacks cp_type_any, naming the word (plugin_type_ok; a class in its ids alone lays no
-image and is not checked); a `parent` row of a class the module's own code makes (mib_rows.MODULE_MADE) with a
+image and is not checked); a circuit pack row whose vendor id (6.5) is another than the model's own (cell 256.1) while the
+policy lacks cp_vendor_from_mib, naming the word (card_vendor_ok); a `parent` row of a class the module's own code makes (mib_rows.MODULE_MADE) with a
 value at an attribute the OLT can WRITE — its record in the table document says `write`, omcid's class where it has none
 (olt_writes; omcid_model, the one reader of the module's classes): the model's byte would reach the class's update at the OLT's
-next Set; and (mandatory_missing) beside a MIB text an instance the module's own code needs given by a row
-instead of a line of the text — rows can be set aside or held, a text cannot; and beside a MIB text a
-class decoded in its ids alone — under its own text the module's template is not loaded, so nothing would give its bytes;
+next Set;
 a row's value at another width than the module's class of a class THE MODULE KEEPS
-(mib_rows.keeps: its row is laid on the module's layout); a model without a text whose own class entry states `attrs` of a kept
+(mib_rows.keeps: its row is laid on the module's layout); a model whose own class entry states `attrs` of a kept
 class; a model's own entry with `attrs` beside a record of its class in its table document (the record states the class); a
 confirmed row of a class whose only layout is a provisional entry of the model's own (rows_above_entry: the entry held, the row
-in force); a MIB text's cardholder / circuit pack line of a plug-in type outside the module's list without cp_type_any
-(text_plugin_ok) — and, in gen_oem_classes, an empty attribute list on a kept class and a PM class against the loader's rule.
+in force) — and, in gen_oem_classes, an empty attribute list on a kept class and a PM class against the loader's rule.
 
 THE ID GRAMMAR: a model's id, the model a device names and a table document's id are 1-40 of A-Z a-z
 0-9 _ (ID_RE, id_ok) — the loader's, which refuses the WHOLE library otherwise; the library's tests prove the two equal at the boundary
 through the host loader. THE LOADER'S BOUNDS the compiler checks too, each READ from the loader (never typed here): every text of the index, of a table
 document or of a rows document that the loader copies into a FIXED buffer (LOADER_TEXTS: device label / oem / equipment id
-prefix / a line's operator and image / operators / an advice's text, a model's MIB file name and modes not known, a class's and
+prefix / a line's operator and image / operators / an advice's text, a model's modes not known, a class's and
 an attribute's name, a family's label / maker / software, a table's label; a rows document's texts and words) at most
 loader_text_max() bytes — the call's maxlen under vstr()'s buffer, a fixed buffer's size minus 1, or omcid_library.h's define
-(a label, a name, a model's `mib`: the bounds the loader's reasons are sized from) —, each document and each MIB text within
+(a label, a name: the bounds the loader's reasons are sized from) —, each document within
 its read buffer (LOADER_DOCS), and a cell's words at most cell_words_max() bytes. A longer text fails the WHOLE library on the
 unit (loader_texts_check, run by every merge()). THE TEXT RULE beside each of those bounds: every such text — and a match's vendor
 id, a line's OLT vendor, a family's maker codes, a cell's words — is TEXT: well-formed UTF-8 with no control character (text_offence;
@@ -163,10 +151,8 @@ THE JOINS the compiler checks (Refused, rc 1): one name per entry across devices
 (the owner's local profiles' prefix); a device names a model document, every model is named by a device, a model's
 id is its file's name; one device names a model (its statements take that entry's evidence); a model's and a label device's
 engine is an engine; a fact a model `takes` is one its engine holds and the model does not state itself; a policy speaks the
-vocabulary; one row key, one evidence per layer; every CORE cell of a model is stated; a model's MIB text holds the FILLER in the
-identity's fields of its 256 / 257 lines (ident_cells.check_filler: the cells are the one carrier, the cell loop lays them over
-the MIB) and has a line of its service point's class; a label device is never the box a device already is (vendor
-id + equipment id); every MIB text and table document named is a file and every file is named; a key outside an entry's own
+vocabulary; one row key, one evidence per layer; every CORE cell of a model is stated; a label device is never the box a device already is (vendor
+id + equipment id); every table document named is a file and every file is named; a key outside an entry's own
 list (nothing the OLT reads in a device entry: one home per fact); a family lists a serial maker code only while every device
 whose `match` names that vendor id is a model of that family (maker_codes_ok: a maker code names one family — a
 model naming none takes the serial's on the unit).
@@ -179,8 +165,8 @@ model naming none takes the serial's on the unit).
                                            other document, neither directory missing
     lib_dist.py --view NAME                one device as the library holds it (the compiled entry, provenance kept), JSON
     lib_dist.py --source DIR …             --out / --check / --view on another source tree
-lift(entry, model, why, mib_text=TEXT) is importable too: one device in library form (a contributor's exported profile) as a device
-entry + a model document of the source + its MIB text with the FILLER in the identity's fields — lower_device's inverse, a
+lift(entry, model, why) is importable too: one device in library form (a contributor's exported profile) as a device
+entry + a model document of the source — lower_device's inverse, a
 family's facts lifted as takes, the facts it leaves as its `leaves`; a model with rows refused.
 rc 0 ok · 1 a check found a difference / a refusal · 2 usage or unreadable input
 merge() is importable: a host tool that reads the provenance calls it instead of reading one file.
@@ -194,7 +180,7 @@ own (omcid_profile.h (A)-(C): held while provisional, in force under the model's
 THE ROWS: omcid's loader reads them for the persona in force alone and builds the MIB from the rows in force (the
 companions a `parent` row makes beside each parent, and the row's bytes laid on the module's own class — omcid_persona.c; the
 class's initial image); no shipped model has rows. WHAT A MODEL GIVES
-(template_of, table_templates): its text's every class, or its rows' and not_created classes but those THE MODULE
+(template_of, table_templates): its rows' and not_created classes but those THE MODULE
 KEEPS (mib_rows.keeps — engine-owned, module-made, a handler group's: never given a layout by a model) and those
 decoded in their ids alone (the module gives their bytes, so no entry of theirs is compiled); a table
 document carries, for the classes the models naming it give, the OEM's class of another layout (`replaces`) and, for the
@@ -217,7 +203,6 @@ import json
 import os
 import re
 import sys
-import threading
 import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -233,7 +218,7 @@ MODEL_FORMAT = "oem-model-1"
 
 # an entry's own keys (a `<key>_src` / src / note / about text beside any of them)
 DEVICE_KEYS = ("name", "label", "oem", "evidence", "evidence_from", "match", "model", "lines", "operators", "router_advice",
-               "provisional_in_force", "builds")
+               "provisional_in_force", "builds", "was")
 PIF_KEYS = ("by", "date", "src")
 PIF_DATE = re.compile(r"\d{4}-\d{2}-\d{2}\Z")
 
@@ -267,7 +252,7 @@ def provisional_held(d):
 
 
 MODEL_SECTIONS = ("engine", "identity", "service_point", "mib", "tables", "modes", "identify")
-MODEL_FACTS = ("unsupported", "dying_gasp", "policy", "ident_pad", "cp_hw_ver_sync", "iop_mask", "sink_classes", "me_types",
+MODEL_FACTS = ("unsupported", "dying_gasp", "policy", "ident_pad", "cp_hw_ver_sync", "iop_mask", "me_types",
                "test_readings", "classes", "known_classes", "success_classes", "absent_classes", "refusals", "fixed_answers",
                "ext_lengths", "module_mib", "veip_layout", "pon_slot", "ip_hosts")
 MODEL_KEYS = ("format", "id", "label") + MODEL_SECTIONS + MODEL_FACTS
@@ -286,12 +271,12 @@ ROW_KEYS = {"refusals": lambda r: (r.get("class"), tuple(sorted(r.get("actions")
             "classes": lambda r: (r.get("class"),)}
 # the order a compiled entry / model / family lists its members in (the loader's ENTRY_KEYS / MODEL_KEYS / FAM_KEYS; the texts
 # follow their member)
-ENTRY_ORDER = ("name", "label", "oem", "evidence", "evidence_from", "match", "model", "builds", "build_of", "build", "lines",
+ENTRY_ORDER = ("name", "was", "label", "oem", "evidence", "evidence_from", "match", "model", "builds", "build_of", "build", "lines",
                "operators", "router_advice", "provisional_in_force", "fidelity")
-MODEL_ORDER = ("id", "family", "leaves", "cells", "modes", "identify", "mib", "mib_values", "mib_not_known", "mib_rows", "module_mib",
+MODEL_ORDER = ("id", "family", "leaves", "cells", "modes", "identify", "mib_not_known", "mib_rows", "module_mib",
                "uni_type",
                "veip_layout", "pon_slot", "ip_hosts", "ident_pad", "cp_hw_ver_sync", "iop_mask",
-               "router_point", "unsupported", "dying_gasp", "sink_classes", "me_types", "test_readings", "policy", "oem_tables",
+               "unsupported", "dying_gasp", "me_types", "test_readings", "policy", "oem_tables",
                "classes", "known_classes", "success_classes", "absent_classes", "refusals", "fixed_answers", "ext_lengths")
 UNI_OF_CLASS = {11: "pptp", 329: "veip"}
 ROWS_DIR = "mib_rows"                 # the compiled rows of a model: <library dir>/mib_rows/<model id>.json
@@ -306,7 +291,7 @@ ID_WORDS = "1-40 of A-Z, a-z, 0-9, _"
 def id_ok(where, what, s):
     """s is an id the loader takes (ID_RE) — Refused otherwise, naming it"""
     if not isinstance(s, str) or not ID_RE.match(s):
-        raise Refused("%s: %s %r is not %s — the module's loader refuses it, and with it the WHOLE library" % (
+        raise Refused("%s: %s %r is not %s — the module's loader refuses it" % (
             where, what, s, ID_WORDS))
 
 
@@ -349,90 +334,10 @@ def _dir_json(pr, sub, what):
 BUILDS_KEYS = ("default", "variants")
 VARIANT_KEYS = ("build", "name", "label", "oem", "evidence", "evidence_from", "model", "lines")
 DELTA_DOC_KEYS = ("format", "id", "label", "base", "delta")
-DELTA_KEYS = ("tables", "identity", "builds", "evidence", "rows", "text_values")
+DELTA_KEYS = ("tables", "identity", "builds", "evidence", "rows", "row_values", "upload")
 VERSION_CELLS = ("7.0.1", "7.1.1")
 BUILD_MAX = 14                        # an ME 7 version: 14 bytes (omcid_library.c, a build's text)
-_TLS = threading.local()              # (the host tools compile in threads: each thread its own registry, never a shared one)
-
-
-def _deltas():
-    """THIS THREAD's registry of the last source(): a flattened model's id -> {"base", "values": [compiled text values]} — read by
-    the joins and lower_model in the same thread"""
-    if not hasattr(_TLS, "d"):
-        _TLS.d = {}
-    return _TLS.d
-
-
-def _text_tokens(line):
-    """the template loader's TOKENS of one text line (common/omng_mibtok.h: blank-separated, a token opening with ' or " runs to
-    the same quote, '#' ends the line) -> [token…] without the quotes"""
-    out, k, s = [], 0, line.split("#", 1)[0].rstrip("\r\n")
-    while k < len(s):
-        if s[k] == " ":
-            k += 1
-            continue
-        if s[k] in "'\"":
-            e = s.find(s[k], k + 1)
-            e = len(s) if e < 0 else e
-            out.append(s[k + 1:e])
-            k = e + 1
-        else:
-            e = s.find(" ", k)
-            e = len(s) if e < 0 else e
-            out.append(s[k:e])
-            k = e
-    return out
-
-
-def _text_line_tokens(text, cls, inst):
-    """the attribute tokens [token for attribute 1…] of the line (cls, inst) of a MIB text, or None (no such line; '?' / '*' a
-    flag token of its own, as the loader consumes it)"""
-    for ln in text.splitlines():
-        if ln.lstrip().startswith(("[", "#")):
-            continue
-        t = _text_tokens(ln)
-        if t and t[0][:1] in ("?", "*"):
-            t = t[1:]
-        try:
-            if len(t) >= 2 and int(t[0], 0) == cls and int(t[1], 0) == inst:
-                return t[2:]
-        except ValueError:
-            continue
-    return None
-
-
-def lay_values(text, values):
-    """THE LOADER'S LAYING of a build variant's compiled `mib_values` over its base's text, in Python (omcid_library.c
-    mib_value_lay: the token of attribute `attr` of the line class / id replaced by `written`, every other byte kept) — the host
-    """
-    lines = text.split("\n")
-    for v in values or []:
-        for k, ln in enumerate(lines):
-            body, spans, i = ln.split("#", 1)[0], [], 0
-            while i < len(body):
-                if body[i] == " ":
-                    i += 1
-                    continue
-                if body[i] in "'\"":
-                    e = body.find(body[i], i + 1)
-                    j = len(body) if e < 0 else e + 1
-                else:
-                    e = body.find(" ", i)
-                    j = len(body) if e < 0 else e
-                spans.append((i, j))
-                i = j
-            if spans and body[spans[0][0]] in "?*":
-                spans = spans[1:]
-            toks = [body[x:y] for x, y in spans]
-            try:
-                hit = len(toks) > 1 + v["attr"] and int(toks[0], 0) == v["class"] and int(toks[1], 0) == v["id"]
-            except ValueError:
-                hit = False
-            if hit:
-                x, y = spans[1 + v["attr"]]
-                lines[k] = ln[:x] + v["written"] + ln[y:]
-                break
-    return "\n".join(lines)
+BUILDS_MAX = 8                        # the builds of one device, version-only ones included (omcid_persona.h OMCID_BUILDS_MAX)
 
 
 def _expand_builds(devs, models):
@@ -454,7 +359,9 @@ def _expand_builds(devs, models):
             raise Refused("%s: default %r is not a build its model %s states (mib.builds) — (v)" % (
                 where, b.get("default"), d.get("model")))
         base = dict(d)
-        base["builds"] = [(b["default"], d["name"])]
+        # every build a model states names its shape: the default first, then the others of the base's own list (one device)
+        own = [b["default"]] + [x for x in base_m["mib"]["builds"] if x != b["default"]]
+        base["builds"] = [(x, d["name"]) for x in own]
         variants = []
         for v in b["variants"]:
             if not isinstance(v, dict):
@@ -476,7 +383,10 @@ def _expand_builds(devs, models):
             e = {k: v[k] for k in v if k != "build"}
             e["build_of"], e["build"] = d["name"], bv
             variants.append(e)
-            base["builds"].append((bv, v.get("name")))
+            base["builds"] += [(x, v.get("name")) for x in [bv] + [x for x in vm["delta"]["builds"] if x != bv]]
+        said = [x for x, _ in base["builds"]]
+        if len(set(said)) != len(said) or len(said) > BUILDS_MAX or any(not isinstance(x, str) or not 0 < len(x) <= BUILD_MAX for x in said):
+            raise Refused("%s: 2-%d builds of 1-%d characters, each once (%s) (v)" % (where, BUILDS_MAX, BUILD_MAX, ", ".join(map(str, said))))
         out.append(base)
         out.extend(variants)
     for d in out:
@@ -494,9 +404,8 @@ def _tables_core(doc):
 
 def _flatten(models, pr):
     """the source's models with every DELTA DOCUMENT flattened into a whole model (its base's statements, the delta laid over) —
-    refusals (i), (ii), (iv); _deltas() records each one's base and compiled text values"""
+    refusals (i), (ii), (iv)"""
     import gen_oem_classes
-    _deltas().clear()
     out = dict(models)
     for mid, m in sorted(models.items()):
         if "base" not in m and "delta" not in m:
@@ -562,73 +471,46 @@ def _flatten(models, pr):
             for u in mib.get("upload") or []:
                 if u.get("evidence") and u["evidence"] != ev:
                     u["evidence"] = ev
-        text = None
-        if mib.get("file"):
-            try:
-                text = open(os.path.join(pr, "persona", mib["file"]), encoding="utf-8").read()
-            except OSError as e:
-                raise Refused("%s: its base's text %s: %s" % (where, mib["file"], e))
         if d.get("rows"):
             if not isinstance(d["rows"], list):
                 raise Refused("%s: delta.rows is a list of rows" % where)
-            stated = {r.get("class") for r in mib.get("classes") or []} | (_text_classes(text) if text else set())
+            stated = {r.get("class") for r in mib.get("classes") or []}
             for r in d["rows"]:
                 if not isinstance(r, dict) or r.get("class") in stated:
-                    raise Refused("%s: delta.rows: class %r is stated by the base (its text or its rows) — a value of it is a "
-                                  "text value, a row of a class the base states none of (i)" % (
+                    raise Refused("%s: delta.rows: class %r is stated by the base (its rows) — a value of it is a "
+                                  "row value, a row of a class the base states none of (i)" % (
                                       where, (r or {}).get("class") if isinstance(r, dict) else r))
                 mib.setdefault("classes", []).append(copy.deepcopy(r))
                 changed.add("row %s" % r["class"])
-        values = []
-        if d.get("text_values"):
-            if not text:
-                raise Refused("%s: delta.text_values over a base without a MIB text" % where)
-            ctx = _rows_ctx(f, pr)
-            seen = set()
-            for tv in d["text_values"]:
-                w = "%s: delta.text_values %s.%s@%s" % (where, (tv or {}).get("class"), (tv or {}).get("attr"),
-                                                        (tv or {}).get("id"))
-                if not isinstance(tv, dict) or not all(isinstance(tv.get(k), int) for k in ("class", "id", "attr")) or \
-                        ("hex" in tv) == ("per_unit" in tv) or not 1 <= tv["attr"] <= 16:
-                    raise Refused("%s: {class, id, attr 1-16, hex | per_unit, src}" % w)
-                key = (tv["class"], tv["id"], tv["attr"])
-                if key in seen:
-                    raise Refused("%s: stated twice" % w)
-                seen.add(key)
-                toks = _text_line_tokens(text, tv["class"], tv["id"])
-                if toks is None:
-                    raise Refused("%s: the base's text has no line of that instance" % w)
-                size, kind = _attr_of(_class_info(tv["class"], ctx, w), tv["attr"], w)
-                if "per_unit" in tv:
-                    if not isinstance(tv["per_unit"], str) or not tv["per_unit"].strip():
-                        raise Refused("%s: per_unit is words" % w)
-                    if len(toks) >= tv["attr"]:
-                        raise Refused("%s: per_unit where the base's line states a value — the unit's own replaces no value "
-                                      "of the text (i)" % w)
-                    changed.add("per_unit %s.%s" % (tv["class"], tv["attr"]))
-                    continue
-                try:
-                    b = bytes.fromhex(tv["hex"])
-                except (TypeError, ValueError):
-                    raise Refused("%s: hex is the attribute's bytes as hex" % w)
-                if len(b) != size or kind not in ("num", "str"):
-                    raise Refused("%s: the attribute holds %d bytes (%s), the value %d" % (w, size, kind, len(b)))
-                if len(toks) >= tv["attr"]:
-                    old = toks[tv["attr"] - 1]
-                    try:
-                        ob = int(old, 0).to_bytes(size, "big") if kind == "num" else \
-                            _token_bytes(old)[:size].ljust(size, b"\0")
-                    except (ValueError, OverflowError):
-                        ob = None
-                    if ob == b:
-                        raise Refused("%s: the base's text states this very value — the build does not differ there (i)" % w)
-                tok = "0x" + b.hex() if kind == "num" else _str_token(b)[0]
-                values.append({"class": tv["class"], "id": tv["id"], "attr": tv["attr"], "written": tok})
-                changed.add("value %s.%s" % (tv["class"], tv["attr"]))
+        for rv in d.get("row_values") or []:
+            w = "%s: delta.row_values %s.%s@%s" % (where, (rv or {}).get("class"), (rv or {}).get("attr"), (rv or {}).get("id"))
+            if not isinstance(rv, dict) or not all(isinstance(rv.get(k), int) for k in ("class", "id", "attr")) or \
+                    ("hex" in rv) == ("per_unit" in rv) or not 1 <= rv["attr"] <= 16:
+                raise Refused("%s: {class, id, attr 1-16, hex | per_unit, src}" % w)
+            hit = [r for r in mib.get("classes") or [] if r.get("class") == rv["class"] and isinstance(r.get("ids"), list) and
+                   rv["id"] in r["ids"]]
+            if not hit:
+                raise Refused("%s: the base has no row of that instance" % w)
+            n, i = str(rv["attr"]), str(rv["id"])
+            for r in hit:
+                old = (r.get("values_by_id") or {}).get(i, {}).get(n, (r.get("values") or {}).get(n))
+                if "per_unit" in rv:
+                    if old is not None or n in (r.get("per_unit") or {}):
+                        raise Refused("%s: the base's row states the attribute (i)" % w)
+                    r.setdefault("per_unit", {})[n] = rv["per_unit"]
+                elif old == rv["hex"]:
+                    raise Refused("%s: the base's row states this very value — the build does not differ there (i)" % w)
+                else:
+                    r.setdefault("values_by_id", {}).setdefault(i, {})[n] = rv["hex"]
+            changed.add("value %s.%s" % (rv["class"], n))
+        if "upload" in d:
+            if d["upload"] == mib.get("upload"):
+                raise Refused("%s: delta.upload is the base's own (i)" % where)
+            mib["upload"] = copy.deepcopy(d["upload"])
+            changed.add("upload")
         if not changed - {"cell " + c for c in VERSION_CELLS}:
             raise Refused("%s: the delta changes nothing but the version cells (%s) — a version-only build is listed in its base "
                           "%s's mib.builds, never a model of its own (ii)" % (where, ", ".join(VERSION_CELLS), bid))
-        _deltas()[mid] = {"base": bid, "values": values}
         out[mid] = f
     return out
 
@@ -659,6 +541,7 @@ def source(pr=HERE, labels=True):
         _keys_ok("device %s" % name, d, DEVICE_KEYS)
         provisional_in_force_ok(d)
         devs.append(d)
+    was_ok(devs, [x.get("name") for x in lb["devices"]])
     for mid, m in _dir_json(pr, "models", "model"):
         if m.get("format") != MODEL_FORMAT or m.get("id") != mid:
             raise Refused("models/%s.json: an %s document whose id is the file's name" % (mid, MODEL_FORMAT))
@@ -723,32 +606,31 @@ def source(pr=HERE, labels=True):
         if k in boxes:
             raise Refused("label device %s is the box device %s already is (%s / %s): one entry per box" % (
                 d["name"], boxes[k], k[0], k[1]))
-    for sub, ext, member, key in (("persona", ".ini", "mib", "file"), ("oem_tables", ".json", "tables", "document")):
-        ddir = os.path.join(pr, sub)
-        have = sorted(f for f in os.listdir(ddir) if f.endswith(ext)) if os.path.isdir(ddir) else []
-        named = {}
-        for mid, m in sorted(models.items()):
-            f = (m.get(member) or {}).get(key)
-            if f is None:
-                continue
-            f = f if ext == ".ini" else f + ext
-            variant_text = ext == ".ini" and f in named and (_deltas().get(mid) or {}).get("base") == named[f]
-            if f in named and ext == ".ini" and not variant_text:
-                raise Refused("%s/%s is named by two models (%s, %s): one text per model" % (sub, f, named[f], mid))
-            if f in named and not variant_text and not same_build(models[named[f]], m):
-                raise Refused("%s/%s is named by a model of another build (%s, %s): one table document per build — a model "
-                              "of the same build states it in mib.builds" % (sub, f, named[f], mid))
-            named.setdefault(f, mid)
-        bad = ["model %s: %s/%s is not a file" % (named[f], sub, f) for f in sorted(named) if f not in have]
-        bad += ["%s/%s is named by no model" % (sub, f) for f in have if f not in named]
-        if bad:
-            raise Refused("; ".join(bad))
+    ddir = os.path.join(pr, "oem_tables")
+    have = sorted(f for f in os.listdir(ddir) if f.endswith(".json")) if os.path.isdir(ddir) else []
+    named = {}
+    for mid, m in sorted(models.items()):
+        f = (m.get("tables") or {}).get("document")
+        if f is None:
+            continue
+        f += ".json"
+        if f in named and not same_build(models[named[f]], m) and \
+                not one_document(os.path.join(ddir, f), models[named[f]], m):
+            raise Refused("oem_tables/%s is named by a model of another build (%s, %s): one table document per build — a model "
+                          "of the same build states it in mib.builds" % (f, named[f], mid))
+        named.setdefault(f, mid)
+    bad = ["model %s: oem_tables/%s is not a file" % (named[f], f) for f in sorted(named) if f not in have]
+    bad += ["oem_tables/%s is named by no model" % f for f in have if f not in named]
+    if bad:
+        raise Refused("; ".join(bad))
     return devs, models, lb["devices"], eg["engines"]
 
 
 def _box(identity):
-    """(vendor id, equipment id) when both cells are text values, else None"""
+    """(vendor id, equipment id) when both cells are text values, else None (an inferred equipment id names no box)"""
     identity = identity or {}
+    if "inferred" in (identity.get("257.1") or {}):
+        return None
     v = [(identity.get(c) or {}).get("text") for c in ("256.1", "257.1")]
     return tuple(v) if all(v) else None
 
@@ -873,13 +755,13 @@ def words_form(mib):
 def mib_form(what, m, names=None):
     """
     is known, "src"}` ALONE (the firmware creates its instances in code nobody decoded: the module presents its own, every
-    class open), or THE SHAPE mib_rows.check holds — a text alone included: `file` and / or rows, with configuration +
+    class open), or THE SHAPE mib_rows.check holds — rows, with configuration +
     builds, evidence, values_not_decoded and `modes` (a mode whose MIB the decode did not read) by its rules. names: the model's
     modes (_model_modes; [] = none) — None: their names are not checked. Refused on the first rule broken. -> the section"""
     mib = m.get("mib")
     if not isinstance(mib, dict):
         raise Refused("%s: mib is {\"not_decoded\": what is known of the firmware's instances} or the shape of its instances "
-                      "(a text and / or rows: mib_rows.py)" % what)
+                      "(rows: mib_rows.py)" % what)
     if not (isinstance(mib.get("src"), str) and mib["src"].strip()):
         raise Refused("%s: mib names no source (src)" % what)
     if words_form(mib):
@@ -961,32 +843,11 @@ def _model_ok(mid, m, engines, pr):
             what, ", ".join(sorted(set(pm) - set(names or ()))), ", ".join(names or ()) or "none"))
     mib = mib_form(what, m, names)   # (the shape, mib.modes over the model's modes included: mib_rows.check)
     shape_opts_ok(what, m)
-    if "file" in mib:
-        path = os.path.join(pr, "persona", str(mib.get("file")))
-        try:
-            text = open(path, encoding="utf-8").read()
-        except OSError:
-            raise Refused("%s: persona/%s is not a file" % (what, mib.get("file")))
-        bad = _sections_bad(text, names, mib.get("modes"))
-        if bad:
-            raise Refused("%s: persona/%s: %s" % (what, mib.get("file"), bad))
-        bad = ident_cells.check_filler(text, what)
-        if bad:
-            raise Refused("; ".join(bad))
-        text_plugin_ok("%s: persona/%s" % (what, mib.get("file")), text, m)
-        if "class" not in sp:
-            raise Refused("%s: a model with its own MIB text states its service point's class" % what)
-        if not any(ln.split()[:1] == [str(sp["class"])] for ln in text.splitlines()):
-            raise Refused("%s: its MIB text has no line of its service point's class %d" % (what, sp["class"]))
-        for k in ("module_mib", "veip_layout", "pon_slot", "ip_hosts"):
-            if k in m:
-                raise Refused("%s: %s beside its own MIB text (the module template's options)" % (what, k))
-    else:
-        for e in m.get("classes") or []:
-            if isinstance(e, dict) and isinstance(e.get("attrs"), list) and mib_rows().keeps(e.get("class")):
-                raise Refused("%s: its own class entry of class %d states attributes, and the module keeps that class (its own "
-                              "code makes or drives it): the module's layout stands and what it shows the OLT is the class "
-                              "tables' — take the attributes out of the entry" % (what, e["class"]))
+    for e in m.get("classes") or []:
+        if isinstance(e, dict) and isinstance(e.get("attrs"), list) and mib_rows().keeps(e.get("class")):
+            raise Refused("%s: its own class entry of class %d states attributes, and the module keeps that class (its own "
+                          "code makes or drives it): the module's layout stands and what it shows the OLT is the class "
+                          "tables' — take the attributes out of the entry" % (what, e["class"]))
     if "pon_slot" in m and "class" in sp and any(r.get("class") == sp["class"] for r in mib.get("classes") or []):
         raise Refused("%s: pon_slot beside a row of its service point's class %d — the row gives the slot (the slot of its id "
                       "whose port is 01): state no pon_slot" % (what, sp["class"]))
@@ -996,32 +857,8 @@ def _model_ok(mid, m, engines, pr):
         id_ok("%s tables" % what, "the table document's id", tab.get("document"))
         if "known_classes" in m or "known_classes" in eng.get("takes", []):
             raise Refused("%s: known_classes beside tables (the tables give the class set)" % what)
-        _layout_carrier_ok(what, m, eng, fam, tab, pr)
     if has_rows(mib):
         rows_compile(mid, m, names, pr)
-
-
-LAYOUT_BEHAVIOURS = {"dyn_pwr_later": 336}
-
-
-def _layout_carrier_ok(what, m, eng, fam, tab, pr):
-    """a model whose table document states a class (any record of it) does not also list — or take from its family — the
-    behaviour that states that class's layout (LAYOUT_BEHAVIOURS): the table's entry is the one carrier. Refused otherwise"""
-    import gen_oem_classes
-    beh = set((m.get("policy") or {}).get("behaviours") or [])
-    if "behaviours" in eng.get("takes", []):
-        beh |= set(fam_policy(fam).get("behaviours") or [])
-    want = {b: c for b, c in LAYOUT_BEHAVIOURS.items() if b in beh}
-    if not want:
-        return
-    try:
-        stated = {t.get("class") for t in gen_oem_classes.load_tables(tab.get("document"), pr)["tables"]}
-    except gen_oem_classes.Bad as e:
-        raise Refused("%s: %s" % (what, e))
-    for b, c in sorted(want.items()):
-        if c in stated:
-            raise Refused("%s: lists the behaviour %s, and its table document %s states ME %d — the table's entry names that "
-                          "class's layout (one carrier): leave the behaviour out" % (what, b, tab.get("document"), c))
 
 
 def _model_modes(mid, m, pr):
@@ -1107,24 +944,6 @@ def maker_codes_ok(devs, models, engines):
                                       e["name"], code, d["name"], "the family %s" % fam if fam else "no family"))
 
 
-def _sections_bad(text, names, unknown=None):
-    """
-    loader's rule, omcid_mibfile.c omcid_mibfile_section), and none naming a mode stated not known (`unknown`: the
-    model's mib.modes — a statement cannot hold in a mode the model does not know) — the first that is not one, else None"""
-    for ln in text.splitlines():
-        if not ln.startswith("["):
-            continue
-        body = ln.rstrip()
-        w = body[1:-1].split() if body.endswith("]") else None
-        if not w or not (w == ["common"] or (w[0] == "mode" and 2 <= len(w) <= 9 and all(x in names for x in w[1:]))):
-            return "the section %r is not [common] or [mode <its modes>] (modes: %s)" % (ln[:40], ", ".join(names) or "none")
-        nk = sorted(set(w[1:]) & set(unknown or ())) if w[0] == "mode" else []
-        if nk:
-            return ("the section %r names %s, stated not known (mib.modes) — no statement names a mode the model does not "
-                    "know: the lines outside a section load there" % (ln[:40], ", ".join(nk)))
-    return None
-
-
 _MR = []
 _OMCID = {}
 _OMCID_NAMES = {}
@@ -1138,8 +957,15 @@ def mib_rows():
     return _MR[0]
 
 
+def one_document(path, a, b):
+    """a table document its front end read EQUAL in several builds says so (`builds`: their ME 7 versions): models of any of those
+    builds share it, never a copy of it"""
+    said = set(json_source.load(path).get("builds") or [])
+    return all(set((x.get("mib") or {}).get("builds") or [None]) <= said for x in (a, b))
+
+
 def same_build(a, b):
-    """two model documents of ONE build: their mib.builds — wherever stated, on a text as on rows — share a build"""
+    """two model documents of ONE build: their mib.builds — share a build"""
     def builds(x):
         mib = x.get("mib")
         bl = mib.get("builds") if isinstance(mib, dict) else None
@@ -1149,27 +975,23 @@ def same_build(a, b):
 
 def template_of(m, pr):
     """
-    model document — what gen_oem_classes.expand() takes. template: the classes whose instances the model GIVES — True for a
-    model with a MIB text (a text gives every class of its MIB: a template device, as built), a row model's rows' and
-    not_created classes, none for any other model: such a class's OEM record of another layout replaces omcid's class — never a
+    model document — what gen_oem_classes.expand() takes. template: the classes whose instances the model GIVES — a row
+    model's rows' and not_created classes, none for any other model: such a class's OEM record of another layout replaces omcid's class — never a
     handler group's —: it stays the module's whatever a row says, its entry the restatement). alone: the classes its ROWS give
     instances of — each carried where no table of a mode holds it: for the MIB alone (its record's layout), or, a class the
     module keeps, as the restatement of the module's class (gen_oem_classes.restated: the table's defaults for the row's
     values_left — read on the model's own class tables (pr: the source tree, REQUIRED — a default would read another tree's
     tables for a planted copy): the model gives its ids, the module its bytes, so
-    no `replaces` and no MIB-alone entry is compiled for it and the compiled table says what the unit does; a model with a text
-    beside such a class is refused at the compile, rows_compile)"""
+    no `replaces` and no MIB-alone entry is compiled for it and the compiled table says what the unit does)"""
     mib = m.get("mib") or {}
     if not has_rows(mib):
-        return (True if isinstance(mib, dict) and "file" in mib else set()), set()
+        return set(), set()
     mr = mib_rows()
     rows = {r.get("class") for r in mib.get("classes") or [] if isinstance(r, dict)}
     rows = {c for c in rows if isinstance(c, int)}
     got = rows | {x.get("class") for x in mib.get("not_created") or [] if isinstance(x, dict) and isinstance(x.get("class"), int)}
-    got = {c for c in got if not mr.keeps(c)}
+    got = {c for c in got if not mr.keeps(c)} | (set(mr.SHARED_NUMBERS) - rows)
     rows -= set(mr.ENGINE_OWNED)
-    if "file" in mib:
-        return True, rows
     # (the predicate reads what the class tables UPLOAD and DEFAULT — their records, never the entries this template chooses: so
     # the context it is read on may be built from the template before the subtraction)
     alone = ids_alone(mib, _rows_ctx(m, pr, (got, rows)), "model %s" % m.get("id"))
@@ -1202,7 +1024,7 @@ def module_template_classes():
 
 
 def table_templates(models, pr):
-    """{table document: template} — what the models naming one table document give, TOGETHER (True when one has a text, else the
+    """{table document: template} — what the models naming one table document give, TOGETHER (the
     union of their sets): a table document is one per build (same_build), so its entries are the same whoever names it, and a
     class entry one model gives and another does not is registered only where THAT model's statement of the class is in force
     (on the unit: omcid_persona.c omcid_persona_class)"""
@@ -1212,7 +1034,7 @@ def table_templates(models, pr):
         if not isinstance(name, str):
             continue
         (t, a), (ht, ha) = template_of(m, pr), out.get(name, (set(), set()))
-        out[name] = (True if t is True or ht is True else ht | t, ha | a)
+        out[name] = (ht | t, ha | a)
     return out
 
 
@@ -1403,7 +1225,7 @@ def _class_info(c, ctx, where):
     else:
         cand = []
     if (not known and not alone) or any(e.get("known") is False and "attrs" not in e for e in ents):
-        tpl = ctx["template"] is True or c in ctx["template"]
+        tpl = c in ctx["template"]
         rec = [gen_oem_classes.entry(t, None, None, ctx["model"], tpl, [], ctx["defined"]) for t in raw]
         rec = [r for r in rec if r]
         for r in rec:
@@ -1487,38 +1309,22 @@ def plugin_type_ok(where, c, ids, common, byid, ctx, m):
                                       ", ".join(map(str, sorted(ok)))))
 
 
-def text_plugin_ok(where, text, m):
-    """
-    (5: attributes 1, 2) or a circuit pack (6: attribute 1), in any section, whose plug-in unit type (the line's value token in
-    the template loader's order: the third, the fourth) is outside the module's list (mib_rows.PLUGIN_TYPES; a cardholder's 0
-    too) is REFUSED unless the model's policy states cp_type_any: the module's class refuses that type at the build"""
-    mr = mib_rows()
-    if "cp_type_any" in ((m.get("policy") or {}).get("behaviours") or []):
+def card_vendor_ok(where, c, ids, common, byid, m):
+    """a circuit pack's vendor id (6.5) a row states, beside the model's own (cell 256.1, a text): where the two differ the row is
+    REFUSED unless the model's policy states cp_vendor_from_mib or its cp_hw_ver_sync gives 6.5 a source — the module lays the
+    model's vendor id on every circuit pack (omcid_mibfile.c, omcid_me_equip.c circuit_pack_init), so the OLT would read
+    another value than the one the row states"""
+    own = ((m.get("identity") or {}).get("256.1") or {}).get("text")
+    sync = m.get("cp_hw_ver_sync")
+    if c != 6 or own is None or "cp_vendor_from_mib" in ((m.get("policy") or {}).get("behaviours") or []) or (
+            "6.5" in sync if isinstance(sync, dict) else sync == "all"):
         return
-    for no, ln in enumerate(text.splitlines(), 1):
-        ln = ln.split("#", 1)[0].strip()
-        if not ln or ln.startswith("["):
-            continue
-        t = ln.split()
-        if t[0][:1] in ("?", "*"):
-            t = t[1:] if t[0] in ("?", "*") else [t[0][1:]] + t[1:]
-        try:
-            c, i = int(t[0], 0), int(t[1], 0)
-        except (ValueError, IndexError):
-            continue
-        for (pc, a), empty in sorted(mr.PLUGIN_ATTRS.items()):
-            if pc != c or len(t) <= 1 + a:
-                continue
-            try:
-                v = int(t[1 + a], 0)
-            except ValueError:
-                continue
-            ok = set(mr.PLUGIN_TYPES) | ({0} if empty else set())
-            if v not in ok:
-                raise Refused("%s line %d (class %d instance 0x%04x): attribute %d is the plug-in unit type %d, outside the "
-                              "module's list (%s): the module's class refuses it at the build; where the OEM's own instances "
-                              "hold that type the model's policy states cp_type_any" % (
-                                  where, no, c, i, a, v, ", ".join(map(str, sorted(ok)))))
+    for i in (ids if isinstance(ids, list) else [None]):
+        v = (byid.get(i) or {}).get(5, common.get(5))
+        if v is not None and v != own.encode("ascii"):
+            raise Refused("%s%s: attribute 5 — its value %s is not the model's vendor id %s, which the module lays on every "
+                          "circuit pack; where the OEM's own circuit packs hold another the model's policy states "
+                          "cp_vendor_from_mib" % (where, "" if i is None else " instance %d" % i, v.hex(), own))
 
 
 def _attr_of(info, n, where):
@@ -1603,45 +1409,10 @@ def _line(c, i, info, vals, hidden, where):
     return line
 
 
-def _text_classes(text):
-    """the classes a MIB text's lines create (the template loader's first token; '?' / '*' its own token)"""
-    out = set()
-    for ln in text.splitlines():
-        ln = ln.split("#", 1)[0].strip()
-        if not ln or ln.startswith("["):
-            continue
-        t = ln.split()
-        if t[0][:1] in ("?", "*"):
-            t = t[1:] if t[0] in ("?", "*") else [t[0][1:]] + t[1:]
-        try:
-            out.add(int(t[0], 0))
-        except (ValueError, IndexError):
-            pass
-    return out
-
-
-def _text_insts(text):
-    """the (class, instance) pairs a MIB text's lines create, in any section (the template loader's first two tokens)"""
-    out = set()
-    for ln in text.splitlines():
-        ln = ln.split("#", 1)[0].strip()
-        if not ln or ln.startswith("["):
-            continue
-        t = ln.split()
-        if t[0][:1] in ("?", "*"):
-            t = t[1:] if t[0] in ("?", "*") else [t[0][1:]] + t[1:]
-        try:
-            out.add((int(t[0], 0), int(t[1], 0)))
-        except (ValueError, IndexError):
-            pass
-    return out
-
-
-def mandatory_missing(mib, names, text_insts=None):
+def mandatory_missing(mib, names):
     """the instances of mib_rows.mandatory() — the engine's (MANDATORY) and the cells' (computed from ident_cells.CORE) — that the
-    MIB built from a model with rows would lack, every row in force -> [(class, instance, what, why, [mode…] or None = every mode)]. One is GIVEN by a
-    line of the model's own text (text_insts: the text is the shape — no module template beside it, any section), by list rows of
-    the class naming the id in every mode of `names`, or — a model with no text — by the module's template where the model leaves
+    MIB built from a model with rows would lack, every row in force -> [(class, instance, what, why, [mode…] or None = every mode)]. One is GIVEN by
+    list rows of the class naming the id in every mode of `names`, or by the module's template where the model leaves
     the class open (no row or not_created of it, and the class not_decoded or some class not_decoded beside it: omcid_persona.c
     inst_decodes). A class DECODED IN ITS IDS ALONE (ids_alone) is read as given like any other: its list rows name
     the id, and the module's template of the shape gives that instance with its bytes (every shipped module template the
@@ -1652,15 +1423,6 @@ def mandatory_missing(mib, names, text_insts=None):
     stated = {r["class"] for r in rows} | {e["class"] for e in mib.get("not_created", [])}
     out = []
     for c, i, what, why in mr.mandatory():
-        if text_insts is not None:
-            if (c, i) in text_insts:
-                continue
-            if any(r["class"] == c and (r.get("ids") == "parent" or i in (r.get("ids") or [])) for r in rows):
-                out.append((c, i, what, "a row of the model gives it beside its MIB text — the instances the module's own "
-                            "code needs are the text's, since rows can be set aside or held and a text cannot (%s)" % why, None))
-            else:
-                out.append((c, i, what, why, None))
-            continue
         if c not in stated and nd:
             continue
         every, modes = False, set()
@@ -1757,15 +1519,15 @@ def _module_held(rows, sp, ids_alone_cls):
     return out
 
 
-def shown_value_unknown(m, rows, alone, names, ctx, what, text_insts=None):
+def shown_value_unknown(m, rows, alone, names, ctx, what):
     """
     stated ids, of a class in its ids alone or of the UNI 11 / VEIP 329 / LCT 83, that the module's template of the model's own
     port type does not hold (_module_held) — each the bytes of the attributes the class uploads under the model that its row
     neither states (values, that id's values_by_id) nor defaults: the zeros the daemon lays and counts (omcid_present.c
-    image_build; persona.json presented[].value_unknown). The most of any mode (a row holding in a mode counts in it); beside the
-    model's own MIB text (text_insts) the held instances are the text's. 0 = none"""
+    image_build; persona.json presented[].value_unknown). The most of any mode (a row holding in a mode counts in it).
+    0 = none"""
     sp = ((m.get("service_point") or {}).get("class")) or 11
-    held = text_insts if text_insts is not None else _module_held(rows, sp, alone)
+    held = _module_held(rows, sp, alone)
     mr = mib_rows()
     best = 0
     for mode in (names or [None]):
@@ -1802,27 +1564,13 @@ def rows_compile(mid, m, names, pr=HERE, tpl=None):
     mr = mib_rows()
     mib = m["mib"]
     rows = mib.get("classes", [])
-    ti = None
-    if "file" in mib:
-        with open(os.path.join(pr, "persona", mib["file"]), encoding="utf-8") as f:
-            txt = f.read()
-            tc, ti = _text_classes(txt), _text_insts(txt)
-        both = sorted(tc & ({r["class"] for r in rows if r["class"] not in mr.ENGINE_VALUED + mr.SHOWN_OVER_OWNED} |
-                            {e["class"] for e in mib.get("not_created", [])} | set(mib.get("not_decoded", []))))
-        if both:
-            raise Refused("%s: class(es) %s stated by its MIB text AND by its rows — the set is their union, one statement a "
-                          "class" % (what, ", ".join(str(c) for c in both)))
     ctx = _rows_ctx(m, pr, tpl)
     allm, eo, vnd = list(names), set(mr.ENGINE_OWNED), "values_not_decoded" in mib
     alone = ids_alone(mib, ctx, what)
-    if alone and ti is not None:
-        raise Refused("%s: class(es) %s decoded in their ids alone beside its MIB text — under its own text the module's template "
-                      "is not loaded, so nothing would give their bytes: state them whole, or leave the text" % (
-                          what, ", ".join(str(c) for c in sorted(alone))))
     actx = ctx
     if alone:
         given = alone - set(mr.MODULE_MADE)
-        actx = _rows_ctx(m, pr, (True if ctx["template"] is True else ctx["template"] | given, ctx["alone"] | given))
+        actx = _rows_ctx(m, pr, (ctx["template"] | given, ctx["alone"] | given))
     lines, out_rows = [], []
     for k, r in enumerate(rows):
         c = r["class"]
@@ -1872,30 +1620,41 @@ def rows_compile(mid, m, names, pr=HERE, tpl=None):
             if not any(int(a) in lay for lay in info["layouts"]):
                 raise Refused("%s per_unit: the class has no attribute %s" % (where, a))
         byid = {int(i): vals(v, "values_by_id %s" % i) for i, v in (r.get("values_by_id") or {}).items()}
-        over = c in mr.SHOWN_OVER_OWNED and (c != 263 or ti is not None)
+        over = c in mr.SHOWN_OVER_OWNED and c != 263
         gcommon = vals(r.get("get_values"), "get_values")
         gbyid = {int(i): vals(v, "get_values_by_id %s" % i) for i, v in (r.get("get_values_by_id") or {}).items()}
         gown = list(r.get("get_own") or [])
         for a in gown:
             presented(a, "get_own")
-        # the ANI-G of a model without a text: its line is the module's own, but an attribute the module reads live (the received
-        # level, the response time) and the stock ONT answers from its stored row is a shown value over it — of the attributes the
-        # OLT cannot write alone, so that the line stays the one statement of the others
-        line_get = c == 263 and not over and isinstance(r["ids"], list)
+        # a row that makes its instances by lines: an attribute the module reads live (the received level, the response time, the up time)
+        # and the stock ONT answers from its stored row is a shown value over the instance — of the attributes the OLT cannot write
+        # alone, so that the line stays the one statement of the others
+        line_get = not over and c not in alone and c not in mr.ENGINE_VALUED and isinstance(r["ids"], list)
         if line_get:
             for a in sorted({a for v in [gcommon] + list(gbyid.values()) for a in v}):
                 said = olt_writes(c, a, ctx)
                 if said:
-                    raise Refused("%s get_values: attribute %d is one the OLT can write (%s) — the ANI-G's line states it" % (
+                    raise Refused("%s get_values: attribute %d is one the OLT can write (%s) — the instance's line states it" % (
                         where, a, said))
+            lost = sorted({a for v in [common] + list(byid.values()) for a, b in v.items() if mr.module_answers(c, a, b.hex())})
+            if lost:
+                raise Refused("%s values: attribute %d is one the module answers itself — on the instance's line it would be overwritten "
+                              "unseen; a value the stock ONT answers from its stored row is get_values" % (where, lost[0]))
         if (gcommon or gbyid or gown) and not (over or line_get or (c in alone and isinstance(r["ids"], list))):
-            raise Refused("%s: get_values on a row of a class whose instance the module does not hold — a Get value is a shown "
-                          "value over the module's own instance (a class decoded in its ids alone, the UNI 11, the VEIP 329)" %
-                          where)
+            raise Refused("%s: get_values on a companion or a QoS row — a Get value is shown over an instance the row itself lists" % where)
+        # what a line cannot carry — a value past a table attribute —, shown over the instance the line makes
+        late, late_by = {}, {}
+        if line_get:
+            top = max([a for v in [common] + list(byid.values()) for a, b in v.items() if any(b)] or [0])
+            cut = next((n for n in range(1, top) if _attr_of(info, n, where)[1] in ("tbl", "bad")), 17)
+            late = {a: common.pop(a) for a in sorted(common) if a > cut and any(common[a])}
+            late_by = {i: {a: v.pop(a) for a in sorted(v) if a > cut and any(v[a])} for i, v in byid.items()}
+            late_by = {i: v for i, v in late_by.items() if v}
         # a class in its ids alone lays no image (the module's own bytes): its type is not checked
         if c not in alone:
             plugin_type_ok(where, c, r["ids"], common, byid, ctx, m)
-        named = sorted({int(a) for a in r.get("values") or {}} | {int(a) for a in r.get("per_unit") or {}})
+            card_vendor_ok(where, c, r["ids"], common, byid, m)
+        named = sorted(({int(a) for a in r.get("values") or {}} | {int(a) for a in r.get("per_unit") or {}}) - set(late))
         unit = sorted(int(a) for a in r.get("per_unit") or {})
         named_by_id = {str(i): sorted(v) for i, v in sorted(byid.items()) if v}
         ids = r["ids"]
@@ -1988,12 +1747,11 @@ def rows_compile(mid, m, names, pr=HERE, tpl=None):
                 if gown:
                     e["get_own"] = gown
             elif line_get:
+                e.update(mr.id_values_compiled(ids, late, late_by))
                 e.update(mr.id_values_compiled(ids, gcommon, gbyid, mr.GET_MEMBERS))
                 if gown:
                     e["get_own"] = gown
             for i in ids:
-                if over and ti is not None:
-                    continue
                 img = dict(common)
                 img.update(byid.get(i, {}))
                 if over:
@@ -2024,10 +1782,9 @@ def rows_compile(mid, m, names, pr=HERE, tpl=None):
                 out.append("[common]" if key is None else "[mode %s]" % " ".join(key))
             out += groups[key]
         texts[ev] = "\n".join(out) + "\n"
-    for _c, _i, inst, why, ms in mandatory_missing(mib, names, ti):
+    for _c, _i, inst, why, ms in mandatory_missing(mib, names):
         raise Refused("%s: its MIB would hold no %s%s — %s: %s" % (
             what, inst, " in mode %s" % ", ".join(ms) if ms else "", why,
-            "state it by a line of the MIB text" if ti is not None else
             "state it in a row (in every mode), or leave the class to the module (not_decoded)"))
     inst = {"rows": out_rows}
     if mib.get("not_created"):
@@ -2036,17 +1793,14 @@ def rows_compile(mid, m, names, pr=HERE, tpl=None):
         inst["not_decoded"] = list(mib["not_decoded"])
     if alone:
         inst["ids_alone"] = sorted(alone)
-    vu = shown_value_unknown(m, rows, alone, allm, ctx, what, ti)
+    vu = shown_value_unknown(m, rows, alone, allm, ctx, what)
     if vu:
         inst["value_unknown"] = vu
     if vnd:
         inst["values_not_decoded"] = mib["values_not_decoded"]
-    if ti is not None:
-        inst["beside_text"] = True
     doc = {"format": ROWS_FORMAT, "id": mid, "texts": texts, "instances": inst}
     if "upload" in mib:
-        beh = set((m.get("policy") or {}).get("behaviours") or [])
-        doc["upload"] = upload_compile(what, mib, allm, ctx, ti, {c for b, c in LAYOUT_BEHAVIOURS.items() if b in beh})
+        doc["upload"] = upload_compile(what, mib, allm, ctx)
     return doc
 
 
@@ -2060,9 +1814,9 @@ def upload_record(c, i, mask, kind, body):
     return bytes([c >> 8, c & 255, i >> 8, i & 255, mask >> 8, mask & 255, kind, len(body)]) + body
 
 
-def upload_layouts(c, mask, ctx, stated_lay, rw):
+def upload_layouts(c, mask, ctx, rw):
     """the layouts a PLAIN plan record of class c under `mask` is laid out on (upload_compile's FACTS: every layout the class may
-    take — of a class in stated_lay the one the model's behaviour states, where it is one of them), every bit of the mask an
+    take), every bit of the mask an
     attribute of each, never a table, at most 26 bytes in each -> those layouts; Refused (rw names the record) otherwise. Also
     """
     mr = mib_rows()
@@ -2073,9 +1827,6 @@ def upload_layouts(c, mask, ctx, stated_lay, rw):
                       "it raw (its bytes, each with its source)" % rw)
     bits = [a for a in range(1, 17) if mask & (0x8000 >> (a - 1))]
     lays = info["layouts"]
-    om = omcid_layouts(c) if c in stated_lay else []
-    if len(om) > 1 and {n: (s, _kind(f, s)) for n, (s, f) in om[1].items()} in lays:
-        lays = [{n: (s, _kind(f, s)) for n, (s, f) in om[1].items()}]
     for lay in lays:
         off = [a for a in bits if a not in lay or lay[a][1] == "tbl"]
         if off:
@@ -2088,18 +1839,16 @@ def upload_layouts(c, mask, ctx, stated_lay, rw):
     return lays
 
 
-def upload_compile(what, mib, allm, ctx, text_insts=None, stated_lay=()):
+def upload_compile(what, mib, allm, ctx):
     """
-    unknown?, records: HEX}], one per plan; text_insts: the (class, instance) pairs of the model's own MIB text the rows stand
-    own policy behaviour states (LAYOUT_BEHAVIOURS: dyn_pwr_later, ME 336's second — omcid_fallback.c omcid_layout_stated), read
-    in that layout alone where it is one the class may take. THE FACTS, refused by name:
+    unknown?, records: HEX}], one per plan. THE FACTS, refused by name:
       a plain record (no raw)  its class has a layout under the model (_class_info: the one the loader registers); every bit of
                                its mask an attribute of EVERY layout the class may take, never a table; its attributes' sizes at
                                most 26 bytes in each; an upload-only value exactly its attribute's size
       a raw record             its bytes at most 26 (the shape's); the class's layout is not consulted (an undecoded class)
       the instance             a list row's id holding in a mode of the plan, a class a parent row states, an engine-owned class
-                               (the module gives it), a class the model leaves to the module (not_decoded), a line of the
-                               model's own MIB text (text_insts, any section) — or a raw record
+                               (the module gives it), a class the model leaves to the module (not_decoded) — or a
+                               raw record
       a VALUE UNKNOWN          a raw record with a byte per unit or not held, or none under a mask (mib_rows.value_unknown):
                                COUNTED (`unknown`); where an identity alone could apply the plan — evidence `model` on an
                                automatic device — the device is refused (lower_device: upload_d7_ok)
@@ -2128,11 +1877,10 @@ def upload_compile(what, mib, allm, ctx, text_insts=None, stated_lay=()):
             def holds(row):
                 return not row.get("modes") or not pm or set(row["modes"]) & set(pm)
             stated = any(row["class"] == c and holds(row) and (row["ids"] == "parent" or i in row["ids"]) for row in rows)
-            stated = stated or (text_insts is not None and (c, i) in text_insts)
             if not (stated or c in eo or c in nd):
                 raise Refused("%s: the model states no such instance (no row in the plan's modes gives it, the class is not "
                               "engine-owned nor left to the module) — state it, or the record raw" % rw)
-            lays = upload_layouts(c, mask, ctx, stated_lay, rw)
+            lays = upload_layouts(c, mask, ctx, rw)
             body = b""
             for a in sorted(int(x) for x in r.get("upload_values") or {}):
                 v = bytes.fromhex(r["upload_values"][str(a)])
@@ -2230,7 +1978,7 @@ def _cells(out, ident, what):
             w = cell.get(k) if isinstance(cell, dict) else None
             if isinstance(w, str) and len(w.encode("utf-8")) > top:
                 raise Refused("%s: cell %s: its %s words are %d bytes — the loader takes at most %d, and a longer text loses "
-                              "the WHOLE library on the unit (omcid_library.c)" % (what, c, k, len(w.encode("utf-8")), top))
+                              "that device on the unit (omcid_library.c)" % (what, c, k, len(w.encode("utf-8")), top))
     if ident.get("src"):
         out["cells_src"] = ident["src"]
 
@@ -2266,7 +2014,6 @@ LOADER_TEXTS = {
         ("devices[].lines[].image", "lines_of", r'vstr\(c, y, (\d+), "lines: image"'),
         ("devices[].operators[]", "lines_of", r'vstr\(c, x, (\d+), "operators: a name"'),
         ("devices[].router_advice[].text", "advice_of", r'vstr\(c, y, (\d+), "text"'),
-        ("models[].mib", "device_of", "=OMCID_LIB_MIB_FILE_MAX"),
         ("models[].mib_not_known[]", "mib_unknown_of", "=OMCID_LIB_MODE_WORD_MAX"),
         ("models[].classes[].name", "one_class", r'vstr\(c, v, (\d+), what, &lc->cls\.name\)'),
         ("models[].classes[].attrs[].name", "one_class", r'vstr\(c, y, (\d+), "attribute name"'),
@@ -2311,8 +2058,7 @@ def text_rule_members(kind, d):
 
 
 # the documents themselves, each read whole into a buffer of the define's bytes (at most that minus 1: the reader's NUL)
-LOADER_DOCS = {"index": "OMCID_LIB_TEXT_MAX", "table": "OMCID_LIB_TABLE_TEXT_MAX", "rows": "OMCID_LIB_ROWS_TEXT_MAX",
-               "template": "OMCID_LIB_TMPL_MAX"}
+LOADER_DOCS = {"index": "OMCID_LIB_TEXT_MAX", "table": "OMCID_LIB_TABLE_TEXT_MAX", "rows": "OMCID_LIB_ROWS_TEXT_MAX"}
 _LOADER = {}
 
 
@@ -2478,11 +2224,14 @@ def _named(doc, where):
 
 def loader_texts_check(doc, pr=HERE):
     """THE LOADER'S TEXT BOUNDS (LOADER_TEXTS, LOADER_DOCS) over what this compiler writes for doc (installed(): the index,
-    each table document, each rows document) and the MIB texts the models name (persona/) — Refused on the first text over
-    its loader's number, naming the member and the cost"""
+    each table document, each rows document) — Refused on the first text over its
+    loader's number, naming the member and the cost"""
     index, tabs, rows = installed(doc)
     cost = {"index": "loses the WHOLE library on the unit", "table": "loses that table document, and every device naming it "
             "its persona", "rows": "loses that model's rows, and its device its persona"}
+
+    def costs(kind, where):   # (a device's or a model's own text costs that device alone: omcid_library.c `unread`)
+        return "loses that device on the unit" if kind == "index" and where.startswith(("devices[", "models[")) else cost[kind]
     for kind, docs in (("index", [index]), ("table", tabs), ("rows", rows)):
         for d in docs:
             what = {"index": "the library's index", "table": "oem table %s" % d.get("id"),
@@ -2493,26 +2242,16 @@ def loader_texts_check(doc, pr=HERE):
                     n = len(v.encode("utf-8")) if isinstance(v, str) else 0
                     if n > top:
                         raise Refused("%s: %s is %d bytes — the loader (src/omcid/omcid_library.c %s) takes at most %d, and a "
-                                      "longer text %s" % (what, _named(d, where), n, fn, top, cost[kind]))
+                                      "longer text %s" % (what, _named(d, where), n, fn, top, costs(kind, where)))
             for where, v in text_rule_members(kind, d):
                 bad = text_offence(v)
                 if bad:
                     raise Refused("%s: %s holds %s — a text a person reads is plain UTF-8 text with no control character "
-                                  "(the loader refuses it), and such a text %s" % (what, _named(d, where), bad, cost[kind]))
+                                  "(the loader refuses it), and such a text %s" % (what, _named(d, where), bad, costs(kind, where)))
             n, top = len(text(d).encode("utf-8")), _loader_define(LOADER_DOCS[kind]) - 1
             if n > top:
                 raise Refused("%s is %d bytes — the loader reads at most %d (omcid_library.h %s), and a longer document %s" % (
                     what, n, top, LOADER_DOCS[kind], cost[kind]))
-    top = _loader_define(LOADER_DOCS["template"]) - 1
-    for m in index.get("models", []):
-        if isinstance(m.get("mib"), str):
-            try:
-                n = os.path.getsize(os.path.join(pr, "persona", m["mib"]))
-            except OSError:
-                continue   # (a file the joins name is theirs to refuse)
-            if n > top:
-                raise Refused("model %s: its MIB text %s is %d bytes — the loader reads at most %d (omcid_library.h %s), and a "
-                              "longer text loses that model's persona" % (m.get("id"), m["mib"], n, top, LOADER_DOCS["template"]))
 
 
 def _ordered(d, order):
@@ -2547,7 +2286,7 @@ def _policy_ordered(pol):
 def lower_entry(d, mid):
     """a device entry of devices.d as an ENTRY of library format 4 (it names its model), provenance kept"""
     out = {}
-    for k in ("name", "label", "oem", "src", "note"):
+    for k in ("name", "was", "label", "oem", "src", "note"):
         if k in d:
             out[k] = d[k]
     _texts(out, d, ("evidence", "evidence_from", "match"))
@@ -2581,12 +2320,7 @@ def lower_model(m, engines, what, pr=HERE, tpls=None):
         _put(out, "modes", m["modes"], m.get("modes_src"))
     if "identify" in m:
         _put(out, "identify", m["identify"], m.get("identify_src"))
-    if "file" in (m.get("mib") or {}):
-        _put(out, "mib", m["mib"]["file"], m["mib"].get("src"))
-        if (_deltas().get(m["id"]) or {}).get("values"):
-            out["mib_values"] = [dict(v) for v in _deltas()[m["id"]]["values"]]
-        _put(out, "router_point", sp["class"], sp.get("src"))
-    elif "class" in sp:
+    if "class" in sp:
         _put(out, "uni_type", UNI_OF_CLASS[sp["class"]], sp.get("src"))
     nk = sorted((m.get("mib") or {}).get("modes", {}))
     if nk:
@@ -2629,6 +2363,20 @@ def lower_device(d, m, engines, what, pr=HERE, tpls=None):
     out = lower_model(m, engines, what, pr, tpls)
     upload_d7_ok(d, m, out.get("_rows_doc"))
     return lower_entry(d, m["id"]), out
+
+
+def was_ok(devs, labels):
+    """a device's `was`: the names earlier releases gave it (a stored choice of one means the device) - each a device name, in use nowhere"""
+    names = {d["name"] for d in devs} | set(labels)
+    seen = set()
+    for d in devs:
+        w = d.get("was", [])
+        if not isinstance(w, list) or ("was" in d and not w) or len(w) > 8 or not all(isinstance(x, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,23}", x) for x in w):
+            raise Refused("device %s: was is a list of 1-8 device names" % d["name"])
+        for x in w:
+            if x in names or x in seen:
+                raise Refused("device %s: its former name %s is a name in use" % (d["name"], x))
+            seen.add(x)
 
 
 def lower_label(d, engines, what):
@@ -2684,10 +2432,10 @@ def lower_engine(e):
     return out
 
 
-def lift(entry, model, why, engines=None, pr=HERE, mib_text=None):
+def lift(entry, model, why, engines=None, pr=HERE):
     """the inverse of lower_device for ONE device in library form (format 4: an ENTRY and its MODEL — an intake: a
-    source, the model named after the device; mib_text (the export's own template) comes back with the FILLER in the identity's
-    KNOWN with `why` (the words: where the entry comes from, so what would settle the cell); its router point / UNI type the service point; `oem_tables` {id} the table document of that
+    source, the model named after the device; every identity coordinate it leaves out comes back NOT
+    KNOWN with `why` (the words: where the entry comes from, so what would settle the cell); its UNI type the service point; `oem_tables` {id} the table document of that
     all listed, `unsupported` = the family's `answers`, `known_classes` = the family's set: each lifted as a take, its
     `<take>_src` = why (that IS the model's evidence: a profile that ran with the fact, at the entry's own grade). The facts
     of its family the model LEAVES (`leaves`, lower_model's member) come back as `engine.leaves` with their own text, else
@@ -2718,19 +2466,15 @@ def lift(entry, model, why, engines=None, pr=HERE, mib_text=None):
     for c in ident_cells.CORE:
         ident.setdefault(c, {"not_known": why})
     m["identity"] = ident
-    if "router_point" in d or "uni_type" in d:
-        m["service_point"] = {"class": d["router_point"] if "router_point" in d else
-                              {v: k for k, v in UNI_OF_CLASS.items()}[d["uni_type"]], "src": why}
+    if "uni_type" in d:
+        m["service_point"] = {"class": {v: k for k, v in UNI_OF_CLASS.items()}[d["uni_type"]], "src": why}
     else:
         m["service_point"] = {"not_known": why}
     if "modes" in d:
         m["modes"] = d["modes"]
     if "identify" in d:
         m["identify"] = d["identify"]
-    m["mib"] = {"file": d["mib"], "src": why} if "mib" in d else \
-        {"not_decoded": "the exported profile names no MIB text of its own", "src": why}
-    if "mib" in d and d.get("mib_not_known"):
-        m["mib"]["modes"] = {k: {"not_known": why} for k in d["mib_not_known"]}
+    m["mib"] = {"not_decoded": "the exported profile states no instances of its own", "src": why}
     if "oem_tables" in d:
         m["tables"] = {"document": d["oem_tables"].get("id") or d["oem_tables"].get("file"), "src": why}
     _texts(m, d, MODEL_FACTS)
@@ -2771,12 +2515,12 @@ def lift(entry, model, why, engines=None, pr=HERE, mib_text=None):
     if takes:
         m["engine"]["takes"] = [k for k in TAKES if k in takes]
     left = sorted(k for k in d if k not in m and not is_text(k) and k not in (
-        "id", "family", "cells", "router_point", "uni_type", "mib", "oem_tables",
+        "id", "family", "cells", "uni_type", "oem_tables",
         "modes", "identify", "mib_not_known") and k not in takes and not (k == "unsupported" and "answers" in takes) and
         not (k == "policy" and takes) and not (k == "leaves" and "leaves" in m.get("engine", {})))
     if left:
         raise Refused("device %s: %s — no place in the source for it" % (name, ", ".join(left)))
-    return dev, m, (ident_cells.fill(mib_text) if mib_text is not None else None)
+    return dev, m
 
 
 OVERLAY_KEYS = {"class", "name", "src", "note", "about", "evidence", "sources", "refuse", "get_values", "service"}
@@ -2795,7 +2539,7 @@ def oem_expand(d, label=None, pr=HERE, tpl=None, omcc=None):
     if "known_classes" in d:
         raise Refused("model %s: known_classes beside oem_tables (the tables give the class set)" % name)
     try:
-        tpl = ((True if d.get("mib") else set()), set()) if tpl is None else tpl
+        tpl = (set(), set()) if tpl is None else tpl
         known, gen, _ = gen_oem_classes.expand(ref, pr, template=tpl[0], alone=tpl[1], omcc=omcc)
     except gen_oem_classes.Bad as e:
         raise Refused("model %s: %s" % (name, e))
@@ -2995,11 +2739,12 @@ def builds_dup_ok(entries, mods, pr=HERE):
     by = {m["id"]: m for m in mods}
     dev = {d["name"]: d for d in entries}
     for e in entries:
-        seen = {}
+        seen, mids = {}, set()
         for x in e.get("builds") or []:
             mid = (dev.get(x["name"]) or {}).get("model")
-            if mid not in by:
+            if mid not in by or mid in mids:             # (a version-only build: the same device again)
                 continue
+            mids.add(mid)
             k = _shape_of(by[mid], pr)
             if k in seen:
                 raise Refused("device %s: builds %s and %s compile to the same statements but for the version cells — a "
