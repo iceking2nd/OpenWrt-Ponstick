@@ -1482,6 +1482,12 @@ static int pon_mbox_probe(struct platform_device *pdev)
 			return ret;
 	}
 
+	/* Ensure PON APP / CGU 0x140 bit 0 refclk mux is enabled BEFORE
+	 * reading MBOX_REG_ISR / MBOX_REG_MAGIC so probe never depends on
+	 * bootloader CGU state (e.g. after U-Boot XPCS/network bringup). */
+	prx300_serdes_basic_init(priv);
+	prx300_ref_clk_sel(priv);
+
 	/* Wait for PON ROM boot mode valid */
 	for (i = 0; i < 20; i++) {
 		usleep_range(30, 50);
@@ -1524,9 +1530,6 @@ static int pon_mbox_probe(struct platform_device *pdev)
 		if (ret)
 			return ret;
 	}
-
-	prx300_serdes_basic_init(priv);
-	prx300_ref_clk_sel(priv);
 
 	g_pon_mbox = priv;
 

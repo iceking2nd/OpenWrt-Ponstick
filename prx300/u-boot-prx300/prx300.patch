@@ -170,7 +170,15 @@ diff -ruN a/drivers/spi/cadence_qspi_apb.c b/drivers/spi/cadence_qspi_apb.c
  	reg |= priv->data_width << CQSPI_REG_WR_INSTR_TYPE_DATA_LSB;
  	reg |= priv->addr_width << CQSPI_REG_WR_INSTR_TYPE_ADDR_LSB;
  	writel(reg, priv->regbase + CQSPI_REG_WR_INSTR);
-@@ -840,6 +887,12 @@
+@@ -837,20 +884,34 @@
+ 		writel(reg, priv->regbase + CQSPI_REG_WR_COMPLETION_CTRL);
+ 	}
+ 
++#ifdef CONFIG_TARGET_PRX300
++	/* Disable HW NOR 0x05 auto-polling; spi-nand polls status via 0x0F. */
++	writel(CQSPI_REG_WR_DISABLE_AUTO_POLL,
++	       priv->regbase + CQSPI_REG_WR_COMPLETION_CTRL);
++#endif
  	reg = readl(priv->regbase + CQSPI_REG_SIZE);
  	reg &= ~CQSPI_REG_SIZE_ADDRESS_MASK;
  	reg |= (op->addr.nbytes - 1);
@@ -181,51 +189,79 @@ diff -ruN a/drivers/spi/cadence_qspi_apb.c b/drivers/spi/cadence_qspi_apb.c
 +	reg |= (0x11 << CQSPI_REG_SIZE_BLOCK_LSB);
 +#endif
  	writel(reg, priv->regbase + CQSPI_REG_SIZE);
++	readl(priv->regbase + CQSPI_REG_SIZE);
  	return 0;
  }
-@@ -867,6 +920,11 @@
+ 
+ static int
+ cadence_qspi_apb_indirect_write_execute(struct cadence_spi_priv *priv,
+ 					unsigned int n_tx, const u8 *txbuf)
+ {
++#ifndef CONFIG_TARGET_PRX300
+ 	unsigned int page_size = priv->page_size;
+ 	unsigned int remaining = n_tx;
++	unsigned int write_bytes;
++#endif
+ 	const u8 *bb_txbuf = txbuf;
+ 	void *bounce_buf = NULL;
+-	unsigned int write_bytes;
+ 	int ret;
+@@ -867,6 +928,47 @@
  		bb_txbuf = bounce_buf;
  	}
  
 +#ifdef CONFIG_TARGET_PRX300
++	/* Match working Linux PRX300 Cadence QSPI driver (patch 520):
++	 * program INDTRIG_ADDRRANGE=0xa, watermark=0, SRAMPARTITION=1, start
++	 * indirect write and pump the full transfer in one continuous AHB
++	 * burst without mid-page SDRAMLEVEL waits (which stall PRX300 QSPI). */
 +	writel(0xa, priv->regbase + 0x80); /* INDTRIG_ADDRRANGE */
 +	writel(0, priv->regbase + CQSPI_REG_INDIRECTWRWATERMARK);
 +	writel(1, priv->regbase + CQSPI_REG_SRAMPARTITION);
-+#endif
++	writel(n_tx, priv->regbase + CQSPI_REG_INDIRECTWRBYTES);
++	wmb();
++
++	writel(CQSPI_REG_INDIRECTWR_START,
++	       priv->regbase + CQSPI_REG_INDIRECTWR);
++
++	{
++		unsigned int words = n_tx >> 2;
++		unsigned int tail = n_tx & 3;
++		unsigned int i;
++
++		for (i = 0; i < words; i++) {
++			u32 w;
++
++			memcpy(&w, bb_txbuf + i * 4, 4);
++			writel(w, priv->ahbbase);
++		}
++		if (tail) {
++			u32 w = 0xffffffffU;
++
++			memcpy(&w, bb_txbuf + words * 4, tail);
++			writel(w, priv->ahbbase);
++		}
++	}
++
++	/* Check indirect done status (500 ms, matching Linux CQSPI_TIMEOUT_MS) */
++	ret = wait_for_bit_le32(priv->regbase + CQSPI_REG_INDIRECTWR,
++				CQSPI_REG_INDIRECTWR_DONE, 1, 500, 0);
++	if (ret) {
++		printf("Indirect write completion error (%i)\n", ret);
++		goto failwr;
++	}
++#else
  	/* Configure the indirect read transfer bytes */
  	writel(n_tx, priv->regbase + CQSPI_REG_INDIRECTWRBYTES);
  
-@@ -882,11 +940,30 @@
- 
- 	while (remaining > 0) {
- 		write_bytes = remaining > page_size ? page_size : remaining;
-+#ifdef CONFIG_SYS_BIG_ENDIAN
-+		{
-+			unsigned int words = write_bytes >> 2;
-+			unsigned int tail = write_bytes & 3;
-+			unsigned int i;
-+
-+			for (i = 0; i < words; i++) {
-+				u32 w;
-+				memcpy(&w, bb_txbuf + i * 4, 4);
-+				writel(w, priv->ahbbase);
-+			}
-+			if (tail) {
-+				u32 w = 0;
-+				memcpy(&w, bb_txbuf + words * 4, tail);
-+				writel(w, priv->ahbbase);
-+			}
-+		}
-+#else
- 		writesl(priv->ahbbase, bb_txbuf, write_bytes >> 2);
- 		if (write_bytes % 4)
- 			writesb(priv->ahbbase,
- 				bb_txbuf + rounddown(write_bytes, 4),
- 				write_bytes % 4);
+@@ -907,6 +1009,7 @@
+ 		printf("Indirect write completion error (%i)\n", ret);
+ 		goto failwr;
+ 	}
 +#endif
  
- 		ret = wait_for_bit_le32(priv->regbase + CQSPI_REG_SDRAMLEVEL,
- 					CQSPI_REG_SDRAMLEVEL_WR_MASK <<
+ 	/* Clear indirect completion status */
+ 	writel(CQSPI_REG_INDIRECTWR_DONE,
 diff -ruN a/drivers/spi/cadence_qspi.c b/drivers/spi/cadence_qspi.c
 --- a/drivers/spi/cadence_qspi.c	2026-10-06 05:35:33.000000000 +0800
 +++ b/drivers/spi/cadence_qspi.c	2026-12-27 22:12:21.279281921 +0800

@@ -466,7 +466,7 @@ static bool valid_prx_spl(const u8 *spl)
 	return get_unaligned_be32(spl + 8) == 0xaa0055ffU;
 }
 
-static bool valid_prx_uboot_uimage(const u8 *buf, u32 len)
+static bool valid_prx_uboot_uimage(const u8 *buf, u32 len, u32 *total_out)
 {
 	u32 dsize = 0, load = 0, ep = 0;
 	u8 type = 0, comp = 0;
@@ -481,16 +481,51 @@ static bool valid_prx_uboot_uimage(const u8 *buf, u32 len)
 	    buf[29] != IH_ARCH_MIPS ||
 	    type != IH_TYPE_FW || comp != IH_COMP_LZMA)
 		return false;
+	if (total_out)
+		*total_out = 64 + dsize;
 	return true;
+}
+
+static int mtd0_erase_write_verify(struct mtd_info *mtd, u32 off, u32 erase_len,
+				   const u8 *data, u32 write_len, u8 *verify,
+				   char *log, size_t log_sz)
+{
+	struct erase_info ei;
+	size_t retlen = 0;
+	int ret;
+
+	memset(&ei, 0, sizeof(ei));
+	ei.mtd = mtd;
+	ei.addr = off;
+	ei.len = erase_len;
+	ret = mtd_erase(mtd, &ei);
+	if (ret) {
+		snprintf(log, log_sz, "mtd0 erase @0x%x failed: %d", off, ret);
+		return ret;
+	}
+
+	ret = mtd_write(mtd, off, write_len, &retlen, data);
+	if (ret || retlen != write_len) {
+		snprintf(log, log_sz, "mtd0 write @0x%x failed: %d", off, ret ? ret : -EIO);
+		return ret ? ret : -EIO;
+	}
+
+	ret = mtd_read(mtd, off, write_len, &retlen, verify);
+	if ((ret && ret != -EUCLEAN) || retlen != write_len ||
+	    memcmp(verify, data, write_len)) {
+		snprintf(log, log_sz, "mtd0 readback verify @0x%x failed!", off);
+		return -EIO;
+	}
+	return 0;
 }
 
 int prx_flash_uboot(const u8 *buf, u32 len, char *log, size_t log_sz)
 {
 	struct mtd_info *mtd;
-	struct erase_info ei;
-	u8 *img = NULL, *verify = NULL;
+	u8 *img = NULL, *verify = NULL, *orig_blk0 = NULL;
+	const u8 *uimg_ptr = NULL;
 	size_t retlen = 0;
-	u32 write_len;
+	u32 uimg_len = 0, write_len, erase_end, erasesize, blk0_wlen, off;
 	int ret;
 
 	mtd_probe_devices();
@@ -499,33 +534,36 @@ int prx_flash_uboot(const u8 *buf, u32 len, char *log, size_t log_sz)
 		snprintf(log, log_sz, "MTD partition 'uboot' (mtd0) not found");
 		return -ENODEV;
 	}
+	erasesize = mtd->erasesize;
+	if (!erasesize || erasesize < PRX_SPL_SIZE || erasesize > PRX_MTD0_SIZE) {
+		put_mtd_device(mtd);
+		snprintf(log, log_sz, "Unexpected mtd0 erasesize: 0x%x", erasesize);
+		return -EIO;
+	}
 
 	img = malloc(PRX_MTD0_SIZE);
 	verify = malloc(PRX_MTD0_SIZE);
-	if (!img || !verify) {
+	orig_blk0 = malloc(erasesize);
+	if (!img || !verify || !orig_blk0) {
 		free(img);
 		free(verify);
+		free(orig_blk0);
 		put_mtd_device(mtd);
 		snprintf(log, log_sz, "Out of memory preparing mtd0 image");
 		return -ENOMEM;
 	}
 	memset(img, 0xff, PRX_MTD0_SIZE);
 
-	if (valid_prx_uboot_uimage(buf, len)) {
-		/* Preserve this stick's own 62 KiB SPL (0x0000..0xf7ff) verbatim! */
-		ret = mtd_read(mtd, 0, PRX_SPL_SIZE, &retlen, img);
-		if ((ret && ret != -EUCLEAN) || retlen != PRX_SPL_SIZE || !valid_prx_spl(img)) {
-			snprintf(log, log_sz, "Existing mtd0 SPL invalid or unreadable; aborting to prevent brick");
-			ret = -EIO;
-			goto out;
-		}
-		memcpy(img + PRX_SPL_SIZE, buf, len);
-		write_len = (PRX_SPL_SIZE + len + mtd->writesize - 1) & ~(mtd->writesize - 1);
+	/* Extract and validate the U-Boot uImage payload (accepts either bare
+	 * u-boot-prx300.uimg or a full mtd0 backup; this stick's own 62 KiB
+	 * SPL is ALWAYS preserved verbatim to prevent bricking). */
+	if (valid_prx_uboot_uimage(buf, len, &uimg_len)) {
+		uimg_ptr = buf;
 	} else if (len > PRX_SPL_SIZE + 64 && len <= PRX_MTD0_SIZE &&
 		   valid_prx_spl(buf) &&
-		   valid_prx_uboot_uimage(buf + PRX_SPL_SIZE, len - PRX_SPL_SIZE)) {
-		memcpy(img, buf, len);
-		write_len = (len + mtd->writesize - 1) & ~(mtd->writesize - 1);
+		   valid_prx_uboot_uimage(buf + PRX_SPL_SIZE,
+					  len - PRX_SPL_SIZE, &uimg_len)) {
+		uimg_ptr = buf + PRX_SPL_SIZE;
 	} else {
 		snprintf(log, log_sz,
 			 "Rejected: not a valid PRX126 U-Boot uImage (0xa0400000 LZMA) or full mtd0 binary");
@@ -533,27 +571,61 @@ int prx_flash_uboot(const u8 *buf, u32 len, char *log, size_t log_sz)
 		goto out;
 	}
 
-	memset(&ei, 0, sizeof(ei));
-	ei.mtd = mtd;
-	ei.addr = 0;
-	ei.len = (write_len + mtd->erasesize - 1) & ~(mtd->erasesize - 1);
-	ret = mtd_erase(mtd, &ei);
-	if (ret) {
-		snprintf(log, log_sz, "mtd0 erase failed: %d", ret);
-		goto out;
-	}
-
-	ret = mtd_write(mtd, 0, write_len, &retlen, img);
-	if (ret || retlen != write_len) {
-		snprintf(log, log_sz, "mtd0 write failed: %d", ret);
-		ret = ret ? ret : -EIO;
-		goto out;
-	}
-
-	ret = mtd_read(mtd, 0, write_len, &retlen, verify);
-	if ((ret && ret != -EUCLEAN) || retlen != write_len || memcmp(verify, img, write_len)) {
-		snprintf(log, log_sz, "mtd0 readback verification failed!");
+	/* Read and back up this stick's original Block 0 (contains 62 KiB SPL) */
+	ret = mtd_read(mtd, 0, erasesize, &retlen, orig_blk0);
+	if ((ret && ret != -EUCLEAN) || retlen != erasesize || !valid_prx_spl(orig_blk0)) {
+		snprintf(log, log_sz, "Existing mtd0 SPL invalid or unreadable; aborting to prevent brick");
 		ret = -EIO;
+		goto out;
+	}
+	memcpy(img, orig_blk0, PRX_SPL_SIZE);
+	memcpy(img + PRX_SPL_SIZE, uimg_ptr, uimg_len);
+	write_len = (PRX_SPL_SIZE + uimg_len + mtd->writesize - 1) & ~(mtd->writesize - 1);
+	erase_end = (write_len + erasesize - 1) & ~(erasesize - 1);
+	if (erase_end > mtd->size || erase_end > PRX_MTD0_SIZE) {
+		snprintf(log, log_sz, "U-Boot image exceeds mtd0 size (%u > %u)",
+			 erase_end, (u32)mtd->size);
+		ret = -ENOSPC;
+		goto out;
+	}
+
+	/* Refuse before erasing anything if any target block in mtd0 is bad */
+	for (off = 0; off < erase_end; off += erasesize) {
+		if (mtd_block_isbad(mtd, off)) {
+			snprintf(log, log_sz, "Bad block in mtd0 @0x%x; aborting safely", off);
+			ret = -EIO;
+			goto out;
+		}
+	}
+
+	/* Safety order: erase, write, and verify Block 1..N FIRST while Block 0
+	 * (BootROM SPL) is still untouched on flash. Any QSPI write error aborts
+	 * here without ever erasing the stick's SPL! */
+	if (write_len > erasesize) {
+		ret = mtd0_erase_write_verify(mtd, erasesize, erase_end - erasesize,
+					      img + erasesize, write_len - erasesize,
+					      verify, log, log_sz);
+		if (ret) {
+			size_t cur = strlen(log);
+
+			snprintf(log + cur, log_sz - cur, " (Block 0 SPL untouched)");
+			goto out;
+		}
+	}
+
+	/* Now Block 1..N is verified on flash; update Block 0 with rollback */
+	blk0_wlen = write_len < erasesize ? write_len : erasesize;
+	ret = mtd0_erase_write_verify(mtd, 0, erasesize, img, blk0_wlen,
+				      verify, log, log_sz);
+	if (ret) {
+		struct erase_info ei;
+
+		memset(&ei, 0, sizeof(ei));
+		ei.mtd = mtd;
+		ei.addr = 0;
+		ei.len = erasesize;
+		if (!mtd_erase(mtd, &ei))
+			(void)mtd_write(mtd, 0, erasesize, &retlen, orig_blk0);
 		goto out;
 	}
 
@@ -564,6 +636,7 @@ int prx_flash_uboot(const u8 *buf, u32 len, char *log, size_t log_sz)
 out:
 	free(img);
 	free(verify);
+	free(orig_blk0);
 	put_mtd_device(mtd);
 	return ret;
 }

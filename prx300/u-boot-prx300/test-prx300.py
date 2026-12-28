@@ -150,7 +150,19 @@ def test_elf_and_config(tc):
         fail("Embedded DTB missing KSEG1 QSPI reg <0xb9300000 0x1000>")
     if struct.pack(">II", 0xD0000000, 0x1000) not in dtb:
         fail("Embedded DTB missing TLB-mapped QSPI AHB <0xd0000000 0x1000>")
-    ok(f"Embedded DTB verified ({dtb_size} B, KSEG1 QSPI 0xb9300000 + TLB AHB 0xd0000000->0xb0000000 + 8 MTD partitions)")
+    dts_src = open(os.path.join(SCRIPT_DIR, "overlay/arch/mips/dts/prx126-sfp-pon.dts")).read()
+    if "cdns,fifo-depth = <256>;" not in dts_src or "page-size = <2048>;" not in dts_src:
+        fail("prx126-sfp-pon.dts must set cdns,fifo-depth=<256> and page-size=<2048>")
+    patch_src = open(os.path.join(SCRIPT_DIR, "prx300.patch")).read()
+    if "CQSPI_REG_WR_DISABLE_AUTO_POLL" not in patch_src:
+        fail("prx300.patch missing CQSPI_REG_WR_DISABLE_AUTO_POLL for PRX300 SPI-NAND writes")
+    flash_src = open(os.path.join(SCRIPT_DIR, "overlay/board/maxlinear/prx300/flash.c")).read()
+    if "Block 0 SPL untouched" not in flash_src or "mtd0_erase_write_verify" not in flash_src:
+        fail("flash.c missing Block-1-first safe mtd0 write sequence")
+    xpcs_src = open(os.path.join(SCRIPT_DIR, "overlay/board/maxlinear/prx300/xpcs.c")).read()
+    if "CGU_GATE1_SR, 0x21U" in xpcs_src or "CGU_GATE1_SR, 0x20U" not in xpcs_src:
+        fail("xpcs.c must preserve CGU 0x140 bit0 (PON IP refclk select)")
+    ok(f"Embedded DTB & QSPI/flash.c/XPCS safety verified ({dtb_size} B, fifo=256, page=2048, auto-poll disabled, Block-1-first mtd0, CGU bit0 preserved)")
 
 
 def test_uimage():

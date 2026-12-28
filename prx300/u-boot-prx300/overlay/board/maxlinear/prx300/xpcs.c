@@ -435,7 +435,9 @@ int prx300_xpcs_init_all(enum prx_xpcs_mode lan0_mode, enum prx_xpcs_mode lan1_m
 	}
 	prx_rmw32(PRX_CGU_BASE + CGU_PLL3_CFG1, 0, 0x0f000000U);
 	udelay(1000);
-	prx_rmw32(PRX_CGU_BASE + CGU_GATE1_SR, 0x21U, 0x03001010U);
+	/* Preserve CGU 0x140 bit 0 (PON IP refclk select) so Linux pon_mbox
+	 * probe always sees valid PON IP magic even after U-Boot net init. */
+	prx_rmw32(PRX_CGU_BASE + CGU_GATE1_SR, 0x20U, 0x03001010U);
 
 	/* Configure LAN1 (PRX126 SFP+ host interface at 0x1a842000) */
 	cur_lan1_mode = lan1_mode;

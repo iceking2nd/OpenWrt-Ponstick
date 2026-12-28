@@ -33,7 +33,7 @@
 	qspi: spi@b9300000 {
 		compatible = "intel,prx300-qspi", "cdns,qspi-nor";
 		reg = <0xb9300000 0x1000>, <0xd0000000 0x1000>;
-		cdns,fifo-depth = <128>;
+		cdns,fifo-depth = <256>;
 		cdns,fifo-width = <4>;
 		cdns,trigger-address = <0>;
 		#address-cells = <1>;
@@ -45,7 +45,7 @@
 			spi-max-frequency = <25000000>;
 			spi-tx-bus-width = <1>;
 			spi-rx-bus-width = <1>;
-			page-size = <256>;
+			page-size = <2048>;
 			block-size = <17>;
 			cdns,read-delay = <2>;
 			cdns,tshsl-ns = <200>;
