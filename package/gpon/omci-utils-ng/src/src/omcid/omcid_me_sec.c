@@ -302,6 +302,8 @@ struct sec_state {
 	u8   psk_source;
 	u8   msk[16];
 	bool msk_valid;
+	u8   pending_sn[8];
+	bool msk_pending;
 };
 
 static struct sec_state g_sec;
@@ -309,6 +311,7 @@ static u8 g_explicit_psk[16];
 static bool g_have_explicit_psk;
 static bool g_sec_enabled;
 static void (*g_rng_fn)(u8 *buf, u32 len);
+static omcid_sec_msk_fn g_msk_fn;
 
 static void default_rng(u8 *buf, u32 len)
 {
@@ -331,9 +334,40 @@ static void default_rng(u8 *buf, u32 len)
 	}
 }
 
+void omcid_sec_derive_omci_ik(const u8 msk[16], const u8 sn[8], const u8 pon_tag[8], u8 omci_ik[16])
+{
+	static const u8 session_k[8] = { 'S','e','s','s','i','o','n','K' };
+	static const u8 omci_ik_lbl[16] = {
+		'O','M','C','I','I','n','t','e','g','r','i','t','y','K','e','y',
+	};
+	u8 sk_in[24];
+	u8 sk[16];
+
+	memcpy(sk_in, sn, 8u);
+	memcpy(sk_in + 8u, pon_tag, 8u);
+	memcpy(sk_in + 16u, session_k, 8u);
+	omcid_aes_cmac128(msk, sk_in, sizeof sk_in, sk);
+	omcid_aes_cmac128(sk, omci_ik_lbl, sizeof omci_ik_lbl, omci_ik);
+	memset(sk, 0, sizeof sk);
+}
+
 void omcid_sec_rng_set(void (*fn)(u8 *buf, u32 len))
 {
 	g_rng_fn = fn;
+}
+
+void omcid_sec_msk_hook_set(omcid_sec_msk_fn fn)
+{
+	g_msk_fn = fn;
+}
+
+void omcid_sec_msk_commit(struct omci_ctx *ctx)
+{
+	if (!g_sec.msk_pending)
+		return;
+	g_sec.msk_pending = false;
+	if (g_sec.msk_valid && g_msk_fn)
+		g_msk_fn(ctx, g_sec.msk, g_sec.pending_sn);
 }
 
 bool omcid_sec_msk_get(u8 out[16])
@@ -810,6 +844,8 @@ static void sec_run_step3(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 		mpos += g_sec.onu_chal_len;
 		omcid_aes_cmac128(psk, msk_in, mpos, g_sec.msk);
 		g_sec.msk_valid = true;
+		memcpy(g_sec.pending_sn, sn, 8u);
+		g_sec.msk_pending = true;
 
 		u8 name_in[SEC_ONU_CHAL_BYTES + SEC_MAX_CHAL + 16u];
 		u32 npos = 0;
@@ -824,6 +860,7 @@ static void sec_run_step3(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 		me->data[O_ONU_AUTH_ST] = SEC_AUTH_SUCCESS;
 	} else {
 		g_sec.msk_valid = false;
+		g_sec.msk_pending = false;
 		memset(me->data + O_MSK_NAME, 0, 16);
 		me->data[O_ONU_AUTH_ST] = SEC_AUTH_FAILED;
 	}
