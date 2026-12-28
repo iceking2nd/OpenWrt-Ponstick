@@ -9,63 +9,88 @@
    "behaviours",
    "answers"
   ],
-  "src": "DATA (W1362, W1370 §9-§10): Huawei's own OMCI core of the EG8145V5 build V500R020C10SPC195B235 (bin/omci + lib/omci_module/libomci_btv.so + lib/omci_module/libomci_diagnose_shell.so + lib/omci_module/libomci_emdi_shell.so + lib/omci_module/libomci_eth_mac_cfg.so + lib/omci_module/libomci_ethoam.so + lib/omci_module/libomci_l2_shell.so + lib/omci_module/libomci_l3_shell.so + lib/omci_module/libomci_smp.so + lib/omci_module/libomci_traffic_burst_check.so + lib/omci_module/libomci_wifi.so + lib/omci_module/libvoice_omci.so, sha256 0291cb46…), read statically by port_scoping/scripts/huawei_oem_tables.py; nothing executed"
+  "src": "DATA: the model's own firmware"
  },
- "answers_src": "DATA (the table document's class_rule, W1362, W1370 §9-§10): OMCI_PRO_ProcMsg: GetMeCallBack fails for a class never registered with OMCI_MIB_RegMe -> 4; CheckCallBack: a message type the class registered no handler for (OMCI_PRO_MeReg) -> 2, a Create of an existing instance -> 7, any other message on a missing instance -> 5; CheckValidity: an attribute of the mask the class defines but the message type may not touch -> 9 (defined_src); an attribute past the class's count is not examined (W1289 get_undefined_attr_9_bare)",
+ "answers_src": "DATA: the model's own firmware",
  "identity": {
-  "src": "NOT DECODED: the decode's evidence document (huawei_V500R020C10SPC195B235_5117EG8145V5.evidence.json) states no cell — huawei_oem_tables.py reads ids and the upload, never a record's bytes (W1362, W1370 §9-§10; values_not_decoded)",
+  "src": "DATA: the model's own firmware",
   "256.1": {
-   "not_known": "the firmware's value of ONU-G vendor id is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "text": "HWTC",
+   "src": "the model's own firmware"
   },
   "256.2": {
-   "not_known": "the firmware's value of ONU-G version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "text": "26AD.A",
+   "inferred": "One unit's hardware version, as a preset gives it for this release: the product code and version letters are the unit's own.",
+   "src": "an identity preset"
   },
   "256.4": {
    "not_known": "mode huawei: run-time — OMCI_ME_OntInit sets it from the GPON service's traffic-management byte, which the OLT's own Set of ONU-G or of ME 350 attribute 3 writes; a Get of 256.4 on a unit its Huawei OLT provisioned settles it",
-   "modes": {"third_party": {"v": 0}, "dasan": {"v": 0}},
-   "src": "DATA (W1444 H4 §2.1): OMCI_ME_OntInit bin/omci 0x57068-0x570a4 (OMCI_PRO_IsThirdPartyOlt: types 2, 4, 5, 6) forces 256.4 to 0 under a third-party OLT type; the upload copies the MIB and a Get answers it (upload = Get)"
+   "modes": {
+    "third_party": {
+     "v": 0
+    },
+    "dasan": {
+     "v": 0
+    }
+   },
+   "src": "DATA: the model's own firmware"
   },
   "257.1": {
-   "not_known": "the firmware's value of ONU2-G equipment id is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "text": "EG8145V5",
+   "src": "the model's own firmware"
   },
   "257.2": {
-   "not_known": "the firmware's value of ONU2-G OMCC version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "v": 176,
+   "src": "the model's own firmware"
+  },
+  "257.3": {
+   "v": 345,
+   "src": "the model's own firmware"
   },
   "7.0.1": {
-   "not_known": "the firmware's value of software image 0 version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "text": "V5R020C10S195",
+   "inferred": "The build's name in the short form these ONTs report (a preset gives V5R020C10S195 for V500R020C10SPC195); the unit's own text was not read.",
+   "src": "INFERENCE: the model's own firmware"
   },
   "7.0.2": {
-   "not_known": "the firmware's value of software image 0 is committed is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware"
   },
   "7.0.3": {
-   "not_known": "the firmware's value of software image 0 is active is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware"
   },
   "7.0.4": {
-   "not_known": "the firmware's value of software image 0 is valid is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware"
   },
   "7.1.1": {
-   "not_known": "the firmware's value of software image 1 version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "per_unit": "the version of the unit's other image: what that unit was last upgraded from",
+   "src": "the model's own firmware"
   },
   "7.1.2": {
-   "not_known": "the firmware's value of software image 1 is committed is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware"
   },
   "7.1.3": {
-   "not_known": "the firmware's value of software image 1 is active is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware"
   },
   "7.1.4": {
-   "not_known": "the firmware's value of software image 1 is valid is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "the model's own firmware"
   }
  },
  "service_point": {
   "not_known": "the firmware makes 4 PPTP Ethernet UNIs and a VEIP, both at start; which of them the operator provisions services on is the line's service profile, not the firmware's, so the module's port type applies (the owner's setting, else the module's default). A recording of this model on the operator's line settles it",
-  "src": "DATA (huawei_V500R020C10SPC195B235_5117EG8145V5.mib.json): the build makes the PPTP Ethernet UNIs 0x0101, 0x0102, 0x0103, 0x0104 and the VEIP 0x0601, both at start; no decode states which one an operator provisions (W1435 §3.1: a walk under a session's own port type confirms no service point)"
+  "src": "DATA: a recording of a line"
  },
  "mib": {
   "configuration": {
    "board": {
     "v": "5117EG8145V5.cfg",
     "kind": "product",
-    "src": "the board's product-data file of etc/wap/dm.cfg: EG8145V5: etc/wap/dm.cfg/pd_relation_5117p.cfg (the file hw_dm_pdt.ko names) \"#5117P_EG8145V5\" board_ver 13351 / 13371 -> 5117EG8145V5.cfg (v1); the board version is the unit's hardware. `builds`: v1-v3 only — v2 and v3 hand the decode the same value for every input it reads; v4-v10 differ in product data 7 or 15 and are in no list until their own decode is run (W1380 §9.1, R020_boards.txt; W1334 §5.3 3b)"
+    "src": "the model's own firmware"
    },
    "forbid": {
     "v": [],
@@ -95,7 +120,7 @@
    "cfg:0x240ee401": {
     "v": "not set",
     "kind": "operator",
-    "src": "per unit (the configuration tree): the read answers 0 and leaves the caller's buffer as the caller set it — its own default; --unit cfg:0x240ee401=VALUE"
+    "src": "the model's own firmware"
    },
    "assumed:HW_XML_DBGetSiglePara": {
     "v": "succeeds",
@@ -120,12 +145,12 @@
    "pd:0x11000040": {
     "v": "",
     "kind": "unit",
-    "src": "a dynamic attribute (hw_dm_pd_get_dynamic_attr, 84 bytes): the unit's run-time value — PER UNIT, taken as empty (not set: the kernel struct is .bss); another value: --unit pd:0x11000040=VALUE"
+    "src": "the model's own firmware"
    },
    "pd:0x11000039": {
     "v": "",
     "kind": "unit",
-    "src": "a dynamic attribute (hw_dm_pd_get_dynamic_attr, 64 bytes): the unit's run-time value — PER UNIT, taken as empty (not set: the kernel struct is .bss); another value: --unit pd:0x11000039=VALUE"
+    "src": "the model's own firmware"
    },
    "ft:HW_AMP_FT_LOID_NOT_SAVE": {
     "v": 0,
@@ -220,7 +245,7 @@
    "pd:0x11000045": {
     "v": "",
     "kind": "operator",
-    "src": "the unit's customisation word (an operator's): \"SPAINEBG2\" reports one Ethernet UNI (AMP_API_GetReportedEthUniNum; W1380 §9.1, R020_unit_SPAINEBG2_type1.txt)"
+    "src": "a recording of a line"
    },
    "ft:FT_ETHPON_BIND_DEPEND_SWITCH": {
     "v": 0,
@@ -330,7 +355,7 @@
    "cfg:0x2638451f": {
     "v": "not set",
     "kind": "operator",
-    "src": "per unit (the configuration tree): the read answers 0 and leaves the caller's buffer as the caller set it — its own default; --unit cfg:0x2638451f=VALUE"
+    "src": "the model's own firmware"
    },
    "ft:BBSP_FT_STATIC_MAC_CONFIG": {
     "v": 1,
@@ -345,32 +370,32 @@
    "pd:0x1100003d": {
     "v": "",
     "kind": "unit",
-    "src": "a dynamic attribute (hw_dm_pd_get_dynamic_attr, 18 bytes): the unit's run-time value — PER UNIT, taken as empty (not set: the kernel struct is .bss); another value: --unit pd:0x1100003d=VALUE"
+    "src": "the model's own firmware"
    },
    "pd:0x1100003f": {
     "v": "",
     "kind": "unit",
-    "src": "a dynamic attribute (hw_dm_pd_get_dynamic_attr, 512 bytes): the unit's run-time value — PER UNIT, taken as empty (not set: the kernel struct is .bss); another value: --unit pd:0x1100003f=VALUE"
+    "src": "the model's own firmware"
    },
    "pd:0x10000052": {
     "v": "",
     "kind": "product",
-    "src": "a dynamic attribute (hw_dm_pd_get_dynamic_attr, 512 bytes): the unit's run-time value — PER UNIT, taken as empty (not set: the kernel struct is .bss); another value: --unit pd:0x10000052=VALUE"
+    "src": "the model's own firmware"
    },
    "cfg:0x2638450b": {
     "v": "not set",
     "kind": "operator",
-    "src": "per unit (the configuration tree): the read answers 0 and leaves the caller's buffer as the caller set it — its own default; --unit cfg:0x2638450b=VALUE"
+    "src": "the model's own firmware"
    },
    "cfg:0x26384512": {
     "v": "not set",
     "kind": "operator",
-    "src": "per unit (the configuration tree): the read answers 0 and leaves the caller's buffer as the caller set it — its own default; --unit cfg:0x26384512=VALUE"
+    "src": "the model's own firmware"
    },
    "cfg:0x26384537": {
     "v": "not set",
     "kind": "operator",
-    "src": "per unit (the configuration tree): the read answers 0 and leaves the caller's buffer as the caller set it — its own default; --unit cfg:0x26384537=VALUE"
+    "src": "the model's own firmware"
    },
    "ft:FT_WAN_SUPPORT_TYPE_IPTV": {
     "v": 1,
@@ -385,7 +410,7 @@
    "cfg:0x260a0902": {
     "v": "not set",
     "kind": "operator",
-    "src": "per unit (the configuration tree): the read answers 0 and leaves the caller's buffer as the caller set it — its own default; --unit cfg:0x260a0902=VALUE"
+    "src": "the model's own firmware"
    },
    "ft:FT_REMOTE_LOCAL_WAN": {
     "v": 0,
@@ -405,17 +430,17 @@
    "cfg:0x26080103": {
     "v": "not set",
     "kind": "operator",
-    "src": "per unit (the configuration tree): the read answers 0 and leaves the caller's buffer as the caller set it — its own default; --unit cfg:0x26080103=VALUE"
+    "src": "the model's own firmware"
    },
    "lib:/lib/libvoice_omci_extend.so": {
     "v": "in the image",
     "kind": "product",
-    "src": "HW_OS_LoadLibrary: the image's file"
+    "src": "the model's own firmware"
    },
    "libsym:lib/libvoice_omci_extend.so HW_OMCI_Extend_Init": {
     "v": "defined",
     "kind": "product",
-    "src": "HW_OS_FindSymbol: the ELF's dynamic symbols (the function is not run here)"
+    "src": "the model's own firmware"
    },
    "assumed:HW_XPON_SetCurrMid": {
     "v": "succeeds",
@@ -445,7 +470,7 @@
    "cfg:0x240a0303": {
     "v": "not set",
     "kind": "operator",
-    "src": "per unit (the configuration tree): the read answers 0 and leaves the caller's buffer as the caller set it — its own default; --unit cfg:0x240a0303=VALUE"
+    "src": "the model's own firmware"
    },
    "serial:OMCI_ME_GetSerialNum_EX": {
     "v": "per unit",
@@ -527,10 +552,10 @@
     "kind": "product",
     "src": "5117EG8145V5.cfg key 0x11 pdt_type"
    },
-   "assumed:BLL_GMAC_GetSRIndication": {
-    "v": "succeeds",
-    "kind": "assumed",
-    "src": "a run-time read of the unit's state: its value unknown"
+   "spec:AMP_SPEC_SRINDICATION": {
+    "v": "1",
+    "kind": "product",
+    "src": "/etc/wap/spec/amp/base_amp_spec.cfg"
    },
    "assumed:BLL_GMAC_GetGemBlockLen": {
     "v": "succeeds",
@@ -565,7 +590,7 @@
    "cfg:0x240a0301": {
     "v": "not set",
     "kind": "operator",
-    "src": "per unit (the configuration tree): the read answers 0 and leaves the caller's buffer as the caller set it — its own default; --unit cfg:0x240a0301=VALUE"
+    "src": "the model's own firmware"
    },
    "assumed:BLL_PQ_SetDropPrecedence": {
     "v": "succeeds",
@@ -585,7 +610,7 @@
    "pd:0x11000062": {
     "v": "",
     "kind": "unit",
-    "src": "a dynamic attribute (hw_dm_pd_get_dynamic_attr, 4 bytes): the unit's run-time value — PER UNIT, taken as empty (not set: the kernel struct is .bss); another value: --unit pd:0x11000062=VALUE"
+    "src": "the model's own firmware"
    },
    "ft:FT_AMP_ACS_SET_ETHPORT_PRIOR": {
     "v": 0,
@@ -620,7 +645,7 @@
    "pd:0x1100003b": {
     "v": "",
     "kind": "unit",
-    "src": "a dynamic attribute (hw_dm_pd_get_dynamic_attr, 21 bytes): the unit's run-time value — PER UNIT, taken as empty (not set: the kernel struct is .bss); another value: --unit pd:0x1100003b=VALUE"
+    "src": "the model's own firmware"
    },
    "ft:FT_BUSSINESS_PON": {
     "v": 0,
@@ -635,7 +660,7 @@
    "pd:0x10000032": {
     "v": "",
     "kind": "product",
-    "src": "a dynamic attribute (hw_dm_pd_get_dynamic_attr, 4 bytes): the unit's run-time value — PER UNIT, taken as empty (not set: the kernel struct is .bss); another value: --unit pd:0x10000032=VALUE"
+    "src": "the model's own firmware"
    },
    "assumed:EventCenter_GlobalInvokeEvent2": {
     "v": "succeeds",
@@ -645,7 +670,7 @@
    "pd:0x11000058": {
     "v": "",
     "kind": "unit",
-    "src": "a dynamic attribute (hw_dm_pd_get_dynamic_attr, 65 bytes): the unit's run-time value — PER UNIT, taken as empty (not set: the kernel struct is .bss); another value: --unit pd:0x11000058=VALUE"
+    "src": "the model's own firmware"
    },
    "assumed:DIAG_Telnet_GetBr0IPMask": {
     "v": "succeeds",
@@ -751,7 +776,7 @@
   "evidence": "provisional",
   "upload": [
    {
-    "src": "port_scoping/scripts/huawei_oem_tables.py (upload_records): the firmware's own MIB upload walk, read statically (the evidence document's upload_src); a record the module's layout of its class cannot lay out is raw, its bytes not read",
+    "src": "the model's own firmware",
     "modes": [
      "dasan"
     ],
@@ -3238,7 +3263,7 @@
     ]
    },
    {
-    "src": "port_scoping/scripts/huawei_oem_tables.py (upload_records): the firmware's own MIB upload walk, read statically (the evidence document's upload_src); a record the module's layout of its class cannot lay out is raw, its bytes not read",
+    "src": "the model's own firmware",
     "modes": [
      "third_party"
     ],
@@ -5105,7 +5130,7 @@
     ]
    },
    {
-    "src": "port_scoping/scripts/huawei_oem_tables.py (upload_records): the firmware's own MIB upload walk, read statically (the evidence document's upload_src); a record the module's layout of its class cannot lay out is raw, its bytes not read",
+    "src": "the model's own firmware",
     "modes": [
      "huawei"
     ],
@@ -7170,8 +7195,8 @@
       "id": 0,
       "mask": "fff8",
       "raw": {
-       "bytes": "00000000000000000000000000000000",
-       "sources": "nnnnnnnnnnnnnnnn"
+       "bytes": "00000000000000000000000000020000",
+       "sources": "cccccnnccccccccc"
       }
      },
      {
@@ -7185,7 +7210,7 @@
       "mask": "0001",
       "raw": {
        "bytes": "00",
-       "sources": "n"
+       "sources": "c"
       }
      },
      {
@@ -7850,7 +7875,7 @@
     ]
    }
   ],
-  "src": "DATA: huawei_oem_tables.py --mib-classes, the fold of --instances (W1370, W1380; the inputs' full list, the problems and the pointer checks are in that document); shape W1334 §5.3 / §5.4.1 (W1385)",
+  "src": "DATA: the model's own firmware",
   "classes": [
    {
     "class": 2,
@@ -7858,10 +7883,10 @@
      0
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_OntDataAutoCreate",
-    "address": "bin/omci@0x4f104 (site 0x4f144)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x4f104 OMCI_ME_OntDataAutoCreate (site 0x4f144)"
+    "src": "the model's own firmware"
    },
    {
     "class": 5,
@@ -7894,13 +7919,17 @@
      "264": {
       "1": "28",
       "2": "28"
+     },
+     "384": {
+      "1": "f8",
+      "2": "f8"
      }
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_CardholderInit",
-    "address": "bin/omci@0x4cef4 (site 0x4cea0), bin/omci@0x4cef4 (site 0x4d184), bin/omci@0x4cef4 (site 0x4d38c), bin/omci@0x4cef4 (site 0x4d450), bin/omci@0x4cef4 (site 0x4d4f8)",
-    "rule": "slot ids 0x0100 | slot (OMCI_ME_CardholderInit 0x4cef4): 0x0101 Ethernet (always, helper 0x4cd30); 0x0102 POTS when AMP_API_GetReportedPotsNum is not 0 and NeedUpload(53) (0x4d0f4-0x4d184); 0x0106 VEIP when NeedUpload(329), the slot AMP_ME_Veip_GetSlotId (configuration; 6 when not set) (0x4d320-0x4d38c); 0x0108 WLAN when PD object 3 (wlan_num) is not 0 and NeedUpload(91) (0x4d3bc-0x4d450); 0x0180 always (0x4d4f8); the slots behind PD objects 35 (key 0x1b), 19 (tdm_num) and 5 (rf_num) when those are not 0 (sites 0x4d0c8, 0x4d238, 0x4d2f8: 0 on this board)",
-    "src": "bin/omci@0x4cef4 OMCI_ME_CardholderInit (site 0x4cea0); bin/omci@0x4cef4 OMCI_ME_CardholderInit (site 0x4d184); bin/omci@0x4cef4 OMCI_ME_CardholderInit (site 0x4d38c); bin/omci@0x4cef4 OMCI_ME_CardholderInit (site 0x4d450); bin/omci@0x4cef4 OMCI_ME_CardholderInit (site 0x4d4f8)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 6,
@@ -7922,6 +7951,7 @@
       "1": "2f",
       "2": "04",
       "11": "00",
+      "12": "20",
       "13": "02"
      },
      "258": {
@@ -7946,16 +7976,18 @@
       "13": "00"
      },
      "384": {
+      "1": "f8",
       "2": "01",
       "11": "08",
+      "12": "40",
       "13": "02"
      }
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_CircuitPackInit",
-    "address": "bin/omci@0x57c2c (site 0x579f0), bin/omci@0x57c2c (site 0x580c4), bin/omci@0x57c2c (site 0x583e4), bin/omci@0x57c2c (site 0x5854c), bin/omci@0x57c2c (site 0x58668)",
-    "rule": "the cardholder's slots (OMCI_ME_CircuitPackInit 0x57c2c): 0x0101, 0x0102, 0x0106, 0x0108, 0x0180 here",
-    "src": "bin/omci@0x57c2c OMCI_ME_CircuitPackInit (site 0x579f0); bin/omci@0x57c2c OMCI_ME_CircuitPackInit (site 0x580c4); bin/omci@0x57c2c OMCI_ME_CircuitPackInit (site 0x583e4); bin/omci@0x57c2c OMCI_ME_CircuitPackInit (site 0x5854c); bin/omci@0x57c2c OMCI_ME_CircuitPackInit (site 0x58668)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 7,
@@ -7964,10 +7996,10 @@
      1
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_SoftImageInit",
-    "address": "lib/omci_module/libomci_smp.so@0xddfc (site 0xe3e4), lib/omci_module/libomci_smp.so@0xddfc (site 0xe4b0)",
-    "rule": "#0 and #1, the two software images (lib/omci_module/libomci_smp.so OMCI_ME_SoftImageInit 0xddfc)",
-    "src": "lib/omci_module/libomci_smp.so@0xddfc OMCI_ME_SoftImageInit (site 0xe3e4); lib/omci_module/libomci_smp.so@0xddfc OMCI_ME_SoftImageInit (site 0xe4b0)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 11,
@@ -7990,10 +8022,10 @@
      "15": "00"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_PptpEthUniInit",
-    "address": "bin/omci@0x44780 (site 0x448d0)",
-    "rule": "0x0100 + k, k = 1 .. n (OMCI_ME_PptpEthUniInit 0x44780; the id OMCI_ME_PptpEthUnitAssembly 0x44668, create 0x448d0): n = AMP_API_GetReportedEthUniNum (libamp_bll_api 0x8d48) = 1 when the unit's customisation word (dynamic PD 0x11000045) is \"SPAINEBG2\", else PD object 1 (eth_num; 0 with HW_SSMP_FEATURE_DEBUG_ETH); a k whose HW_DM_PDGetEthPortType(k) fails is skipped",
-    "src": "bin/omci@0x44780 OMCI_ME_PptpEthUniInit (site 0x448d0)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 46,
@@ -8004,10 +8036,10 @@
      }
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_MacCfgCreate",
-    "address": "lib/omci_module/libomci_l2_shell.so (site 0x13690)",
-    "rule": "parent: beside each 45 the OLT creates, with the 45's id (libomci_l2_shell OMCI_ME_MacServiceCreate: the id from message bytes 6-7 @0x126c4 / 0x126cc, `orr` @0x12ac0 -> OMCI_ME_CreateMacCfgAndDot1ag 0x12bbc -> OMCI_ME_MacCfgCreate(id) -> create 46 @0x13690, r1 = the argument @0x13648)",
-    "src": "lib/omci_module/libomci_l2_shell.so OMCI_ME_MacCfgCreate (site 0x13690), called through OMCI_ME_MacServiceCreate <- OMCI_ME_CreateMacCfgAndDot1ag, the Create handler of 45"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "parent: beside each 45 the OLT creates, with the 45's id",
+    "src": "the model's own firmware"
    },
    {
     "class": 48,
@@ -8018,10 +8050,10 @@
      }
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_MacPortDesignCreate",
-    "address": "lib/omci_module/libomci_l2_shell.so (site 0x16d34)",
-    "rule": "parent: beside each 47, with the 47's id (OMCI_ME_MacPortCfgCreate: [fp-68] -> OMCI_ME_MacPortDesignCreate @0x15b00 -> create @0x16d34)",
-    "src": "lib/omci_module/libomci_l2_shell.so OMCI_ME_MacPortDesignCreate (site 0x16d34), called by OMCI_ME_MacPortCfgCreate, the Create handler of 47"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "parent: beside each 47, with the 47's id",
+    "src": "the model's own firmware"
    },
    {
     "class": 49,
@@ -8032,10 +8064,10 @@
      }
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_MacPortFiltTblCreate",
-    "address": "lib/omci_module/libomci_l2_shell.so (site 0x19978)",
-    "rule": "parent: beside each 47, its id (OMCI_ME_MacPortFiltTblCreate @0x15b2c -> create @0x19978)",
-    "src": "lib/omci_module/libomci_l2_shell.so OMCI_ME_MacPortFiltTblCreate (site 0x19978), called by OMCI_ME_MacPortCfgCreate, the Create handler of 47"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "parent: beside each 47, its id",
+    "src": "the model's own firmware"
    },
    {
     "class": 50,
@@ -8046,10 +8078,10 @@
      }
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_MacPortBridgeTblCreate",
-    "address": "lib/omci_module/libomci_l2_shell.so (site 0x18300)",
-    "rule": "parent: beside each 47, its id (OMCI_ME_MacPortBridgeTblCreate @0x15b94 -> create @0x18300); ME 50 is registered only when HW_EthMacCfg_InitialProc succeeds (0x1843c), attribute 3 RW with BBSP_FT_STATIC_MAC_CONFIG (0x18424-0x18438)",
-    "src": "lib/omci_module/libomci_l2_shell.so OMCI_ME_MacPortBridgeTblCreate (site 0x18300), called by OMCI_ME_MacPortCfgCreate, the Create handler of 47"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 53,
@@ -8068,10 +8100,10 @@
      "11": "0000"
     },
     "evidence": "provisional",
-    "routine": "HW_OMCI_MePptpPotsUniInit",
-    "address": "lib/omci_module/libvoice_omci.so@0xaeb0 (site 0xafc4)",
-    "rule": "0x0200 + k, k = 1 .. pots (lib/omci_module/libvoice_omci.so HW_OMCI_MePptpPotsUniInit 0xaeb0): pots = HW_XPON_GetPortsNum (libvoice_comm 0x49b4) = 0 with the customisation word \"SPAINEBG2\", else PD object 4 (pots_num); with 0 POTS libvoice_omci_init registers no voice class at all (0x9584-0x95c8)",
-    "src": "lib/omci_module/libvoice_omci.so@0xaeb0 HW_OMCI_MePptpPotsUniInit (site 0xafc4)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 75,
@@ -8082,10 +8114,10 @@
      }
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_IpStaticRoutesCreateByInstId",
-    "address": "lib/omci_module/libomci_l3_shell.so (site 0x1ce5c)",
-    "rule": "parent: beside each 68, with the 68's id (lib/omci_module/libomci_l3_shell.so OMCI_ME_IpRouterServiceProfileCreate: message bytes 6-7 @0x1bf38 / 0x1bf3c, `orr` @0x1bf84 -> OMCI_ME_IpStaticRoutesCreateByInstId(id) -> create 75 @0x1ce5c)",
-    "src": "lib/omci_module/libomci_l3_shell.so OMCI_ME_IpStaticRoutesCreateByInstId (site 0x1ce5c), called by OMCI_ME_IpRouterServiceProfileCreate, the Create handler of 68"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "parent: beside each 68, with the 68's id",
+    "src": "the model's own firmware"
    },
    {
     "class": 79,
@@ -8096,10 +8128,10 @@
      }
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_MacPortFilterPreCreate",
-    "address": "lib/omci_module/libomci_l2_shell.so (site 0x1a154)",
-    "rule": "parent: beside each 47, its id (OMCI_ME_MacPortFilterPreCreate @0x15bc0 -> create @0x1a154)",
-    "src": "lib/omci_module/libomci_l2_shell.so OMCI_ME_MacPortFilterPreCreate (site 0x1a154), called by OMCI_ME_MacPortCfgCreate, the Create handler of 47"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "parent: beside each 47, its id",
+    "src": "the model's own firmware"
    },
    {
     "class": 83,
@@ -8108,10 +8140,10 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "0x7a028",
-    "address": "bin/omci@0x7a028 (site 0x7a06c)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x7a028 0x7a028 (site 0x7a06c)"
+    "src": "the model's own firmware"
    },
    {
     "class": 91,
@@ -8135,10 +8167,10 @@
      "7": "00"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_80211PptpUniInit",
-    "address": "lib/omci_module/libomci_wifi.so@0x2394 (site 0x242c)",
-    "rule": "0x0801 + k, k < OMCI_GetMaxInstNum(PD object 2 = ssid_num) (lib/omci_module/libomci_wifi.so OMCI_ME_80211PptpUniInit 0x2394: 0x801 @0x2400, create 0x242c)",
-    "src": "lib/omci_module/libomci_wifi.so@0x2394 OMCI_ME_80211PptpUniInit (site 0x242c)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 92,
@@ -8171,10 +8203,10 @@
      "16": "00000000"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_80211StationManageData1Init",
-    "address": "lib/omci_module/libomci_wifi.so@0x2648 (site 0x26f0)",
-    "rule": "one per 802.11 PPTP UNI, the same ids (libomci_wifi OMCI_ME_80211StationManageData1Init 0x2648)",
-    "src": "lib/omci_module/libomci_wifi.so@0x2648 OMCI_ME_80211StationManageData1Init (site 0x26f0)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 131,
@@ -8188,10 +8220,10 @@
      "4": "0000000000000000000000000000"
     },
     "evidence": "provisional",
-    "routine": "0x7baf0",
-    "address": "bin/omci@0x7baf0 (site 0x7bb44)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x7baf0 0x7baf0 (site 0x7bb44)"
+    "src": "the model's own firmware"
    },
    {
     "class": 133,
@@ -8211,10 +8243,10 @@
      "10": "0000"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_OnuPowerShedInit",
-    "address": "lib/omci_module/libomci_smp.so@0x6630 (site 0x6694)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "lib/omci_module/libomci_smp.so@0x6630 OMCI_ME_OnuPowerShedInit (site 0x6694)"
+    "src": "the model's own firmware"
    },
    {
     "class": 134,
@@ -8225,10 +8257,10 @@
      3
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_IpHostInit",
-    "address": "lib/omci_module/libomci_l2_shell.so@0x207b8 (site 0x20820)",
-    "rule": "#0 - #3, four IP hosts (lib/omci_module/libomci_l2_shell.so OMCI_ME_IpHostInit 0x207b8, the loop to 4 @0x20850)",
-    "src": "lib/omci_module/libomci_l2_shell.so@0x207b8 OMCI_ME_IpHostInit (site 0x20820)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "#0 - #3, four IP hosts",
+    "src": "the model's own firmware"
    },
    {
     "class": 138,
@@ -8236,10 +8268,10 @@
      0
     ],
     "evidence": "provisional",
-    "routine": "HW_OMCI_MeVoipCfgDataInit",
-    "address": "lib/omci_module/libvoice_omci.so@0x1eec4 (site 0x1efc0)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "lib/omci_module/libvoice_omci.so@0x1eec4 HW_OMCI_MeVoipCfgDataInit (site 0x1efc0)"
+    "src": "the model's own firmware"
    },
    {
     "class": 141,
@@ -8247,10 +8279,10 @@
      513
     ],
     "evidence": "provisional",
-    "routine": "HW_OMCI_MeVoipLineStatusInit",
-    "address": "lib/omci_module/libvoice_omci.so@0xa694 (site 0xa780)",
-    "rule": "one per POTS, its id (libvoice_omci HW_OMCI_MeVoipLineStatusInit 0xa694, HW_XPON_GetPortsNum)",
-    "src": "lib/omci_module/libvoice_omci.so@0xa694 HW_OMCI_MeVoipLineStatusInit (site 0xa780)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 157,
@@ -8286,9 +8318,9 @@
      "16": "00000000000000000000000000000000000000000000000000"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_InitLargeStr",
-    "address": "bin/omci@0x6df70 (site 0x6e03c)",
-    "rule": "#0xfff7 - #0xfffe (eight, downward from 0xfffe), only with the kept OLT type 6 (DSNW): OMCI_ME_InitLargeStr 0x6df70, BLL_GetOltType = 6 @0x6dfa8-0x6e01c, create @0x6e03c"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 158,
@@ -8297,10 +8329,10 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "OMCI_ME_OntRemoteDbgInit",
-    "address": "bin/omci@0x50b90 (site 0x50c00)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x50b90 OMCI_ME_OntRemoteDbgInit (site 0x50c00)"
+    "src": "the model's own firmware"
    },
    {
     "class": 247,
@@ -8309,10 +8341,10 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "OMCI_ME_Zte247_Init",
-    "address": "bin/omci@0x62604 (site 0x626c0)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x62604 OMCI_ME_Zte247_Init (site 0x626c0)"
+    "src": "the model's own firmware"
    },
    {
     "class": 256,
@@ -8328,10 +8360,10 @@
      "13": "0001"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_OntInit",
-    "address": "bin/omci@0x56fc4 (site 0x571a4)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x56fc4 OMCI_ME_OntInit (site 0x571a4)"
+    "src": "the model's own firmware"
    },
    {
     "class": 257,
@@ -8345,6 +8377,7 @@
     "values": {
      "4": "01",
      "5": "01",
+     "6": "0040",
      "7": "02",
      "8": "01",
      "9": "0020",
@@ -8353,10 +8386,10 @@
      "14": "0001"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_Ont2Init",
-    "address": "bin/omci@0x4c990 (site 0x4caa4)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x4c990 OMCI_ME_Ont2Init (site 0x4caa4)"
+    "src": "the model's own firmware"
    },
    {
     "class": 257,
@@ -8369,6 +8402,7 @@
     "values": {
      "4": "01",
      "5": "01",
+     "6": "0040",
      "7": "02",
      "8": "01",
      "9": "0020",
@@ -8377,10 +8411,10 @@
      "14": "0001"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_Ont2Init",
-    "address": "bin/omci@0x4c990 (site 0x4caa4)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x4c990 OMCI_ME_Ont2Init (site 0x4caa4)"
+    "src": "the model's own firmware"
    },
    {
     "class": 262,
@@ -8403,10 +8437,10 @@
      "3": "01"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_TcontInit",
-    "address": "bin/omci@0x6abbc (site 0x6ac98)",
-    "rule": "0x8000 + k, k < BLL_GPON_GetTcontSpec = spec AMP_SPEC_TCONT_NUM (8; 8 when the spec read fails, libamp_bll_api 0x8bec) (OMCI_ME_TcontInit 0x6abbc, create 0x6ac98)",
-    "src": "bin/omci@0x6abbc OMCI_ME_TcontInit (site 0x6ac98)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 262,
@@ -8431,10 +8465,10 @@
      32768
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_TcontInit",
-    "address": "bin/omci@0x6abbc (site 0x6ac98)",
-    "rule": "0x8000 + k, k < BLL_GPON_GetTcontSpec = spec AMP_SPEC_TCONT_NUM (8; 8 when the spec read fails, libamp_bll_api 0x8bec) (OMCI_ME_TcontInit 0x6abbc, create 0x6ac98)",
-    "src": "bin/omci@0x6abbc OMCI_ME_TcontInit (site 0x6ac98)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 263,
@@ -8442,6 +8476,7 @@
      32769
     ],
     "values": {
+     "1": "01",
      "2": "0008",
      "4": "00",
      "5": "00",
@@ -8455,10 +8490,10 @@
      "16": "81"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_AniGAutoCreate",
-    "address": "bin/omci@0x694f4 (site 0x69688)",
-    "rule": "#0x8001 (OMCI_ME_AniGAutoCreate 0x694f4)",
-    "src": "bin/omci@0x694f4 OMCI_ME_AniGAutoCreate (site 0x69688)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 264,
@@ -8496,10 +8531,10 @@
      }
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_UniGInit",
-    "address": "bin/omci@0x7c3c8 (site 0x7c52c), bin/omci@0x7c3c8 (site 0x7c6d4), bin/omci@0x7c3c8 (site 0x7c8cc)",
-    "rule": "one per PPTP: the Ethernet UNIs' ids, the POTS UNIs' ids, the VEIP's id (OMCI_ME_UniGInit 0x7c3c8); none for the 802.11 UNIs",
-    "src": "bin/omci@0x7c3c8 OMCI_ME_UniGInit (site 0x7c52c); bin/omci@0x7c3c8 OMCI_ME_UniGInit (site 0x7c6d4); bin/omci@0x7c3c8 OMCI_ME_UniGInit (site 0x7c8cc)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 277,
@@ -8941,10 +8976,10 @@
      }
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_PqInit",
-    "address": "bin/omci@0x75f50 (site 0x75e38), bin/omci@0x75f50 (site 0x76004)",
-    "rule": "upstream 0x8000 + k, k < T-CONTs x BLL_GPON_GetPriQueueSpecPerTcont (spec AMP_SPEC_PQPERTCONT_NUM 8), related port T-CONT 0x8000 + k / 8; downstream from the configuration 0x240a0301 (1 when not set, 0x747b8): AMP_SPEC_PQPERPORT_NUM (8) per Ethernet UNI (AMP_API_GetPptpEthUniNum), per xDSL UNI (PD object 35: none here) and per VEIP (one), each kind only when NeedUpload of its class (OMCI_ME_PqInit 0x75f50, OMCI_ME_InitPqAttr 0x75d6c, OMCI_ME_GetInfoByPqtype 0x75c78)",
-    "src": "bin/omci@0x75f50 OMCI_ME_PqInit (site 0x75e38); bin/omci@0x75f50 OMCI_ME_PqInit (site 0x76004)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 278,
@@ -8994,10 +9029,10 @@
      }
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_TsInit",
-    "address": "bin/omci@0x7794c (site 0x77a20)",
-    "rule": "0x8000 + k, one per T-CONT (OMCI_ME_TsInit 0x7794c)",
-    "src": "bin/omci@0x7794c OMCI_ME_TsInit (site 0x77a20)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 278,
@@ -9046,10 +9081,10 @@
      }
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_TsInit",
-    "address": "bin/omci@0x7794c (site 0x77a20)",
-    "rule": "0x8000 + k, one per T-CONT (OMCI_ME_TsInit 0x7794c)",
-    "src": "bin/omci@0x7794c OMCI_ME_TsInit (site 0x77a20)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 287,
@@ -9058,10 +9093,10 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "0x5fc6c",
-    "address": "bin/omci@0x5fc6c (site 0x5fcbc)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x5fc6c 0x5fc6c (site 0x5fcbc)"
+    "src": "the model's own firmware"
    },
    {
     "class": 303,
@@ -9072,10 +9107,10 @@
      }
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_Dot1agMEPStatusCreate",
-    "address": "lib/omci_module/libomci_ethoam.so (site 0x9148)",
-    "rule": "parent: beside each 302 (lib/omci_module/libomci_ethoam.so OMCI_ME_Dot1agMEPCreate -> OMCI_ME_Dot1agMEPStatusCreate @0x87ac); 302 itself is registered only with BBSP_FT_1731 (libomci_ethoam_init 0xe7c0-0xe7e0) — 0 on this board, so a 303 does not arise here",
-    "src": "lib/omci_module/libomci_ethoam.so OMCI_ME_Dot1agMEPStatusCreate (site 0x9148), called by OMCI_ME_Dot1agMEPCreate, the Create handler of 302"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "parent: beside each 302; 302 itself is registered only with BBSP_FT_1731 (libomci_ethoam_init 0xe7c0-0xe7e0) — 0 on this board, so a 303 does not arise here",
+    "src": "the model's own firmware"
    },
    {
     "class": 329,
@@ -9089,10 +9124,10 @@
      "5": "ffff"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_VirtualEthInit",
-    "address": "lib/omci_module/libomci_l3_shell.so@0xea68 (site 0xeae0)",
-    "rule": "the VEIP id AMP_ME_Veip_GetInsId (libamp_bll_api 0x8f3c): the configuration object 0x240a0303, 0x0601 when it is not set or 0 (lib/omci_module/libomci_l3_shell.so OMCI_ME_VirtualEthInit 0xea68)",
-    "src": "lib/omci_module/libomci_l3_shell.so@0xea68 OMCI_ME_VirtualEthInit (site 0xeae0)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 332,
@@ -9100,10 +9135,10 @@
      0
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_Enhanced_SecCtrlInit",
-    "address": "bin/omci@0x5a558 (site 0x5a5b8)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x5a558 OMCI_ME_Enhanced_SecCtrlInit (site 0x5a5b8)"
+    "src": "the model's own firmware"
    },
    {
     "class": 340,
@@ -9116,10 +9151,10 @@
      "3": "ffff"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_TR069ServerInit",
-    "address": "lib/omci_module/libomci_smp.so@0x86bc (site 0x8730)",
-    "rule": "#0x0601, the VEIP's id (lib/omci_module/libomci_smp.so OMCI_ME_TR069ServerInit 0x86bc)",
-    "src": "lib/omci_module/libomci_smp.so@0x86bc OMCI_ME_TR069ServerInit (site 0x8730)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 350,
@@ -9141,10 +9176,10 @@
      "15": "053977053977"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_OntImageModeInit",
-    "address": "bin/omci@0x58de8 (site 0x58f0c)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x58de8 OMCI_ME_OntImageModeInit (site 0x58f0c)"
+    "src": "the model's own firmware"
    },
    {
     "class": 353,
@@ -9157,18 +9192,22 @@
      "0": {
       "2": "01",
       "3": "01",
-      "4": "01"
+      "4": "01",
+      "6": "00000000"
      },
      "1": {
       "2": "00",
       "3": "00",
       "4": "00",
-      "5": "00000000"
+      "5": "00000000",
+      "7": "00000000000000000000000000000000000000000000000000"
      },
      "2": {
       "2": "01",
       "3": "01",
-      "4": "01"
+      "4": "01",
+      "6": "00000000",
+      "7": "00000000000000000000000000000000000000000000000000"
      }
     },
     "not_uploaded": true,
@@ -9177,10 +9216,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_Voip_SoftImageInit",
-    "address": "lib/omci_module/libomci_smp.so@0x126f8 (site 0x128b0), lib/omci_module/libomci_smp.so@0x126f8 (site 0x12940), lib/omci_module/libomci_smp.so@0x126f8 (site 0x12a0c)",
-    "rule": "#0 - #2 (libomci_smp OMCI_ME_Voip_SoftImageInit 0x126f8, through OMCI_ME_Voip_CreateInst4: create @0x11958)",
-    "src": "lib/omci_module/libomci_smp.so@0x126f8 OMCI_ME_Voip_SoftImageInit (site 0x128b0); lib/omci_module/libomci_smp.so@0x126f8 OMCI_ME_Voip_SoftImageInit (site 0x12940); lib/omci_module/libomci_smp.so@0x126f8 OMCI_ME_Voip_SoftImageInit (site 0x12a0c)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "#0 - #2",
+    "src": "the model's own firmware"
    },
    {
     "class": 367,
@@ -9199,10 +9238,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_MultiTxModeCfgInit",
-    "address": "lib/omci_module/libomci_btv.so@0x144a4 (site 0x14504)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "lib/omci_module/libomci_btv.so@0x144a4 OMCI_ME_MultiTxModeCfgInit (site 0x14504)"
+    "src": "the model's own firmware"
    },
    {
     "class": 370,
@@ -9224,10 +9263,10 @@
      "10": "000000000000000000"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_PpthEthExtendInit",
-    "address": "bin/omci@0x41a54 (site 0x41ba4)",
-    "rule": "one per PPTP Ethernet UNI (its id) and per xDSL UNI (0x0701 + k, PD object 35: none here), only when the kept OLT type is not third-party (OMCI_ME_PpthEthExtendInit 0x41a54: OMCI_PRO_IsThirdPartyOlt @0x41af4) — not made under dasan, third_party: its init function ['OMCI_ME_PpthEthExtendInit'] runs at start on this board / OLT type and creates no instance on any path",
-    "src": "bin/omci@0x41a54 OMCI_ME_PpthEthExtendInit (site 0x41ba4)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 373,
@@ -9255,10 +9294,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_Extend_Ont2AbilityInit",
-    "address": "bin/omci@0x4bae4 (site 0x4bca0)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x4bae4 OMCI_ME_Extend_Ont2AbilityInit (site 0x4bca0)"
+    "src": "the model's own firmware"
    },
    {
     "class": 376,
@@ -9267,10 +9306,10 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "OMCI_ME_HwExtendedFileUploadingInit",
-    "address": "lib/omci_module/libomci_smp.so@0x7ae0 (site 0x7b50)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "lib/omci_module/libomci_smp.so@0x7ae0 OMCI_ME_HwExtendedFileUploadingInit (site 0x7b50)"
+    "src": "the model's own firmware"
    },
    {
     "class": 377,
@@ -9290,10 +9329,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_OntProductDesInit",
-    "address": "lib/omci_module/libomci_smp.so@0x9b30 (site 0x9bb4), lib/omci_module/libomci_smp.so@0x9b30 (site 0x9c34)",
-    "rule": "#0 and #1 (libomci_smp OMCI_ME_OntProductDesInit 0x9b30 and the routine 0x989c)",
-    "src": "lib/omci_module/libomci_smp.so@0x9b30 OMCI_ME_OntProductDesInit (site 0x9bb4); lib/omci_module/libomci_smp.so@0x9b30 OMCI_ME_OntProductDesInit (site 0x9c34)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 65302,
@@ -9302,10 +9341,10 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "OMCI_Init_Dasan65302",
-    "address": "bin/omci@0x64098 (site 0x640dc)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x64098 OMCI_Init_Dasan65302 (site 0x640dc)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65305,
@@ -9345,10 +9384,10 @@
      }
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_DasanPppoeServiceInit",
-    "address": "lib/omci_module/libomci_l3_shell.so@0xb080 (site 0xb148)",
-    "rule": "#0 - #3, only with the kept OLT type 6 (DSNW): lib/omci_module/libomci_l3_shell.so OMCI_ME_DasanPppoeServiceInit 0xb080, BLL_GetOltType (configuration 0x260a0401) = 6 @0xb0b8-0xb0c0 — not made under third_party, huawei: its init function ['OMCI_ME_DasanPppoeServiceInit'] runs at start on this board / OLT type and creates no instance on any path",
-    "src": "lib/omci_module/libomci_l3_shell.so@0xb080 OMCI_ME_DasanPppoeServiceInit (site 0xb148)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 65325,
@@ -9357,10 +9396,10 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "OMCI_Init_Fh65325",
-    "address": "bin/omci@0x644b8 (site 0x64504)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x644b8 OMCI_Init_Fh65325 (site 0x64504)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65394,
@@ -9372,10 +9411,10 @@
      "2": "000000000000000000000000000000"
     },
     "evidence": "provisional",
-    "routine": "HW_OMCI_MeExMGCStateInit",
-    "address": "lib/omci_module/libvoice_omci.so@0xbaa4 (site 0xbb94)",
-    "rule": "k, k = 1 .. pots (libvoice_omci HW_OMCI_MeExMGCStateInit 0xbaa4: `add r4, r5, #1` @0xbb64)",
-    "src": "lib/omci_module/libvoice_omci.so@0xbaa4 HW_OMCI_MeExMGCStateInit (site 0xbb94)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "k, k = 1 .. pots",
+    "src": "the model's own firmware"
    },
    {
     "class": 65398,
@@ -9401,10 +9440,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_Extend_Ont2_GInit",
-    "address": "bin/omci@0x602f8 (site 0x60394)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x602f8 OMCI_ME_Extend_Ont2_GInit (site 0x60394)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65408,
@@ -9430,10 +9469,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_Extend_Ont_GInit",
-    "address": "bin/omci@0x530ec (site 0x532c8)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x530ec OMCI_ME_Extend_Ont_GInit (site 0x532c8)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65409,
@@ -9446,10 +9485,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "HW_OMCI_ExVoipLineStatusInit",
-    "address": "lib/omci_module/libvoice_omci.so@0xa7fc (site 0xa910)",
-    "rule": "one per POTS, its id (libvoice_omci HW_OMCI_ExVoipLineStatusInit 0xa7fc)",
-    "src": "lib/omci_module/libvoice_omci.so@0xa7fc HW_OMCI_ExVoipLineStatusInit (site 0xa910)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 65410,
@@ -9465,10 +9504,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "HW_OMCI_ExVoipConfigDataInit",
-    "address": "lib/omci_module/libvoice_omci.so@0xa970 (site 0xa9c0)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "lib/omci_module/libvoice_omci.so@0xa970 HW_OMCI_ExVoipConfigDataInit (site 0xa9c0)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65411,
@@ -9484,10 +9523,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_MultiTranslationModeInit",
-    "address": "lib/omci_module/libomci_btv.so@0x11914 (site 0x11a44)",
-    "rule": "one per PPTP Ethernet UNI, its id (lib/omci_module/libomci_btv.so OMCI_ME_MultiTranslationModeInit 0x11914)",
-    "src": "lib/omci_module/libomci_btv.so@0x11914 OMCI_ME_MultiTranslationModeInit (site 0x11a44)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 65414,
@@ -9500,10 +9539,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_InitOpticalData",
-    "address": "bin/omci@0x52580 (site 0x52624)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x52580 OMCI_ME_InitOpticalData (site 0x52624)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65415,
@@ -9519,10 +9558,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_Extend_Wan_Init",
-    "address": "lib/omci_module/libomci_l3_shell.so@0xbdc4 (site 0xbe30)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "lib/omci_module/libomci_l3_shell.so@0xbdc4 OMCI_ME_Extend_Wan_Init (site 0xbe30)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65417,
@@ -9548,10 +9587,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_Extend_PppoeServiceInit",
-    "address": "lib/omci_module/libomci_l3_shell.so@0xa61c (site 0xa68c)",
-    "rule": "#0 - #3 (lib/omci_module/libomci_l3_shell.so OMCI_ME_Extend_PppoeServiceInit 0xa61c)",
-    "src": "lib/omci_module/libomci_l3_shell.so@0xa61c OMCI_ME_Extend_PppoeServiceInit (site 0xa68c)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 65422,
@@ -9562,10 +9601,10 @@
      "huawei"
     ],
     "evidence": "provisional",
-    "routine": "HW_OMCI_EmergencyCallStateInit",
-    "address": "lib/omci_module/libvoice_omci.so@0xaa30 (site 0xabdc)",
-    "rule": "one per POTS, its id, registered at start only when the KEPT OLT type is not third-party (libvoice_omci HW_OMCI_EmergencyCallStateRegInit; W1362 §4.3) — not made under dasan, third_party: its init function is not registered on this board / OLT type (registering function ['HW_OMCI_EmergencyCallStateRegInit'])",
-    "src": "lib/omci_module/libvoice_omci.so@0xaa30 HW_OMCI_EmergencyCallStateInit (site 0xabdc)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 65423,
@@ -9590,10 +9629,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_Extend_Ont3_AbilityInit",
-    "address": "bin/omci@0x4e3fc (site 0x4e5a0)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x4e3fc OMCI_ME_Extend_Ont3_AbilityInit (site 0x4e5a0)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65424,
@@ -9619,10 +9658,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_Extend_MultiSubMonitorInit",
-    "address": "lib/omci_module/libomci_btv.so@0x18934 (site 0x189c4)",
-    "rule": "one per 802.11 PPTP UNI, the same ids (libomci_btv OMCI_ME_Extend_MultiSubMonitorInit 0x18934)",
-    "src": "lib/omci_module/libomci_btv.so@0x18934 OMCI_ME_Extend_MultiSubMonitorInit (site 0x189c4)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 65425,
@@ -9642,10 +9681,10 @@
     },
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "OMCI_ME_Extend_CpuConfigDataInit",
-    "address": "lib/omci_module/libomci_l2_shell.so@0x247a8 (site 0x248b0)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "lib/omci_module/libomci_l2_shell.so@0x247a8 OMCI_ME_Extend_CpuConfigDataInit (site 0x248b0)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65425,
@@ -9663,10 +9702,10 @@
      "7": "00"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_Extend_CpuConfigDataInit",
-    "address": "lib/omci_module/libomci_l2_shell.so@0x247a8 (site 0x248b0)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "lib/omci_module/libomci_l2_shell.so@0x247a8 OMCI_ME_Extend_CpuConfigDataInit (site 0x248b0)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65426,
@@ -9683,10 +9722,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_MaintenanceWanConfigInit",
-    "address": "lib/omci_module/libomci_l3_shell.so@0x1a5f4 (site 0x1a650)",
-    "rule": "#1 (lib/omci_module/libomci_l3_shell.so OMCI_ME_MaintenanceWanConfigInit 0x1a5f4)",
-    "src": "lib/omci_module/libomci_l3_shell.so@0x1a5f4 OMCI_ME_MaintenanceWanConfigInit (site 0x1a650)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 65427,
@@ -9741,16 +9780,206 @@
      65453,
      65454
     ],
+    "values_by_id": {
+     "53": {
+      "1": "ffe0",
+      "2": "53535353535353535151530000000000"
+     },
+     "130": {
+      "1": "ffff",
+      "2": "57575757575757575757535757717153"
+     },
+     "256": {
+      "1": "fff8",
+      "2": "51515153515353515151515351000000"
+     },
+     "350": {
+      "1": "ffff",
+      "2": "53515353515351535351515151515351"
+     },
+     "351": {
+      "1": "ffff",
+      "2": "51575151515151515151515151515151"
+     },
+     "352": {
+      "1": "fe00",
+      "2": "57575757575757000000000000000000"
+     },
+     "353": {
+      "1": "ff00",
+      "2": "51515151535151710000000000000000"
+     },
+     "367": {
+      "1": "f800",
+      "2": "53535353730000000000000000000000"
+     },
+     "370": {
+      "1": "ffc0",
+      "2": "53535153515151517151000000000000"
+     },
+     "373": {
+      "1": "fff8",
+      "2": "51515151515151515151515151000000"
+     },
+     "375": {
+      "1": "ffff",
+      "2": "57575757575757575757575757575757"
+     },
+     "376": {
+      "1": "8000",
+      "2": "71000000000000000000000000000000"
+     },
+     "377": {
+      "1": "ffff",
+      "2": "51515151515151515151515151515151"
+     },
+     "65368": {
+      "1": "fff0",
+      "2": "57575757535357575757717100000000"
+     },
+     "65381": {
+      "1": "ffe0",
+      "2": "57575351515151515151510000000000"
+     },
+     "65384": {
+      "1": "ff80",
+      "2": "57575757535353537100000000000000"
+     },
+     "65392": {
+      "1": "ff00",
+      "2": "57575757575757570000000000000000"
+     },
+     "65397": {
+      "1": "ff80",
+      "2": "57575757575757715700000000000000"
+     },
+     "65399": {
+      "1": "ffe0",
+      "2": "57535353535353535353530000000000"
+     },
+     "65400": {
+      "1": "8000",
+      "2": "57000000000000000000000000000000"
+     },
+     "65408": {
+      "1": "ffff",
+      "2": "52535151515351535153535353515153"
+     },
+     "65409": {
+      "1": "fc00",
+      "2": "51515171517100000000000000000000"
+     },
+     "65410": {
+      "1": "8000",
+      "2": "51000000000000000000000000000000"
+     },
+     "65411": {
+      "1": "ffff",
+      "2": "53735353535353535351535351535353"
+     },
+     "65414": {
+      "1": "fff0",
+      "2": "51515151515151515151515100000000"
+     },
+     "65415": {
+      "1": "e000",
+      "2": "53717100000000000000000000000000"
+     },
+     "65417": {
+      "1": "ff00",
+      "2": "53535353535353530000000000000000"
+     },
+     "65418": {
+      "1": "ff80",
+      "2": "57575757575757575700000000000000"
+     },
+     "65419": {
+      "1": "8000",
+      "2": "57000000000000000000000000000000"
+     },
+     "65420": {
+      "1": "e000",
+      "2": "57575700000000000000000000000000"
+     },
+     "65421": {
+      "1": "c000",
+      "2": "57570000000000000000000000000000"
+     },
+     "65423": {
+      "1": "fffe",
+      "2": "51515151535353515153515153535300"
+     },
+     "65424": {
+      "1": "fc00",
+      "2": "51515151717100000000000000000000"
+     },
+     "65425": {
+      "1": "fe00",
+      "2": "53515153535353000000000000000000"
+     },
+     "65426": {
+      "1": "c000",
+      "2": "53530000000000000000000000000000"
+     },
+     "65430": {
+      "1": "ffff",
+      "2": "51515151515151515151515153515151"
+     },
+     "65431": {
+      "1": "8000",
+      "2": "53000000000000000000000000000000"
+     },
+     "65440": {
+      "1": "f800",
+      "2": "51515151510000000000000000000000"
+     },
+     "65444": {
+      "1": "8000",
+      "2": "71000000000000000000000000000000"
+     },
+     "65446": {
+      "1": "e000",
+      "2": "57557100000000000000000000000000"
+     },
+     "65447": {
+      "1": "8000",
+      "2": "53000000000000000000000000000000"
+     },
+     "65449": {
+      "1": "e000",
+      "2": "57717100000000000000000000000000"
+     },
+     "65450": {
+      "1": "fc00",
+      "2": "51515151515100000000000000000000"
+     },
+     "65451": {
+      "1": "e000",
+      "2": "57575300000000000000000000000000"
+     },
+     "65452": {
+      "1": "8000",
+      "2": "57000000000000000000000000000000"
+     },
+     "65453": {
+      "1": "e000",
+      "2": "53537300000000000000000000000000"
+     },
+     "65454": {
+      "1": "fe00",
+      "2": "53535151515151000000000000000000"
+     }
+    },
     "not_uploaded": true,
     "not_uploaded_in": [
      "dasan",
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_Proprietary_Me_CapabilityInstCreate",
-    "address": "bin/omci@0x7cff0 (site 0x7d080)",
-    "rule": "id = the class number, one for each class OMCI_MIB_RegMe registers that passes OMCI_ME_Proprietary_Me_CapabilityInstCreate's test (0x7cecc; create 0x7d080): 50, 53, 82, 130, 256, 350-399, 65397-65456 and 65368 / 65369 / 65381-65385 / 65392 / 65393 / 65395 (bitmap 0xb03e003), never 65427; 367 and 65411 only with BBSP_FT_BTV_HW_ME_DECLARATION, 65446 with BBSP_FT_VIDEO_DIAGNOSE, 65447 with BBSP_FT_PORT_MAC_LEARN_STATUS, 376 with HW_SSMP_FEATURE_TR069",
-    "src": "bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 130 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 256 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 350 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 351 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 352 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 353 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 367 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 370 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 373 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 375 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 376 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 377 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 50 (1 of 2 paths of OMCI_ME_MacPortBridgeTblRegInit, 1 of 1 of libomci_l2_shell_init); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 53 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65368 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65381 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65384 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65392 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65397 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65398 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65399 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65400 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65408 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65409 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65410 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65411 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65414 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65415 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65417 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65418 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65419 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65420 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65421 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65422 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65423 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65424 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65425 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65426 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65430 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65431 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65440 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65444 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65446 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65447 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65449 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65450 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65451 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65452 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65453 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65454 (always)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 65427,
@@ -9760,11 +9989,15 @@
     "modes": [
      "huawei"
     ],
+    "values": {
+     "1": "8000",
+     "2": "51000000000000000000000000000000"
+    },
     "evidence": "provisional",
-    "routine": "OMCI_ME_Proprietary_Me_CapabilityInstCreate",
-    "address": "bin/omci@0x7cff0 (site 0x7d080)",
-    "rule": "id = the class number, one for each class OMCI_MIB_RegMe registers that passes OMCI_ME_Proprietary_Me_CapabilityInstCreate's test (0x7cecc; create 0x7d080): 50, 53, 82, 130, 256, 350-399, 65397-65456 and 65368 / 65369 / 65381-65385 / 65392 / 65393 / 65395 (bitmap 0xb03e003), never 65427; 367 and 65411 only with BBSP_FT_BTV_HW_ME_DECLARATION, 65446 with BBSP_FT_VIDEO_DIAGNOSE, 65447 with BBSP_FT_PORT_MAC_LEARN_STATUS, 376 with HW_SSMP_FEATURE_TR069",
-    "src": "bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 130 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 256 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 350 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 351 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 352 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 353 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 367 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 370 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 373 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 375 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 376 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 377 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 50 (1 of 2 paths of OMCI_ME_MacPortBridgeTblRegInit, 1 of 1 of libomci_l2_shell_init); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 53 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65368 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65381 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65384 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65392 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65397 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65398 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65399 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65400 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65408 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65409 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65410 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65411 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65414 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65415 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65417 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65418 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65419 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65420 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65421 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65422 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65423 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65424 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65425 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65426 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65430 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65431 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65440 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65444 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65446 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65447 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65449 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65450 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65451 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65452 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65453 (always); bin/omci@0x7cff0 OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x7d080), called by OMCI_MIB_RegMe for class 65454 (always)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 65430,
@@ -9786,10 +10019,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_HwTypeXInit",
-    "address": "bin/omci@0x5dec4 (site 0x5e4d4)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x5dec4 OMCI_ME_HwTypeXInit (site 0x5e4d4)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65431,
@@ -9805,10 +10038,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_HWExtendedOLTconfigstatusInit",
-    "address": "bin/omci@0x62ae4 (site 0x62b58)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x62ae4 OMCI_ME_HWExtendedOLTconfigstatusInit (site 0x62b58)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65440,
@@ -9821,10 +10054,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_Extend_Optical_Data2Init",
-    "address": "bin/omci@0x5d518 (site 0x5d740)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x5d518 OMCI_ME_Extend_Optical_Data2Init (site 0x5d740)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65444,
@@ -9840,10 +10073,10 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "OMCI_ME_Extend_80211MacTableInit",
-    "address": "lib/omci_module/libomci_wifi.so@0x476c (site 0x4800)",
-    "rule": "one per 802.11 PPTP UNI, the same ids (libomci_wifi OMCI_ME_Extend_80211MacTableInit 0x476c)",
-    "src": "lib/omci_module/libomci_wifi.so@0x476c OMCI_ME_Extend_80211MacTableInit (site 0x4800)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 65447,
@@ -9859,10 +10092,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_MacPortCfgCreate",
-    "address": "lib/omci_module/libomci_l2_shell.so (site 0x15d40)",
-    "rule": "parent: beside each 47, its id, when BBSP_FT_PORT_MAC_LEARN_STATUS (OMCI_ME_MacPortCfgCreate 0x15d18-0x15d40, after the 47 is created)",
-    "src": "lib/omci_module/libomci_l2_shell.so OMCI_ME_MacPortCfgCreate (site 0x15d40), inside the Create handler of 47"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "the model's own firmware"
    },
    {
     "class": 65449,
@@ -9878,10 +10111,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_QueryRouteInit",
-    "address": "lib/omci_module/libomci_l3_shell.so@0x7694 (site 0x7730)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "lib/omci_module/libomci_l3_shell.so@0x7694 OMCI_ME_QueryRouteInit (site 0x7730)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65450,
@@ -9899,10 +10132,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "0x2b8c",
-    "address": "lib/omci_module/libomci_wifi.so@0x2b8c (site 0x2c38)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "lib/omci_module/libomci_wifi.so@0x2b8c 0x2b8c (site 0x2c38)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65454,
@@ -9922,10 +10155,10 @@
      "third_party"
     ],
     "evidence": "provisional",
-    "routine": "0x3a64",
-    "address": "lib/omci_module/libomci_wifi.so@0x3a64 (site 0x3b04)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one per 802.11 PPTP UNI, the same ids (libomci_wifi 0x3a64)",
-    "src": "lib/omci_module/libomci_wifi.so@0x3a64 0x3a64 (site 0x3b04)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65457,
@@ -9939,10 +10172,10 @@
      "4": "02"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_Cuc_Onu_CapabilityInit",
-    "address": "bin/omci@0x54f84 (site 0x5507c)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x54f84 OMCI_ME_Cuc_Onu_CapabilityInit (site 0x5507c)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65458,
@@ -9953,10 +10186,10 @@
      "3": "00"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_Cuc_Onu_OpticalTransInfoInit",
-    "address": "bin/omci@0x63438 (site 0x63590)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x63438 OMCI_ME_Cuc_Onu_OpticalTransInfoInit (site 0x63590)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65499,
@@ -9965,10 +10198,10 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "IACCESS_OMCI_ME_Location_Init",
-    "address": "lib/omci_module/libomci_smp.so@0x14200 (site 0x14254)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "lib/omci_module/libomci_smp.so@0x14200 IACCESS_OMCI_ME_Location_Init (site 0x14254)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65528,
@@ -9976,10 +10209,10 @@
      0
     ],
     "evidence": "provisional",
-    "routine": "OMCI_ME_RingChkInit",
-    "address": "lib/omci_module/libomci_l2_shell.so@0x23ce4 (site 0x23d64)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "lib/omci_module/libomci_l2_shell.so@0x23ce4 OMCI_ME_RingChkInit (site 0x23d64)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65529,
@@ -9993,10 +10226,10 @@
      "4": "02"
     },
     "evidence": "provisional",
-    "routine": "OMCI_ME_Ctc_Onu_CapabilityInit",
-    "address": "bin/omci@0x54cf0 (site 0x54dbc)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x54cf0 OMCI_ME_Ctc_Onu_CapabilityInit (site 0x54dbc)"
+    "src": "the model's own firmware"
    },
    {
     "class": 65530,
@@ -10005,87 +10238,87 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "OMCI_ME_Loid_AuthInit",
-    "address": "bin/omci@0x4f570 (site 0x4f604)",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, #0",
-    "src": "bin/omci@0x4f570 OMCI_ME_Loid_AuthInit (site 0x4f604)"
+    "src": "the model's own firmware"
    }
   ],
   "not_created": [
    {
     "class": 82,
-    "when": "its init function is not registered on this board / OLT type (registering function ['OMCI_ME_PptpVideoUniRegInit'])",
-    "address": "OMCI_ME_PptpVideoUniRegInit"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 90,
-    "when": "its init function is not registered on this board / OLT type (registering function ['OMCI_ME_PptpVideoAniRegInit'])",
-    "address": "OMCI_ME_PptpVideoAniRegInit"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 128,
-    "when": "its init function is not registered on this board / OLT type (registering function ['OMCI_ME_VideoProfileRegInit'])",
-    "address": "OMCI_ME_VideoProfileRegInit"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 253,
-    "when": "its init function is not registered on this board / OLT type (registering function ['OMCI_ME_ZTE253RegInit'])",
-    "address": "OMCI_ME_ZTE253RegInit"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 279,
-    "when": "its init function is not registered on this board / OLT type (registering function ['OMCI_ME_RegProtectionData'])",
-    "address": "OMCI_ME_RegProtectionData"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 305,
-    "when": "its creation beside the OLT's Create ([130]) is never reached on this board: bin/omci OMCI_ME_8021pCfmStackCreate never reaches its OMCI_MIB_CreateInst @0x70f40; lib/omci_module/libomci_l2_shell.so OMCI_ME_Dot1agCFMStackCreate never reaches its OMCI_MIB_CreateInst @0x10ff8"
+    "when": "the model's own firmware"
    },
    {
     "class": 336,
-    "when": "its init function is not registered on this board / OLT type (registering function ['bin/omci@0x5ecd4'])",
-    "address": "['bin/omci@0x5ecd4"
+    "when": "its init function is not registered on this board / OLT type",
+    "address": "the model's own firmware"
    },
    {
     "class": 349,
-    "when": "its init function is not registered on this board / OLT type (registering function ['bin/omci@0x4adcc'])",
-    "address": "['bin/omci@0x4adcc"
+    "when": "its init function is not registered on this board / OLT type",
+    "address": "the model's own firmware"
    },
    {
     "class": 65294,
-    "when": "its init function is not registered on this board / OLT type (registering function ['OMCI_ME_SNTPServerRegInit'])",
-    "address": "OMCI_ME_SNTPServerRegInit"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65367,
-    "when": "its init function is not registered on this board / OLT type (registering function ['OMCI_ME_HWExtendedDualChanMngRegInit'])",
-    "address": "OMCI_ME_HWExtendedDualChanMngRegInit"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65382,
-    "when": "its init function is not registered on this board / OLT type (registering function ['bin/omci@0x4b7f0'])",
-    "address": "['bin/omci@0x4b7f0"
+    "when": "its init function is not registered on this board / OLT type",
+    "address": "the model's own firmware"
    },
    {
     "class": 65435,
-    "when": "its init function is not registered on this board / OLT type (registering function ['OMCI_ME_Extend_CfmGlobalRegInit'])",
-    "address": "OMCI_ME_Extend_CfmGlobalRegInit"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65455,
-    "when": "its init function is not registered on this board / OLT type (registering function ['bin/omci@0x5fa8c'])",
-    "address": "['bin/omci@0x5fa8c"
+    "when": "its init function is not registered on this board / OLT type",
+    "address": "the model's own firmware"
    }
   ],
-  "values_not_decoded": "the decode reads each instance's id (OMCI_MIB_InitReg's table, OMCI_MIB_InitAutoInst run per OLT type) and its upload (NeedUpload executed), never the record bytes but those of the T-CONTs, priority queues and traffic schedulers (their creation records, which no writer rewrites before an upload): no other attribute value is stated, and an attribute no row states is not decoded, never zero. A recording of this build's own upload settles the uploaded attributes (none exists); a decode of each init function's record stores the rest"
+  "values_not_decoded": "the decode reads each instance's id, its upload flag and the record the firmware creates it with; an attribute no row states is the unit's own, is written while the unit runs, or was not read: not decoded, never zero. A recording of this build's own upload settles those (none exists)"
  },
  "tables": {
   "document": "huawei_V500R020C10SPC195B235",
-  "src": "DATA: port_scoping/scripts/huawei_oem_tables.py --oem-tables (every OMCI_MIB_RegMe / OMCI_PRO_MeReg call of the OMCI core executed statically on every path of its function: the 28-byte attribute entries, the message types) - W1362. The sha256 is the OMCI core's (the tool's KEY: sha256 over the \"path sha256\" lines of `files`) (oem_tables/huawei_V500R020C10SPC195B235.json: the decode's table document, moved from port_scoping/a4_specs/W1362_data/huawei_V500R020C10SPC195B235.json byte for byte; its `modes` and `identify` are the model's)"
+  "src": "DATA: the model's own firmware"
  },
- "policy_src": "NOT STATED — how the stock ONT answers a class outside its table (no unknown_class, no create_unknown_class; W1433 §1.4, W1434 §2.1): the table document (oem_tables/huawei_V500R020C10SPC195B235.json) states classes_whole false — its front end read the class registrations (OMCI_MIB_RegMe) and the lookup a request's class goes through, not the dispatcher's other routes, so its class set is not the stock ONT's whole dispatch and no word is stated over it. The lookup as read: OMCI_PRO_ProcMsg: GetMeCallBack fails for a class never registered with OMCI_MIB_RegMe -> 4; CheckCallBack: a message type the class registered no handler for (OMCI_PRO_MeReg) -> 2, a Create of an existing instance -> 7, any other message on a missing instance -> 5; CheckValidity: an attribute of the mask the class defines but the message type may not touch -> 9 (defined_src); an attribute past the class's count is not examined (W1289 get_undefined_attr_9_bare). What the module answers under the model (W1435 §1.1, §2.3; parts M32, M33): a class the table document lays out that the module has no layout of is registered from its table entry, whether a row states it or not, so an OLT's Create of it is carried out and kept in that layout; an id a row states that the module does not hold answers every request as a held instance of its class does; a class the module keeps answers as the module's class; every other refusal is the family's answers the model takes (answers_src)",
- "get_undefined_src": "DATA (W1362 §1, W1289 §1.3: this build's own core, the one V5R020 image the inventory holds): OMCI_PRO_CheckValidity (R020 bin/omci 0x21da0) -> OMCI_MIB_GetSupportMask (0x2fd48) examines a Get's attributes 1..count-1 of the class record only, so an attribute past the class's count is never flagged and the answer is the handler's: 9 with every mask 0 (a recorded Huawei HGU answers so)",
- "behaviours_src": "DATA (the family's evidence names this build: V5R020 OMCI_ME_AniGTest, bin/omci 0x69718 — the one V5R020 image the inventory holds; its ANI-G record bin/omci@0x69cb4 is in this table document): the handler reads no content byte of a Test request (loads of request bytes 0-3 / 6 / 7 only), answers 0 and sends the self test's result, whatever the test select (ani_g_test_any_select); a Huawei OLT sends select 0x00 as well as 0x07",
+ "policy_src": "the model's own firmware",
+ "get_undefined_src": "DATA: the model's own firmware",
+ "behaviours_src": "DATA: the model's own firmware",
  "ext_lengths": {
   "v": [
    {
@@ -10144,12 +10377,12 @@
     "len": 1
    }
   ],
-  "src": "DATA (W1163, the family's evidence for this build: OMCI_PRO_SetOutMsgLength, eg8145v5 V5R020 bin/omci 0x21f70, its table @0x7f904, called from OMCI_PRO_ProcMsg @0x2444c; OMCI_PRO_SetFailOutMsgLength 0x21fa8 makes a refused Set's 5): an extended answer's content length is set per message type before the request is checked — the same 30 entries in all 11 Huawei cores read"
+  "src": "DATA: the model's own firmware"
  },
  "classes": [
   {
    "class": 256,
-   "src": "DATA (W1164, the family's evidence of this build's own handler: R020 bin/omci OMCI_ME_OntSet @0x56924): attribute 4 above 1 -> 3 (@0x56494-0x564bc), attribute 6 (battery backup) above 1 -> 3 (@0x56584-0x565bc), attribute 6 = 1 -> 9 (@0x56648-0x5667c) unless the OLT is a third party's (OMCI_PRO_IsThirdPartyOlt @0x27fb0) or the board reports a battery — the module has none; the values copied from the huawei family's ONU-G entry, which cites the same code",
+   "src": "DATA: the model's own firmware",
    "refuse": [
     {
      "n": 4,

@@ -156,10 +156,10 @@ function liveIds(facts) {
 
 function stageLabel(id) {
 	switch (id) {
-	case 'light': return _('Light');
-	case 'registered': return _('Registered');
-	case 'omci': return _('Communicating with the OLT');
-	case 'service': return _('Service set up');
+	case 'light': return _('Optical');
+	case 'registered': return _('PLOAM');
+	case 'omci': return _('OMCI');
+	case 'service': return _('Services');
 	case 'traffic': return _('Traffic');
 	}
 	return String(id);
@@ -170,23 +170,23 @@ function stageCaption(st, ctx) {
 	const state = s.state || 'unknown';
 	switch (s.id) {
 	case 'light':
-		if (code === 'light.none' || f.los === true) return _('no light');
-		if (code === 'light.unknown') return _('not checked');
-		return dbmText(f.rx_dbm) || (state === 'ok' ? _('light present') : null);
+		if (code === 'light.none' || f.los === true) return _('LOS (no signal)');
+		if (code === 'light.unknown') return _('Unavailable');
+		return dbmText(f.rx_dbm) || (state === 'ok' ? _('Signal OK') : null);
 	case 'registered':
-		if (state === 'ok') return _('accepted');
-		if (code === 'reg.password' || code === 'reg.loid' || code === 'reg.no_id' || code === 'reg.disabled') return _('refused');
-		if (code === 'reg.flap' || code === 'reg.lost') return _('keeps dropping');
-		if (code === 'reg.reset_loop') return _('keeps restarting');
-		if (code === 'reg.o1o2') return _('no answer yet');
-		if (code === 'reg.in_progress' || code === 'reg.ranging') return _('registering…');
+		if (state === 'ok') return _('O5 Registered');
+		if (code === 'reg.password' || code === 'reg.loid' || code === 'reg.no_id' || code === 'reg.disabled') return _('Rejected');
+		if (code === 'reg.flap' || code === 'reg.lost') return _('Flapping');
+		if (code === 'reg.reset_loop') return _('Resetting');
+		if (code === 'reg.o1o2') return _('No OLT response');
+		if (code === 'reg.in_progress' || code === 'reg.ranging') return _('Ranging…');
 		break;
 	case 'omci':
 		if (state === 'ok') return c.olt ? (c.as ? _('%s OLT · as %s', 'the OLT\'s maker · the ONT the module answers as').format(c.olt, c.as)
-			: _('%s OLT').format(c.olt)) : (c.as ? _('as %s', 'the ONT the module answers as').format(c.as) : _('communicating'));
-		if (code === 'omci.silent') return _('silent');
-		if (code === 'omci.stalled') return _('stopped');
-		if (code === 'omci.in_progress') return _('setting up…');
+			: _('%s OLT').format(c.olt)) : (c.as ? _('as %s', 'the ONT the module answers as').format(c.as) : _('Active'));
+		if (code === 'omci.silent') return _('No OMCI');
+		if (code === 'omci.stalled') return _('Stalled');
+		if (code === 'omci.in_progress') return _('Provisioning…');
 		/* refused_shown = the refusals the cards below account for (the actionable warnings + omci.other_refused), i.e. every
 		   non-harmless refusal — so the chip and the cards reconcile (routine harmless OLT probes are not counted here). Older
 		   builds without the fact fall back to facts.errors (the raw total). */
@@ -244,8 +244,8 @@ function stageWords(st, ctx) {
 		return W(_('The module receives light, but the OLT has not responded yet.'),
 			_('Wait a minute. If this persists, check that the fibre is in the correct port.'));
 	case 'reg.no_id':
-		return W(_('The OLT detects this module but does not recognise its serial number.'),
-			_('Set the module\'s serial number to that of the operator\'s ONT (see below).'));
+		return W(_('OLT detected this module but rejected its serial number.'),
+			_('Set GPON SN to match the ISP ONT (see below).'));
 	case 'reg.password':
 		return W(_('The OLT refused the password this module sent.'), _('Enter the password supplied by the operator (see below).'));
 	case 'reg.loid': {
@@ -255,7 +255,7 @@ function stageWords(st, ctx) {
 		if (ls === 3)
 			return W(_('The OLT refused the LOID password this module sent.'), _('Enter the LOID password supplied by the operator (see below).'));
 		if (ls === 4)
-			return W(_('The OLT reports that another device on this fibre already uses this LOID.'), _('Disconnect the operator\'s own device. Nothing needs to be entered here.'));
+			return W(_('OLT reports another ONU on this PON port is already using this LOID.'), _('Disconnect the ISP ONT from the line. No configuration change is needed.'));
 		return W(_('The OLT refused the LOID this module sent.'), _('Enter the LOID supplied by the operator (see below).'));
 	}
 	case 'reg.disabled':
@@ -269,7 +269,7 @@ function stageWords(st, ctx) {
 		return W((num(f.o5_leaves_10min) != null) ? N_(num(f.o5_leaves_10min), 'The registration dropped once in 10 minutes.', 'The registration keeps dropping (%d times in 10 minutes).').format(num(f.o5_leaves_10min))
 			: _('The registration keeps dropping.'), _('Check the fibre connection. Check that no other device on the same OLT uses this serial number.'));
 	case 'reg.lost':
-		return W(_('The module briefly lost the operator\'s signal and is reconnecting.'), _('Check the fibre if this repeats.'));
+		return W(_('Brief optical signal loss detected; re-registering with OLT.'), _('Check the fibre if this repeats.'));
 	case 'reg.reset_loop':   /* reg.flap's condition while omci.reset_loop names the answer the OLT rejects */
 		return W(_('The OLT accepts this module, then keeps restarting its set-up.'), _('The finding below names the answer it rejects.'));
 	case 'omci.ok':
@@ -283,8 +283,8 @@ function stageWords(st, ctx) {
 		return W(_('The OLT accepted the module but has not started provisioning it.'),
 			_('Wait a few minutes. If nothing changes, restart the module.'));
 	case 'omci.stalled':
-		return W(_('The OLT read the module\'s identity, then stopped.'),
-			_('The OLT probably checks the ONT model. Copy the identity of the operator\'s ONT (see below).'));
+		return W(_('OLT queried ONT identity attributes and halted provisioning.'),
+			_('OLT likely validates the ONT model. Clone the ISP ONT identity (see below).'));
 	case 'omci.errors':
 		return W(_('The module could not answer some OLT requests.'), _('See the findings below.'));
 	case 'svc.ok':
@@ -304,7 +304,7 @@ function stageWords(st, ctx) {
 	case 'svc.partial':
 		return W(_('Some of the services the OLT set up do not reach the router.'), _('See the findings below.'));
 	case 'svc.settings':
-		return W(_('The service is set up, but the module\'s own settings need attention.'), _('See the findings below.'));
+		return W(_('OLT services are provisioned, but local VLAN/module settings need attention.'), _('See the findings below.'));
 	case 'svc.unclear':
 		return W(_('The OLT set up a service, but the module cannot tell yet whether it reaches the router.'));
 	case 'svc.unknown':
@@ -370,8 +370,8 @@ function findingWords(fd) {
 	case 'id.loid':
 		/* by the OLT's verdict — 2 the LOID is unknown, 3 its password is wrong, 4 another ONU uses it */
 		if (num(x.status) === 4) {
-			w.title = _('Another device on this fibre uses the same LOID');
-			w.meaning = _('The OLT already has another device registered with this LOID. Disconnect the operator\'s ONT: the OLT accepts one device per LOID.');
+			w.title = _('Duplicate LOID on PON port');
+			w.meaning = _('Another ONU is already registered with this LOID. Disconnect the ISP ONT (OLT allows one ONU per LOID).');
 		} else if (num(x.status) === 3) {
 			w.title = _('The OLT rejected the LOID password');
 			w.meaning = _('The OLT recognises the LOID, but the password does not match. Enter the password for this LOID.');
@@ -388,9 +388,9 @@ function findingWords(fd) {
 		w.action = _('Enter the password');
 		break;
 	case 'id.olt_checks_identity':
-		w.title = _('The OLT checks which ONT model is connected');
-		w.meaning = _('The OLT read this module\'s model and versions, then stopped. Copying the operator\'s ONT identity typically fixes this.');
-		w.action = _('Copy the operator\'s ONT identity');
+		w.title = _('OLT validates ONT model identity');
+		w.meaning = _('OLT queried ONT model/versions and halted provisioning. Cloning the ISP ONT identity typically resolves this.');
+		w.action = _('Clone ISP ONT Identity');
 		break;
 	case 'id.not_applied':
 		/* what the OLT read differs from the settings (ev.identity_sent lists each value) */
@@ -400,18 +400,18 @@ function findingWords(fd) {
 	case 'me.unknown_class': {
 		if (x.maker_refuses) {   /* the device the module answers as refuses it the same way — information, nothing to do */
 			if (num(x['class']) === 441) {
-				w.title = _('The OLT reads the module\'s restart history');
-				w.meaning = _('The OLT requested the module\'s restart history. The operator\'s own ONT keeps none either and answers identically: no effect.');
+				w.title = _('OLT queried ONU restart history (ME 441)');
+				w.meaning = _('OLT queried restart history (ME 441). The ISP ONT returns the same response; no impact.');
 			}
 			else {
-				w.title = _('The OLT requests an item the operator\'s own device does not have either');
-				w.meaning = _('The operator\'s ONT also lacks item %d and gives the same response. This has no effect.').format(num(x['class']));
+				w.title = _('OLT queried an ME unsupported by the ISP ONT as well');
+				w.meaning = _('The ISP ONT also omits ME %d and returns the same response; no impact.').format(num(x['class']));
 			}
 			break;
 		}
-		w.title = (x.why === 'own') ? _('The OLT requests an item this module does not have')
-			: (x.why === 'oem') ? _('The OLT requests an item the operator\'s own ONT does not have either')
-			: _('The module answered "unknown item" for OMCI entity %d').format(num(x['class']));
+		w.title = (x.why === 'own') ? _('OLT queried an unsupported OMCI ME')
+			: (x.why === 'oem') ? _('OLT queried an ME unsupported by the ISP ONT')
+			: _('Module returned "unknown ME" for OMCI entity %d').format(num(x['class']));
 		/* facts.owner 'vendor-specific' = a vendor range whose maker is not known (diagnose.uc class_owner): no maker to name */
 		const maker = (x.owner && x.owner !== 'vendor-specific') ? x.owner : null;
 		/* a standard class carries its G.988 name (facts.g988_name, null for a vendor class) */
@@ -623,6 +623,12 @@ function findingWords(fd) {
 		w.title = _('The operator tried to install its own firmware');
 		w.meaning = _('The module blocked it. The firmware and the backup are intact.');
 		break;
+	case 'fw.boot_settings': {
+		const b = gpon.bootSettings(x) || { title: String(f.text || ''), text: String(f.detail || '') };
+		w.title = b.title;
+		w.meaning = b.text;
+		break;
+	}
 	case 'fw.guard_off':
 		w.title = _('Firmware protection is off');
 		w.meaning = _('This firmware still never installs the operator\'s firmware; only this extra safety net is off.');
@@ -1064,7 +1070,7 @@ function identityHomes(persona) {
 function injectStyle() {
 	gpon.injectAssistStyle();
 	ppt.css('connection', [
-		'.gpc-page { max-width:1100px }',
+		'.gpc-page { max-width:1240px; margin:0 auto }',
 		/* bootstrap greys every <li> (li { color:var(--text-color-medium) }, 3.95:1): our lists are body text. Inside THIS page's
 		   root: a rule made of the theme's own names alone is one footstrap fences and re-hosts (see pp_theme.js adapt()) */
 		'#view .gpc-page :is(ul, ol):not(.cbi-tabmenu):not(.cbi-dropdown *):not(.dropdown-menu) > li { color:inherit }',
@@ -2763,9 +2769,9 @@ return view.extend({
 			title = when ? _('The OLT pushed a firmware image to this module %s').format(when) : _('The OLT pushed a firmware image to this module');
 			switch (sw.outcome) {
 			case 'stored':
-				kids.push(P((ver && sw.version_source === 'owner') ? _('The firmware arrived intact and passed verification (%s). The module reports version %s, as set in ONU Configuration.').format(sizeText(sw.received), ver)
+				kids.push(P((ver && sw.version_source === 'owner') ? _('The firmware arrived intact and passed verification (%s). The module reports version %s, as set under Last-resort settings.').format(sizeText(sw.received), ver)
 					: (ver && sw.version_source) ? _('The firmware arrived intact and passed verification (version %s, %s).').format(ver, sizeText(sw.received))
-					: _('The firmware arrived intact and passed verification (%s). The module could not read its version and reports the previous one. If the OLT resends the firmware, enter its version in ONU Configuration (Firmware Version to Report).').format(sizeText(sw.received))));
+					: _('The firmware arrived intact and passed verification (%s). The module could not read its version and reports the previous one. If the OLT resends the firmware, enter its version under Last-resort settings (Firmware version to report).').format(sizeText(sw.received))));
 				break;
 			case 'crc_mismatch': case 'size_mismatch':
 				kids.push(P(_('It arrived damaged or incomplete, so it was discarded. The operator may send it again.')));
@@ -2774,7 +2780,8 @@ return view.extend({
 				kids.push(P(_('The download did not finish. The operator may send it again.')));
 				break;
 			case 'rejected':
-				kids.push(P(_('It is too short to be a firmware image, so the module reported the download as failed.')));
+				kids.push(P(sw.version_why === 'too_short' ? _('It is too short to be a firmware image, so the module reported the download as failed.')
+					: _('The OLT activated the same firmware before, and its version is still unknown. The module reported the download as failed, so that the OLT does not restart it again. If you know the version, enter it under Last-resort settings (Firmware version to report).')));
 				break;
 			case 'refused':
 				kids.push(P(_('The module refused it, as set in ONU Configuration (Firmware From the Operator).')));
@@ -3266,8 +3273,8 @@ return view.extend({
 				this.liveUpdate(false);
 		}, this));
 		const page = E('div', {}, [
-			E('h2', {}, [ _('Connection') ]),
-			E('div', { 'class': 'cbi-map-descr' }, [ _('The state of the fibre link, step by step, and what to do when something is wrong.') ]),
+			E('h2', {}, [ _('Link & Services') ]),
+			E('div', { 'class': 'cbi-map-descr' }, [ _('End-to-end PON link diagnostics, OMCI service mapping, and remediation controls.') ]),
 			this.root
 		]);
 		this.renderAll();

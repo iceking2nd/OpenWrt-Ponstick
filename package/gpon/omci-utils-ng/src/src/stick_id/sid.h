@@ -100,6 +100,8 @@ struct sid_in {
 	/* S2 */
 	const char *cmdline;               /* /proc/cmdline text (may be NULL) */
 	u32 cmdline_len;
+	const char *dt_model;              /* /proc/device-tree/model (may be NULL) */
+	u32 dt_model_len;
 	/* S4: the env */
 	bool env_readable;
 	const struct sid_kv *env;

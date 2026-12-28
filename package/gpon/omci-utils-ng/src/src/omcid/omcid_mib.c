@@ -251,7 +251,36 @@ void mib_data_sync_bump(struct mib *m)
 	mib_data_sync_set(m, m->mib_data_sync == 255u ? 1u : (u8)(m->mib_data_sync + 1u));  /* wrap 1..255, skip 0 */
 }
 
-/* ---- the lock (skeleton: a depth guard; TODO: a real rw_lock in the daemon — omcid.h struct mib_lock) ------ */
+#define SYNC_IDLE_MS 6000u
+
+static u64 sync_now(const struct omci_ctx *ctx) { return ctx && ctx->run.now_ms ? ctx->run.now_ms() : 0; }
+
+static bool sync_waits(const struct omci_ctx *ctx, const struct mib *m)
+{
+	return m->sync_write_ms && omcid_persona_quirk(OMCID_PQ_SYNC_WHEN_IDLE) && sync_now(ctx) - m->sync_write_ms < SYNC_IDLE_MS;
+}
+
+u8 mib_data_sync_shown(const struct omci_ctx *ctx, const struct mib *m)
+{
+	return sync_waits(ctx, m) ? m->sync_shown : m->mib_data_sync;
+}
+
+void mib_data_sync_write(const struct omci_ctx *ctx, struct mib *m, u8 action)
+{
+	if (action != OMCI_ACT_CREATE && action != OMCI_ACT_DELETE && action != OMCI_ACT_SET)
+		return;
+	if (!sync_waits(ctx, m))
+		m->sync_shown = m->mib_data_sync;
+	m->sync_write_ms = sync_now(ctx);
+}
+
+void mib_data_sync_at_once(struct mib *m)
+{
+	mib_data_sync_bump(m);
+	m->sync_shown = m->sync_shown == 255u ? 1u : (u8)(m->sync_shown + 1u);
+}
+
+/* ---- the lock: a depth counter that checks lock and unlock pair up; it does not keep two threads apart ---- */
 void mib_lock(struct mib *m)   { m->lock.depth++; }
 void mib_unlock(struct mib *m) { if (m->lock.depth > 0) m->lock.depth--; }
 
@@ -451,7 +480,13 @@ static enum omci_result me_update(struct omci_ctx *ctx, struct mib *mib, struct 
  * a write core it is one more bump of an operation already counted; the ifup listener and power shedding have no other) */
 enum omci_result omcid_me_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *new_data, u16 attr_mask)
 {
-	enum omci_result r = me_update(ctx, mib, me, new_data, attr_mask);
+	u16 held = me->held;
+	enum omci_result r;
+	if (new_data)
+		me->held &= (u16)~attr_mask;
+	r = me_update(ctx, mib, me, new_data, attr_mask);
+	if (r != OMCI_MR_OK)
+		me->held = held;
 	if (r == OMCI_MR_OK && mib)
 		omcid_mib_touch(mib, OMCID_CHG_NONE, me->class_id, me->instance, attr_mask);
 	return r;
@@ -535,6 +570,13 @@ enum omci_result omcid_me_refresh(struct omci_ctx *ctx, struct mib *mib, struct 
 		return OMCI_MR_OK;
 	}
 	return omcid_me_update(ctx, mib, me, NULL, omcid_me_drive_mask(mib, me->cls));
+}
+
+u16 omcid_me_hold(const struct mib *mib, struct me *me, u16 shuts)
+{
+	if (mib && mib->reset_in_progress && !(me->flags & OMCI_ME_F_INITIALIZED))
+		me->held = shuts;   /* the build's own creation (one from the command line is somebody's word: driven) */
+	return me->held;
 }
 
 static const struct me_attr *cls_attr(const struct me_class *cls, u8 n);
@@ -806,9 +848,7 @@ u16 omcid_me_drive_mask(const struct mib *mib, const struct me_class *cls)
 	return mask;
 }
 
-/*@ DATA 0x40af44 (initialised ME): for attr bit 15..0 in attr_mask: a TABLE attribute (record prop & 0x40, @0x40af90 —
- * the model's TABLE bit, or the class's own tbl_mask) always counts, otherwise memcmp(data + offset, me->data + offset,
- * size) @0x40afa8 */
+/* An attribute the hardware does not follow yet (omcid_me_hold) counts too: the stored value written again must reach it */
 u16 omcid_me_changed(const struct me *me, const u8 *data, u16 attr_mask)
 {
 	const struct me_class *cls = me->cls;
@@ -823,7 +863,7 @@ u16 omcid_me_changed(const struct me *me, const u8 *data, u16 attr_mask)
 		u16 bit = (u16)(0x8000u >> (at->number - 1));
 		if (!(attr_mask & bit))
 			continue;
-		if ((ma && (ma->prop & OMCID_AP_TABLE)) || (cls->tbl && (cls->tbl->tbl_mask & bit)) ||
+		if ((ma && (ma->prop & OMCID_AP_TABLE)) || (cls->tbl && (cls->tbl->tbl_mask & bit)) || (me->held & bit) ||
 		    memcmp(data + at->offset, me->data + at->offset, at->size))
 			upd |= bit;
 	}
@@ -1127,6 +1167,7 @@ int mib_reset_ex(struct omci_ctx *ctx, struct mib *m, bool force)
 			omcid_persona_record_reset();   /*@ W1140 F2: and the record of what was kept / refused for it */
 			omcid_olt_build(m);     /* each MIB build fixes the modes on the kept OLT (the classes, the template) */ /*@ W1344 */
 			mib_data_sync_set(m, 0);
+			m->sync_write_ms = 0;
 			m->copy_num = 0;
 			m->copy_expire_ms = 0;
 			/*@ W1299 F2: a class the dispatcher re-pointed to an OLT's entry goes back to the build's (its ONU-created
@@ -1228,6 +1269,23 @@ static void copy_trim(struct mib *m)
 	mibx_tidy(x);
 }
 
+/* THE END OF A SNAPSHOT'S COPY (rc: 0 = every ME the MIB uploads is in it). A copy that stopped half-way leaves NO snapshot: a part
+ * of the MIB served as the whole would tell the OLT that the rest does not exist. The next upload copies again (copy_failed).
+ * Said once until a copy succeeds: an OLT that gets no answer asks again */
+static int copy_end(struct mib *m, int rc)
+{
+	if (rc) {
+		m->copy_num = 0;
+		m->copy_num_ext = 0;
+		copy_trim(m);
+		if (!m->copy_failed)
+			omcid_oltreq_log(OMCID_LOG_WARNING, "[omcid] The MIB could not be copied for the OLT's upload (%d): MIB uploads "
+					 "are not answered until a copy succeeds.", rc);
+	}
+	m->copy_failed = rc != 0;
+	return rc;
+}
+
 static int copy_new_at(struct mib *m, u16 cls, u16 inst)
 {
 	struct mib_copy_entry *e;
@@ -1267,10 +1325,7 @@ static void me_image(struct omci_ctx *ctx, struct mib *m, const struct me *me, u
 	memcpy(data, me->data, OMCID_ME_DATA_MAX);
 	omcid_overlay_olt_image(me, data);   /* the OLT's own values, never the overlay's */ /*@ TASKS #672; W973 */
 	if (me->class_id == 2)
-		data[0] = m->mib_data_sync;
-	/*@ me_data_read (@0x40b9c6; its result is NOT tested — DATA: v0 unused after the call): every attribute's get handler.
-	 * The equipment group's getters are one class-switched function (ONU-G / ONU2-G / ANI-G / circuit pack; upload = 1
-	 * as stock2's ctx+1304 during the latch); any other class's live values come from its data_read hook. */
+		data[0] = mib_data_sync_shown(ctx, m);
 	(void)omcid_equip_volatile_read(ctx, me, data, 0xFFFFu, true);
 	if (cls && cls->data_read)
 		(void)cls->data_read(ctx, m, me, data);
@@ -1420,15 +1475,15 @@ static int plan_copy(struct mib *m, u16 cls_id, u16 inst, const struct me_class 
 }
 
 /* the snapshot's extended-message count (copy_num_ext) over its entries: an ME's consecutive entries are one record of
- * (their values + 6) bytes, a record that would leave fewer than 1 byte of the budget opens a message — mib_copy_ex's own rule,
- * read off the entries as mib_upload_next_ext reads them */
+ * (their values + 8) bytes per ITU-T G.988 A.2.16 (2-byte attr_len + class + instance + mask + values), a record that
+ * would leave fewer than 1 byte of the budget opens a message — read off the entries as mib_upload_next_ext reads them */
 static void copy_ext_count(struct mib *m)
 {
 	s32 rem = 0;
 	m->copy_num_ext = 0;
 	for (u32 i = 0; i < m->copy_num;) {
 		u16 cls = cp(m, i)->class_id, inst = cp(m, i)->instance;
-		s32 v = 6;
+		s32 v = 8;
 		while (i < m->copy_num && cp(m, i)->class_id == cls && cp(m, i)->instance == inst)
 			v += cp(m, i++)->nvalues;
 		if (rem - v < 1) {
@@ -1474,10 +1529,10 @@ static void copy_sort(struct mib *m, u32 first)
 }
 
 /* one instance of the class-ordered walk (the snapshot without a plan): rem counts the extended messages as the walk always did,
- * per instance */
+ * per instance (G.988 A.2.16: 2-byte attr_len + 6-byte ME header + attribute values) */
 static int walk_one(struct mib *m, u32 total, s32 *rem)
 {
-	s32 v = (s32)total + 6;
+	s32 v = (s32)total + 8;
 	if (*rem - v < 1) {
 		m->copy_num_ext++;
 		*rem = OMCID_EXT_UPLOAD_BUDGET;
@@ -1624,7 +1679,6 @@ int mib_copy_plan(struct omci_ctx *ctx, struct mib *m, const struct omcid_upload
 	m->copy_num = 0;
 	m->copy_num_ext = 0;
 	m->copy_expire_ms = 0;
-	m->copy_failed = false;
 	for (u32 i = 0; i < pl->nrecs && !rc; i++) {   /* the RAW records */
 		const struct omcid_upload_rec *r = &pl->recs[i];
 		int cur;
@@ -1703,10 +1757,8 @@ int mib_copy_plan(struct omci_ctx *ctx, struct mib *m, const struct omcid_upload
 			}
 		}
 	}
-	if (rc) {
-		m->copy_failed = true;
-		return rc;
-	}
+	if (rc)
+		return copy_end(m, rc);
 	for (u32 i = 1; i < m->copy_num; i++)   /* (stable: an ME's entries keep their order) */
 		for (u32 k = i; k > 0 && g_ptag[k - 1u] > g_ptag[k]; k--) {
 			struct mib_copy_entry t = *cp(m, k - 1u);
@@ -1717,7 +1769,7 @@ int mib_copy_plan(struct omci_ctx *ctx, struct mib *m, const struct omcid_upload
 			g_ptag[k] = tt;
 		}
 	copy_ext_count(m);
-	return 0;
+	return copy_end(m, 0);
 }
 
 int mib_copy_ex(struct omci_ctx *ctx, struct mib *m)
@@ -1734,14 +1786,11 @@ int mib_copy_ex(struct omci_ctx *ctx, struct mib *m)
 	m->copy_num = 0;
 	m->copy_num_ext = 0;
 	m->copy_expire_ms = 0;
-	m->copy_failed = false;
 	rc = walk_classes(ctx, m, &rem);
-	if (rc)
-		m->copy_failed = true;
-	else if (omcid_present_active())
-		copy_ext_count(m);   /*@ (W1440 S4c: a presented class's records were re-ordered after the walk counted them) */
+	if (!rc && omcid_present_active())
+		copy_ext_count(m);
 	omcid_present_upload_end();
-	return rc;
+	return copy_end(m, rc);
 }
 
 u32 mib_copy_latch(struct mib *m)
@@ -1771,12 +1820,10 @@ bool mib_copy_expire(struct mib *m, u64 now_ms)
 	return true;
 }
 
-/* extended upload-next (DATA: mib_upload_next_action_handle 0x420190-0x4202b8): the snapshot's consecutive entries of
- * one ME form ONE record {class(2), instance(2), OR of their masks(2), their values concatenated}; records are packed
- * into messages of OMCID_EXT_UPLOAD_BUDGET bytes with the copy's own rule (a record starts a new message when
- * rem - size < 1); message seq's records are written and its length (1966 - rem) returned; past the last message 0.
- * INFERENCE (open question, not a reason to deviate): G.988's extended MIB upload next response may carry a per-record
- * length field — stock2 writes none. */
+/* extended upload-next (ITU-T G.988 A.2.16): the snapshot's consecutive entries of one ME form ONE reported ME record:
+ * {attr_len(2), class(2), instance(2), OR of their masks(2), their values concatenated}; records are packed into
+ * messages of OMCID_EXT_UPLOAD_BUDGET bytes (a record starts a new message when rem - size < 1); message seq's records
+ * are written and its length (1966 - rem) returned; past the last message 0. */
 u32 mib_upload_next_ext(const struct mib *m, u16 seq, u8 *out, u32 cap)
 {
 	s32 rem = OMCID_EXT_UPLOAD_BUDGET;
@@ -1789,7 +1836,7 @@ u32 mib_upload_next_ext(const struct mib *m, u16 seq, u8 *out, u32 cap)
 		s32 size;
 		while (j < m->copy_num && cp(m, j)->class_id == cls && cp(m, j)->instance == inst)
 			sum += cp(m, j++)->nvalues;
-		size = (s32)sum + 6;
+		size = (s32)sum + 8;
 		if (rem - size < 1) {
 			if (msg == seq)
 				return (u32)(OMCID_EXT_UPLOAD_BUDGET - rem);
@@ -1799,15 +1846,16 @@ u32 mib_upload_next_ext(const struct mib *m, u16 seq, u8 *out, u32 cap)
 		rem -= size;
 		if (msg == seq && o + (u32)size <= cap) {
 			u16 mask = 0;
-			u32 vo = o + 6;
+			u32 vo = o + 8;
 			for (u32 k = i; k < j; k++) {
 				memcpy(out + vo, cp(m, k)->values, cp(m, k)->nvalues);
 				vo += cp(m, k)->nvalues;
 				mask |= cp(m, k)->attr_mask;
 			}
-			out[o] = (u8)(cls >> 8); out[o + 1] = (u8)cls;
-			out[o + 2] = (u8)(inst >> 8); out[o + 3] = (u8)inst;
-			out[o + 4] = (u8)(mask >> 8); out[o + 5] = (u8)mask;
+			out[o]     = (u8)(sum >> 8);  out[o + 1] = (u8)sum;
+			out[o + 2] = (u8)(cls >> 8);  out[o + 3] = (u8)cls;
+			out[o + 4] = (u8)(inst >> 8); out[o + 5] = (u8)inst;
+			out[o + 6] = (u8)(mask >> 8); out[o + 7] = (u8)mask;
 			o += (u32)size;
 		}
 		i = j;

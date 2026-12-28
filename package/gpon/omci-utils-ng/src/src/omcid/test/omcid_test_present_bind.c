@@ -1162,3 +1162,51 @@ static void t_present_bind_take_answered(void)
 	omcid_test_rows_planted_end();
 }
 OMCID_UTEST(t_present_bind_take_answered);
+
+/*@ THE IN-USE T-CONT AT THE ENGINE'S OWN FIRST ID (the HN8145X6N's 0x8000): the row states attribute 1 (in use -> shown
+ * alone) at 32768 while the plan's first T-CONT (also 32768) binds to the next shown T-CONT 0x8100. The OLT's Set of 32768 is
+ * the shown image's, answered 0 by the default policy (row_unheld looks at the OLT's view, not at the engine's raw MIB) */
+static void t_present_bind_in_use_collision(void)
+{
+	static char rw[sizeof g_rows + 96];
+	static const char T262[] = "{\"class\":262,\"evidence\":\"provisional\",\"ids\":[33024,33025,33026,33027,33028,33029,33030,"
+				   "33031,33032]}";
+	const char *base = rows_text(-1), *at = strstr(base, T262);
+	struct mib *m;
+	struct omci_ctx *ctx;
+	struct omci_msg r;
+	u8 rsp[OMCI_FRAME_MAX], set[3] = { 0x20, 0x00, 0x01 }, get[2], io_a[64];
+	const struct omcid_present_ent *e;
+	const struct me_class *k262;
+	u8 a, g;
+	u32 io = 0;
+	if (!at) {
+		expect(false, "present bind in-use collision: the fixture's T-CONT row is where the test expects it");
+		return;
+	}
+	(void)snprintf(rw, sizeof rw, "%.*s{\"class\":262,\"evidence\":\"provisional\",\"ids\":[32768,33024,33025,33026,"
+		       "33027,33028,33029,33030,33031,33032],\"id_values\":{\"32768\":{\"1\":\"0001\"}}}%s", (int)(at - base),
+		       base, at + sizeof T262 - 1u);
+	m = omcid_test_rows_planted(FROM, rw, NULL, 0);
+	expect(m && omcid_present_active() && omcid_present_olt_id(262, 0x8000) == 0x8100,
+	       "present bind in-use collision: 0x8000 is shown alone over the plan T-CONT bound to 0x8100");
+	if (!m) {
+		omcid_test_rows_planted_end();
+		return;
+	}
+	ctx = omcid_test_cli_ctx();
+	k262 = mib_class_lookup(m, 262);
+	a = ask(ctx, m, OMCI_ACT_SET, 262, 0x8000, set, sizeof set, &r, rsp, io_a, &io);
+	e = omcid_present_find(262, 0x8000);
+	set_be16(get, 0x2000);
+	g = 0xff;
+	if (ask(ctx, m, OMCI_ACT_GET, 262, 0x8000, get, 2, &r, rsp, NULL, NULL) == 0 && aval(&r, k262, 3))
+		g = *aval(&r, k262, 3);
+	expect(a == 0 && io == 0 && e && img_byte(e, 3) == 1 && g == 1,
+	       "present bind in-use collision: Set 0x8000 Policy=1 answered 0, kept in the shown image, no driver request");
+	if (a != 0 || !e || img_byte(e, 3) != 1 || g != 1)
+		SAY("  present bind in-use collision: Set %u, ioctls %u, image %u, Get %u\n", (unsigned)a, (unsigned)io,
+		    e ? (unsigned)img_byte(e, 3) : 0u, (unsigned)g);
+	omcid_test_rows_planted_end();
+}
+OMCID_UTEST(t_present_bind_in_use_collision);

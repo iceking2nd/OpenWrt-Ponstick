@@ -691,7 +691,7 @@ static const struct { const char *name; int kind; } g_api_names[] = {
 	{ "status", OMCID_API_STATUS }, { "mib.state", OMCID_API_MIB_STATE }, { "mib.dump", OMCID_API_MIB_DUMP },
 	{ "me.get", OMCID_API_ME_GET }, { "cli", OMCID_API_CLI }, { "services", OMCID_API_SERVICES },
 	{ "tv", OMCID_API_TV }, { "olt_asked", OMCID_API_OLT_ASKED }, { "profile_export", OMCID_API_PROFILE_EXPORT },
-	{ "profile_resolve", OMCID_API_PROFILE_RESOLVE }, { "unit_cells", OMCID_API_UNIT_CELLS },
+	{ "profile_resolve", OMCID_API_PROFILE_RESOLVE },
 };
 
 static int api_kind(const char *method)
@@ -1025,7 +1025,6 @@ static const struct ubus_method g_methods[] = {
 	/* what the OLT would see with a DRAFT of the owner's identity options laid over the saved configuration — omcid's own
 	 * resolver, nothing written (omcid_profile.h omcid_profile_draft_render); deferred: it reads /etc/config/gpon */
 	UBUS_METHOD("profile_resolve", m_api, p_resolve),
-	UBUS_METHOD_NOARG("unit_cells", m_api),
 };
 static struct ubus_object_type g_obj_type = UBUS_OBJECT_TYPE("omcid", g_methods);
 static struct ubus_object g_obj = {

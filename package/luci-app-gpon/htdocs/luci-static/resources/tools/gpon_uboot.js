@@ -272,6 +272,18 @@ function slotFact(f, s) {
 	return ((f && f.slots) || [])[s] || { present: false, ok: false, size: 0, kernel: 0, kind: null };
 }
 
+/* the slot a bootcmd starts by itself — U-Boot then reads neither committed_image nor the valid flags —, null when select_image
+ * chooses (co_uboot.c omng_boot_direct) */
+function bootDirect(env) {
+	const m = /^run boot_image([01])$/.exec(env.bootcmd || '');
+	return m ? +m[1] : null;
+}
+
+/* the slots U-Boot may start as `env` stands: marked valid, or started directly */
+function startable(env, s) {
+	return env['image' + s + '_is_valid'] === '1' || bootDirect(env) === s;
+}
+
 function validate(O, N, F) {
 	const out = [], p = parse(N);
 	const add = function(level, code, arg) { out.push({ level: level, code: code, arg: arg == null ? '' : String(arg) }); };
@@ -279,9 +291,9 @@ function validate(O, N, F) {
 	F = F || {};
 
 	/* slots: validity, committed */
-	const vv = [ N.image0_is_valid, N.image1_is_valid ], vo = [ O.image0_is_valid, O.image1_is_valid ];
+	const vv = [ N.image0_is_valid, N.image1_is_valid ], vo = [ O.image0_is_valid, O.image1_is_valid ], direct = bootDirect(N);
 	[ 0, 1 ].forEach(function(s) {
-		if (vv[s] !== '0' && vv[s] !== '1') add('error', 'valid_format', s);
+		if (vv[s] !== '0' && vv[s] !== '1' && (direct === null || present(vv[s]))) add('error', 'valid_format', s);
 		if (vv[s] !== '1') return;
 		const sf = slotFact(F, s);
 		if (!sf.present) add('caution', 'slot_unknown', s);
@@ -290,12 +302,12 @@ function validate(O, N, F) {
 			else add('error', 'valid_bad', s);
 		}
 	});
-	if (vv[0] === '0' && vv[1] === '0') add('error', 'valid_none');
-	const ci = N.committed_image;
+	if (direct === null && vv[0] === '0' && vv[1] === '0') add('error', 'valid_none');
+	const ci = direct === null ? N.committed_image : String(direct);
 	if (ci !== '0' && ci !== '1') add('error', 'committed_format');
 	else {
 		const c = +ci, sf = slotFact(F, c);
-		if (vv[c] !== '1') add('error', 'committed_invalid');
+		if (!startable(N, c)) add('error', 'committed_invalid');
 		else if (sf.present && !sf.ok) add('error', 'committed_bad', c);
 		else if (sf.present && sf.kind === 'stock') add('caution', 'committed_stock');
 	}
@@ -307,7 +319,7 @@ function validate(O, N, F) {
 		let maxk = 0;
 		[ 0, 1 ].forEach(function(s) {
 			const sf = slotFact(F, s);
-			if (vv[s] !== '1' || !sf.present || !sf.ok) return;
+			if (!startable(N, s) || !sf.present || !sf.ok) return;
 			if (mks < sf.kernel) add('error', 'mks_small', s);
 			if (mks > sf.size) add('error', 'mks_big', s);
 			if (sf.kernel > maxk) maxk = sf.kernel;
@@ -342,6 +354,8 @@ function validate(O, N, F) {
 	UB.SCRIPTS.forEach(function(name, i) {
 		if (shape[i]) return;
 		if (!same(N[name], O[name])) add('error', 'script_template', name);
+		/* a value the board itself ships with (config_onu's board table, sent as facts.stock_scripts) is not a hand change */
+		else if (Array.isArray(F.stock_scripts) && F.stock_scripts.indexOf(name) >= 0) add('info', 'stock_script', name);
 		else add('info', 'custom_script', name);
 	});
 	/* kernelN_from_sf / kernelN_from_sf_std (W735): only a CHANGE is judged; the retry half needs the stock script */
@@ -387,7 +401,7 @@ function validate(O, N, F) {
 
 	/* line length per valid slot */
 	[ 0, 1 ].forEach(function(s) {
-		if (vv[s] !== '1') return;
+		if (!startable(N, s)) return;
 		const e = expand(N, s);
 		if (!e.ok || utf8len(e.text) > UB.KNOWN_GOOD_LEN) add('caution', 'line_long', s);
 	});
@@ -411,6 +425,7 @@ function findingKey(f) {
 }
 
 function bootSlot(env) {
+	if (bootDirect(env) !== null) return bootDirect(env);
 	let c = env.committed_image;
 	if (c !== '0' && c !== '1') return null;
 	if (c === '0' && env.image0_is_valid === '0') c = '1';
@@ -423,7 +438,7 @@ function fitSize(env, F) {
 	let maxk = 0;
 	[ 0, 1 ].forEach(function(s) {
 		const sf = slotFact(F, s);
-		if (env['image' + s + '_is_valid'] === '1' && sf.present && sf.ok && sf.kernel > maxk) maxk = sf.kernel;
+		if (startable(env, s) && sf.present && sf.ok && sf.kernel > maxk) maxk = sf.kernel;
 	});
 	if (!maxk) return null;
 	/* the env's own form (W1186): the value written keeps 0x when the one it replaces has it — U-Boot reads both */
@@ -545,6 +560,8 @@ const CATALOGUE = {
 	sfp_i2c_addr_eeprom_0: C('firmware', 'firmware', 'nothing on this image (stock2: /etc/init.d/sfp_eeprom.sh, commented out)'),
 	sfp_i2c_addr_eeprom_1: C('firmware', 'firmware', 'nothing on this image (stock2: /etc/init.d/sfp_eeprom.sh, commented out)'),
 	nDyingGaspEnable: C('firmware', 'firmware', 'config_onu boot writes 0 at boot (/etc/init.d/gpon) · sfp_i2c (the EEPROM daemon)'),
+	nOntVersion: C('firmware', 'firmware', 'config_onu init (into gpon.onu.ont_version while that is not set)'),
+	nOmcidVersion: C('firmware', 'firmware', 'config_onu init (into gpon.onu.omcid_version while that is not set)'),
 	image0_version: C('firmware', 'firmware', 'omcid'),
 	image1_version: C('firmware', 'firmware', 'omcid'),
 	image_name: C('maint', 'maint', 'U-Boot load_kernel / update_image0 / update_image1'),

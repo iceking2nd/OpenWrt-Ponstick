@@ -139,7 +139,7 @@ const ONU_MODE = {
 	"ploam_password_fmt": { "simple": "basic" },
 	"ploam_password": { "simple": "basic" },
 	"omci_psk": { "simple": "basic" },
-	"_laser_tx": { "simple": "basic" },
+	"_laser_tx": {},
 	"_ident_nav": { "simple": "ident" },
 	"_persona_now": { "simple": "ident" },
 	"persona": { "simple": "ident" },
@@ -149,20 +149,19 @@ const ONU_MODE = {
 	"omcid_version": { "simple": "ident" },
 	"omcid_version2": { "simple": "ident" },
 	"omcc_version": { "simple": "ident" },
+	"vendor_product_code": { "simple": "ident" },
 	"_ident_iphost": { "simple": "ident" },
 	"uni_type": { "simple": "ident" },
 	"mib_file": {},
 	"uvlan": {},
-	"_uvlan_status": {},
 	"_vlan_probe": {},
+	"_vlan_status": {},
 	"auto_vlan": {},
 	"tvlan": {},
-	"_tvlan_status": {},
 	"nto1_vlan": { "def": [ null, "auto" ] },
 	"mcast_no_learn": { "def": [ null, "0" ] },
 	"mgmt_vlan": {},
 	"mgmt_mac": {},
-	"_mgmt_status": {},
 	"lct_vlan": {},
 	"lct_vlan_mode": { "def": [ null, "extra" ] },
 	"lct_vlan_proto": { "def": [ null, "dhcp" ] },
@@ -176,6 +175,7 @@ const ONU_MODE = {
 	"start_offset_learn": {},
 	"olt_fw_guard": { "def": [ null, "1" ] },
 	"power_saving": {},
+	"power_level": {},
 	"disable_rx_los_status": { "def": [ "1" ] },
 	"ignore_rx_loss": { "def": [ null, "0" ] },
 	"sn_power_cycling": { "def": [ null, "0" ] },
@@ -198,6 +198,7 @@ const ONU_MODE = {
 	"a0_date_code": { "uci": "sfp_eeprom.default" },
 	"write_protect": { "uci": "sfp_eeprom.default" },
 	"failsafe_delay": {},
+	"line": {},
 	"totalrebootwait": {},
 	"totalreboottry": {},
 	"total_lct_try": {},
@@ -270,8 +271,8 @@ return view.extend({
 	load: function() {
 		const sfpJson = L.resolveDefault(fs.read('/var/run/omci-ng/sfp_i2c.json').then(JSON.parse), null);
 		return Promise.all([
-			uci.load('gpon'),
-			L.resolveDefault(gpon.callIdentityNotice(), null),         /* W1345: the one-time notice of the identity settings an update reset */
+			gpon.loadSettings(),
+			L.resolveDefault(gpon.callIpHost(), null),
 			L.resolveDefault(gpon.callApplyCaps(), {}),
 			sfpJson,                                                    /* IO4: what the router reads */
 			L.resolveDefault(network.getNetwork('mgmt'), null),   /* #604: the managed mgmt interface, to show its live address */
@@ -289,11 +290,13 @@ return view.extend({
 			L.resolveDefault(gpon.callMibTemplates(), {}),
 			L.resolveDefault(network.getNetwork('lct_vlan'), null),
 			L.resolveDefault(network.getNetwork('lan'), null),
-			L.resolveDefault(gpon.callIpHost(), null)
+			L.resolveDefault(fs.read('/var/run/omci-ng/monitor.json').then(JSON.parse), null)
 		]);
 	},
 
 	render: function(data) {
+		if (!data[0])
+			return gpon.settingsNotice(this);
 		const caps = data[2] || {};
 		const eff = function(key, trigger) { return gpon.applyEffect(caps, key, trigger); };
 		const restarts = function(key) { return eff(key) === 'reregister'; };   /* TASKS #620: omcid re-registers in-process */
@@ -339,21 +342,21 @@ return view.extend({
 		};
 		const placedLine = function(st, lead) {
 			if (!st)
-				return stLine('wait', _('Takes effect once the OLT has set up the services.'), null, lead);
+				return stLine('wait', _('Pending OLT service provisioning.'), null, lead);
 			if (st.placed !== true)
-				return /^waiting/.test(st.why || '') ? stLine('wait', _('Waiting for the OLT to set up the line.'), st.why, lead)
-					: stLine('err', _('Not in force.'), st.why, lead);
+				return /^waiting/.test(st.why || '') ? stLine('wait', _('Waiting for OLT provisioning.'), st.why, lead)
+					: stLine('err', _('Not active.'), st.why, lead);
 			if (st.carried === 'yes')
-				return stLine('ok', _('In force: an operator service carries it.'), st.why, lead);
+				return stLine('ok', _('Active: matched by an OLT service.'), st.why, lead);
 			if (st.carried === 'no')
-				return stLine('warn', _('In force, but no operator service carries this VLAN: its frames reach no service.'), st.why, lead);
-			return stLine('ok', _('In force.'), st.why, lead);
+				return stLine('warn', _('Active, but no OLT service matches this VLAN.'), st.why, lead);
+			return stLine('ok', _('Active.'), st.why, lead);
 		};
 		const refusedLines = function(opt) {
 			return ((svcLocal && Array.isArray(svcLocal.refused)) ? svcLocal.refused : []).filter(function(r) { return r && r.option === opt; })
-				.map(function(r) { return stLine('err', _('Not used: "%s".').format(r.text || ''), r.why); });
+				.map(function(r) { return stLine('err', _('Ignored: "%s".').format(r.text || ''), r.why); });
 		};
-		const vidWord = function(v) { return (v === 'untagged' || v === 'u') ? _('untagged') : (v === 'none') ? _('not delivered') : _('VLAN %d').format(+v); };
+		const vidWord = function(v) { return (v === 'untagged' || v === 'u') ? _('untagged') : (v === 'none') ? _('dropped') : _('VLAN %d').format(+v); };
 
 		/* r659 nosy pass: Simple mode has no Automatic Maintenance tab, so its description does not point there */
 		const liveStatus = data[12] || {};
@@ -365,8 +368,8 @@ return view.extend({
 			: (pmRaw === '1g-epon') ? '1G-EPON'
 			: (pmRaw === 'ngpon2') ? 'NG-PON2' : null;
 		m = new form.Map('gpon', ponTag ? _('%s ONU Configuration').format(ponTag) : _('GPON ONU Configuration'), gpon.isExpert()
-			? _('Identity, VLAN and interoperability settings for the OLT. "Save & Apply" does not reboot the module; only "Reboot Once" (Automatic Maintenance tab) does. Each setting\'s description says when a change takes effect: at once, when Save & Apply makes the ONU register with the OLT again (a note above the form says so before saving), or only after a manual reboot.')
-			: _('What the operator needs to let this module connect. "Save & Apply" does not reboot the module. Each setting says when a change takes effect.'));
+			? _('Configure PON authentication, ONT identity, VLAN mapping, and hardware options. Save & Apply takes effect per-field without rebooting.')
+			: _('Configure PON authentication and ONT identity. Save & Apply does not reboot the device.'));
 		m.chain('sfp_eeprom');   /* allow_host_boot_env (Advanced tab) is sfp_eeprom.default, not gpon.onu */
 		this.map = m;
 
@@ -420,23 +423,21 @@ return view.extend({
 
 		/* W1206 §1: "What the OLT sees" (was "Identity") — every value the OLT reads, in both modes; its description is the tab's one
 		 * line. (No "Connection type" tab any more: Simple mode's shape question is on this tab.) */
-		const identDescr = _('What the OLT reads from this module. It decides which services the OLT sets up.');
+		const identDescr = _('ONT identity and OMCI attributes reported to the OLT.');
 		if (expert) {
-			s.tab('basic', _('Authentication'));
-			s.tab('ident', _('What the OLT sees'), identDescr);
-			s.tab('vlan', _('Delivery'), _('What the router receives. The OLT does not see these settings.'));
-			/* W1461 LR2: every setting that exists only to reach O5 or deliver a service has ONE home, the last-resort list on GPON ›
-			 * Connection; this tab's one line points there */
-			s.tab('advanced', _('Advanced'), E('a', { 'href': L.url('admin/gpon/connection') + '#gpc-lr' },
-				[ _('The last-resort settings are on the Connection page.') ]));
-			s.tab('sfp', _('Module EEPROM'));
-			s.tab('maint', _('Automatic Maintenance'));
+			s.tab('basic', _('Basic Authentication'));
+			s.tab('ident', _('ONT Identity'), identDescr);
+			s.tab('vlan', _('VLAN Configuration'), _('Local VLAN translation, multicast, and management interfaces (not reported to the OLT).'));
+			s.tab('advanced', _('Advanced Settings'), E('a', { 'href': L.url('admin/gpon/connection') + '#gpc-lr' },
+				[ _('Compatibility overrides are in Link & Services.') ]));
+			s.tab('sfp', _('SFP EEPROM'));
+			s.tab('maint', _('Auto Maintenance'));
 		}
 		else {
 			/* Simple: every taboption() below lands in the tab simpleTab() picks; the calls themselves are unchanged */
-			s.tab('basic', _('Authentication'));
-			s.tab('ident', _('What the OLT sees'), identDescr);
-			s.tab('set', _('Set on this unit'), _('Settings that differ from their defaults. Expert mode shows each one on its own tab.'));
+			s.tab('basic', _('Basic Authentication'));
+			s.tab('ident', _('ONT Identity'), identDescr);
+			s.tab('set', _('Local Overrides'), _('Settings differing from defaults. Switch to Expert mode to view all tabs.'));
 			s.tab('_hidden', '-');
 			const taboption = s.taboption;
 			s.taboption = function(tab, cls, name) {
@@ -452,11 +453,11 @@ return view.extend({
 		const isSaturn = (liveStatus.platform === 'saturn');
 
 		if (isPrx300 || isSaturn) {
-			const curMode = liveStatus.pon_mode ? String(liveStatus.pon_mode).toUpperCase() : _('unknown');
+			const curMode = liveStatus.pon_mode ? String(liveStatus.pon_mode).toUpperCase() : _('Unknown');
 			o = s.taboption('basic', form.ListValue, 'pon_mode', _('PON Mode'),
 				(isSaturn
 					? _('Optical PON standard used by Saturn CA8271S (live switch on Linux 6.18 without reboot). Active now: %s.')
-					: _('Optical PON standard used by the PRX300 PON IP. Active now: %s.')).format(curMode));
+					: _('Select PON standard (active: %s). Reloads PON firmware and omcid.')).format(curMode));
 			o.value('xgspon', _('XGS-PON (10G / 10G)'));
 			o.value('xgpon', _('XG-PON (10G / 2.5G)'));
 			if (isSaturn) {
@@ -469,13 +470,13 @@ return view.extend({
 			o.rmempty = false;
 			T(o, isSaturn
 				? _('Selects the optical PON standard (XGS-PON / XG-PON1 / GPON / 10G-EPON / 1G-EPON).\nSave & Apply updates /etc/config/gpon and reconfigures PSDS + PON MAC immediately on Linux 6.18.')
-				: _('Selects the optical PON standard and firmware loaded into the PRX300 PON IP (XGS-PON or XG-PON).\nSave & Apply reloads omcid and resets the PON IP into the selected mode.'));
+				: _('Selects the optical PON standard and firmware loaded into the PRX300 PON IP.\nSave & Apply reloads omcid and resets the PON interface.'));
 
-			o = s.taboption('basic', form.Value, 'pon_mac', _('PON Interface MAC (pon0)'),
-				_('Custom MAC address for the PON interface pon0 (xx:xx:xx:xx:xx:xx), used by MAC-authenticated OLTs. Leave empty to use U-Boot ethaddr.'));
+			o = s.taboption('basic', form.Value, 'pon_mac', _('PON Interface MAC (PON0)'),
+				_('Custom MAC for PON0 (xx:xx:xx:xx:xx:xx). Leave empty to use U-Boot ethaddr.'));
 			o.placeholder = isSaturn ? '10:39:4e:b5:dc:82' : 'aa:bb:cc:dd:ee:ff';
 			o.validate = gpon.vKey('gpon.onu.pon_mac');
-			T(o, _('Sets the MAC address of the PON master interface for OLTs that authenticate by MAC address.\nApplied immediately on Save & Apply without rebooting.'));
+			T(o, _('Overrides the MAC address of the PON master interface (pon0) for MAC-authenticated OLTs.\nApplied live on Save & Apply.'));
 		}
 
 		if (isSaturn) {
@@ -528,18 +529,18 @@ return view.extend({
 			o.default = '5';
 		}
 
-		o = s.taboption('basic', form.Value, 'nSerial', _('GPON SN'), _('The serial number this ONU presents to the OLT.'));
+		o = s.taboption('basic', form.Value, 'nSerial', _('GPON SN'), _('4-char vendor ID + 8 hex digits (or 16 hex digits), e.g. HWTC1234ABCD.'));
 		o.placeholder = effSerial || 'HWTC1234ABCD';
 		o.validate = gpon.vKey('gpon.onu.nSerial');
 		T(o, K('gpon.onu.nSerial') + '\n' +
 			gpon.applyText(caps, 'gpon.onu.nSerial'));
 
 		/* Mutual exclusion between LOID (+ LOID Password) and PLOAM Password; GPON SN stays independent. */
-		o = s.taboption('basic', form.ListValue, '_auth_mode', _('Authentication Method'),
-			_('Choose either LOID or PLOAM Password (mutually exclusive). GPON SN is always sent independently.'));
+		o = s.taboption('basic', form.ListValue, '_auth_mode', _('Authentication Mode'),
+			_('Select LOID or PLOAM Password, SN is always sent independently.'));
 		o.value('none', _('None (SN only)'));
-		o.value('loid', _('LOID + LOID Password (CheckCode)'));
-		o.value('ploam', _('PLOAM Password'));
+		o.value('loid', _('LOID + LOID Password'));
+		o.value('ploam', _('PLOAM Password / Registration ID'));
 		o.cfgvalue = function(section_id) {
 			const pw = uci.get('gpon', section_id, 'ploam_password');
 			const loid = uci.get('gpon', section_id, 'omci_loid');
@@ -567,35 +568,30 @@ return view.extend({
 		o.remove = function(section_id) {
 			this.write(section_id, 'none');
 		};
-		T(o, _('LOID authentication and PLOAM Password authentication are mutually exclusive. Switching modes hides and clears the other method\'s credentials on Save & Apply. GPON SN is always sent regardless of this choice.'));
+		T(o, _('LOID and PLOAM Password are mutually exclusive; switching clears the other credential on Save & Apply. SN is always sent.'));
 
-		/* LOID: omcid sends the saved pair itself (D37, #621 Step 3); a change re-registers (gpon_keys.h). The old "after the next
-		   reboot" text for a backend that declared nothing is gone: this page ships with a backend that declares it */
+		/* LOID: omcid sends the saved pair itself (D37, #621 Step 3); a change re-registers (gpon_keys.h). */
 		const loidEffect = (restarts('gpon.onu.omci_loid') || restarts('gpon.onu.omci_lpwd')) ? gpon.omcidRestartText() : '';
-		o = s.taboption('basic', form.Value, 'omci_loid', _('LOID'), _('Logical ONU ID, for OLTs that authenticate by LOID.'));
+		o = s.taboption('basic', form.Value, 'omci_loid', _('LOID'), _('Logical ONU Identifier for OMCI authentication.'));
 		o.depends('_auth_mode', 'loid');
 		o.validate = gpon.vKey('gpon.onu.omci_loid');
 		T(o, K('gpon.onu.omci_loid') + '\n' + loidEffect);
 
-		o = s.taboption('basic', form.Value, 'omci_lpwd', _('LOID Password'), _('The password (check code) that belongs to the LOID.'));
+		o = s.taboption('basic', form.Value, 'omci_lpwd', _('LOID CheckCode (Password)'), _('Optional check code paired with LOID.'));
 		o.depends('_auth_mode', 'loid');
 		/* plain text, not a masked input: nothing on a page is hidden from the unit's own user (D12 amended, TASKS #521) */
 		o.validate = gpon.vKey('gpon.onu.omci_lpwd');
 		T(o, K('gpon.onu.omci_lpwd') + '\n' + loidEffect);
 
-		/* the PLOAM password and its notation (OURS: gpon.onu.ploam_password_fmt — absent = text, 'hex'; config_onu co_pure.h). The
-		   ONU sends exactly 10 bytes; the line under the field shows them as the user types (gpon.js PLOAM-PURE = config_onu's
-		   rules, one vector file). The format is stored as the option's absence for text (rmempty), so an older file reads the
-		   same, and a stored value the selector does not offer is saved as text. */
-		o = s.taboption('basic', form.ListValue, 'ploam_password_fmt', _('PLOAM Password Format'), _('How the PLOAM password below is written.'));
+		o = s.taboption('basic', form.ListValue, 'ploam_password_fmt', _('PLOAM Password Format'), _('Encoding format for the PLOAM password below.'));
 		o.depends('_auth_mode', 'ploam');
 		const pwFmt = o;
-		o.value('', _('Text (up to 36 characters)'));
-		o.value('hex', _('Hex (up to 72 hex digits)'));
+		o.value('', _('ASCII (up to 36 bytes)'));
+		o.value('hex', _('Hexadecimal (up to 72 hex digits)'));
 		T(o, K('gpon.onu.ploam_password_fmt') + '\n' +
 			gpon.applyText(caps, 'gpon.onu.ploam_password_fmt'));
 
-		o = s.taboption('basic', form.Value, 'ploam_password', _('PLOAM Password'), _('Registration password checked by some OLTs during activation.'));
+		o = s.taboption('basic', form.Value, 'ploam_password', _('PLOAM Password / Registration ID'), _('Up to 10 bytes (GPON) or 36 bytes (XG/XGS-PON). Leave empty to send zeros.'));
 		o.depends('_auth_mode', 'ploam');
 		const pwOpt = o;
 		/* plain text, not a masked input: nothing on a page is hidden from the unit's own user (D12 amended, TASKS #521) */
@@ -653,16 +649,15 @@ return view.extend({
 		};
 		T(o, K('gpon.onu.ploam_password', 0) + '\n' +
 			gpon.applyText(caps, 'gpon.onu.ploam_password') + '\n' +
-			/* #526 IO7 (#597): the conventions for "no password" */
-			_('No password from the operator: leave the field empty, and the ONU sends 10 bytes of 0x00. Some OLTs expect ten "0" characters instead (0x30, this module\'s factory value) or ten spaces (0x20): if registration fails with an empty password, try those.'));
+			_('Empty sends 0x00 padding. Some OLTs expect ASCII "0" (0x30) or spaces (0x20) instead when no password is set.'));
 
-		o = s.taboption('basic', form.Value, 'omci_psk', _('OMCI Enhanced Security (ME 332 PSK)'),
-			_('Optional pre-shared key for ITU-T G.988 ME 332 mutual authentication. Leave empty to disable, select "auto" to derive from LOID / Password / SN, or enter a custom ASCII / 32-hex-digit PSK.'));
+		o = s.taboption('basic', form.Value, 'omci_psk', _('OMCI Pre-Shared Key (ME 332)'),
+			_('Optional 16-byte PSK (auto, ASCII, or 32 hex digits). Leave empty to disable.'));
 		o.rmempty = true;
 		o.value('', _('Disabled'));
-		o.value('auto', _('Auto (LOID / Password / SN)'));
+		o.value('auto', _('Auto (derive from LOID / Password / SN)'));
 		o.validate = gpon.vKey('gpon.onu.omci_psk');
-		T(o, (K('gpon.onu.omci_psk') || _('Enables G.988 ME 332 Enhanced Security Control when set to "auto" or a custom PSK (ASCII or 32 hex digits).')) + '\n' +
+		T(o, (K('gpon.onu.omci_psk') || _('Enables ITU-T G.988 ME 332 Enhanced Security Control when set to auto or a custom 16-byte PSK.')) + '\n' +
 			(restarts('gpon.onu.omci_psk') ? gpon.omcidRestartText() : gpon.applyText(caps, 'gpon.onu.omci_psk')));
 
 		if ((isPrx300 || isSaturn) && liveStatus.tx_disable != null) {
@@ -694,14 +689,13 @@ return view.extend({
 				return E('div', { 'id': this.cbid(section_id), 'style': 'display:flex; align-items:center; flex-wrap:wrap; gap:.4em' }, [ stEl, btn ]);
 			};
 		}
-
 		/* ---------------------------------------------------------------- What the OLT sees (W1206 §1; W1189 §1.5 / §1.8)
 		 * ONE home per value the OLT reads. The summary card says what the module answers as and why; the model picker writes
 		 * gpon.onu.persona and nothing else; the label fields keep their storage (D17, TASKS #462: they ARE what the OLT receives, and
 		 * an empty one presents the base's own sample — R3); Expert mode adds the changes to the profile and its sharing. Under each
 		 * label field: what omcid presents NOW (luci.gpon identity, from omcid.json). No o.default on a label field: an absent value
 		 * is shown empty (it means the base's or omcid's own), never as a value that is not stored. */
-		const idr = data[1] || {};
+		const idr = {};
 		const idOmcid = idr.omcid || {};
 		const idLib = idr.library || {};
 		const ID_DEFAULT = { vendor_id: 'SPGA', equipment_id: 'SPGMAC' };   /* omcid's own over an empty EEPROM field */
@@ -783,6 +777,11 @@ return view.extend({
 		 * are on the page). Without library.json the chooser offers Automatic, the generic ONT and the names of the option's key form */
 		const keyNames = String((data[6] && data[6]['gpon.onu.persona']) || '').replace(/^enum:/, '').split('|')
 			.filter(function(n) { return n && n !== 'auto' && n !== 'generic'; });
+		/* a setting that still holds the name an earlier release gave the model: the module says the present one (persona.base.option) */
+		const presentName = function(v) {
+			return (v && !/^u_/.test(v) && keyNames.length && keyNames.indexOf(v) < 0 && persBase.option && !persBase.option.rejected &&
+				persBase.option.value) ? String(persBase.option.value) : v;
+		};
 		const genText = persFam.maker ? _('A generic %s ONT', 'the serial number\'s maker').format(String(persFam.maker))
 			: _('A generic ONT of the serial number\'s maker');
 		/* the closed state: the saved choice's name, and one quiet line — the model Automatic picks, how well the module knows it (its mark and source), a trial, or a name
@@ -821,7 +820,7 @@ return view.extend({
 		let ovAsk = 0;
 		const drawOverrides = function(sid, val) {
 			const seq = ++ovAsk;
-			const saved = String(uci.get('gpon', sid, 'persona') || '');
+			const saved = String(presentName(uci.get('gpon', sid, 'persona')) || '');
 			if (String(val || '') === saved) {
 				ppt.content(ovBox, gpon.overridesNote({ persona: pers, link: expert }) || []);
 				return;
@@ -848,16 +847,17 @@ return view.extend({
 			}, [ _('Simple mode shows basic device spoofing. Switch to Expert mode above to manage ONT Profiles, custom ME rules, MIB templates, and live MIB.') ]);
 		};
 
-		o = s.taboption('ident', form.Value, 'persona', _('The operator\'s ONT model'),
-			_('Automatic picks the model from the Vendor ID and Equipment ID below.'));
+		o = s.taboption('ident', form.Value, 'persona', _('Emulated ONT Model'),
+			_('Automatic selects a matching preset from Vendor ID and Equipment ID.'));
 		o.rmempty = true;
+		o.load = function(sid) { return presentName(uci.get('gpon', sid, 'persona')); };
 		o.validate = gpon.vKey('gpon.onu.persona');
 		o.renderWidget = function(sid, option_index, cfgvalue) {
 			const hf = new ui.Hiddenfield((cfgvalue == null) ? '' : String(cfgvalue), { id: this.cbid(sid) });
 			const input = hf.render();
 			let pb = null;
 			const draw = function() { pb.set(persText(input.value), persSub(input.value)); };
-			pb = gpon.pickButton({ label: _('The operator\'s ONT model'), onOpen: function(button) {
+			pb = gpon.pickButton({ label: _('Emulated ONT Model'), onOpen: function(button) {
 				ppm.open({ mode: 'choose', value: String(input.value || ''), persona: pers, names: keyNames, opener: button,
 					profiles: customProfiles,
 					ctx: { vid: rowValue(sid, 'vendor_id') || inForce('vendor_id'), eid: rowValue(sid, 'equipment_id') || inForce('equipment_id'),
@@ -932,6 +932,13 @@ return view.extend({
 		o.validate = gpon.vKey('gpon.onu.omcc_version');
 		T(o, K('gpon.onu.omcc_version') + '\n' + gpon.applyText(caps, 'gpon.onu.omcc_version'));
 
+		o = s.taboption('ident', form.Value, 'vendor_product_code', _('Vendor Product Code (ME 257)'),
+			_('ONU2-G Vendor product code (0–65535, decimal or 0x hex, e.g. 463 or 0x01cf). Leave empty to use preset or MIB default.'));
+		o.rmempty = true;
+		o.placeholder = '463 / 0x01cf';
+		o.validate = gpon.vKey('gpon.onu.vendor_product_code');
+		T(o, K('gpon.onu.vendor_product_code') + '\n' + gpon.applyText(caps, 'gpon.onu.vendor_product_code'));
+
 		/* 4b. the module's own IP host's MAC address (r684 part IM1, TASKS #824): a value the OLT reads — the identity table's row
 		 * hardware.iphost_mac, per unit, never in a profile or an export — whose ONE home is the host interface's device section
 		 * (network.host_dev.macaddr, edited on Network › Interfaces › Devices), so this tab has NO editor for it: the address omcid
@@ -940,25 +947,31 @@ return view.extend({
 		 * its home); "hidden from the OLT" while the MIB shows the OLT no IP host, "not known now" without omcid's answer. Its name
 		 * is the tables' row (key_forms), its help the option's (K): without the tables the row is not drawn (no text of its own) */
 		const ipRow = rowOfUci('network.host_dev.macaddr');
-		const ipNow = data[16] || {};
-		o = s.taboption('ident', form.DummyValue, '_ident_iphost', ipRow ? ipRow.name : null);
-		if (!ipRow)
+		const ipNow = data[1] || {};
+		o = s.taboption('ident', form.DummyValue, '_ident_iphost', _('IP Host MAC (ME 134)'));
+		if (!ipRow && !isPrx300)
 			o.render = function() { return E('div', { 'hidden': '', 'data-name': '_ident_iphost' }); };
 		o.renderWidget = function(sid) {
-			const none = (ipNow.present === true && ipNow.mac) ? null : (ipNow.present === false) ? _('hidden from the OLT') : _('not known now');
-			return gpon.cellRow(Object.assign({}, ipRow, { in_force: none ? null : { value: String(ipNow.mac), from: 'unit' } }),
-				{ home: false, head: false, expert: expert, id: this.cbid(sid), none: none,
-					link: { href: L.url('admin/network/network'), text: _('Change it on Network › Interfaces › Devices') } });
+			const none = (ipNow.present === true && ipNow.mac) ? null : (ipNow.present === false) ? _('Hidden from OLT') : _('Unavailable');
+			const baseRow = ipRow || { name: _('IP Host MAC (ME 134)'), place: { store: 'unit', uci: 'gpon.onu.mgmt_mac' } };
+			const link = isPrx300
+				? (expert ? { href: '#vlan', text: _('Configure via ISP Management Interface MAC (VLAN Configuration)'), onClick: function(ev) { ev.preventDefault(); if (mapEl) gpon.openTab(mapEl, 'vlan'); } }
+					: { href: L.url('admin/network/network'), text: _('Follows Management MAC, cloned LCT MAC, or factory ethaddr + 1') })
+				: { href: L.url('admin/network/network'), text: _('Edit in Network › Interfaces › Devices') };
+			return gpon.cellRow(Object.assign({}, baseRow, { in_force: none ? null : { value: String(ipNow.mac), from: 'unit' } }),
+				{ home: false, head: false, expert: expert, id: this.cbid(sid), none: none, link: link });
 		};
-		T(o, K('network.host_dev.macaddr'));
+		T(o, isPrx300
+			? _('MAC address reported to the OLT in OMCI ME 134/347.\nPriority: ISP Management Interface MAC (gpon.onu.mgmt_mac) → cloned LCT/LAN MAC → factory U-Boot ethaddr + 1.')
+			: K('network.host_dev.macaddr'));
 
 		/* Direct MIB template selector (both Simple and Expert modes) */
 		{
 			const tpls = Array.isArray(mibTplData.templates) ? mibTplData.templates : [];
 			const inUse = (mibTplData.in_use && mibTplData.in_use.template) ? mibTplData.in_use.template : null;
-			o = s.taboption('ident', form.ListValue, 'mib_file', _('MIB Template'),
-				inUse ? _('Active template now: %s.').format(inUse) : _('Select the OMCI MIB template loaded by omcid from /etc/mibs/.'));
-			o.value('', _('Automatic (follow UNI Type)'));
+			o = s.taboption('ident', form.ListValue, 'mib_file', _('OMCI MIB Template'),
+				inUse ? _('Active template: %s.').format(inUse) : _('Template loaded by omcid from /etc/mibs/.'));
+			o.value('', _('Automatic (match UNI Mode)'));
 			tpls.forEach(function(t) {
 				if (!t || !t.file) return;
 				const parts = [];
@@ -970,7 +983,7 @@ return view.extend({
 				o.value(t.file, lbl);
 			});
 			o.rmempty = true;
-			T(o, _('Chooses which OMCI MIB template file in /etc/mibs/ omcid loads on startup.\nSave & Apply reloads omcid with the selected template. Leave on Automatic to select by UNI Type (PPTP / VEIP).'));
+			T(o, _('Selects the OMCI MIB template in /etc/mibs/. Leave on Automatic to match the UNI mode.\nSave & Apply reloads omcid.'));
 		}
 
 		/* form.js renders only a STRING description, so a line with a link is added after the option renders */
@@ -986,15 +999,13 @@ return view.extend({
 			};
 		};
 
-		/* 5. the shape question (W1206 §1.4; design §2.5, §7.2: its ONE editor, in both modes — ONT Profile shows the row
-		 * shape.uni_type read-only with a link here). Beside the question: what the model in force states (the row's model value —
-		 * its service point, W1334 §5.6). NEVER stored when equal to the model's value — rmempty, and the default is the value in
-		 * force without this option (the model's, else the module's pptp) */
 		const uniRow = rowOfUci('gpon.onu.uni_type');
 		const uniModel = (uniRow && uniRow.model && uniRow.model.state === 'value') ? String(uniRow.model.value) : null;
-		/* (the owner, 2026-12-05: the two words an owner meets everywhere else — PPTP, VEIP — are named in the choice itself) */
-		const UNI_WORDS = { pptp: _('a fibre box with a separate router (PPTP)'), veip: _('a router with the fibre box built in (VEIP)') };
-		o = s.taboption('ident', form.ListValue, 'uni_type', _('The operator\'s ONT is:'));
+		const UNI_WORDS = { pptp: _('PPTP (Bridge ONT)'), veip: _('VEIP (Router ONT)') };
+		o = s.taboption('ident', form.ListValue, 'uni_type', _('UNI Type'));
+		o.depends('mib_file', '');
+		o.depends('mib_file', 'auto.ini');
+		o.retain = true;
 		o.widget = 'radio';
 		o.orientation = 'vertical';
 		o.value('pptp', UNI_WORDS.pptp);
@@ -1002,9 +1013,9 @@ return view.extend({
 		o.default = (uniModel === 'veip') ? 'veip' : 'pptp';
 		o.rmempty = true;
 		below(o, function() {
-			return E('div', { 'class': 'cbi-value-description gpon-uni-model' }, [ _('Model:') + ' ' +
+			return E('div', { 'class': 'cbi-value-description gpon-uni-model' }, [ _('Model default:') + ' ' +
 				(uniModel ? (UNI_WORDS[uniModel] || uniModel) : (uniRow && uniRow.model) ? gpon.cellSourceText(uniRow.model)
-					: _('not known now')) ]);
+					: _('Unavailable')) ]);
 		});
 		T(o, K('gpon.onu.uni_type') + '\n' +
 			gpon.applyText(caps, 'gpon.onu.uni_type'));
@@ -1017,9 +1028,9 @@ return view.extend({
 				: E('div', { 'hidden': '', 'data-name': '_ident_how' });
 		};
 
-		/* ---------------------------------------------------------------- Delivery (was VLAN; W1206 §2) */
-		o = s.taboption('vlan', form.DummyValue, '_vlan_probe', _('OMCI + Active VLAN Discovery'),
-			_('Reads candidate VLANs from OMCI and sends a 2-second PPPoE PADI + DHCP probe to identify Internet, TR-069, VoIP, and IPTV VLANs without disrupting active traffic.'));
+		/* ---------------------------------------------------------------- VLAN & Services */
+		o = s.taboption('vlan', form.DummyValue, '_vlan_probe', _('VLAN Discovery'),
+			_('Inspect OMCI VLAN rules and run a 2-second PPPoE/DHCP probe to identify service VLANs.'));
 		o.renderWidget = function(section_id) {
 			var box = E('div', { 'id': this.cbid(section_id) });
 			var tableWrap = E('div', {});
@@ -1130,8 +1141,70 @@ return view.extend({
 			return box;
 		};
 
-		o = s.taboption('vlan', form.Flag, 'auto_vlan', _('Auto-Probe VLAN on First O5'),
-			_('Auto-probe and apply VLANs on first O5 (only when no Internet VLAN is configured)'));
+		/* Consolidated live status for saved PVID / VLAN Translation / Multicast / Management VLAN rules */
+		o = s.taboption('vlan', form.DummyValue, '_vlan_status', _('Active VLAN Status'));
+		o.render = function() {
+			const hasUv = String(uci.get('gpon', 'onu', 'uvlan') || '').trim() !== '';
+			const hasTv = String(uci.get('gpon', 'onu', 'tvlan') || '').trim() !== '';
+			const hasMc = String(uci.get('gpon', 'onu', 'mc_vlan') || uci.get('gpon', 'onu', 'mcast_vlan') || '').trim() !== '';
+			const hasMgmt = /[0-9]/.test(String(uci.get('gpon', 'onu', 'mgmt_vlan') || ''));
+			return (hasUv || hasTv || hasMc || hasMgmt)
+				? form.DummyValue.prototype.render.apply(this, arguments)
+				: E('div', { 'style': 'display:none' });
+		};
+		o.renderWidget = function(section_id) {
+			const uv = String(uci.get('gpon', section_id, 'uvlan') || '').trim();
+			const tv = String(uci.get('gpon', section_id, 'tvlan') || '').trim();
+			const mcVal = String(uci.get('gpon', section_id, 'mc_vlan') || uci.get('gpon', section_id, 'mcast_vlan') || '').trim();
+			const mgmtVid = String(uci.get('gpon', section_id, 'mgmt_vlan') || '').trim();
+			const kids = [];
+
+			if (uv !== '') {
+				kids.push(placedLine(svcLocal ? svcLocal.untag : null, _('PVID') + ':'));
+				kids.push.apply(kids, refusedLines('uvlan'));
+			}
+			if (tv !== '') {
+				const pairs = (svcLocal && Array.isArray(svcLocal.tvlan)) ? svcLocal.tvlan : null;
+				if (pairs)
+					pairs.forEach(function(t) {
+						kids.push(placedLine(t, '%s → %s'.format(vidWord(t.router_vid), vidWord(t.olt_vid)) + ':'));
+					});
+				else
+					kids.push(placedLine(null, _('VLAN Translation') + ':'));
+				kids.push.apply(kids, refusedLines('tvlan'));
+			}
+			if (mcVal !== '') {
+				const mc = svcLocal ? svcLocal.mcast : null;
+				kids.push(!mc ? placedLine(null, _('Multicast VLAN') + ':')
+					: (mc.placed === true) ? stLine('ok', _('Active.'), null, _('Multicast VLAN') + ':')
+					: stLine('wait', _('Pending OLT multicast provisioning.'), null, _('Multicast VLAN') + ':'));
+				kids.push.apply(kids, refusedLines('mc_vlan'));
+			}
+			if (/[0-9]/.test(mgmtVid)) {
+				const net = data[4];
+				const addr = net ? net.getIPAddr() : null;
+				const dev = (isPrx300 && net && net.getDevice) ? net.getDevice() : null;
+				const devMac = (dev && dev.getMAC) ? dev.getMAC() : null;
+				const mgmtLead = _('TR069 VLAN') + ' ' + mgmtVid + ':';
+				if (svcLocal && svcLocal.mgmt_placed === false)
+					kids.push(/^waiting/.test(svcLocal.mgmt_why || '')
+						? stLine('wait', _('Waiting for OLT provisioning.'), svcLocal.mgmt_why, mgmtLead)
+						: stLine('err', _('Not active.'), svcLocal.mgmt_why, mgmtLead));
+				if (addr)
+					kids.push(stLine('ok', _('IPv4 address: %s').format(addr.split('/')[0]) +
+						(devMac ? ' · ' + _('Active MAC: %s').format(devMac) : ''), null, mgmtLead));
+				else {
+					kids.push(stLine('err', _('No IPv4 lease obtained. Verify link state and management VLAN ID.'), null, mgmtLead));
+					if (devMac)
+						kids.push(stLine('ok', _('Active MAC: %s').format(devMac), null, mgmtLead));
+				}
+				kids.push.apply(kids, refusedLines('mgmt_vlan'));
+			}
+			return E('div', { 'id': this.cbid(section_id) }, kids);
+		};
+
+		o = s.taboption('vlan', form.Flag, 'auto_vlan', _('Auto-Discover on First O5'),
+			_('Run VLAN discovery once upon first O5 registration if no Internet VLAN is configured.'));
 		o.rmempty = false;
 
 		const extractTvlanOltVids = function(str) {
@@ -1153,7 +1226,8 @@ return view.extend({
 		const baseTvlanValidate = gpon.vKey('gpon.onu.tvlan');
 		let uvlanOpt, tvlanOpt;
 
-		o = s.taboption('vlan', form.Value, 'uvlan', _('PVID'), _('VLAN tag added to untagged frames from the router (0-4094, or "u").'));
+		o = s.taboption('vlan', form.Value, 'uvlan', _('Default VLAN (PVID)'),
+			_('Add a default VLAN tag to untagged packets from the router (VID 0-4094, e.g. 41). Enter "u" for untagged-to-untagged passthrough (for ISPs with untagged Internet). Leave empty to follow OLT automatically.'));
 		uvlanOpt = o;
 		o.validate = function(section_id, value) {
 			const res = baseUvlanValidate.call(this, section_id, value);
@@ -1176,19 +1250,12 @@ return view.extend({
 		T(o, K('gpon.onu.uvlan') +
 			((eff('gpon.onu.uvlan') === 'live') ? '\n' + _('Applied at once on Save & Apply.') : ''));
 
-		/* W1010: whether the saved PVID is in force (the Service Map's local.untag) — shown only while one is saved */
-		o = s.taboption('vlan', form.DummyValue, '_uvlan_status', _('PVID status'));
-		o.depends({ uvlan: /./ });
-		o.renderWidget = function(section_id) {
-			return E('div', { 'id': this.cbid(section_id) }, [ placedLine(svcLocal ? svcLocal.untag : null) ].concat(refusedLines('uvlan')));
-		};
-
-		o = s.taboption('vlan', form.Value, 'tvlan', _('VLAN Translation'), _('Map router-side VLANs to operator VLANs, e.g. 2:41,3:43,4:u,5:44@5'));
+		o = s.taboption('vlan', form.Value, 'tvlan', _('VLAN Translation / Binding'),
+			_('Translate/bind router-side VLANs to ISP VLANs as comma-separated pairs (max 16), e.g. "2:41,3:43,4:u,5:44@5,x:46" — maps router VLANs 2→41, 3→43, 4→untagged, 5→44 with priority 5, and blocks ISP VLAN 46 (VID 0-4094, u=untagged, @0-7=802.1p PCP, @8=keep PCP, x:V=drop; QinQ: S.V:V or R:V.R).'));
 		tvlanOpt = o;
-		/* the same setting per service on the Connection page (the user, 2026-11-11): said, with the link */
 		below(o, function() {
-			return E('div', { 'class': 'cbi-value-description gpon-also' }, [ _('Also set per service on GPON › Connection, from the ✎ at each service\'s router end.') + ' ',
-				E('a', { 'href': L.url('admin/gpon/connection') }, [ _('Open the Connection page') ]) ]);
+			return E('div', { 'class': 'cbi-value-description gpon-also' }, [ _('Also configurable per service in Link & Services.') + ' ',
+				E('a', { 'href': L.url('admin/gpon/connection') }, [ _('Open Link & Services') ]) ]);
 		});
 		o.placeholder = '2:41,3:43,4:u,5:44@5';
 		o.validate = function(section_id, value) {
@@ -1208,22 +1275,11 @@ return view.extend({
 			if (el)
 				el.triggerValidation();
 		};
-		T(o, _('Maps VLANs on the router side to VLANs on the operator side, as comma-separated pairs "router:operator".\nExample 2:41,3:43,4:u,5:44@5 — router VLAN 2 goes out as operator VLAN 41, 3 as 43, 4 untagged, and 5 as 44 with 802.1p priority 5.\nVLAN 0-4094, "u" = untagged, "@0-7" = priority, "@8" = the router\'s priority. At most 16 pairs.\nUntagged frames from the router pass unchanged unless a PVID is set.') +
-			((eff('gpon.onu.tvlan') === 'live') ? '\n' + _('Applied at once on Save & Apply.') : ''));
+		T(o, _('Maps router-side VLANs to ISP/OLT VLANs as comma-separated "router:olt" pairs (max 16).\nExamples: 41:41 (tagged passthrough), 2:41,3:43 (cross-VLAN translation), 4:u (router VLAN 4 ↔ OLT untagged), 5:44@5 (set upstream 802.1p PCP 0-7; @8 preserves router PCP), x:46 (block OLT VLAN 46), 200.41:41 (QinQ toward router), 100:1001.100 (QinQ toward OLT).\nUntagged frames from the router are controlled by PVID above.') +
+			((eff('gpon.onu.tvlan') === 'live') ? '\n' + _('Applied live on Save & Apply.') : ''));
 
-		/* W1010: each saved pair, in force or not (local.tvlan[]), and the text that was not used (local.refused[]) */
-		o = s.taboption('vlan', form.DummyValue, '_tvlan_status', _('VLAN Translation status'));
-		o.depends({ tvlan: /./ });
-		o.renderWidget = function(section_id) {
-			const pairs = (svcLocal && Array.isArray(svcLocal.tvlan)) ? svcLocal.tvlan : null;
-			const rows = pairs ? pairs.map(function(t) {
-				return placedLine(t, '%s → %s'.format(vidWord(t.router_vid), vidWord(t.olt_vid)) + ':');
-			}) : [ placedLine(null) ];
-			return E('div', { 'id': this.cbid(section_id) }, rows.concat(refusedLines('tvlan')));
-		};
-
-		/* Unified multicast delivery key: gpon.onu.mc_vlan (shared with Connection page; reads legacy mcast_vlan on upgrade) */
-		o = s.taboption('vlan', form.Value, 'mc_vlan', _('Multicast VLAN -> Auth VLAN (IPTV)'), _('The VLAN the router receives the operator\'s multicast (TV) on, e.g. 43@5:40 or 45:4000'));
+		o = s.taboption('vlan', form.Value, 'mc_vlan', _('Multicast VLAN Translation'),
+			_('Translate downstream IPTV multicast VLAN to the router IPTV (auth) VLAN: enter "A[@P]" (e.g. 43 or 43@5) to translate all multicast to VLAN A, or "A[@P]:M" (e.g. 43@5:40 or 45:4000) to also admit ISP multicast source VLAN M. Enter "u" for untagged, "x" to block, or leave empty to follow OLT (VID 1-4094, PCP 0-7).'));
 		o.placeholder = '43@5:40';
 		o.rmempty = true;
 		o.cfgvalue = function(section_id) {
@@ -1239,101 +1295,61 @@ return view.extend({
 			uci.unset('gpon', section_id, 'mcast_vlan');
 		};
 		o.validate = gpon.vKey('gpon.onu.mc_vlan');
-		T(o, _('Changes the VLAN of the operator\'s multicast (TV) on its way to the router, as the 19.07 firmware\'s "Multicast VLAN Translation" did. Typical use: the set-top box expects TV on its IPTV (authentication) VLAN while the operator sends it on a separate multicast VLAN.\nA single VLAN, e.g. 43 or 43@5: all multicast reaches the router on VLAN 43 (with optional 802.1p priority 0-7).\nA pair router[@0-7]:operator, e.g. 43@5:40 or 43@7:40: the same, and the module also admits the operator\'s multicast on VLAN 40 (row 0 of its multicast access list), as the 19.07 firmware\'s mvlan with mvlansource did.\nVLAN 1-4094, priority 0-7. Unicast traffic and the channel requests (IGMP) are not changed. Leave empty to keep the OLT\'s multicast VLAN.') +
-			((eff('gpon.onu.mc_vlan') === 'live') ? '\n' + _('Applied at once on Save & Apply.') : ''));
+		T(o, _('Format: router[@0-7] or router[@0-7]:olt_mcast (VID 1-4094, optional 802.1p PCP 0-7).\nOnly downstream multicast traffic is translated; unicast and IGMP are unaffected. Leave empty to follow OLT.') +
+			((eff('gpon.onu.mc_vlan') === 'live') ? '\n' + _('Applied live on Save & Apply.') : ''));
 
-		/* whether it is in force: a multicast subscriber of the router's port carries it (the Service Map's local.mcast) */
-		o = s.taboption('vlan', form.DummyValue, '_mcast_status', _('Multicast VLAN status'));
-		o.depends({ mc_vlan: /./ });
-		o.renderWidget = function(section_id) {
-			const mc = svcLocal ? svcLocal.mcast : null;
-			const line = !mc ? placedLine(null)
-				: (mc.placed === true) ? stLine('ok', _('In force.'))
-				: stLine('wait', _('Takes effect once the OLT sets up multicast (TV) for the router.'));
-			return E('div', { 'id': this.cbid(section_id) }, [ line ].concat(refusedLines('mc_vlan')));
-		};
-
-		o = s.taboption('vlan', form.ListValue, 'igmp_version', _('IGMP version'),
-			_('Override the IGMP version used for multicast (IPTV). Leave automatic to follow the OLT.'));
+		o = s.taboption('vlan', form.ListValue, 'igmp_version', _('IGMP Version'),
+			_('Override IGMP protocol version for IPTV multicast. Default follows OLT.'));
 		o.value('', _('Automatic (OLT)'));
 		o.value('1', 'IGMPv1');
 		o.value('2', 'IGMPv2');
 		o.value('3', 'IGMPv3');
 		o.rmempty = true;
 		o.validate = gpon.vKey('gpon.onu.igmp_version');
-		T(o, _('Sets the IGMP protocol version enforced for multicast channel joins (ME 309 / MCC and PRX300 multicast bridges). Leave on Automatic to follow the OLT\'s multicast profile.') +
-			((eff('gpon.onu.igmp_version') === 'live') ? '\n' + _('Applied at once on Save & Apply.') : ''));
+		T(o, _('Enforces the IGMP version for multicast joins (ME 309 / multicast bridge).') +
+			((eff('gpon.onu.igmp_version') === 'live') ? '\n' + _('Applied live on Save & Apply.') : ''));
 
 		if (isPrx300) {
 			const curMnl = (liveStatus.mcast_no_learn === 1) ? _('enabled')
 				: (liveStatus.mcast_no_learn === 0) ? _('disabled') : _('unknown');
-			o = s.taboption('vlan', form.Flag, 'mcast_no_learn', _('Disable Multicast MAC Learning (IPTV)'),
-				_('Skip GSWIP source MAC learning for IPv4 multicast UDP on downstream-only GEMs to prevent gateway MAC flapping. Active now: %s.').format(curMnl));
+			o = s.taboption('vlan', form.Flag, 'mcast_no_learn', _('Disable Multicast MAC Learning'),
+				_('Prevent GSWIP from learning multicast source MACs on IPTV streams (active: %s).').format(curMnl));
 			o.enabled = '1';
 			o.disabled = '0';
 			o.default = '0';
 			o.rmempty = false;
-			T(o, _('Controls /sys/module/pon_eth/parameters/mcast_no_learn on boot and Save & Apply.\nEnable this if downstream IPTV multicast UDP frames carry the same source MAC as your gateway/BRAS and cause unicast drops or gateway MAC flapping across bridge ports.\nApplied immediately on Save & Apply without dropping O5.'));
+			T(o, _('Controls pon_eth.mcast_no_learn. Enable if downstream IPTV multicast shares your gateway source MAC and causes unicast MAC flapping.\nApplied live without dropping O5.'));
 		}
 
-		o = s.taboption('vlan', form.ListValue, 'nto1_vlan', _('N:1 VLAN Mode (Shared-VLAN MAC Learning)'),
-			_('Allows multiple router-side VLANs to share one OLT VLAN (e.g. tvlan 10:100,20:100) using hardware N:1 MAC learning.'));
-		o.value('auto', _('Auto (enable when N:1 tvlan is configured)'));
-		o.value('1', _('Force On (N:1 MAC learning)'));
-		o.value('0', _('Off (1:1 VLAN mode)'));
+		o = s.taboption('vlan', form.ListValue, 'nto1_vlan', _('N:1 VLAN Translation Mode'),
+			_('Allow multiple router-side VLANs to translate/bind to the same ISP VLAN (e.g. tvlan "10:100,20:100") using hardware N:1 shared-VLAN MAC learning. Note: distinct client MAC addresses are required to distinguish different router VLANs.'));
+		o.value('auto', _('Automatic (when N:1 tvlan is configured)'));
+		o.value('1', _('Force On (N:1)'));
+		o.value('0', _('Off (1:1 VLAN)'));
 		o.default = 'auto';
 		o.rmempty = true;
 
-		/* #604 (W779/W780): run a local DHCP client on the module on the operator management VLAN (the mgmt-vlan
-		 * recipe + the ip-host-port step build the CPU/IP-host bridge port; config_onu runs DHCP on a managed network.mgmt
-		 * interface on the host netdev). A DIFFERENT VID from the internet PVID. Declared live (RK_DECL). */
-		o = s.taboption('vlan', form.Value, 'mgmt_vlan', _('Management VLAN (local DHCP on module)'),
-			_('Attach a local DHCP client on the module to the operator\'s management VLAN (1-4094). Some operators withhold internet until this VLAN has an IP.'));
+		o = s.taboption('vlan', form.Value, 'mgmt_vlan', _('Operator Management VLAN'),
+			_('ISP TR-069 / ACS management VLAN ID (1-4094, e.g. 46). Runs a local DHCP client on pon_mgmt; must differ from the Internet PVID. Leave empty to disable.'));
 		o.validate = gpon.vKey('gpon.onu.mgmt_vlan');
-		T(o, _('Some operators put a separate "management" VLAN on the line (for their TR-069 / ACS management) and will not grant internet service until the module obtains an IP address on it. Enter that VLAN here — a DIFFERENT VLAN from the internet PVID above — and the module creates a local interface for this VLAN and runs a DHCP client on it so the operator sees it get an address and opens service. The internet VLAN on the Ethernet port is not affected (depending on the OLT and bridge mode, this management VLAN may still pass through to the backend router).\nThe module creates and manages its own "mgmt" network interface for this — set the VLAN here, not on the Network → Interfaces page; changes made there are reverted. Leave empty to turn it off.') +
-			((eff('gpon.onu.mgmt_vlan') === 'live') ? '\n' + _('Applied at once on Save & Apply.') : ''));
+		T(o, _('Creates a local DHCP interface (mgmt) on this VLAN for operator management / TR-069. Must differ from Internet PVID. Leave empty to disable.') +
+			((eff('gpon.onu.mgmt_vlan') === 'live') ? '\n' + _('Applied live on Save & Apply.') : ''));
 
 		if (isPrx300) {
-			o = s.taboption('vlan', form.Value, 'mgmt_mac', _('Management Interface MAC'),
-				_('Custom MAC address for the module\'s TR-069 / management interface (pon_mgmt, xx:xx:xx:xx:xx:xx). Leave empty to follow a cloned LCT MAC or derive from the base MAC.'));
-			o.depends({ mgmt_vlan: /[0-9]/ });
+			o = s.taboption('vlan', form.Value, 'mgmt_mac', _('ISP Management Interface MAC'),
+				_('Custom MAC for pon_mgmt and OMCI IP Host ME 134 (xx:xx:xx:xx:xx:xx). Leave empty to follow cloned LCT MAC or factory ethaddr + 1.'));
 			o.placeholder = 'aa:bb:cc:dd:ee:ff';
 			o.validate = gpon.vKey('gpon.onu.mgmt_mac');
-			T(o, _('Sets the MAC address used by the module\'s management interface (pon_mgmt) and OMCI IP Host ME 134 without altering U-Boot ethaddr.\nIf left empty, cloning an operator ONT MAC on the LCT interface (eth0_0_1_lct / br-lan in Network → Interfaces → Devices) is also automatically followed by pon_mgmt; otherwise it derives from the module\'s factory base MAC.\nApplied at once on Save & Apply without interrupting internet VLANs.'));
+			T(o, _('Overrides the MAC used by pon_mgmt and OMCI IP Host ME 134/347 without changing U-Boot ethaddr.\nApplied live on Save & Apply without interrupting Internet VLANs.'));
 		}
 
-		/* #604: the live state of the managed mgmt interface (data[4]) — so "enabled but no IP" (the operator may then
-		 * withhold internet) is visible on the Delivery tab, not a silent dead link. W1461 LR2: the VLAN itself is a last-resort
-		 * setting (GPON › Connection), so this line is drawn only while a VID is stored */
-		o = s.taboption('vlan', form.DummyValue, '_mgmt_status', _('Management VLAN status'));
-		o.render = function() {           /* (no field to depend on any more: drawn only while a VID is stored) */
-			return /[0-9]/.test(String(uci.get('gpon', 'onu', 'mgmt_vlan') || '')) ? form.DummyValue.prototype.render.apply(this, arguments)
-				: E('div', { 'style': 'display:none' });
-		};
-		o.renderWidget = function(section_id) {
-			const net = data[4];
-			const addr = net ? net.getIPAddr() : null;
-			const dev = (isPrx300 && net && net.getDevice) ? net.getDevice() : null;
-			const devMac = (dev && dev.getMAC) ? dev.getMAC() : null;
-			const kids = [];
-			/* W1010: in force or not (local.mgmt_placed / mgmt_why), then the DHCP address on it */
-			if (svcLocal && svcLocal.mgmt_placed === false)
-				kids.push(/^waiting/.test(svcLocal.mgmt_why || '') ? stLine('wait', _('Waiting for the OLT to set up the line.'), svcLocal.mgmt_why)
-					: stLine('err', _('Not in force.'), svcLocal.mgmt_why));
-			kids.push(addr ? stLine('ok', _('Has address %s — the management VLAN is up.').format(addr.split('/')[0]))
-				: stLine('err', _('No address yet. The operator may withhold internet until this VLAN gets one. Check the line is up and the VLAN is correct.')));
-			if (devMac)
-				kids.push(stLine('ok', _('Active MAC address: %s').format(devMac)));
-			return E('div', { 'id': this.cbid(section_id) }, kids.concat(refusedLines('mgmt_vlan')));
-		};
-
 		if (isPrx300) {
-			o = s.taboption('vlan', form.Value, 'lct_vlan', _('LCT Management VLAN (Router SFP+ Port)'),
-				_('Dedicated VLAN ID (1-4094) on eth0_0_1_lct to access this module\'s Web UI / SSH from the router\'s SFP+ trunk port. Leave empty for untagged LAN only.'));
+			o = s.taboption('vlan', form.Value, 'lct_vlan', _('LCT Interface VLAN'),
+				_('Dedicated local management VLAN ID (1-4094, e.g. 100) on eth0_0_1_lct for isolated Web/SSH access from the router SFP+ port. Do not reuse any PON service VLAN ID; leave empty for untagged LAN only.'));
 			const lctVlanOpt = o;
 			o.placeholder = '100';
 			o.validate = gpon.vKey('gpon.onu.lct_vlan');
-			T(o, _('Creates a router-side management VLAN subinterface lct.<vid> on eth0_0_1_lct so you can reach LuCI / SSH over a dedicated VLAN while keeping GPON data traffic isolated on other VLANs.\nThis is local LAN management on eth0_0_1_lct (different from the operator TR-069 Management VLAN above). Do not reuse a PON service VLAN ID.\nApplied at once on Save & Apply without interrupting internet services.'));
+			T(o, _('Creates management subinterface lct.<vid> on eth0_0_1_lct. Do not reuse a PON service VLAN ID.\nApplied live on Save & Apply.'));
 
 			o = s.taboption('vlan', form.ListValue, 'lct_vlan_mode', _('LCT VLAN Mode'),
 				_('Choose whether to add a separate VLAN management interface or move the LAN bridge onto the VLAN.'));
@@ -1442,30 +1458,20 @@ return view.extend({
 			};
 		}
 
-		/* ---------------------------------------------------------------- advanced */
-		/* D35 (TASKS #622, user 2026-10-15): ME 158 "ONU remote debug" is always in omcid's MIB, answered, never run and logged
-		 * (Connection page) — no option. D36: what omcid does with a firmware the OLT pushes (ME 7 software download); omcid
-		 * reads gpon.onu.olt_fw_download at its start and reload; config_onu declares it reregister. Nothing is ever installed. */
-		o = s.taboption('advanced', form.ListValue, 'olt_fw_download', _('Firmware From the Operator'), _('What the module does when the OLT sends a firmware update. It is never installed.'));
-		o.value('pretend', _('Download and keep it, never install it'));
-		o.value('refuse', _('Refuse the download'));
+		o = s.taboption('advanced', form.ListValue, 'olt_fw_download', _('OLT Software Download'), _('Policy for OLT-pushed OMCI firmware updates (never installed to flash).'));
+		o.value('pretend', _('Simulate (accept in RAM, never flash)'));
+		o.value('refuse', _('Reject'));
 		o.default = 'pretend';
 		o.retain = true;
 		T(o, K('gpon.onu.olt_fw_download') + '\n' +
 			gpon.applyText(caps, 'gpon.onu.olt_fw_download'));
 
-		/* W1451 FWC: where each pushed firmware is sent while it arrives (the olt_image_sink service; the Connection page shows how it
-		 * went). (W1461 LR2: the version ME 7 reports is a last-resort setting: GPON › Connection) */
-		o = s.taboption('advanced', form.Value, 'olt_image_sink', _('Send Firmware Copy To'), _('Where a firmware from the OLT is sent while it arrives, e.g. tcp://192.168.1.10:9000. Empty: not sent.'));
+		o = s.taboption('advanced', form.Value, 'olt_image_sink', _('Firmware Capture Sink'), _('Stream OLT-pushed images to tcp://, tftp://, or ftp://. Leave empty to disable.'));
 		o.rmempty = true;
 		o.validate = gpon.vKey('gpon.onu.olt_image_sink');
 		T(o, K('gpon.onu.olt_image_sink'));
 
-		/* D36 / #485: the firmware guard — omcid's PATH wrappers refuse its flash and boot-loader writes while gpon.onu.olt_fw_guard
-		 * is not '0' (omci-utils-ng src/fwguard/files/common.sh, read at every call: effect live). D39 (W816): a setting, so it is
-		 * saved here by Save & Apply; the Connection page shows its state and links here (it was a switch there that wrote at
-		 * once, through luci.gpon guard_set). Stored absent = on (the default), '0' = off. */
-		o = s.taboption('advanced', form.Flag, 'olt_fw_guard', _('Firmware protection'), _('Extra safety net against firmware from the operator'));
+		o = s.taboption('advanced', form.Flag, 'olt_fw_guard', _('Flash Write Protection'), _('Block unauthorized firmware or bootloader writes from OLT OMCI.'));
 		o.enabled = '1';
 		o.disabled = '0';
 		o.default = '1';
@@ -1473,9 +1479,7 @@ return view.extend({
 		T(o, K('gpon.onu.olt_fw_guard'));
 
 		if (!isPrx300 && !isSaturn) {
-			/* the shared fibre's downstream, all homes together (totals only): mod_onu's sweep, applied live by config_onu's knob; a
-			 * sweep its safety check switched off stays off until this is switched off and on again (or the module restarts) */
-			o = s.taboption('advanced', form.Flag, 'pon_load_sweep', _('Measure the whole fibre'), _('Count the downstream of every home on this fibre, as one total'));
+			o = s.taboption('advanced', form.Flag, 'pon_load_sweep', _('Upstream Bandwidth Sweep'), _('Sample aggregate shared PON downstream utilization.'));
 			o.enabled = '1';
 			o.disabled = '0';
 			o.default = '0';
@@ -1483,110 +1487,95 @@ return view.extend({
 			T(o, K('gpon.onu.pon_load_sweep'));
 		}
 
-		/* W1447 part USO: the one switch that backs out the remembered timing and the maker's usual one (config_onu's boot step,
-		 * omcid's keeper: common/omng_soe.h) — on by default; taken at the next start */
-		o = s.taboption('advanced', form.Flag, 'start_offset_learn', _('Remember the upstream timing'), _('Start with the timing that worked with this OLT. Taken at the next start.'));
+		o = s.taboption('advanced', form.Flag, 'start_offset_learn', _('Cache Burst Timing Offset'), _('Persist learned upstream burst timing across re-registrations. Applies on next start.'));
 		o.enabled = '1';
 		o.disabled = '0';
 		o.default = '1';
 		o.rmempty = true;
 		T(o, K('gpon.onu.start_offset_learn'));
 
-		/* what the module does with the power-saving mode the OLT sets (ME 336): omcid reads gpon.onu.power_saving at its start and
-		 * reload and applies a change at once (never: the driver told to stay awake; olt: the mode the OLT set). The two choices
-		 * are the option's own texts (the module's table, parts 0 and 1), so the page holds no wording of its own */
-		o = s.taboption('advanced', form.ListValue, 'power_saving', _('Power saving'));
+		o = s.taboption('advanced', form.ListValue, 'power_saving', _('OMCI Power Saving'));
 		o.value('never', K('gpon.onu.power_saving', 0));
 		o.value('olt', K('gpon.onu.power_saving', 1));
 		o.default = 'never';
 		o.rmempty = true;
 
-		/* (W1234, W1231 C1: the compatibility switches — gpon.onu.omci_iop_mask — are on GPON › ONT Profile, the one editor of what
-		 * the OLT sees beyond the label values; failsafe_delay, the other hidden setting of TASKS #486 P6 here, stays below) */
+		o = s.taboption('advanced', form.Flag, 'power_level', _('Ignore OLT TX Power Control'), K('gpon.onu.power_level'));
+		o.enabled = 'normal';
+		o.disabled = 'olt';
+		o.default = 'olt';
+		o.rmempty = true;
 
-		o = s.taboption('advanced', form.Flag, 'disable_rx_los_status', _('LAN Always Enabled'), _('Keep the LAN link up whatever the fibre state. Applied immediately, no reboot.'));
+		o = s.taboption('advanced', form.Flag, 'disable_rx_los_status', _('Disable RX_LOS Reporting'), _('Mask RX_LOS so host SFP+ link stays up when fiber is removed or unplugged. Applied live.'));
 		T(o, isPrx300
-			? _('Checked (default): masks the RX_LOS bit (A2h byte 110 bit 1) presented in the SFP+ EEPROM to the host, so the host router keeps the SFP+ link up even without fibre.\nUnchecked: RX_LOS in A2h follows the real optical receiver state.\nApplied immediately on Save & Apply.')
-			: _('Checked (default): the module never reports RX_LOS (loss of optical signal) to the host, so the LAN link stays up and this web page stays reachable even without fibre.\nUnchecked: stock 7.5.1 behaviour — RX_LOS follows the fibre, and many hosts (e.g. some switches) drop the port while the fibre is down.\nApplied immediately on Save & Apply.'));
+			? _('Enabled (default): masks A2h byte 110 bit 1 (RX_LOS) toward the host.\nDisabled: RX_LOS reflects real optical receiver state.\nApplied live on Save & Apply.')
+			: _('Enabled (default): suppresses RX_LOS toward the host so LAN management stays reachable without fibre.\nDisabled: RX_LOS follows real fibre state.\nApplied live on Save & Apply.'));
 
-		/* Q5: Falcon writes env asc0 (next boot) and drives console pads low; PRX126 syncs from env uart_select at boot and writes env uart_select / console_en + GPIO 28/30 immediately. */
 		o = s.taboption('advanced', form.Flag, 'asc',
-			isPrx300 ? _('Serial Console (TTL UART)') : _('Serial Console (ASC0)'),
+			isPrx300 ? _('Enable TTL Console (UART)') : _('Enable TTL Console (ASC0)'),
 			isPrx300
-				? _('Warning: enabling TTL UART TX drives SFP pin 2 and can trigger TX_FAULT on some hosts. Syncs with U-Boot environment (uart_select / console_en) at boot and on Save & Apply.')
-				: _('Warning: the console pins can trigger TX_FAULT on some hosts. Applies after a reboot.'));
+				? _('Warning: UART TX shares SFP pin 2 and may assert TX_FAULT on some hosts. Syncs with U-Boot env.')
+				: _('Warning: console pins may assert TX_FAULT on some hosts. Reboot to apply.'));
 		T(o, isPrx300
-			? _('The 3.3 V TTL serial console on the SFP+ edge pins (PRX126 GPIO 30 for UART TX / TX_FAULT mux, GPIO 28 for UART RX).\nSynchronized from U-Boot environment (uart_select) at boot, and applied immediately via GPIO while syncing uart_select and console_en in U-Boot on Save & Apply.\nOff sets uart_select=off and pulls UART TX low so hosts monitoring SFP pin 2 do not see TX_FAULT.')
-			: _('The serial console of the module (3.3 V TTL UART on the SFP edge pins). Some hosts read those pins as TX_FAULT.\nIt is stored in the U-Boot environment (asc0) and applies from the next boot. Off silences U-Boot, and once the system has started the console pins become plain outputs held low, as on the 19.07 firmware, so the serial console stops answering. On a Nokia G-010S-A off is stored as 3, which only U-Boot acts on, as on 19.07.'));
+			? _('3.3 V TTL serial console on SFP+ edge pins (GPIO 30 TX / TX_FAULT mux, GPIO 28 RX). Syncs uart_select and console_en in U-Boot on Save & Apply.')
+			: _('3.3 V TTL serial console on SFP edge pins (stored in U-Boot asc0; applies on next boot).'));
 
 		if (isPrx300) {
 			o = s.taboption('advanced', form.Flag, 'cpu_boost',
-				_('CPU Overclock (800 MHz)'),
-				_('Boost PRX126 CPU clock from 400 MHz to 800 MHz (QSPI stays at 200 MHz). Syncs with U-Boot environment (cpu_boost); reboot to apply.'));
-			T(o, _('Off (default): stock 400 MHz CPU clock (cpu_boost=0).\nOn: boosts PLL0A from 800 MHz to 1600 MHz for 800 MHz CPU clock while keeping QSPI flash at 200 MHz (cpu_boost=1). Increases heat slightly under heavy load.\nStored in U-Boot environment (cpu_boost) and takes effect after a reboot.'));
+				_('CPU High-Performance Mode (800 MHz)'),
+				_('Run PRX126 CPU at 800 MHz (default 400 MHz; QSPI remains 200 MHz). Reboot to apply.'));
+			T(o, _('Sets U-Boot cpu_boost=1 to clock CPU at 800 MHz. Increases thermal output slightly under load. Applies after reboot.'));
 		}
 
 		if (!isPrx300 && !isSaturn) {
-			/* OURS (TASKS #567, user 2026-10-07): read by config_onu's driver-knob phase (co_knobs.c), at boot and on Save & Apply
-			   (#621 Step 4's one transaction), which writes mod_onu's lan_exc_policer parameter
-			   (#FAITHFUL-DEVIATION(lan exception policer), DEVIATIONS B45). Only '1' switches the limit on; absent or '0' = off. */
-			o = s.taboption('advanced', form.Flag, 'lan_policer', _('Limit LAN Traffic to the Module'), _('Limit what the LAN sends to the module itself (this web page, SSH). Off by default; applied immediately.'));
-			T(o, _('Everything the router or computer sends to the module itself — this web page, SSH, the craft terminal — reaches the module\'s processor through a separate path in the packet engine. The stock firmware limits that path with a meter that omcid sets up (8000000 / 240000); on this module it lets about 1,000 frames per second through, so a page load could lose up to half of its frames and stall for a second now and then.\nOff (default): that path is not limited.\nOn: the ONU driver limits it with the two values below, whatever omcid sets.\nYour internet traffic between the fibre and the LAN never takes this path and is not affected either way. Applied immediately on Save & Apply.'));
+			o = s.taboption('advanced', form.Flag, 'lan_policer', _('LAN-to-CPU Policer'), _('Rate-limit control traffic from LAN to module CPU. Applied live.'));
+			T(o, _('Applies a packet-engine policer to LAN management traffic (Web/SSH). Internet forwarding is unaffected. Applied live.'));
 
-			o = s.taboption('advanced', form.Value, 'lan_policer_cir', _('Limit: Committed Rate'), _('In the meter\'s own units. Empty = 8000000, omcid\'s value (about 1,000 frames per second).'));
+			o = s.taboption('advanced', form.Value, 'lan_policer_cir', _('Policer Committed Rate (CIR)'), _('Packet-engine units. Empty = 8000000.'));
 			o.depends('lan_policer', '1');
 			o.placeholder = '8000000';
 			o.validate = gpon.vKey('gpon.onu.lan_policer_cir');
-			T(o, _('The sustained rate of the limit, in the units of the packet engine\'s meter (omcid uses 8000000; measured on this module, that passes about 1,000 frames per second whatever their size). Higher lets more through. From 3 to 312500000.'));
+			T(o, _('Sustained rate in packet-engine meter units (3–312500000; default 8000000).'));
 
-			o = s.taboption('advanced', form.Value, 'lan_policer_cbs', _('Limit: Burst Size'), _('In the meter\'s own units. Empty = 240000, omcid\'s value.'));
+			o = s.taboption('advanced', form.Value, 'lan_policer_cbs', _('Policer Burst Size (CBS)'), _('Packet-engine units. Empty = 240000.'));
 			o.depends('lan_policer', '1');
 			o.placeholder = '240000';
 			o.validate = gpon.vKey('gpon.onu.lan_policer_cbs');
-			T(o, _('How much may arrive at once above the committed rate before the limit drops frames, in the meter\'s units (omcid uses 240000). From 1 to 1048575.'));
+			T(o, _('Committed burst size in meter units (1–1048575; default 240000).'));
 
-			/* OURS (W1154, the user 2026-11-07: "we don't want the management lan to be capped at all"): read by config_onu's driver-knob
-			   phase (co_knobs.c co_knob_host_shaper), at boot and on Save & Apply, which writes mod_onu's host_shaper parameter
-			   (#FAITHFUL-DEVIATION(host path shaper), DEVIATIONS B54: 7.5.1 caps this path at 512 kbit/s). Only '1' sets a limit. */
-			o = s.taboption('advanced', form.Flag, 'host_shaper', _('Limit Operator Traffic to the Module'), _('Limit what the operator sends to the module\'s own address (its management, e.g. TR-069). Off by default; applied immediately.'));
-			T(o, _('An operator can reach the module itself over the fibre, on a management VLAN (for example for TR-069). The stock firmware limits that path to 512 kbit/s; this module does not by default.\nOn: the ONU driver limits it with the two values below.\nThe internet, TV and voice reaching the router never take this path, nor do this web page and SSH from the router. Applied immediately on Save & Apply.'));
+			o = s.taboption('advanced', form.Flag, 'host_shaper', _('PON-to-CPU Shaper'), _('Rate-limit operator management traffic to module CPU. Applied live.'));
+			T(o, _('Limits PON-side management traffic (e.g. TR-069) to the CPU. User data traffic is unaffected. Applied live.'));
 
-			o = s.taboption('advanced', form.Value, 'host_shaper_rate', _('Limit: Rate (kbit/s)'), _('Empty = 512, the stock firmware\'s limit.'));
+			o = s.taboption('advanced', form.Value, 'host_shaper_rate', _('Shaper Rate (kbit/s)'), _('Empty = 512 kbit/s.'));
 			o.depends('host_shaper', '1');
 			o.placeholder = '512';
 			o.validate = gpon.vKey('gpon.onu.host_shaper_rate');
-			T(o, _('The sustained rate of the limit, in kbit/s. From 20 to 2500000.'));
+			T(o, _('Sustained rate in kbit/s (20–2500000).'));
 
-			o = s.taboption('advanced', form.Value, 'host_shaper_burst', _('Limit: Burst (bytes)'), _('Empty = 2048, the stock firmware\'s value.'));
+			o = s.taboption('advanced', form.Value, 'host_shaper_burst', _('Shaper Burst (bytes)'), _('Empty = 2048 bytes.'));
 			o.depends('host_shaper', '1');
 			o.placeholder = '2048';
 			o.validate = gpon.vKey('gpon.onu.host_shaper_burst');
-			T(o, _('How many bytes may arrive at once above the rate before the limit holds them back. From 1 to 16777215.'));
+			T(o, _('Maximum burst size in bytes (1–16777215).'));
 
-			o = s.taboption('advanced', form.Flag, 'ignore_rx_loss', _('Ignore PLOAM RX Loss'), _('Only if the log shows "PLOAM Rx - message lost" with short drops.'));
-			T(o, _('Tells the ONU driver to ignore "PLOAM Rx - message lost" events instead of restarting the link. Enable only if the system log shows that message together with short disconnections.'));
+			o = s.taboption('advanced', form.Flag, 'ignore_rx_loss', _('Ignore RX_LOSS Messages'), _('Ignore "PLOAM Rx - message lost" events to prevent temporary disconnections.'));
+			T(o, _('Enable only when debugging weak-signal or spurious PLOAM RX loss disconnects.'));
 
-			/* OURS (TASKS #605, W872): read by config_onu's driver-knob phase (co_knobs.c co_knob_sn_power_cycling), at boot and on
-			   Save & Apply (#621 Step 4's one transaction), which writes mod_onu's sn_power_cycling parameter
-			   (#FAITHFUL-DEVIATION(sn power cycling), DEVIATIONS B51). Only '1' switches it on; absent or '0' = off. The Connection
-			   page offers it (reg.power_stepping) when the stick sends its serial number and gets no ONU-ID. */
-			o = s.taboption('advanced', form.Flag, 'sn_power_cycling', _('Discovery Power Stepping'), _('Until the OLT assigns an ONU-ID, try full, -3 dB and -6 dB launch power in turn. Off by default; applied immediately.'));
-			T(o, _('For an OLT that requests serial numbers but never registers this module: its burst may reach the OLT too weak or too strong.\nOn: while the module has no ONU-ID, the ONU driver steps its launch power full, -3 dB, -6 dB, full again, every 10 serial number responses, starting from the level the OLT requested, until the OLT assigns an ONU-ID. The OLT\'s later power commands are obeyed as usual.\nOff (default): the launch power stays at the level the OLT requested, as in the stock firmware.\nOff by default because, on an OLT that already receives the module, it only slows registration and changes the power while the OLT measures it. Applied immediately on Save & Apply.'));
+			o = s.taboption('advanced', form.Flag, 'sn_power_cycling', _('Discovery TX Power Stepping'), _('Cycle TX launch power (0 / -3 / -6 dB) during O2/O3 discovery until ONU-ID is assigned. Applied live.'));
+			T(o, _('Steps launch power every 10 SN responses while unassigned. Leave off on OLTs that register normally. Applied live.'));
 
-			/* sfp_eeprom.default.allow_host_boot_env (omci-utils-ng sfp_i2c, DECISIONS.md D6): 1/true/on/yes = allowed */
-			o = s.taboption('advanced', form.Flag, 'allow_host_boot_env', _('Host May Change Boot Settings'), (eff('sfp_eeprom.default.allow_host_boot_env') === 'live')
-				? _('Let the host router\'s EEPROM commands change U-Boot settings. Off by default; applied at once.')
-				: _('Let the host router\'s EEPROM commands change U-Boot settings. Off by default; reboot to apply.'));
+			o = s.taboption('advanced', form.Flag, 'allow_host_boot_env', _('Allow U-Boot Env Writes via EEPROM'), (eff('sfp_eeprom.default.allow_host_boot_env') === 'live')
+				? _('Permit host EEPROM commands to modify U-Boot variables. Applied live.')
+				: _('Permit host EEPROM commands to modify U-Boot variables. Reboot to apply.'));
 			o.uciconfig = 'sfp_eeprom';
 			o.ucisection = 'default';
-			o.load = function(section_id) {   /* sfp_i2c also accepts true/on/yes: show those as checked */
+			o.load = function(section_id) {
 				const v = uci.get('sfp_eeprom', 'default', 'allow_host_boot_env');
 				return (v === '1' || v === 'true' || v === 'on' || v === 'yes') ? '1' : '0';
 			};
-			T(o, _('A host router can write command bytes into the module\'s emulated SFP EEPROM (A2 byte 230: time of day / 1PPS; byte 245: serial console). Besides the driver settings, those commands would change U-Boot variables that decide how the module boots (preboot, asc0 and related).\nThe module always applies the driver part; the boot-environment part only when this is on — otherwise it refuses it and logs that it did. Off by default.') + '\n' +
-				((eff('sfp_eeprom.default.allow_host_boot_env') === 'live') ? _('Applied at once on Save & Apply.') : _('Read when the sfp_i2c daemon starts: reboot to apply.')));
+			T(o, _('Controls whether host I2C commands (A2h 230/245) may update U-Boot variables (preboot, asc0). Off by default.'));
 		}
-		o = s.taboption('advanced', form.Flag, 'lldp_mndp', _('Announce the Module to the Router (LLDP, MNDP)'));
+		o = s.taboption('advanced', form.Flag, 'lldp_mndp', _('Neighbor Discovery (LLDP / MNDP)'));
 		T(o, K('gpon.onu.lldp_mndp'));
 
 
@@ -1743,11 +1732,11 @@ return view.extend({
 		o = s.taboption('sfp', form.DummyValue, '_sfp_note');
 		o.rawhtml = true;
 		o.default = '<div class="alert-message ' + ((a0ByChip && chipValid === false) ? 'warning' : 'notice') + '">' + (a0ByChip
-			? ((chipValid === false) ? _('The module\'s own EEPROM chip answers the router, but it holds no identity a router can use. Set "Identity Source" below to Automatic or Emulated.')
-				: (chipValid === true && chipHas.a0_vendor_name && chipHas.a0_vendor_pn) ? (cwCan ? _('The module\'s own EEPROM chip gives the router its identity: vendor %s, part number %s.')
-					: _('The module\'s own EEPROM chip gives the router its identity: vendor %s, part number %s. The module cannot change what the chip holds.')).format('<code>%h</code>'.format(chipHas.a0_vendor_name), '<code>%h</code>'.format(chipHas.a0_vendor_pn))
-				: (chipValid === true) ? _('A physical EEPROM chip on this module answers the router for these values.')
-				: _('The module\'s own EEPROM chip answers the router; the module could not read what it holds.')) +
+			? ((chipValid === false) ? _('Physical hardware EEPROM responds to the host, but contains no valid identity. Set "Identity Source" below to Automatic or Emulated.')
+				: (chipValid === true && chipHas.a0_vendor_name && chipHas.a0_vendor_pn) ? (cwCan ? _('Physical hardware EEPROM provides host identity: vendor %s, part number %s.')
+					: _('Physical hardware EEPROM provides host identity: vendor %s, part number %s (read-only).')).format('<code>%h</code>'.format(chipHas.a0_vendor_name), '<code>%h</code>'.format(chipHas.a0_vendor_pn))
+				: (chipValid === true) ? _('Physical hardware EEPROM responds to the host for SFF-8472 A0h fields.')
+				: _('Physical hardware EEPROM responds to the host, but its contents could not be read.')) +
 				/* a chip whose checksum is wrong (stick_id's chip_cc_ok false; true or not read: nothing), and where the chip can be
 				 * written, that storing the values corrects it */ /*@ TASKS #893, the coordinator 2026-12-08 */
 				((chipCcOk === false) ? ' ' + _('Its checksum is wrong: a router may refuse the module for it.') +
@@ -1759,8 +1748,8 @@ return view.extend({
 		/* the switch that lets the module write the six fields into the board's own chip, and the last write's result under it.
 		 * Off = the option removed (the module never writes the chip) */
 		if (cwCan) {
-			o = s.taboption('sfp', form.Flag, 'chip_write', _('Store these values in the module\'s chip'),
-				_('This board\'s own memory chip holds the six values the router reads. Switched on, what you enter here is written into the chip and stays there under any firmware. What the chip held before the first write is kept in /etc/omci-ng/chip_a0.original.'));
+			o = s.taboption('sfp', form.Flag, 'chip_write', _('Write Values to Hardware EEPROM'),
+				_('Persist the six SFF-8472 A0h identity fields into the onboard hardware EEPROM across firmware changes. Original data is backed up to /etc/omci-ng/chip_a0.original.'));
 			o.uciconfig = 'sfp_eeprom';
 			o.ucisection = 'default';
 			o.enabled = '1';
@@ -1789,7 +1778,7 @@ return view.extend({
 		o = s.taboption('sfp', form.Value, 'a0_vendor_rev', _('Revision', 'SFP part revision'), a0Desc('revision'));
 		a0Field(o, _('The part revision (up to 4 characters).'));
 		o = s.taboption('sfp', form.Value, 'a0_vendor_sn', _('Serial Number'), a0Desc('vendor_sn'));
-		a0Field(o, _('The module serial number the router shows (up to 16 characters). It identifies this unit: reports leave it out unless you allow personal data.'));
+		a0Field(o, _('SFP serial number reported to the host (up to 16 characters). Excluded from diagnostic reports unless personal data is permitted.'));
 		o = s.taboption('sfp', form.Value, 'a0_date_code', _('Date Code'), a0Desc('date_code'));
 		a0Field(o, _('The manufacturing date code: YYMMDD, optionally followed by a 1-2 character lot code.'));
 
@@ -1802,23 +1791,20 @@ return view.extend({
 			};
 		}
 
-		/* TASKS #623 (user 2026-10-15): A0h byte 12, the nominal bit rate the host reads (units of 100 MBd). Empty = follow the lane
-		 * (sgmii_mode: 25 for every 2.5G / auto arm, the stored byte for a 1G-only lane), 'factory' = the stored byte, 1..255 = that
-		 * value; live (the daemon rewrites the EEPROM, never flash). sfp_i2c.json br_nominal = what the router reads now. */
 		const brNow = a0ByChip ? null : (sfpDoc.br_nominal || null);
 		const brWords = function(v) { return _('%s Gbit/s (%d)').format((v / 10).toFixed(1), v); };
-		let brDesc = _('The link speed the module tells the router.');
+		let brDesc = _('Nominal bit rate advertised to the host router (A0h byte 12).');
 		if (brNow && brNow.value != null) {
-			brDesc += '<br />' + _('The router reads now: %s').format('<code>%h</code>'.format(brWords(brNow.value)));
+			brDesc += '<br />' + _('Active: %s').format('<code>%h</code>'.format(brWords(brNow.value)));
 			if (brNow.stored != null && brNow.stored !== brNow.value)
-				brDesc += '<br />' + _('Original: %s').format('<code>%h</code>'.format(brWords(brNow.stored)));
+				brDesc += '<br />' + _('Factory: %s').format('<code>%h</code>'.format(brWords(brNow.stored)));
 		}
-		o = s.taboption('sfp', form.Value, 'a0_br_nominal', _('Speed Shown to the Router'), brDesc);
+		o = s.taboption('sfp', form.Value, 'a0_br_nominal', _('Nominal Bit Rate (BR, Nominal)'), brDesc);
 		o.uciconfig = 'sfp_eeprom';
 		o.ucisection = 'default';
 		o.rmempty = true;
-		o.placeholder = (isPrx300 || isSaturn) ? _('Automatic: factory (10.0 Gbit/s)') : _('Automatic: follow the link');
-		o.value('factory', _('Factory: what the module was made with'));
+		o.placeholder = (isPrx300 || isSaturn) ? _('Automatic: factory (10.0 Gbit/s)') : _('Automatic (match link speed)');
+		o.value('factory', _('Factory default'));
 		if (isPrx300 || isSaturn)
 			o.value('100', brWords(100));
 		o.value('25', brWords(25));
@@ -1826,8 +1812,8 @@ return view.extend({
 		o.validate = gpon.vKey('sfp_eeprom.default.a0_br_nominal');
 		o.readonly = a0ByChip;
 		T(o, ((isPrx300 || isSaturn)
-			? _('The bit rate the module tells the router (EEPROM page A0h, in units of 100 Mbit/s).\nAutomatic / Factory (empty, the default): uses the factory value stored in the internal EEPROM chip (10.0 Gbit/s).\nChoose a specific value only if a router or switch expects another advertised rate.')
-			: _('The bit rate the module tells the router (EEPROM page A0h, in units of 100 Mbit/s). This module was made saying 1.2 Gbit/s although it runs at 2.5 Gbit/s, so a router that trusts that value links at 1 Gbit/s.\nAutomatic (empty, the default): 2.5 Gbit/s, unless the U-Boot setting sgmii_mode makes the link 1 Gbit/s.\nFactory: what the module was made with.\nIf the router does not link after a change, choose Factory.')) + '\n' + a0Apply);
+			? _('Advertised SFP bit rate in units of 100 Mbit/s (A0h byte 12). Empty uses the factory value (10.0 Gbit/s).')
+			: _('Advertised SFP bit rate in units of 100 Mbit/s (A0h byte 12). Empty defaults to 2.5 Gbit/s (or 1 Gbit/s per sgmii_mode).')) + '\n' + a0Apply);
 		if (isPhysical) {
 			o.readonly = true;
 			o.disabled = true;
@@ -1838,15 +1824,29 @@ return view.extend({
 			};
 		}
 
-		/* TASKS #624 (user 2026-10-15): the Lantiq SDK's write-protect set (A0h 0-127, A2h 0-127 except A2h 110's control bits;
-		 * the user area A2h 128-247 stays writable), enforced by our TC2 engine; '1' = on, absent / '0' = off (Huawei stock); live
-		 * (the daemon on an sfp_eeprom commit), never flash. sfp_i2c.json write_protect = what the driver holds now. */
+		if (isSaturn) {
+			o = s.taboption('sfp', form.ListValue, 'a0_compat', _('SFP+ Host Compatibility Mode'),
+				_('Adjusts A0h compliance/identity bytes for strict 10G NICs such as Intel X710 (i40e). Re-plug the module after saving for the host NIC to re-read A0h.'));
+			o.uciconfig = 'sfp_eeprom';
+			o.ucisection = 'default';
+			o.rmempty = true;
+			o.default = 'factory';
+			o.value('factory', _('Factory default (keep original A0h EEPROM)'));
+			o.value('10gbase_lr', _('10GBASE-LR compatible (LC connector + clear A0h[0x24] for X710/10G NICs)'));
+			o.value('intel_x710', _('Intel X710 official spoof (10GBASE-LR + INTEL CORP / FTLX1471D3BCV-IT / 1310nm)'));
+			o.validate = gpon.vKey('sfp_eeprom.default.a0_compat');
+			T(o, _('Nokia XS-010S-Q ships with A0h[0x24]=0x02 (100GBASE-SR4/25GBASE-SR) and SC connector, causing Intel X710 (i40e) to disable Rx/Tx with "unsupported SFP module type".\n' +
+				'• 10GBASE-LR compatible: sets LC connector (0x02=0x07), 10GBASE-LR (0x03=0x20), clears A0h[0x24]=0x00, and recalculates CC_BASE.\n' +
+				'• Intel X710 official spoof: additionally sets Vendor "INTEL CORP", OUI 00:1b:21, PN "FTLX1471D3BCV-IT", and 1310nm wavelength for vendor-locked X710 cards.\n' +
+				'Original 256-byte A0h is automatically backed up to /etc/omci-ng/chip_a0.original; choosing Factory default restores it completely.'));
+		}
+
 		if (!isSaturn) {
 			const wpNow = sfpDoc.write_protect || null;
-			let wpDesc = _('Stop the router from changing what the module tells it.');
+			let wpDesc = _('Block host I2C writes to the SFP EEPROM.');
 			if (wpNow && wpNow.host_writes_refused != null)
-				wpDesc += '<br />' + _('Router writes refused so far: %d').format(wpNow.host_writes_refused);
-			o = s.taboption('sfp', form.Flag, 'write_protect', _('Write Protection'), wpDesc);
+				wpDesc += '<br />' + _('Blocked host writes: %d').format(wpNow.host_writes_refused);
+			o = s.taboption('sfp', form.Flag, 'write_protect', _('EEPROM Write Protection'), wpDesc);
 			o.uciconfig = 'sfp_eeprom';
 			o.ucisection = 'default';
 			o.default = '0';
@@ -1855,49 +1855,37 @@ return view.extend({
 		}
 
 		if (!isPrx300 && !isSaturn) {
-			/* W1244 (SFP-A0-SRC; DEVIATIONS §G): sfp_eeprom.default.a0_source — who answers the router at A0h: auto (absent, the
-			 * default: the module's EEPROM check at start), chip (the emulated A0h off: a G-010S-P / G-010S-A whose chip the check
-			 * misses; sfp_i2c ignores it on a module stick_id knows has no chip) or emulated (ignored on a board known to carry one).
-			 * Applied at once: the EEPROM monitor's reload moves the A0h address on Save & Apply (config_onu declares it live; an
-			 * older backend without the declaration gets applyText's words). Expert only (ONU_MODE: no simple tab) */
 			const srcApply = (eff('sfp_eeprom.default.a0_source') === 'live')
-				? _('Applied at once on Save & Apply; the router reads the identity from the new source the next time it reads the module (unplug and re-insert it, or restart the router\'s SFP port).')
+				? _('Applied live on Save & Apply; re-seat module or cycle host SFP port to refresh.')
 				: gpon.applyText(caps, 'sfp_eeprom.default.a0_source');
-			o = s.taboption('sfp', form.ListValue, 'a0_source', _('Identity Source'), _('Who gives the router the module\'s identity (EEPROM page A0h).'));
+			o = s.taboption('sfp', form.ListValue, 'a0_source', _('A0h EEPROM Source'), _('Source of SFF-8472 page A0h presented to the host.'));
 			o.uciconfig = 'sfp_eeprom';
 			o.ucisection = 'default';
 			o.value('auto', _('Automatic'));
-			o.value('chip', _('The module\'s own EEPROM chip'));
-			o.value('emulated', _('Emulated'));
+			o.value('chip', _('Physical EEPROM chip'));
+			o.value('emulated', _('Firmware emulated'));
 			o.default = 'auto';
 			o.retain = true;
 			o.validate = gpon.vKey('sfp_eeprom.default.a0_source');
-			T(o, _('Automatic (the default): when it starts, the module looks for an EEPROM chip of its own. When one answers, the router reads the identity from that chip; otherwise from the emulated EEPROM.\nThe module\'s own EEPROM chip: for a module whose chip the check does not find. The emulated identity is switched off, and the fields above no longer reach the router. A module known to have no chip ignores this choice.\nEmulated: the router always reads the emulated identity. A module known to have its own chip ignores this choice.') + '\n' + srcApply);
+			T(o, _('Automatic detects a physical A0h chip and falls back to emulated EEPROM.') + '\n' + srcApply);
 		}
 
-		/* TASKS #620: omcid applies both at once on its reload (omci_log_level = omcid_dbg_level_set, the pipe's `dls`; the log
-		 * target reopened) — config_onu declares them live. The switch "Custom OMCI Log Level" (mod_omci_log_level) is gone: omcid
-		 * never read it (the migration table /usr/libexec/omci-ng/gpon_config_migrate removes it, and a stored level it had
-		 * disabled — at an upgrade and after a restore, W927). */
-		const liveText = function(key) { return (eff(key) === 'live') ? '\n' + _('Applied at once, without interrupting service.') : ''; };
-		o = s.taboption('advanced', form.Flag, 'omci_log_to_console', _('OMCI Log to Console'), _('Send omcid\'s log to the serial console.'));
+		const liveText = function(key) { return (eff(key) === 'live') ? '\n' + _('Applied live without interrupting service.') : ''; };
+		o = s.taboption('advanced', form.Flag, 'omci_log_to_console', _('OMCID Log Redirect'), _('Redirect OMCID logs to the TTL serial console.'));
 		if (!isPrx300 && !isSaturn)
 			o.depends('asc', '1');
 		T(o, ((isPrx300 || isSaturn)
-			? _('Sends omcid\'s log to the serial console instead of /tmp/log/omcid_debug.')
-			: _('Sends omcid\'s log to the serial console instead of /tmp/log/omcid_debug. Requires the serial console.')) + liveText('gpon.onu.omci_log_to_console'));
+			? _('Redirects omcid log output to the serial console instead of /tmp/log/omcid_debug.')
+			: _('Redirects omcid log output to the serial console (requires serial console enabled).')) + liveText('gpon.onu.omci_log_to_console'));
 
-		/* omcid's levels (7.5.1, ours the same): 0 MSG … 3 ERR (default) … 4 OFF; 5-7 are refused by omcid (the field offered 1-7 as
-		   "1 = errors only … 7 = everything" until 2026-10-15 — inverted, DESIGN_NATIVE_CONFIG F1; the migration table
-		   gpon_config_migrate moves a stored 5-7 to 0) */
-		o = s.taboption('advanced', form.ListValue, 'omci_log_level', _('OMCI Log Level'), _('0 = everything … 4 = off.'));
-		o.value('0', _('0 — everything'));
-		o.value('1', _('1 — details'));
-		o.value('2', _('2 — warnings and errors'));
-		o.value('3', _('3 — errors only (default)'));
-		o.value('4', _('4 — off'));
+		o = s.taboption('advanced', form.ListValue, 'omci_log_level', _('OMCID Log Level'), _('0 = verbose … 4 = off.'));
+		o.value('0', _('0 — Verbose (all)'));
+		o.value('1', _('1 — Debug'));
+		o.value('2', _('2 — Warnings & errors'));
+		o.value('3', _('3 — Errors only (default)'));
+		o.value('4', _('4 — Off'));
 		o.default = '3';
-		T(o, _('Verbosity of omcid\'s log: 0 = everything, 3 = errors only (the default), 4 = off. Lower levels fill the log in RAM; use 0-1 only while debugging.') + liveText('gpon.onu.omci_log_level'));
+		T(o, _('omcid log verbosity (0 = all, 3 = errors only, 4 = off). Use 0–1 only while debugging to avoid filling RAM.') + liveText('gpon.onu.omci_log_level'));
 
 		if (isSaturn) {
 			o = s.taboption('advanced', form.ListValue, 'saturn_olt_type', _('OLT Compatibility Mode'),
@@ -1913,9 +1901,8 @@ return view.extend({
 			o.default = '0';
 		}
 
-		/* TASKS #620: "Re-register Now" (was "Restart omcid Now"): omcid re-registers in-process with the SAVED settings */
-		o = s.taboption('advanced', form.Button, '_omcid_restart', _('Re-register Now'),
-			omcidRunning ? _('The module registers with the OLT again: the connection stops until the OLT has set it up again, typically within a minute.') : _('The GPON service is not running; it uses the saved settings when it starts.'));
+		o = s.taboption('advanced', form.Button, '_omcid_restart', _('Re-register OMCI'),
+			omcidRunning ? _('Re-register with the OLT using saved settings (brief service interruption).') : _('omcid is not running; saved settings apply on next start.'));
 		o.inputtitle = _('Re-register');
 		o.inputstyle = 'apply';
 		o.readonly = !omcidRunning;
@@ -1923,70 +1910,102 @@ return view.extend({
 			return gpon.omcidRestartNow();
 		};
 
-		/* gpon.onu.failsafe_delay (TASKS #486 P6, K48): omcid.sh sleeps this long before the boot's FIRST omcid only (no
-		 * /var/run/omci-ng/omcid.json yet, TASKS #620) — a later start (the monitor's process restart) does not wait; declared
-		 * next_boot */
-		o = s.taboption('advanced', form.Value, 'failsafe_delay', _('Delay Before Registering'), _('Seconds the module waits at boot before it starts communicating with the OLT. Empty or 0 = no wait.'));
+		o = s.taboption('advanced', form.Value, 'failsafe_delay', _('Registration Delay'), _('Seconds to hold PON link down at boot while Web/SSH are reachable (0 or ≥5).'));
 		o.placeholder = '0';
 		o.validate = gpon.vKey('gpon.onu.failsafe_delay');
 		T(o, K('gpon.onu.failsafe_delay'));
 
-		/* ---------------------------------------------------------------- automatic maintenance */
-		/* gpon.onu.vlandebug: the monitor logs each command it runs (its first few runs after start-up), stock2's switch */
-		o = s.taboption('maint', form.Flag, 'vlandebug', _('Command Log'), _('Log the commands the settings service and the GPON monitor run, and their failures, to the system log.'));
+		o = s.taboption('advanced', form.Flag, 'line', _('Disable PON Link'), K('gpon.onu.line'));
+		o.enabled = 'off';
+		o.disabled = 'on';
+		o.default = 'on';
+		o.rmempty = true;
+
+		if (isPrx300 && liveStatus.tx_disable != null) {
+			o = s.taboption('advanced', form.DummyValue, '_laser_tx', _('Optic Status'),
+				_('Toggle optical transmitter output (GPIO 24 TX_DISABLE) immediately.'));
+			o.renderWidget = function(section_id) {
+				let disabled = (liveStatus.tx_disable === 1);
+				const stEl = E('span', { 'style': 'margin-right:.8em; font-weight:600' }, '');
+				const btn = E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-action' }, '');
+				const sync = function() {
+					stEl.textContent = disabled ? _('Disabled (TX_DISABLE high)') : _('Enabled (Emitting)');
+					stEl.style.color = disabled ? 'var(--error-color-high,#c62828)' : 'var(--success-color-high,#2e7d32)';
+					btn.textContent = disabled ? _('Enable Laser TX') : _('Disable Laser TX');
+				};
+				btn.addEventListener('click', function() {
+					btn.disabled = true;
+					const next = !disabled;
+					gpon.callTxDisableSet(next).then(function(res) {
+						if (res && res.ok)
+							disabled = next;
+						sync();
+					}).finally(function() {
+						btn.disabled = false;
+					});
+				});
+				sync();
+				return E('div', { 'id': this.cbid(section_id), 'style': 'display:flex; align-items:center; flex-wrap:wrap; gap:.4em' }, [ stEl, btn ]);
+			};
+		}
+
+		/* ---------------------------------------------------------------- Automatic Maintenance */
+		o = s.taboption('maint', form.Flag, 'vlandebug', _('VLAN Script Debug Log'), _('Log config_onu and monitor commands to syslog.'));
 		T(o, K('gpon.onu.vlandebug'));
 
-		/* W1461 LR2: "Reboot when not registered" and "Restart LAN port when unreachable" are last-resort settings (GPON ›
-		 * Connection); the counts and addresses they use stay here, shown whether or not they are switched on */
-		o = s.taboption('maint', form.Value, 'totalrebootwait', _('Checks Before Reboot'), _('5-10 recommended.'));
+		o = s.taboption('maint', form.Value, 'totalrebootwait', _('Wait Checks Before Reboot'), _('Consecutive failed checks before rebooting (5–10 recommended).'));
 		o.validate = gpon.vKey('gpon.onu.totalrebootwait');
 		T(o, K('gpon.onu.totalrebootwait'));
 
-		o = s.taboption('maint', form.Value, 'totalreboottry', _('Reboot Attempts'), _('5-10 recommended.'));
+		o = s.taboption('maint', form.Value, 'totalreboottry', _('Max Reboot Attempts'), _('Maximum consecutive automatic reboots (5–10 recommended).'));
 		o.validate = gpon.vKey('gpon.onu.totalreboottry');
 		T(o, K('gpon.onu.totalreboottry'));
 
-		o = s.taboption('maint', form.Value, 'total_lct_try', _('LAN Port Restart Attempts'), _('5-10 recommended.'));
+		o = s.taboption('maint', form.Value, 'total_lct_try', _('Restart LCT Interface Attempts'), _('Maximum consecutive LCT interface restarts (5–10 recommended).'));
 		o.validate = gpon.vKey('gpon.onu.total_lct_try');
 		T(o, K('gpon.onu.total_lct_try'));
 
-		o = s.taboption('maint', form.Value, 'total_lct_wait', _('Checks Before LAN Port Restart'), _('5-10 recommended.'));
+		o = s.taboption('maint', form.Value, 'total_lct_wait', _('Wait Checks Before Restart LCT'), _('Consecutive failed pings before restarting LCT interface (5–10 recommended).'));
 		o.validate = gpon.vKey('gpon.onu.total_lct_wait');
 		T(o, K('gpon.onu.total_lct_wait'));
 
-		o = s.taboption('maint', form.Value, 'trackip1', _('Track IP 1'), _('An always-reachable LAN address, e.g. the router.'));
+		o = s.taboption('maint', form.Value, 'trackip1', _('Track IP 1'), _('Reachable LAN IP to monitor via Ping (e.g. gateway router).'));
 		o.validate = gpon.vKey('gpon.onu.trackip1');
 		T(o, K('gpon.onu.trackip1'));
 
-		o = s.taboption('maint', form.Value, 'trackip2', _('Track IP 2'), _('A second always-reachable address.'));
+		o = s.taboption('maint', form.Value, 'trackip2', _('Track IP 2'), _('Secondary reachable LAN IP to monitor via Ping.'));
 		o.validate = gpon.vKey('gpon.onu.trackip2');
 		T(o, K('gpon.onu.trackip2'));
 
-		o = s.taboption('maint', form.Flag, 'disable_sigstatus', _('Fibre Loss Check Off'), _('Switches off the fibre-loss check, and with it "Restore Defaults After 5 Signal Losses".'));
+		o = s.taboption('maint', form.Flag, 'disable_sigstatus', _('Disable Optic Signal Detection'), _('Disable fiber unplug/re-plug reset function.'));
 		T(o, K('gpon.onu.disable_sigstatus'));
 
-		/* DECISIONS.md D1; only '1' switches it on */
-		o = s.taboption('maint', form.Flag, 'los_restore', _('Restore Defaults After 5 Signal Losses'), _('After 5 fibre losses within the window below, restore the default settings and reboot: the address returns to 192.168.1.10 and the root password is removed. Off by default.'));
+		const monLos = (data[16] && data[16].monitor && data[16].monitor.los) || null;
+		const rsAddr = (monLos && typeof monLos.restore_address === 'string' && monLos.restore_address !== '') ? monLos.restore_address : null;
+		const rsMask = (monLos && typeof monLos.restore_netmask === 'string' && monLos.restore_netmask !== '') ? monLos.restore_netmask : null;
+		o = s.taboption('maint', form.Flag, 'los_restore', _('Fibre-Toggle Factory Reset'), (rsAddr && rsMask)
+			? _('Reset to defaults (%s / %s, blank root password) after 5 optical LOS events within the window.').format(rsAddr, rsMask)
+			: _('Reset to factory defaults (blank root password) after 5 optical LOS events within the window.'));
 		T(o, K('gpon.onu.los_restore'));
 
-		o = s.taboption('maint', form.Value, 'los_restore_window', _('Signal-Loss Window'), _('Seconds, 10-86400; default 600.'));
+		o = s.taboption('maint', form.Value, 'los_restore_window', _('Signal-Loss Window'), _('Time window in seconds (10–86400; default 600).'));
 		o.depends('los_restore', '1');
 		o.retain = true;
 		o.placeholder = '600';
 		o.validate = gpon.vKey('gpon.onu.los_restore_window');
 		T(o, K('gpon.onu.los_restore_window'));
 
-		o = s.taboption('maint', form.Flag, 'rebootlog', _('Save Debug Log Before Reboot'), _('Keep a debug log in /root/ across automatic reboots.'));
+		o = s.taboption('maint', form.Flag, 'rebootlog', _('Save Debug Log'), _('Save debug log to /root/ before automatic reboot.'));
 		T(o, K('gpon.onu.rebootlog'));
 
 		if (!isPrx300) {
-			o = s.taboption('maint', form.Flag, 'rebootdirect', _('Reboot Once'), _('Save & Apply reboots the module once, after the delay below (a delay must be set).'));
-			T(o, _('A one-shot action: when a delay is set below, Save & Apply reboots the module after that many seconds; without a delay nothing happens. The setting clears itself at the next boot.'));
+			o = s.taboption('maint', form.Flag, 'rebootdirect', _('Reboot OpenWrt Directly'), _('One-shot reboot after the configured delay on Save & Apply.'));
+			T(o, _('Reboots once after the delay below (auto-clears on next boot). Requires a non-zero delay.'));
 
-			o = s.taboption('maint', form.Value, 'rebootwait', _('Reboot Delay'), _('Seconds; 60-300 recommended.'));
+			o = s.taboption('maint', form.Value, 'rebootwait', _('Wait Time Before Reboot'), _('Wait time before reboot (60–300s recommended).'));
 			o.depends('rebootdirect', '1');
 			o.validate = gpon.vKey('gpon.onu.rebootwait');
-			T(o, _('Seconds to wait before the one-shot reboot. 60-300 is recommended.'));
+			T(o, _('Seconds to wait before executing the one-shot reboot.'));
 		}
 
 		return m.render();

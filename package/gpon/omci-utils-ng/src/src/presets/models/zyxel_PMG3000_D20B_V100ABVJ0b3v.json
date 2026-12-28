@@ -1,0 +1,781 @@
+{
+ "format": "oem-model-1",
+ "id": "zyxel_PMG3000_D20B_V100ABVJ0b3v",
+ "label": "Zyxel PMG3000-D20B, firmware V1.00(ABVJ.0)",
+ "base": "zyxel_PMG3000_D20B_V250ABVJ1b1f",
+ "src": "DATA: the model's own firmware",
+ "delta": {
+  "tables": {
+   "document": "zyxel_PMG3000_D20B_V100ABVJ1b1j",
+   "src": "DATA: the model's own firmware"
+  },
+  "identity": {
+   "7.0.1": {
+    "text": "V100ABVJ0b3v",
+    "src": "DATA: the model's own firmware"
+   }
+  },
+  "builds": [
+   "V100ABVJ0b3v",
+   "V100ABVJ0b3s"
+  ],
+  "rows": [
+   {
+    "class": 65529,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "43544300",
+     "2": "00",
+     "3": "06",
+     "4": "01"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "made by the MIB's build at a start and at every MIB reset; each value as the ONT answers it"
+   }
+  ],
+  "upload": [
+   {
+    "evidence": "model",
+    "src": "the program's own upload, asked for as an OLT asks: count, order and masks",
+    "records": [
+     {
+      "class": 263,
+      "id": 32769,
+      "mask": "ffff"
+     },
+     {
+      "class": 5,
+      "id": 256,
+      "mask": "0e00"
+     },
+     {
+      "class": 5,
+      "id": 256,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 257,
+      "mask": "0e00"
+     },
+     {
+      "class": 5,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 256,
+      "mask": "0004"
+     },
+     {
+      "class": 6,
+      "id": 256,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 256,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 256,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "0004"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "0002"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "0004"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "0078"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "1f80"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "2000"
+     },
+     {
+      "class": 134,
+      "id": 1,
+      "mask": "c000"
+     },
+     {
+      "class": 257,
+      "id": 0,
+      "mask": "07fc"
+     },
+     {
+      "class": 257,
+      "id": 0,
+      "mask": "f800"
+     },
+     {
+      "class": 2,
+      "id": 0,
+      "mask": "8000"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "0030"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "0040"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "1f80"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "e000"
+     },
+     {
+      "class": 158,
+      "id": 0,
+      "mask": "2000",
+      "raw": {
+       "bytes": "00000004",
+       "sources": "cccc"
+      }
+     },
+     {
+      "class": 158,
+      "id": 0,
+      "mask": "c000",
+      "raw": {
+       "bytes": "0000000000000000000000000000000000000000000000000000",
+       "sources": "cccccccccccccccccccccccccc"
+      }
+     },
+     {
+      "class": 40,
+      "id": 32768,
+      "mask": "0000"
+     },
+     {
+      "class": 261,
+      "id": 0,
+      "mask": "0000"
+     },
+     {
+      "class": 261,
+      "id": 1,
+      "mask": "0000"
+     },
+     {
+      "class": 261,
+      "id": 2,
+      "mask": "0000"
+     },
+     {
+      "class": 261,
+      "id": 3,
+      "mask": "0000"
+     },
+     {
+      "class": 261,
+      "id": 4,
+      "mask": "0000"
+     },
+     {
+      "class": 261,
+      "id": 5,
+      "mask": "0000"
+     },
+     {
+      "class": 261,
+      "id": 6,
+      "mask": "0000"
+     },
+     {
+      "class": 261,
+      "id": 7,
+      "mask": "0000"
+     },
+     {
+      "class": 11,
+      "id": 257,
+      "mask": "fffe"
+     },
+     {
+      "class": 277,
+      "id": 0,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 1,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 2,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 3,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 4,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 5,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 6,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 7,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32768,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32769,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32770,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32771,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32772,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32773,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32774,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32775,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32776,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32777,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32778,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32779,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32780,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32781,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32782,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32783,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32784,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32785,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32786,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32787,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32788,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32789,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32790,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32791,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32792,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32793,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32794,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32795,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32796,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32797,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32798,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32799,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32800,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32801,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32802,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32803,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32804,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32805,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32806,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32807,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32808,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32809,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32810,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32811,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32812,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32813,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32814,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32815,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32816,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32817,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32818,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32819,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32820,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32821,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32822,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32823,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32824,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32825,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32826,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32827,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32828,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32829,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32830,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32831,
+      "mask": "fff0"
+     },
+     {
+      "class": 7,
+      "id": 0,
+      "mask": "f000"
+     },
+     {
+      "class": 7,
+      "id": 1,
+      "mask": "f000"
+     },
+     {
+      "class": 262,
+      "id": 32768,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32769,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32770,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32771,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32772,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32773,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32774,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32775,
+      "mask": "e000"
+     },
+     {
+      "class": 278,
+      "id": 32768,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32769,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32770,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32771,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32772,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32773,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32774,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32775,
+      "mask": "f000"
+     },
+     {
+      "class": 264,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 133,
+      "id": 0,
+      "mask": "ffe0"
+     },
+     {
+      "class": 4,
+      "id": 128,
+      "mask": "1c00"
+     },
+     {
+      "class": 4,
+      "id": 128,
+      "mask": "e000"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "1000"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "2000"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 290,
+      "id": 257,
+      "mask": "fff0"
+     },
+     {
+      "class": 291,
+      "id": 0,
+      "mask": "0080"
+     },
+     {
+      "class": 291,
+      "id": 0,
+      "mask": "0100"
+     },
+     {
+      "class": 291,
+      "id": 0,
+      "mask": "0200"
+     },
+     {
+      "class": 291,
+      "id": 0,
+      "mask": "0400"
+     },
+     {
+      "class": 291,
+      "id": 0,
+      "mask": "0800"
+     },
+     {
+      "class": 291,
+      "id": 0,
+      "mask": "1000"
+     },
+     {
+      "class": 291,
+      "id": 0,
+      "mask": "e000"
+     },
+     {
+      "class": 65529,
+      "id": 0,
+      "mask": "f000"
+     },
+     {
+      "class": 160,
+      "id": 0,
+      "mask": "c000"
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -793,8 +793,8 @@ static void t_cfg_fallback(void)
 	expect(str_eq(words(&c), "-d 1 -p /etc/mibs/data_1g_8q_us1280_ds512.ini -o 160 -i 0 -g1 -l /dev/console"),
 	       "mib build fallback: the shipped defaults (auto PPTP template, -o 160, -i 0) with the LCT port and the log kept");
 	expect(c.from_uci && c.tmpl_src == OMCID_SRC_AUTO && !c.xf.active && !c.xf.ident && c.xf.slot == -1 && !c.xf.ip_hosts &&
-	       c.id.vendor_src != OMCID_ID_CONFIG && !c.prof.base && !c.prof.nanswer && c.lct_src == OMCID_SRC_UCI,
-	       "mib build fallback: no transform, no identity of the configuration's, no base, no owner's row");
+	       c.id.vendor_src == OMCID_ID_CONFIG && !c.prof.base && !c.prof.nanswer && c.lct_src == OMCID_SRC_UCI,
+	       "mib build fallback: no transform, no base, no owner's row, while preserving user identity labels");
 	expect(!c.prof.family && c.prof.family_by == OMCID_FAM_NONE && !c.serial_prefix[0] && c.id.omcc < 0 &&
 	       c.prof.unsupported == OMCID_UNSUP_DEFAULT,
 	       "mib build fallback: no boot loader variable is read — the serial's maker code selects no stack (the default "

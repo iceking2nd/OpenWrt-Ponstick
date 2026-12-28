@@ -6,7 +6,9 @@
 #include "parse/parse.h"
 #include "crc32/crc32.h"
 #include "io/io.h"
+#include "mono/mono.h"
 #include "mtd/mtd.h"
+#include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -453,10 +455,15 @@ static int erase_copy(struct uenv *e, int fd, int idx, u8 *scratch)
 	if (d->is_chr) {
 		if (e->envsize % d->erasesize) return -ENOTSUP;           /* no read-modify-write buffer */
 		struct mtdio_erase ei = { (u32)d->offset, d->sectors * d->erasesize };
+		u64 t0 = mono_ms();
 		int r = ioctl(fd, MTDIO_ERASE, &ei);
-		return r < 0 ? -errno : r;
+		if (r < 0) r = -errno;
+		u32 ms = (u32)(mono_ms() - t0);
+		if (ms > e->erase_ms) e->erase_ms = ms;
+		return r;
 	}
-	if (e->scheme != UENV_FLAG_BOOLEAN) return 0;                 /* INCREMENTAL files: plain overwrite */
+	bool nor = e->redundant ? e->scheme == UENV_FLAG_BOOLEAN : (e->flags & UENV_FORCE_BOOLEAN) != 0;
+	if (!nor) return 0;                                           /* INCREMENTAL files: plain overwrite */
 	memset(scratch, 0xff, e->envsize);
 	u64 span = dev_span(d);
 	for (u64 o = 0; o < span; o += e->envsize) {
@@ -525,7 +532,8 @@ static int commit_work(struct uenv *e, bool *written);
 int uenv_setvars(struct uenv *e, const char *const *names, const char *const *values, u32 n, bool *written)
 {
 	*written = false;
-	e->touched = false;
+	e->touched = e->resync = false;
+	e->tries = e->erase_ms = 0;
 	int a = write_allowed(e);
 	if (a) return a;
 	u32 hdr = e->redundant ? 5 : 4;
@@ -543,13 +551,15 @@ int uenv_setvars(struct uenv *e, const char *const *names, const char *const *va
 	bool sync = (e->flags & UENV_SYNC_COPIES) && e->redundant &&
 		    (e->info.data_differ || !e->info.crc_ok[0] || !e->info.crc_ok[1]);
 	if (!any && !sync) return 0;                                           /* difference 1 */
+	e->resync = !any;
 	return commit_work(e, written);
 }
 
 int uenv_setimage(struct uenv *e, const u8 *data, u32 dlen, bool force, bool *written)
 {
 	*written = false;
-	e->touched = false;
+	e->touched = e->resync = false;
+	e->tries = e->erase_ms = 0;
 	int a = write_allowed(e);
 	if (a) return a;
 	u32 hdr = e->redundant ? 5 : 4;
@@ -565,22 +575,19 @@ int uenv_setimage(struct uenv *e, const u8 *data, u32 dlen, bool force, bool *wr
 	return commit_work(e, written);
 }
 
-/*@ THE WRITE PROTOCOL (redundant BOOLEAN = this unit's SPI NOR; W487 F1, model: tests/protocol_model.py):
- *   1. erase the target (the non-current copy)          -> target invalid: both readers keep the old copy
- *   2. write the new image with its CRC field left 0xFFFFFFFF (erased), flag 1
- *   3. read the target back and compare                 -> still invalid for every reader
- *   4. obsolete the old copy: one 0x00 over its flag    -> old (valid, 0) + target (invalid): both keep the old copy
- *   5. program the 4 CRC bytes (a NOR bit-clear), read them back
- *                                                       -> old (valid, 0) + new (valid, 1): canonical, both pick NEW
- * At no instant are both CRCs valid with non-canonical flags — the only state in which U-Boot 2011.12 (non-(1,0)
- * -> copy 2) and fw_env/uenv (equal flags -> copy 1) disagree. fw_env's order (image incl. CRC, then obsolete)
- * has exactly that state between its two writes. If the new image's CRC IS 0xFFFFFFFF (p = 2^-32) step 2 would
- * already make it valid; then the order is erase, obsolete, write, verify — also agreeing at every step. The final
- * bytes on the media are fw_env's. Any failure -> settle(): the return value says which copy BOTH readers use.
- * commit_work: e->work's data area holds the new image; uenv_setvars (a batch of edits on the current copy) and uenv_setimage
- * (a whole new area, W846) both end here. */
+static int commit_single(struct uenv *e, bool *written);
+/* A COPY THAT DOES NOT TAKE THE IMAGE — its erase or its program fails, or it reads back wrong — is erased and written again,
+ * three times in all, a pause between them: a block that fails one erase may take the next. Only steps 1-3 are repeated:
+ * until step 4 the old copy is untouched and both readers use it, and from there on nothing is done twice. No further try starts
+ * once TRY_BUDGET_MS have passed: every other user of the environment waits 10 s for the lock, and one try on the slowest parts
+ * (a 64 KiB erase up to 2 s, 256 pages) is under 3 s. A resync has one try: it stores nothing new, it is in the way of the start
+ * it runs in, and the next start does it again. */
+#define WRITE_TRIES 3
+#define TRY_PAUSE_MS 300
+#define TRY_BUDGET_MS 4000
 static int commit_work(struct uenv *e, bool *written)
 {
+	if (!e->redundant) return commit_single(e, written);
 	int cur = e->current, target = e->redundant ? !cur : cur;
 	bool boolean = e->redundant && e->scheme == UENV_FLAG_BOOLEAN;
 	u8 flag = 0;
@@ -602,19 +609,25 @@ static int commit_work(struct uenv *e, bool *written)
 	e->touched = true;            /* from here (the unlock included) a failure is a failed write, not a refusal */
 	int lt = mtd_unlock(fds[target], dt, &eit);
 
-	r = erase_copy(e, fds[target], target, e->img[target]);                                      /* 1 */
-	if (!r && boolean && !crc_last) {                     /* CRC collision: obsolete BEFORE the image can be valid */
-		int lc = mtd_unlock(fds[cur], dc, &eic);
-		r = program(fds[cur], dc, 4, (const u8 *)"\0", 1);
-		mtd_relock(fds[cur], lc, &eic);
-	}
-	if (!r) {                                                                                      /* 2 */
-		if (crc_last) memset(e->work, 0xff, 4);
-		r = program(fds[target], dt, 0, e->work, e->envsize);
-	}
-	if (!r) {                                                                                      /* 3 */
-		long got = io_pread_full(fds[target], e->img[target], e->envsize, dt->offset);
-		if (got != (long)e->envsize || memcmp(e->img[target], e->work, e->envsize)) r = -EIO;
+	u64 t0 = mono_ms();
+	for (;;) {
+		e->tries++;
+		r = erase_copy(e, fds[target], target, e->img[target]);                              /* 1 */
+		if (!r && boolean && !crc_last) {     /* CRC collision: obsolete BEFORE the image can be valid */
+			int lc = mtd_unlock(fds[cur], dc, &eic);
+			r = program(fds[cur], dc, 4, (const u8 *)"\0", 1);
+			mtd_relock(fds[cur], lc, &eic);
+		}
+		if (!r) {                                                                              /* 2 */
+			if (crc_last) memset(e->work, 0xff, 4);
+			r = program(fds[target], dt, 0, e->work, e->envsize);
+		}
+		if (!r) {                                                                              /* 3 */
+			long got = io_pread_full(fds[target], e->img[target], e->envsize, dt->offset);
+			if (got != (long)e->envsize || memcmp(e->img[target], e->work, e->envsize)) r = -EIO;
+		}
+		if (!r || e->tries == (e->resync ? 1 : WRITE_TRIES) || !boolean || !crc_last || mono_ms() - t0 > TRY_BUDGET_MS) break;
+		(void)mono_sleep_ms(TRY_PAUSE_MS);
 	}
 	if (!r && boolean && crc_last) {                                                               /* 4 */
 		int lc = mtd_unlock(fds[cur], dc, &eic);
@@ -643,6 +656,65 @@ static int commit_work(struct uenv *e, bool *written)
 out:
 	for (int i = 0; i < 2; i++)
 		if (fds[i] >= 0) close(fds[i]);
+	return r;
+}
+
+/* ONE COPY (a board whose boot loader keeps one): the write erases the only environment there is, so a failed step has no
+ * other copy to fall back to, and a module left so stops at its boot loader's prompt at the next start. While the power is on the
+ * image is still in memory: the whole write is done again. (A power cut inside it stays this board's limit.) */
+
+/* image (complete, its CRC sealed) over the copy: erase, everything but the CRC, read back, the CRC, read back. The CRC goes on
+ * even when the read-back failed: a wrong image stays invalid under it, and one that is right and only could not be read counts */
+static int put_single(struct uenv *e, int fd, u8 *image)
+{
+	const struct uenv_dev *d = &e->cfg.dev[0];
+	u8 crc[4], back[4];
+	int r = erase_copy(e, fd, 0, e->img[0]), v = 0;
+	if (r) return r;
+	memcpy(crc, image, 4);
+	memset(image, 0xff, 4);
+	r = program(fd, d, 0, image, e->envsize);
+	if (!r) {
+		long got = io_pread_full(fd, e->img[0], e->envsize, d->offset);
+		if (got != (long)e->envsize || memcmp(e->img[0], image, e->envsize)) v = -EIO;
+	}
+	memcpy(image, crc, 4);
+	if (r) return r;
+	r = program(fd, d, 0, crc, 4);
+	if (!r && (io_pread_full(fd, back, 4, d->offset) != 4 || memcmp(back, crc, 4))) r = -EIO;
+	return r ? r : v;
+}
+
+static int commit_single(struct uenv *e, bool *written)
+{
+	const int fds[2] = { open_for_write(e, 0), -1 };
+	if (fds[0] < 0) return fds[0];                        /* nothing written */
+	u8 *old = malloc(e->envsize);
+	int r = old ? -EIO : -ENOMEM;
+	if (!old) goto out;                                   /* nothing written */
+	memcpy(old, e->img[0], e->envsize);
+	uenv_seal(e->work, e->envsize, false, 0);
+	struct mtdio_erase ei;
+	e->touched = true;
+	int lk = mtd_unlock(fds[0], &e->cfg.dev[0], &ei);
+	while (e->tries < WRITE_TRIES && r) {
+		e->tries++;
+		r = put_single(e, fds[0], e->work);
+		if (r) r = settle(e, fds, 0, r, written);     /* (0: the media holds the new image after all) */
+	}
+	if (!r) {
+		memcpy(e->img[0], e->work, e->envsize);
+		*written = true;
+	}
+	/* the new image does not go on: the old one back, unless it is still there */
+	int back = r && readers_select(e, fds) < 0 ? -EIO : 0;
+	for (int t = 0; t < WRITE_TRIES && back; t++)
+		if (!(back = put_single(e, fds[0], old))) memcpy(e->img[0], old, e->envsize);
+	mtd_relock(fds[0], lk, &ei);
+out:
+	if (old) explicit_bzero(old, e->envsize);             /* it held credentials */
+	free(old);
+	close(fds[0]);
 	return r;
 }
 

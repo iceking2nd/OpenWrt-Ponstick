@@ -580,13 +580,17 @@ void sid_eval(const struct sid_in *in, struct sid_out *o)
 	for (u32 i = 0; i < in->nerrs; i++) sid_error(o, in->errs[i]);
 	if (in->env_cut) sid_error(o, "env_truncated");
 	if (sid_bytes_have(in->cmdline, in->cmdline_len, "ca_spinand_flash") ||
-	    sid_bytes_have(in->cmdline, in->cmdline_len, "saturn")) {
+	    sid_bytes_have(in->cmdline, in->cmdline_len, "saturn") ||
+	    sid_bytes_have(in->dt_model, in->dt_model_len, "Saturn") ||
+	    sid_bytes_have(in->dt_model, in->dt_model_len, "saturn")) {
 		eval_saturn(in, o);
 		return;
 	}
 	if (sid_bytes_have(in->cmdline, in->cmdline_len, "machtype=PRX126") ||
 	    sid_bytes_have(in->cmdline, in->cmdline_len, "PRX126") ||
-	    sid_bytes_have(in->cmdline, in->cmdline_len, "PRX300")) {
+	    sid_bytes_have(in->cmdline, in->cmdline_len, "PRX300") ||
+	    sid_bytes_have(in->dt_model, in->dt_model_len, "PRX126") ||
+	    sid_bytes_have(in->dt_model, in->dt_model_len, "PRX300")) {
 		o->is_prx300 = true;
 		o->uboot_row = o->map_row = o->board_row = -1;
 		o->uboot_known = in->uboot_read;

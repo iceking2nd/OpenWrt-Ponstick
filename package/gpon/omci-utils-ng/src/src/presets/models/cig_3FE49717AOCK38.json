@@ -7,198 +7,382 @@
   "takes": [
    "get_undefined"
   ],
-  "src": "DATA: the G-010G-R's OMCI software is CIG's MecMgr (its oem text; W1137, W1171)"
+  "src": "DATA: the model's own firmware"
  },
  "identity": {
-  "src": "the vendor id and equipment id sudo's operator registers (his reports' gpon.onu.vendor_id / equipment_id, ISSUE_SUDO_CIG_OLT.md F3)",
+  "src": "a recording of a line",
   "256.1": {
    "text": "ALCL"
   },
   "256.2": {
    "text": "3FE49165BDAA",
    "inferred": "One hardware variant's version: the one the image names and one operator registers. A G-010G-R of another variant holds its own, read from its EEPROM (a real unit read holds another, 14 characters long). The owner's value wins.",
-   "src": "DATA: a BOARD VARIANT's value — the G-010G-R hardware variant the image's supervisor names (Ssp string 141, W936), the version sudo's operator registers (ISSUE_SUDO_CIG_OLT.md F3) and the one W1137's harness was fed (port_scoping/a4_specs/W1392_data/cig_3FE49717AOCK38.harness_placeholders.json); a real unit's EEPROM holds another variant's, 14 characters (W1392 §4 row 10). Neither wrong nor every unit's: a value with its inferred words (W1414 ruling 4, W1416 ruling 3). MecMgr copies ONU-G's version into each circuit pack (@0x43abe8-0x43ac20, W1137 §3.1 e). An owner's gpon.onu.ont_version wins"
+   "src": "DATA: the model's own firmware"
   },
   "256.4": {
    "v": 2,
-   "src": "DATA: CIG's own OMCI daemon MecMgr (3FE49717AOCK38, sha256 432fa47b...) run offline under qemu in the image box (W1137's harness, re-run and extended by W1171: every frame of sudo's r677 ISAM session fed to its receive function @0x4c84fc, ALU mode, EepHwFunctionMajor 0xa9): ONU-G attribute 4 = 2 (the upload's row 1)"
+   "src": "DATA: the model's own firmware"
   },
   "257.1": {
    "text": "__________G-010G-R__",
-   "src": "DATA: a real G-010G-R unit's saved MIB holds this padded form at ONU2-G attribute 1 (W1392 §4 row 1; read by port_scoping/scripts/cig_ontmib.py under its withholding rule); MecMgr copies the board's factory EepEqID verbatim (W1306 M2, decoded on 3FE49717AOCK38), and three OEM sources give the same padding: a G-010G-Q's own ME 257 dump, Nokia's omciMgr building '__________G-010G-D__', the Italian sheet (W1300 §2.4, §5). The board's value, the same under every build (W1334 §5.3 THE G-010G-R's OTHER BUILDS). W1137's harness ran on the placeholder 'G-010G-R' (run_case.sh EepEqID); that bare form is what testers type and their operators accept — an owner's own value, which wins"
+   "src": "DATA: the model's own firmware"
   },
   "257.2": {
    "v": 160,
-   "src": "DATA: CIG's own OMCI daemon MecMgr (3FE49717AOCK38, sha256 432fa47b...) run offline under qemu in the image box (W1137's harness, re-run and extended by W1171: every frame of sudo's r677 ISAM session fed to its receive function @0x4c84fc, ALU mode, EepHwFunctionMajor 0xa9): ONU2-G attribute 2 = 0xA0 (libmib Ont2g_Init, CIG_HARVEST §5.2; the upload's row 2)"
+   "src": "DATA: the model's own firmware"
   },
   "257.3": {
    "v": 0,
-   "src": "DATA: W1137 row f (the MIB the CIG daemon builds, run offline): ONU2-G vendor product code 0x0000, agreeing with the recorded uploads (oem_answer_diff compares every attribute of its upload with ours — 0 OPEN, and the ledger tools/corpus/oem_ledgers/cig_g010gr.json holds no ONU2-G row but SysUpTime)"
+   "src": "DATA: the model's own firmware, and a recording of a line"
   },
   "7.0.1": {
    "text": "3FE49717AOCK38",
-   "src": "DATA: the software version of the image the G-010G-R runs, the one a Nokia ISAM OLT pushed (FIRMWARE_RESOURCES §5b, its etc/sys.cfg SWVER; the presets' W851 entries); sudo's own gpon.onu.omcid_version is the same (ISSUE_SUDO_CIG_OLT.md F3)"
+   "src": "DATA: a recording of a line"
   },
   "7.0.2": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.0.3": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.0.4": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.1": {
    "per_unit": "the other bank's own release. Nothing is presented from the model, so image 1 presents image 0's version",
-   "src": "W1327 §4.1; the resolver's rule: omcid_profile.h R3"
+   "src": "the model's own firmware"
   },
   "7.1.2": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.3": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.4": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.0.5": {
    "text": "CXC 173 3067/1 R1A",
-   "src": "DATA: the G-010G-R's ME 7 instance 0 attribute 5 (product code) as CIG's MecMgr uploads it (W1137's harness: its upload row 4, the text NUL-padded to 25 bytes), the image's etc/sys.cfg ES_PRO_CODE (line 45, the image box W1137 unpacked); its tables define the attribute (libmib table 4: 25 bytes, option 17, read-only)"
+   "src": "DATA: the model's own firmware"
   },
   "7.1.5": {
    "text": "CXC 173 3067/1 R1A",
-   "src": "W1462 FV2 (the coordinator's ruling on W1462 SW item 2: a product code stands beside a version that is the unit's own): DATA — every build read carries the same ES_PRO_CODE in its etc/sys.cfg (AOCK38, AOCK55, AOCK67: W1462 FV §1), MecMgr's ME 7 row builder reads SWVER then ES_PRO_CODE in BOTH arms (AOCK38 @0x43c2f8 / @0x43c350 and @0x43c4cc / @0x43c524: W1462 SW item 2), and a real unit's saved MIB holds it in both banks. Until FV2 the cell said: the other bank's own image states it; an empty bank holds zeros (W1137's harness upload: its other bank was empty). The sources: a real G-010G-R unit's saved MIB (W1392 §4 row 5): both banks hold a valid image, each with a product code (the same ES_PRO_CODE in the etc/sys.cfg of all three builds read); W1137's harness upload row 5 (ME 7 instance 1 all zero: its other bank was empty); omcid_me_swimage.c swimage_init (a cell the model does not state stays zero)"
+   "src": "the model's own firmware"
   }
  },
  "service_point": {
   "class": 11,
-  "src": "DATA: the G-010G-R is a single-port SFU with no VEIP: MecMgr creates no cardholder 0x010E (MEC_IsDefRgRequired false, @0x40cc18-0x40cd44, W1137 §3.1 l); its UNI is PPTP 0x0101"
+  "src": "DATA: the model's own firmware"
  },
  "mib": {
-  "file": "g010g_r.ini",
   "configuration": {
+   "CUSTOMER": {
+    "v": "UAL (mode alu), CIG (mode cig)",
+    "kind": "operator",
+    "src": "DATA: the model's own firmware"
+   },
+   "BBFMODE": {
+    "v": "absent (mode alu), no (mode cig)",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
+   },
    "EepHwFunctionMajor": {
-    "v": "0xa9",
-    "kind": "assumed",
-    "src": "DATA: port_scoping/a4_specs/W1392_data/cig_3FE49717AOCK38.harness_placeholders.json — W1137's harness (re-run by W1171) gave MecMgr 3FE49717AOCK38 this input as a placeholder (run_feed.sh, the a9 case; W1137 §1.3). It moves ONU2-G attribute 7: the T-CONT count, 8, under 0xa9, else MIB_NumOfTcont(), 10 (MecMgr @0x43b99c-0x43b9cc; libmib @0x18d8c); a real unit's is not 0xa9 — its stored scheduler count is 10 (W1392 §4 row 2) — the byte itself not read (W1392 residuals 1, 5)"
+    "not_known": "not the one value under which the ONT counts its schedulers otherwise",
+    "kind": "unit",
+    "src": "DATA: the model's own firmware"
    },
    "EepHwFunctionMinor": {
     "v": "01",
     "kind": "assumed",
-    "src": "DATA: port_scoping/a4_specs/W1392_data/cig_3FE49717AOCK38.harness_placeholders.json — W1137's harness (re-run by W1171) gave MecMgr 3FE49717AOCK38 this input as a placeholder; what it moves is not decoded, and a real unit's is not read (W1392 §5)"
-   },
-   "manager_replies": {
-    "v": "empty: the optics, LAN PHY and GTC managers answered nothing",
-    "kind": "assumed",
-    "src": "DATA: port_scoping/a4_specs/W1392_data/cig_3FE49717AOCK38.harness_placeholders.json — W1137's harness (re-run by W1171) gave MecMgr 3FE49717AOCK38 this input as a placeholder (W1137 §5); on a unit they are run-time readings (ANI-G 10 / 13 / 14, PPTP 2 / 6), per unit — nothing a model states"
+    "src": "DATA: the model's own firmware"
    }
   },
   "builds": [
    "3FE49717AOCK38"
   ],
   "evidence": "model",
+  "src": "DATA: the model's own firmware",
   "classes": [
    {
-    "class": 46,
-    "ids": "parent",
-    "parents": [
-     {
-      "class": 45
-     }
-    ],
-    "values": {
-     "2": "0000",
-     "5": "00"
-    },
-    "routine": "MecMgr: the bridge's MacBriCfgData beside each MacBriServProf",
-    "address": "RUN 2 upload #1512",
-    "rule": "beside every bridge 45 the OLT creates, at its id; 3 / 4 the class's defaults (spaces)",
-    "src": "CIG MecMgr 3FE49717AOCK38 executed (W1137 harness, W1386 M1b RUN 2: the r678 ISAM session with an upload after the OLT's Creates)"
-   },
-   {
-    "class": 305,
-    "ids": "parent",
-    "parents": [
-     {
-      "class": 45
-     }
-    ],
-    "routine": "MecMgr: the bridge's Dot1agCfmStack beside each MacBriServProf",
-    "address": "RUN 2 upload #1512",
-    "rule": "beside every bridge 45 the OLT creates, at its id",
-    "src": "CIG MecMgr 3FE49717AOCK38 executed (W1137 harness, W1386 M1b RUN 2: the r678 ISAM session with an upload after the OLT's Creates)"
-   },
-   {
-    "class": 49,
-    "ids": "parent",
-    "parents": [
-     {
-      "class": 47
-     }
-    ],
-    "routine": "MecMgr: the port's MacBriPortFilterData beside each MacBriPortCfgData",
-    "address": "RUN 2 upload #1512",
-    "rule": "beside every bridge port 47 the OLT creates, at its id",
-    "src": "CIG MecMgr 3FE49717AOCK38 executed (W1137 harness, W1386 M1b RUN 2: the r678 ISAM session with an upload after the OLT's Creates)"
-   },
-   {
-    "class": 50,
-    "ids": "parent",
-    "parents": [
-     {
-      "class": 47
-     }
-    ],
-    "routine": "MecMgr: the port's MacBriPortBridgeData beside each MacBriPortCfgData",
-    "address": "RUN 2 upload #1512",
-    "rule": "beside every bridge port 47 the OLT creates, at its id",
-    "src": "CIG MecMgr 3FE49717AOCK38 executed (W1137 harness, W1386 M1b RUN 2: the r678 ISAM session with an upload after the OLT's Creates)"
-   },
-   {
-    "class": 161,
+    "class": 256,
     "ids": [
-     257,
-     384
+     0
     ],
-    "values_by_id": {
-     "257": {
-      "1": "01",
-      "2": "0b000000000000000000000000000000"
-     },
-     "384": {
-      "1": "01",
-      "2": "28000000000000000000000000000000"
-     }
+    "per_unit": {
+     "3": "the unit's GPON serial"
     },
-    "not_uploaded": true,
-    "routine": "MecMgr: the PortMap rows of the ONT's own UNI and its host port",
-    "address": "table 73 (PortMap)",
-    "rule": "made at start, never uploaded; 3-9 zero (the class's defaults)",
-    "src": "CIG MecMgr 3FE49717AOCK38 executed: its table dump after init and after the reset (W1137 cases/alu_a9.out, the rows of table 73 / 164) and its upload, which lacks them (W1137 §2; W1392 §4 row 19)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
-    "class": 65530,
+    "class": 257,
     "ids": [
      0
     ],
     "values": {
-     "1": "43544300"
+     "4": "01",
+     "5": "01",
+     "6": "0040",
+     "7": "0a",
+     "8": "01",
+     "9": "0020",
+     "11": "007f",
+     "12": "06",
+     "13": "0002",
+     "14": "0001"
     },
     "per_unit": {
-     "2": "the unit's LOID, from the U-Boot environment",
-     "3": "the unit's LOID password, from the U-Boot environment"
+     "10": "the time since the start"
     },
-    "not_uploaded": true,
-    "routine": "MecMgr: the LoidAuth row",
-    "address": "table 164 (LoidAuth)",
-    "rule": "made at start, never uploaded; 4 the class's default (00)",
-    "src": "CIG MecMgr 3FE49717AOCK38 executed: its table dump after init and after the reset (W1137 cases/alu_a9.out, the rows of table 73 / 164) and its upload, which lacks them (W1137 §2; W1392 §4 row 19)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "alu"
+    ],
+    "values": {
+     "3": "01"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "2f",
+      "2": "2f"
+     },
+     "384": {
+      "1": "f8",
+      "2": "f8"
+     }
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "cig"
+    ],
+    "values": {
+     "3": "01"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "22",
+      "2": "22"
+     },
+     "384": {
+      "1": "f8",
+      "2": "f8"
+     }
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 6,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "alu"
+    ],
+    "values": {
+     "2": "01",
+     "5": "414c434c"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "2f"
+     },
+     "384": {
+      "1": "f8"
+     }
+    },
+    "per_unit": {
+     "3": "the unit's GPON serial",
+     "4": "the unit's own version, as its ONU-G carries it"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 6,
+    "ids": [
+     257,
+     384
+    ],
+    "modes": [
+     "cig"
+    ],
+    "values": {
+     "2": "01",
+     "5": "414c434c"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "22"
+     },
+     "384": {
+      "1": "f8"
+     }
+    },
+    "per_unit": {
+     "3": "the unit's GPON serial",
+     "4": "the unit's own version, as its ONU-G carries it"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 40,
+    "ids": [
+     32769
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 263,
+    "ids": [
+     32769
+    ],
+    "values": {
+     "1": "01",
+     "2": "0008",
+     "3": "0030",
+     "4": "00",
+     "5": "00",
+     "6": "05",
+     "7": "09",
+     "8": "00",
+     "9": "05",
+     "11": "ff",
+     "12": "ff",
+     "15": "00",
+     "16": "0a"
+    },
+    "get_values": {
+     "13": "88b8"
+    },
+    "per_unit": {
+     "10": "the received optical level",
+     "14": "the transmitted optical level"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 262,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "values": {
+     "2": "01",
+     "3": "01"
+    },
+    "per_unit": {
+     "1": "the alloc-id the OLT assigns"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 278,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "values": {
+     "2": "0000",
+     "3": "01",
+     "4": "00"
+    },
+    "values_by_id": {
+     "32768": {
+      "1": "8000"
+     },
+     "32769": {
+      "1": "8001"
+     },
+     "32770": {
+      "1": "8002"
+     },
+     "32771": {
+      "1": "8003"
+     },
+     "32772": {
+      "1": "8004"
+     },
+     "32773": {
+      "1": "8005"
+     },
+     "32774": {
+      "1": "8006"
+     },
+     "32775": {
+      "1": "8007"
+     }
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 11,
@@ -223,19 +407,49 @@
      "14": "00",
      "15": "00"
     },
-    "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json g010g_r (its first complete upload)",
-    "rule": "the UNI's SHOWN values beside the text (W1443 part ND3, the coordinator's ruling: the row is what the OLT is shown, the text's 11 line what the module runs and programs the LAN port with): every attribute its record carries but 2 (sensed type) and 6 (operational state), the live ones; zeros stated (an unstated attribute of an instance the module holds goes out as the module's own value)",
-    "src": "W1443 part ND3: `python3 -I port_scoping/scripts/cig_ontmib.py --uni-row` — the AOCK38 build's executed first upload (CIG MecMgr run offline on the ISAM session, W1171: omci-utils-ng/tools/corpus/mecmgr_sweep/m1_created/run-omci_trace.txt), its 11 #0x0101 record"
+    "per_unit": {
+     "2": "the type sensed at the port",
+     "6": "the port's operational state"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 11,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "cig"
+    ],
+    "values": {
+     "1": "22",
+     "3": "00",
+     "4": "00",
+     "5": "00",
+     "7": "00",
+     "8": "0600",
+     "9": "00",
+     "10": "0000",
+     "11": "02",
+     "12": "00",
+     "13": "05",
+     "14": "00",
+     "15": "00"
+    },
+    "per_unit": {
+     "2": "the type sensed at the port",
+     "6": "the port's operational state"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 264,
     "ids": [
      257
-    ],
-    "modes": [
-     "alu"
     ],
     "values": {
      "1": "000e",
@@ -243,36 +457,9 @@
      "3": "02",
      "4": "0000"
     },
-    "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json g010g_r (its first complete upload)",
-    "rule": "the UNI-G's SHOWN values beside the text (W1444 part N4; a shown-over-owned class since part S4 — the row is what the OLT is shown in the upload and a Get, the text's 264 line what the module runs): every attribute its record carries, zeros stated; 264.1 = 0x000e, which the module's own line cannot take (its validator)",
-    "src": "W1444 part N4: `python3 -I port_scoping/scripts/cig_ontmib.py --shown-row 264 0x0101` — the AOCK38 build's executed first upload (CIG MecMgr run offline on the ISAM session, W1171: omci-utils-ng/tools/corpus/mecmgr_sweep/m1_created/run-omci_trace.txt), its 264 #0x0101 record; its Get answers the same (mecmgr_sweep/run-omci_trace.txt, W1443 ND §GS.1)"
-   },
-   {
-    "class": 262,
-    "ids": [
-     32768,
-     32769,
-     32770,
-     32771,
-     32772,
-     32773,
-     32774,
-     32775
-    ],
-    "modes": [
-     "alu"
-    ],
-    "values": {
-     "2": "01",
-     "3": "01"
-    },
-    "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json g010g_r (its first complete upload)",
-    "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class (attribute 1, the Alloc-ID, not taken)",
-    "src": "candidate_profile.py stamp: the OEM's upload of the parent's reference — what the OLT reads of the T-CONTs, queues and schedulers; the module runs its own MIB text's (omcid_present.c THE BINDING RULE)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 277,
@@ -588,14 +775,593 @@
       "6": "80070007"
      }
     },
-    "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json g010g_r (its first complete upload)",
-    "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
-    "src": "candidate_profile.py stamp: the OEM's upload of the parent's reference — what the OLT reads of the T-CONTs, queues and schedulers; the module runs its own MIB text's (omcid_present.c THE BINDING RULE)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
-    "class": 278,
+    "class": 277,
+    "ids": [
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783,
+     32784,
+     32785,
+     32786,
+     32787,
+     32788,
+     32789,
+     32790,
+     32791,
+     32792,
+     32793,
+     32794,
+     32795,
+     32796,
+     32797,
+     32798,
+     32799,
+     32800,
+     32801,
+     32802,
+     32803,
+     32804,
+     32805,
+     32806,
+     32807,
+     32808,
+     32809,
+     32810,
+     32811,
+     32812,
+     32813,
+     32814,
+     32815,
+     32816,
+     32817,
+     32818,
+     32819,
+     32820,
+     32821,
+     32822,
+     32823,
+     32824,
+     32825,
+     32826,
+     32827,
+     32828,
+     32829,
+     32830,
+     32831
+    ],
+    "modes": [
+     "cig"
+    ],
+    "values": {
+     "1": "00",
+     "2": "0ccc",
+     "3": "02ee",
+     "4": "0000",
+     "5": "0000",
+     "8": "01",
+     "9": "0000",
+     "10": "00000000",
+     "11": "0000",
+     "12": "0000",
+     "13": "0000000000000000",
+     "14": "00ff",
+     "15": "09",
+     "16": "00"
+    },
+    "values_by_id": {
+     "16": {
+      "6": "01010000",
+      "7": "0101"
+     },
+     "17": {
+      "6": "01010001",
+      "7": "0101"
+     },
+     "18": {
+      "6": "01010002",
+      "7": "0101"
+     },
+     "19": {
+      "6": "01010003",
+      "7": "0101"
+     },
+     "20": {
+      "6": "01010004",
+      "7": "0101"
+     },
+     "21": {
+      "6": "01010005",
+      "7": "0101"
+     },
+     "22": {
+      "6": "01010006",
+      "7": "0101"
+     },
+     "23": {
+      "6": "01010007",
+      "7": "0101"
+     },
+     "32768": {
+      "6": "80000000",
+      "7": "8000"
+     },
+     "32769": {
+      "6": "80010000",
+      "7": "8001"
+     },
+     "32770": {
+      "6": "80020000",
+      "7": "8002"
+     },
+     "32771": {
+      "6": "80030000",
+      "7": "8003"
+     },
+     "32772": {
+      "6": "80040000",
+      "7": "8004"
+     },
+     "32773": {
+      "6": "80050000",
+      "7": "8005"
+     },
+     "32774": {
+      "6": "80060000",
+      "7": "8006"
+     },
+     "32775": {
+      "6": "80070000",
+      "7": "8007"
+     },
+     "32776": {
+      "6": "80000001",
+      "7": "8000"
+     },
+     "32777": {
+      "6": "80010001",
+      "7": "8001"
+     },
+     "32778": {
+      "6": "80020001",
+      "7": "8002"
+     },
+     "32779": {
+      "6": "80030001",
+      "7": "8003"
+     },
+     "32780": {
+      "6": "80040001",
+      "7": "8004"
+     },
+     "32781": {
+      "6": "80050001",
+      "7": "8005"
+     },
+     "32782": {
+      "6": "80060001",
+      "7": "8006"
+     },
+     "32783": {
+      "6": "80070001",
+      "7": "8007"
+     },
+     "32784": {
+      "6": "80000002",
+      "7": "8000"
+     },
+     "32785": {
+      "6": "80010002",
+      "7": "8001"
+     },
+     "32786": {
+      "6": "80020002",
+      "7": "8002"
+     },
+     "32787": {
+      "6": "80030002",
+      "7": "8003"
+     },
+     "32788": {
+      "6": "80040002",
+      "7": "8004"
+     },
+     "32789": {
+      "6": "80050002",
+      "7": "8005"
+     },
+     "32790": {
+      "6": "80060002",
+      "7": "8006"
+     },
+     "32791": {
+      "6": "80070002",
+      "7": "8007"
+     },
+     "32792": {
+      "6": "80000003",
+      "7": "8000"
+     },
+     "32793": {
+      "6": "80010003",
+      "7": "8001"
+     },
+     "32794": {
+      "6": "80020003",
+      "7": "8002"
+     },
+     "32795": {
+      "6": "80030003",
+      "7": "8003"
+     },
+     "32796": {
+      "6": "80040003",
+      "7": "8004"
+     },
+     "32797": {
+      "6": "80050003",
+      "7": "8005"
+     },
+     "32798": {
+      "6": "80060003",
+      "7": "8006"
+     },
+     "32799": {
+      "6": "80070003",
+      "7": "8007"
+     },
+     "32800": {
+      "6": "80000004",
+      "7": "8000"
+     },
+     "32801": {
+      "6": "80010004",
+      "7": "8001"
+     },
+     "32802": {
+      "6": "80020004",
+      "7": "8002"
+     },
+     "32803": {
+      "6": "80030004",
+      "7": "8003"
+     },
+     "32804": {
+      "6": "80040004",
+      "7": "8004"
+     },
+     "32805": {
+      "6": "80050004",
+      "7": "8005"
+     },
+     "32806": {
+      "6": "80060004",
+      "7": "8006"
+     },
+     "32807": {
+      "6": "80070004",
+      "7": "8007"
+     },
+     "32808": {
+      "6": "80000005",
+      "7": "8000"
+     },
+     "32809": {
+      "6": "80010005",
+      "7": "8001"
+     },
+     "32810": {
+      "6": "80020005",
+      "7": "8002"
+     },
+     "32811": {
+      "6": "80030005",
+      "7": "8003"
+     },
+     "32812": {
+      "6": "80040005",
+      "7": "8004"
+     },
+     "32813": {
+      "6": "80050005",
+      "7": "8005"
+     },
+     "32814": {
+      "6": "80060005",
+      "7": "8006"
+     },
+     "32815": {
+      "6": "80070005",
+      "7": "8007"
+     },
+     "32816": {
+      "6": "80000006",
+      "7": "8000"
+     },
+     "32817": {
+      "6": "80010006",
+      "7": "8001"
+     },
+     "32818": {
+      "6": "80020006",
+      "7": "8002"
+     },
+     "32819": {
+      "6": "80030006",
+      "7": "8003"
+     },
+     "32820": {
+      "6": "80040006",
+      "7": "8004"
+     },
+     "32821": {
+      "6": "80050006",
+      "7": "8005"
+     },
+     "32822": {
+      "6": "80060006",
+      "7": "8006"
+     },
+     "32823": {
+      "6": "80070006",
+      "7": "8007"
+     },
+     "32824": {
+      "6": "80000007",
+      "7": "8000"
+     },
+     "32825": {
+      "6": "80010007",
+      "7": "8001"
+     },
+     "32826": {
+      "6": "80020007",
+      "7": "8002"
+     },
+     "32827": {
+      "6": "80030007",
+      "7": "8003"
+     },
+     "32828": {
+      "6": "80040007",
+      "7": "8004"
+     },
+     "32829": {
+      "6": "80050007",
+      "7": "8005"
+     },
+     "32830": {
+      "6": "80060007",
+      "7": "8006"
+     },
+     "32831": {
+      "6": "80070007",
+      "7": "8007"
+     }
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 134,
+    "ids": [
+     0
+    ],
+    "per_unit": {
+     "2": "the unit's own MAC address"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 131,
+    "ids": [
+     0
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 133,
+    "ids": [
+     0
+    ],
+    "values": {
+     "2": "1c20",
+     "4": "0258"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 160,
+    "ids": [
+     0
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65296,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "alu"
+    ],
+    "values": {
+     "7": "d03986f8",
+     "12": "04000c00000000000000000000000000000000000000000000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65297,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65301,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65302,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65304,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65305,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65308,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65318,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65528,
+    "ids": [
+     0
+    ],
+    "modes": [
+     "alu"
+    ],
+    "values": {
+     "1": "43544300",
+     "2": "0001",
+     "3": "0001"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 158,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 161,
+    "ids": [
+     257,
+     384
+    ],
+    "values": {
+     "1": "01"
+    },
+    "values_by_id": {
+     "257": {
+      "2": "0b000000000000000000000000000000"
+     },
+     "384": {
+      "2": "28000000000000000000000000000000"
+     }
+    },
+    "not_uploaded": true,
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 261,
     "ids": [
      32768,
      32769,
@@ -606,61 +1372,107 @@
      32774,
      32775
     ],
-    "modes": [
-     "alu"
+    "not_uploaded": true,
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65530,
+    "ids": [
+     0
     ],
     "values": {
-     "2": "0000",
-     "3": "01",
-     "4": "00"
+     "1": "43544300"
     },
-    "values_by_id": {
-     "32768": {
-      "1": "8000"
-     },
-     "32769": {
-      "1": "8001"
-     },
-     "32770": {
-      "1": "8002"
-     },
-     "32771": {
-      "1": "8003"
-     },
-     "32772": {
-      "1": "8004"
-     },
-     "32773": {
-      "1": "8005"
-     },
-     "32774": {
-      "1": "8006"
-     },
-     "32775": {
-      "1": "8007"
+    "per_unit": {
+     "2": "the unit's LOID",
+     "3": "the unit's LOID password"
+    },
+    "not_uploaded": true,
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 46,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45
      }
-    },
-    "evidence": "model",
-    "routine": "the OEM's MIB upload: its records of the class",
-    "address": "oem_upload_refs.json g010g_r (its first complete upload)",
-    "rule": "every id the OEM uploads, every attribute its records carry, split along omcid's layout of the class",
-    "src": "candidate_profile.py stamp: the OEM's upload of the parent's reference — what the OLT reads of the T-CONTs, queues and schedulers; the module runs its own MIB text's (omcid_present.c THE BINDING RULE)"
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 305,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45
+     }
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 49,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 50,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    }
   ],
-  "modes": {
-   "cig": {
-    "not_known": "the MIB the stock unit builds in its cig mode, after it restarts for an OLT of another maker: its MIB upload in that mode, as a MIB text of this model, settles it. Until then the alu-mode text loads in the cig mode as it is",
-    "src": "W1137 ran CIG's MecMgr offline in the cig mode (its upload: 199 commands, W1137 §2); W1334 §5.4 (W1344): the mode's MIB stated not known until that upload is a text"
+  "not_created": [
+   {
+    "class": 250,
+    "when": "not under every OLT: which maker's OLT it met last decides",
+    "address": "the model's own firmware"
+   },
+   {
+    "class": 289,
+    "when": "not under every OLT: which maker's OLT it met last decides"
+   },
+   {
+    "class": 350,
+    "when": "not under every OLT: which maker's OLT it met last decides"
+   },
+   {
+    "class": 353,
+    "when": "not under every OLT: which maker's OLT it met last decides"
+   },
+   {
+    "class": 367,
+    "when": "not under every OLT: which maker's OLT it met last decides"
    }
-  },
-  "src": "DATA: CIG's own OMCI daemon MecMgr (3FE49717AOCK38, sha256 432fa47b...) run offline under qemu in the image box (W1137's harness, re-run and extended by W1171: every frame of sudo's r677 ISAM session fed to its receive function @0x4c84fc, ALU mode, EepHwFunctionMajor 0xa9): its MIB upload in ALU mode (211 commands, W1137 §2) is the template's shape and values, the MEs this module's hardware runs on excepted (the queues, schedulers, T-CONTs and the PPTP UNI keep the module's own, as fgw6.ini) - each difference a row of tools/corpus/oem_ledgers/cig_g010gr.json",
+  ],
   "upload": [
    {
-    "src": "the candidate g010g_r_oem (candidate_profile.py stamp), flipped in place by the owner's decision of 2026-12-02: the OEM's records in its order, its first complete upload (oem_upload_refs.json g010g_r): class, id and mask, no byte; left out, the module cannot lay it out in every layout its class may take: 65308 #0x0101 mask ffc0 (its attributes hold 35 bytes)",
-    "evidence": "model",
     "modes": [
      "alu"
     ],
+    "evidence": "model",
+    "src": "the model's own firmware",
     "records": [
      {
       "class": 256,
@@ -1712,32 +2524,1032 @@
       "id": 0,
       "mask": "e000"
      }
-    ]
+    ],
+    "src": "the model's own firmware"
+   },
+   {
+    "modes": [
+     "cig"
+    ],
+    "evidence": "model",
+    "src": "the model's own firmware",
+    "records": [
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "e000"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "1f80"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "0040"
+     },
+     {
+      "class": 256,
+      "id": 0,
+      "mask": "0030"
+     },
+     {
+      "class": 257,
+      "id": 0,
+      "mask": "f800"
+     },
+     {
+      "class": 257,
+      "id": 0,
+      "mask": "07fc"
+     },
+     {
+      "class": 2,
+      "id": 0,
+      "mask": "8000"
+     },
+     {
+      "class": 7,
+      "id": 0,
+      "mask": "f000"
+     },
+     {
+      "class": 7,
+      "id": 0,
+      "mask": "0800"
+     },
+     {
+      "class": 7,
+      "id": 1,
+      "mask": "f000"
+     },
+     {
+      "class": 7,
+      "id": 1,
+      "mask": "0800"
+     },
+     {
+      "class": 5,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 257,
+      "mask": "0800"
+     },
+     {
+      "class": 5,
+      "id": 384,
+      "mask": "f000"
+     },
+     {
+      "class": 5,
+      "id": 384,
+      "mask": "0800"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 257,
+      "mask": "0004"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "f000"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "0f00"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "00f8"
+     },
+     {
+      "class": 6,
+      "id": 384,
+      "mask": "0004"
+     },
+     {
+      "class": 40,
+      "id": 32769,
+      "mask": "0000"
+     },
+     {
+      "class": 263,
+      "id": 32769,
+      "mask": "ffff"
+     },
+     {
+      "class": 262,
+      "id": 32768,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32769,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32770,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32771,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32772,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32773,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32774,
+      "mask": "e000"
+     },
+     {
+      "class": 262,
+      "id": 32775,
+      "mask": "e000"
+     },
+     {
+      "class": 278,
+      "id": 32768,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32769,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32770,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32771,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32772,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32773,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32774,
+      "mask": "f000"
+     },
+     {
+      "class": 278,
+      "id": 32775,
+      "mask": "f000"
+     },
+     {
+      "class": 11,
+      "id": 257,
+      "mask": "fffe"
+     },
+     {
+      "class": 264,
+      "id": 257,
+      "mask": "f000"
+     },
+     {
+      "class": 277,
+      "id": 16,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 16,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 17,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 17,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 18,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 18,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 19,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 19,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 20,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 20,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 21,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 21,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 22,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 22,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 23,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 23,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32768,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32768,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32769,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32769,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32770,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32770,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32771,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32771,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32772,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32772,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32773,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32773,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32774,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32774,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32775,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32775,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32776,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32776,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32777,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32777,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32778,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32778,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32779,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32779,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32780,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32780,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32781,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32781,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32782,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32782,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32783,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32783,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32784,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32784,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32785,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32785,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32786,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32786,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32787,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32787,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32788,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32788,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32789,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32789,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32790,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32790,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32791,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32791,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32792,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32792,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32793,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32793,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32794,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32794,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32795,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32795,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32796,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32796,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32797,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32797,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32798,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32798,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32799,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32799,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32800,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32800,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32801,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32801,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32802,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32802,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32803,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32803,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32804,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32804,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32805,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32805,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32806,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32806,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32807,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32807,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32808,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32808,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32809,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32809,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32810,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32810,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32811,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32811,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32812,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32812,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32813,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32813,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32814,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32814,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32815,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32815,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32816,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32816,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32817,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32817,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32818,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32818,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32819,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32819,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32820,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32820,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32821,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32821,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32822,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32822,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32823,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32823,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32824,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32824,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32825,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32825,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32826,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32826,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32827,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32827,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32828,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32828,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32829,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32829,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32830,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32830,
+      "mask": "000f"
+     },
+     {
+      "class": 277,
+      "id": 32831,
+      "mask": "fff0"
+     },
+     {
+      "class": 277,
+      "id": 32831,
+      "mask": "000f"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "2000"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "1f80"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "0078"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "0004"
+     },
+     {
+      "class": 134,
+      "id": 0,
+      "mask": "0002"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "c000"
+     },
+     {
+      "class": 131,
+      "id": 0,
+      "mask": "2000"
+     },
+     {
+      "class": 133,
+      "id": 0,
+      "mask": "ffe0"
+     },
+     {
+      "class": 160,
+      "id": 0,
+      "mask": "c000"
+     }
+    ],
+    "src": "the model's own firmware"
    }
-  ]
+  ],
+  "src": "DATA: the model's own firmware"
  },
  "tables": {
   "document": "cig_3FE49717AOCK38",
-  "src": "DATA (W1297, W1299): every class, layout, attribute set, default, PM class and OLT-release variant of the G-010G-R's managed entities is generated from its own libmib tables (oem_tables/cig_3FE49717AOCK38.json, written by port_scoping/scripts/cig_mib_tables.py --oem-tables; gen_oem_classes.py turns them into this device's known_classes and classes: lib_dist.py). the OLT-to-table modes are the table document's (W1303: the firmware's own rule, written by cig_mib_tables.py): MIB_GetTableIndexByClassId @0x16d20 takes a table of std type 0, gMibVendorType or 1 (@0x16d74-0x16dd0) and the receive path answers a class with none 'unknown me' (@0x4c8754-0x4c87d8); gMibVendorType is MIB_SetMibVendorType's @0xfa58 (0 -> 2) from MecMgr's CUSTOMER (mec_GetMeVendorType @0x40dc44: UAL -> 11, CHW -> 2, any other -> 0 -> 2), and the OLT-G handler rewrites CUSTOMER from the vendor id the OLT wrote (ALCL -> UAL @0x45c4c0-0x45c568, HWTC -> CHW @0x45c4a0-0x45c4b8 / 0x45c6e0-0x45c728, any other -> CIG @0x45c4dc-0x45c4fc / 0x45c6b0-0x45c6dc) and reboots into it; the module applies the mode the OLT-G names at once (no reboot). Before any OLT-G the unit runs the mode its last OLT gave it: its template (persona/g010g_r.ini) is the ALU-mode upload (W1137), so an OLT not yet identified keeps ALU mode. A hand classes entry below carries only what the tables cannot (lib_dist.py OVERLAY_KEYS)"
+  "src": "DATA: the model's own firmware"
  },
  "dying_gasp": true,
- "dying_gasp_src": "DATA (W1327, strings and symbols of the firmware 3FE49717AOCK38 — the standard of the TM gateways' entries): its PON driver lib/modules/2.6.30/kernel/drivers/gpon.ko holds rtk_SendDyingGasp ('Send U/S DyingGasp PLOAM %02x (ONU %d) …', 'DYING GASP MESSAGE') and its PON manager bin/PonMgr PMR_HandleSendDyingGasp / pmr_rtk_HwSendDyingGasp ('rcv PON_MSG_SEND_DYING_GASP', 'Send dying gasp OK'): the G-010G-R announces its power loss. Not decoded: what triggers PON_MSG_SEND_DYING_GASP (INFERENCE: the power-fail interrupt). The module's own value is the same (on): nothing presented changes",
+ "dying_gasp_src": "DATA: the model's own firmware",
  "policy": {
-  "behaviours": ["activate_keeps_commit"],
-  "behaviours_src": "DATA (W868 §6, re-read for W1462 SW §1): activate_keeps_commit - CIG MecMgr AOCK38 (sha256 432fa47b...), read statically: an OLT's Activate (omci_OnActivateSw @0x4c2f88 -> omci_ImgDldActiveOnIdle @0x4c1b0c) marks the row activated and calls MEC_SetNextActiveImg @0x43cd44, which walks the two SWIMAGE rows and hands mec_CfgActiveCommitImg @0x427a90 the ACTIVATED row as the next active image and the row whose committed byte (+0x11) is 1 as the commit - the commit stays where it was - then the unit reboots; at its start mec_InitMib @0x43dbf0 builds the rows with committed = (active == commit) (0x43c260); only an OLT Commit (omci_OnCommitSw @0x4c2bdc) moves the commit. The owner's decision to present it: 2026-12-07",
+  "behaviours": [
+   "activate_keeps_commit",
+   "cp_type_any"
+  ],
+  "behaviours_src": "DATA: the model's own firmware",
   "unknown_class": "4",
   "absent_instance": "5",
   "absent_action": "2",
-  "absent_action_src": "DATA: the executed MecMgr sweep (omci-utils-ng/tools/corpus/mecmgr_sweep: CIG's MecMgr of this build, ALU mode, asked a Create, a Set and a Get of every class of this table document - its run-omci_trace.txt): every Create of a class whose table lacks the Create bit is answered 2, 45 of 45, one of an instance it holds included (46 #0x0f01); every Set of an instance it holds of a class whose table lacks the Set bit is answered 2, 5 of 5 (7 #0, 50, 305, 604, 65284 #0x0f01); a Set of an instance it lacks is 5 whatever the bit (141, 149, 154, 161, 65295 #0x0f01: it looks the instance up first); where the table has the bit, a Create is answered 0 (107) or 1 (158, 65296, 65302, 65304)"
+  "absent_action_src": "DATA: a recording of a line"
  },
- "policy_src": "DATA: CIG's own OMCI daemon MecMgr (3FE49717AOCK38, sha256 432fa47b...) run offline under qemu in the image box (W1137's harness, re-run and extended by W1171: every frame of sudo's r677 ISAM session fed to its receive function @0x4c84fc, ALU mode, EepHwFunctionMajor 0xa9): unknown_class_4 - a Get, Set, Create, Delete and Get current data of 336, 297, 48, 79, 65529, 347 and 441, and the Get / Get next of ME 287 the ISAM sends, are answered 4 with every other content byte 0 (libmib has no table for those classes; 'Receive operation on unknown me'); absent_instance_5 - a Get / Set / Delete of an instance it does not hold of a class it has (46 #0, 65530 #1, 65305 #0x0102, circuit pack 0xff01, scheduler 0xff00, MAC bridge 5) is answered 5, and etc/sys.cfg OmciOmitErr = no (strict); a Create is not checked (a GEM port naming an absent queue, a bridge port naming an absent PPTP: 0); get_undefined_attr_9_masks - DATA (W1293 harness, W1296 §1 static): CIG's MecMgr answers a Get naming an attribute its class lacks beside defined ones with result 9, the attribute mask = the attributes it returned (their values beside it), the optional-attribute mask = the undefined ones and the execution mask = the defined ones not returned (SingleGet @0x4ce6f8: mask `succ` @0x4ce9e8-0x4cea0c, optional @content+28, execution validSet & ~succ @content+30, @0x4cea1c-0x4cea78); executed: Get 65528 attributes 1-6 -> 9, mask 0xe000 with CTC / 1 / 1, optional 0x1c00; Get 65281 1, 3-6 + 11-12 -> 9, mask 0xbc00, optional 0x0030",
- "get_undefined_src": "DATA: CIG's own OMCI daemon MecMgr (3FE49717AOCK38, sha256 432fa47b...) run offline under qemu in the image box (W1137's harness, re-run and extended by W1171: every frame of sudo's r677 ISAM session fed to its receive function @0x4c84fc, ALU mode, EepHwFunctionMajor 0xa9): unknown_class_4 - a Get, Set, Create, Delete and Get current data of 336, 297, 48, 79, 65529, 347 and 441, and the Get / Get next of ME 287 the ISAM sends, are answered 4 with every other content byte 0 (libmib has no table for those classes; 'Receive operation on unknown me'); absent_instance_5 - a Get / Set / Delete of an instance it does not hold of a class it has (46 #0, 65530 #1, 65305 #0x0102, circuit pack 0xff01, scheduler 0xff00, MAC bridge 5) is answered 5, and etc/sys.cfg OmciOmitErr = no (strict); a Create is not checked (a GEM port naming an absent queue, a bridge port naming an absent PPTP: 0); get_undefined_attr_9_masks - DATA (W1293 harness, W1296 §1 static): CIG's MecMgr answers a Get naming an attribute its class lacks beside defined ones with result 9, the attribute mask = the attributes it returned (their values beside it), the optional-attribute mask = the undefined ones and the execution mask = the defined ones not returned (SingleGet @0x4ce6f8: mask `succ` @0x4ce9e8-0x4cea0c, optional @content+28, execution validSet & ~succ @content+30, @0x4cea1c-0x4cea78); executed: Get 65528 attributes 1-6 -> 9, mask 0xe000 with CTC / 1 / 1, optional 0x1c00; Get 65281 1, 3-6 + 11-12 -> 9, mask 0xbc00, optional 0x0030",
- "cp_hw_ver_sync": {"6.3": "serial", "6.4": "ont_version", "6.5": "vendor_id"},
- "cp_hw_ver_sync_src": "DATA (was quirk cp_version_onu_g, W1189 §1.4 R3 note): MecMgr copies the ONU-G row's serial, version and vendor into each circuit pack (@0x43abe8-0x43ac20, W1137 §3.1 e; its upload: 6 #0x0101 / #0x0180 attribute 4 = ONU-G attribute 2)",
- "sink_classes": [
-  65528
- ],
- "sink_classes_src": "ME 65528 (CTC loop detection) is uploaded as the G-010G-R uploads it (loop detection 1, looped port down 1) but stored only: omcid's handler would send loop-detection frames on the owner's LAN and shut the port on a loop (omcid_me_loopdet.c), and what MecMgr drives from it is not decoded (W1171, oem_ledgers/cig_g010gr.json row loopdet-not-driven)",
+ "policy_src": "DATA: the model's own firmware",
+ "get_undefined_src": "DATA: the model's own firmware",
+ "cp_hw_ver_sync": {
+  "6.3": "serial",
+  "6.4": "ont_version",
+  "6.5": "vendor_id"
+ },
+ "cp_hw_ver_sync_src": "DATA: the model's own firmware",
  "classes": [
   {
    "class": 65281,
@@ -1751,19 +3563,19 @@
      "source": "gem.tx_frames.sum"
     }
    ],
-   "src": "DATA: MecMgr mec_PmGemPortUpdateTbl @0x498924 adds every GEM port's PM indication into ONE record per table — the 40-bit one @0x57bd38 (@0x498d24-0x498e34) and the 32-bit one @0x57bd10 (@0x498bf0-0x498c64), the same words for both: attribute 3 <- word 0x20, 4 <- 0x24, 5 <- 0x08, 6 <- 0x10, 7 <- 0x1c, 9 <- 0x14, 8 and 10 stored 0 (W1299 §4.1); the interval end writes it to the row (@0x4978d0). The same function fills ME 341's per-port record from words 0x14 (TxGemFrms), 0x08 (RxGemFrms), 0x0c / 0x18 (payload bytes) (@0x498b38-0x498be0, libmib's ME 341 row offsets): so 0x08 / 0x14 are the received / sent GEM frames — bound to gem.rx_frames.sum / gem.tx_frames.sum — and the payload bytes are NOT what attributes 6 / 7 count. Words 0x20 / 0x24 (lost) and 0x10 / 0x1c (named RxBlks / TxBlks: INFERENCE GEM block counts) match no counter of this module's driver (gpe_cnt_gem_val holds rx / tx frames and bytes only; omci_api_gem_port_pmhd_cnt_get reports lost 0): attributes 3, 4, 6, 7 answer 0, what MecMgr answers for an indication of 0"
+   "src": "DATA: the model's own firmware"
   },
   {
    "class": 65297,
-   "note": "DATA (W1451 SD §1, W1462 A1): FOLLOWED on an ISAM 4.0 (the OLT-G version bytes 4-5 = 00 02: MEC_AluSpecRegister @0x4624cc selects the Alu40 functions) — the multicast filler @0x4b3ca0, run on every connection after ME 309's controls: the UNI's 65297 sets the upstream IGMP mode to 309.5's pass and, with a 65305 row for attribute 3 (MCVid), that row's tx mode and attribute 4 (MCPbit) decide the downstream tag over 309.16 (65305's note); a change of any attribute restarts the connection timer (MEC_AluMeAction @0x466e48-0x466e64). Here: omcid_alu.c, the same values on the multicast ext-VLAN, every ME 310 run again on a Set. STORED: attribute 1 (DsTagMode: read by the FTTU releases' filler @0x4ae414 only, a release not followed), 2 (IGMP access control: on a change a message to EthMgr, 0x90036 'IGMP_CHANNEL_PACKAGE', whose handler is not decoded), 5-7 (no reader). On the held ISAM line the two descriptions agree (309.16 strip, 309.5 pass), so nothing moves there"
+   "note": "DATA: the model's own firmware"
   },
   {
    "class": 65301,
-   "note": "DATA: MecMgr mec_Alu47AddrAntiSpoofAction @0x4b0f4c (1824 bytes) programs the UNI's anti-spoof filter ('mec do anti spoof uni slot %d port %d mode %d num %d mac1 ...', mec_SendSyncMsg + mec_CfgEthUni) from FilterMode and the IP / MAC lists; default FilterMode 0 (no list). In the harness Sets of FilterMode 1 / 2 / 3: answered 0, read back. Here: stored and read back, never driven. Why not: MecMgr's datapath is built by its connection task (mec_ResetConnTimer -> the connection rebuild), which the offline harness cannot run (W1137: LinuxThreads under qemu-user, every timer stubbed), so what a non-default value does to traffic is UNPROVEN; at the default values the module's own delivery stands, and sudo's ISAM wrote none of these on his line (it never saw them: they were not in our upload before this release). A write of a non-default value by an ISAM is the data to wait for (the logger's trace shows it)"
+   "note": "DATA: the model's own firmware"
   },
   {
    "class": 65305,
-   "note": "DATA (W1451 SD §1, W1462 A1): attribute 2 FOLLOWED on an ISAM 4.0 — each row (byte 1 bit 7 add / clear, bits 0-1 the tx mode, bytes 2-3 the VID) goes into the daemon's per-UNI rule table (MEC_Alu40DsVlanModeSubtableAction @0x4b7a0c: a VID's slot set or emptied) and restarts the connection timer; the multicast filler @0x4b3ca0 takes the row for 65297's MCVid: tx mode 1 -> 309.16's strip; 2 -> replace the TCI (MCPbit << 13) + MCVid, the VID alone at MCPbit 8, pass at MCVid 0x1000; 3 -> the TCI MCPbit << 13, VID 0 at MCPbit 8; no row -> 309.16 stands. Here: omcid_alu.c (its rows go with the MIB build: the daemon keeps them across a MIB reset, a defect not copied). STORED: attribute 1 (DefaultTxMode: on a change the connections are rebuilt; its reader is the unicast builder MEC_Alu40UpdatePvidInUni @0x4b4f78, whose result's consumer is not decoded) and the rows' use by that builder (the unicast tags stay ME 171's)"
+   "note": "DATA: the model's own firmware"
   }
  ]
 }

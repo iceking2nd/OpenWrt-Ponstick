@@ -60,6 +60,8 @@ static char obuf[65536];      /* (a format-3 record of a 2 KB message renders to
 	"  --pcap FILE   a libpcap file (\"-\" = stdout) for Wireshark: one Ethernet frame per message, ethertype 0x88B5,\n" \
 	"                the recorded bytes (with --mask the masked ones); the direction is in the MAC addresses\n" \
 	"                (OLT 02:00:00:4f:4c:54, ONU 02:00:00:4f:4e:55). Wireshark needs an OMCI plugin for 0x88B5.\n" \
+	"  --keep LIST   (--mask --pcap) mask every value but the attributes LIST names, as CLASS:MASK,... (MASK in hex, its\n" \
+	"                top bit attribute 1): masked bytes read 'x', the checksum is made anew (pon_watch --scrub-omci --pcap)\n" \
 	"  --raw         seq clock_s dir len flags hex, one line per record\n" \
 	"  --since SEQ   only records with seq > SEQ;  --last N  only the newest N\n" \
 	"  --hex         (text) each message's bytes on a line under it: \"      [hex: …]\" (with --mask, masked bytes read 00)\n" \
@@ -87,6 +89,7 @@ static int usage_bad(const char *what, const char *arg)
 
 /* every failed write says so (r659: `--pcap /proc/version` exited 3 with no message) — once */ /*@ W855 */
 static const char *g_out_name = "the output";
+static const char *g_keep;      /* --keep LIST */
 static bool g_follow, g_gone;   /* --follow; its output's reader has gone (EPIPE): the end, rc 0, said nowhere */
 static int out_failed(void)
 {
@@ -118,6 +121,7 @@ static int out_rc(void)
 static void get(const struct trc_src *src, u32 i, bool mask)
 {
 	trc_get(src, i, &rec);
+	if (mask && g_keep) { trc_mask_but(&rec, g_keep); return; }
 	if (mask) trc_mask(&rec);
 }
 
@@ -273,6 +277,7 @@ int main(int argc, char **argv, char **envp)
 		else if (str_eq(a, "--follow")) g_follow = true;
 		else if (str_eq(a, "--pcap") && v) { pcap = v; k++; }
 		else if (str_eq(a, "--file") && v) { path = v; k++; }
+		else if (str_eq(a, "--keep") && v) { g_keep = v; k++; }
 		else if (str_eq(a, "--since") && v) {
 			if (parse_u32_full(v, 10, &since) != 0) return usage_bad("--since takes a record number 0 or more, not", v);
 			since_set = true;
@@ -283,7 +288,7 @@ int main(int argc, char **argv, char **envp)
 		} else if (str_eq(a, "--help") || str_eq(a, "-h")) {
 			io_write_str(1, USAGE_TEXT);
 			return 0;
-		} else if (!v && (str_eq(a, "--pcap") || str_eq(a, "--file") || str_eq(a, "--since") || str_eq(a, "--last"))) {
+		} else if (!v && (str_eq(a, "--pcap") || str_eq(a, "--file") || str_eq(a, "--keep") || str_eq(a, "--since") || str_eq(a, "--last"))) {
 			return usage_bad(a, "needs a value");
 		} else {
 			return usage_bad(a[0] == '-' ? "unknown option" : "unexpected argument", a);
@@ -294,7 +299,8 @@ int main(int argc, char **argv, char **envp)
 	if (mask && no_mask) return usage_bad("give --mask or --no-mask, not both", NULL);
 	if (hex && (json || raw || assist || pcap)) return usage_bad("--hex is for the text output (--json and --raw carry the bytes)", NULL);
 	if (g_follow && (json || assist)) return usage_bad("--follow is for the text, --raw and --pcap outputs (a JSON document ends)", NULL);
-	(void)no_mask;                                       /* a pcap is no longer masked by default */ /*@ D38 (W815) */
+	if (g_keep && (!mask || !pcap)) return usage_bad("--keep goes with --mask --pcap", NULL);
+	(void)no_mask;                                       /* a pcap is no longer masked by default */
 
 	if ((r = ring_open(path, &g, &src, &inf, false))) return r;
 	trc_select(&src, since_set, since, last);

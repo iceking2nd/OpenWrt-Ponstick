@@ -315,6 +315,20 @@ static void mods_stop(void)
 	if (r == -ETIMEDOUT) ngd_log(LOG_ERR, "%s did not stop within %u s", mods[MOD_SFP].name, NGD_MOD_STOP_MS / 1000u);
 }
 
+/* the last act: ocal writes the boot loader's environment (its calibration status) on threads of this process and has no stop
+ * of its own, and the end of the process would cut such a write between two of its steps. Its writers hold this lock for all of
+ * the write: it is taken here, for good, inside what is left of the stop's time (the init script's term_timeout is 12 s) */
+static void mods_env_done(u64 t0)
+{
+#ifdef NGD_MODULES
+	int fd = open("/var/lock/fw_printenv.lock", O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+	u64 past = mono_ms() - t0;
+	if (fd >= 0) (void)io_flock_timeout(fd, LOCK_EX, past < NGD_MOD_STOP_MS + 1000u ? (u32)(NGD_MOD_STOP_MS + 1000u - past) : 0);
+#else
+	(void)t0;
+#endif
+}
+
 /* ================================================================================== files */
 static int ensure_dir(const char *path)
 {
@@ -1355,14 +1369,6 @@ static void ub_tick(u64 now)
 }
 
 /* ================================================================================== main */
-static int prepare(void)
-{
-	int r = ensure_dir(P_dir);
-	if (r) { ngd_log(LOG_ERR, "mkdir %s: %d", P_dir, r); return 1; }
-	(void)gpon_check(true);
-	return 0;
-}
-
 static int run(void)
 {
 	static const int sigs[] = { SIGTERM, SIGINT, SIGQUIT, SIGHUP, SIGCHLD, SIGUSR1, SIGUSR2 };
@@ -1373,7 +1379,9 @@ static int run(void)
 
 	r = selfpipe_install(sigs, ARRAY_LEN(sigs));
 	if (r) { ngd_log(LOG_ERR, "signals: %d", r); return 1; }
-	if (prepare()) return 1;
+	r = ensure_dir(P_dir);
+	if (r) { ngd_log(LOG_ERR, "mkdir %s: %d", P_dir, r); return 1; }
+	(void)gpon_check(true);
 	lock_fd = open(P_lock, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0644);
 	if (lock_fd < 0 || flock(lock_fd, LOCK_EX | LOCK_NB)) {
 		ngd_log(LOG_ERR, "another omci_ngd holds %s; exiting", P_lock);
@@ -1551,13 +1559,15 @@ static int run(void)
 		wake_phase("live");
 		wake_end();
 	}
-	mods_stop();                                      /* first — the EEPROM monitor's pending env saves */ /*@ W933 */
+	u64 stop_t0 = mono_ms();
+	mods_stop();                                      /* first — the EEPROM monitor's pending env saves */
 	if (st_dirty || st_lazy) state_write();
 	json_publish(false);
 	events_publish(false);
 	drops_publish(true);                              /* the store keeps the records; the document says so too */ /*@ TASKS #701 */
 	guard_kill();
 	for (int d = 0; d < 2; d++) ngd_drv_close(dev_fd[d]);
+	mods_env_done(stop_t0);
 	ngd_log(LOG_INFO, "exiting");
 	return rc;
 }
@@ -1580,9 +1590,6 @@ int main(int argc, char **argv, char **envp)
 #endif
 	log_refill_ms = mono_ms();
 	if (argc == 1) return run();
-	if (argc == 2 && str_eq(argv[1], "--prepare")) return prepare();
-	/*@ TASKS #663 (W938): an omng applet again, so omng's command-line convention (W855, tools/cli_convention.py): --help / -h
-	 * on stdout with rc 0; anything else is a usage error, named on stderr, rc 2 */
 	bool help = argc == 2 && (str_eq(argv[1], "--help") || str_eq(argv[1], "-h"));
 	int fd = help ? 1 : 2;
 	if (!help) {
@@ -1590,9 +1597,8 @@ int main(int argc, char **argv, char **envp)
 		io_write_str(2, argv[1]);
 		io_write_str(2, argc > 2 ? "' (or too many arguments)\n" : "'\n");
 	}
-	io_write_str(fd, "usage: omci_ngd [--prepare]\n"
+	io_write_str(fd, "usage: omci_ngd\n"
 			 "  (no argument)  run in the foreground: ngd.json and events.json (omcid's events, the driver events),\n"
-			 "                 the live samples, the EEPROM monitor and the calibration server\n"
-			 "  --prepare      create the omci-ng document directory, exit (run before omcid starts)\n");
+			 "                 the live samples, the EEPROM monitor and the calibration server\n");
 	return help ? 0 : 2;
 }

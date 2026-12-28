@@ -157,7 +157,11 @@ u8 omcid_get_result(u16 mask, u16 undef, u16 failed, u16 *amask, u16 *opt, u16 *
 	*exec = failed;
 	if (!undef && !failed)
 		return (u8)OMCI_MR_OK;
-	u8 gu = omcid_persona_slot(OMCID_POL_GET_UNDEFINED);   /* ONE slot, one word */ /*@ W1334 §5.5 */
+	u8 gu = omcid_persona_slot(OMCID_POL_GET_UNDEFINED);   /* ONE slot, one word */
+	if (gu == OMCID_GU_0) {
+		*exec = 0;
+		return (u8)OMCI_MR_OK;
+	}
 	if (undef && gu == OMCID_GU_9_MASKS) {
 		*amask = (u16)(*amask & ~failed);
 		*opt = undef;
@@ -204,7 +208,8 @@ enum omci_result omci_generic_get_failed(struct omci_ctx *ctx, struct mib *mib, 
 	 * the version does not support is INVALID like one the class lacks (#375 2026-10-14: tester2's Gets of ONU-G attrs 10 /
 	 * 11 - OMCC mask 0x300 - stock2 1 with every mask 0, ours 0 with the value) */
 	u16 valid = mib ? omcid_me_valid_mask(mib, me->cls) : 0xFFFFu;
-	bool masked = omcid_persona_slot(OMCID_POL_GET_UNDEFINED) == OMCID_GU_9_MASKS;   /* the answer names what it returns */ /*@ W1293 */
+	const u8 gu = omcid_persona_slot(OMCID_POL_GET_UNDEFINED);
+	bool masked = gu == OMCID_GU_9_MASKS || gu == OMCID_GU_0;   /* the answer holds what the class has alone */
 	(void)ctx;
 	if (req->content_len < 2) {
 		/*@ stock2 @0x42a5bc-0x42a5d4: an extended Get under 2 content bytes -> result 1, content length 1 (a baseline
@@ -410,7 +415,7 @@ static enum omci_result onu_data_get(struct omci_ctx *ctx, struct mib *mib, stru
 	 * result, mask, optional mask, execution mask, values — #375 2026-10-14, the differential fuzzer: ours sent result, mask,
 	 * value), budget and invalid-attribute answers */
 	struct me tmp = *me;
-	tmp.data[0] = mib_data_sync_get(mib);
+	tmp.data[0] = mib_data_sync_shown(ctx, mib);
 	return omci_generic_get(ctx, mib, &tmp, req, rsp);
 }
 
@@ -450,15 +455,12 @@ static enum omci_result onu_data_mib_reset(struct omci_ctx *ctx, struct mib *mib
 	return rc ? OMCI_MR_PROC_ERR : OMCI_MR_OK;
 }
 
-/*@ MIB upload 0x41fd98: a non-zero data sync re-takes the snapshot (otherwise the one the last MIB reset took is
- * served); a snapshot that aborts suppresses the reply (AK cleared @0x41fde4). Baseline: the upload-next command count
- * (2 bytes); extended: the count of EXTENDED upload-next commands, content length 2. A zero baseline count answers
- * count 0 and arms nothing (@0x41fe0e); otherwise the 60-s clean timeout is (re)armed. */
+/* a snapshot whose copy failed (at the MIB reset or at the last upload) is taken again, whatever the data sync */
 static enum omci_result onu_data_mib_upload(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 					    const struct omci_msg *req, struct omci_rsp *rsp)
 {
 	(void)me;
-	if (mib->mib_data_sync != 0 && mib_copy_ex(ctx, mib) != 0)
+	if ((mib->mib_data_sync != 0 || mib->copy_failed) && mib_copy_ex(ctx, mib) != 0)
 		rsp->mt = (u8)(rsp->mt & ~OMCI_MT_AK);   /* no reply (main sends only AK responses) */
 	omcid_present_upload_seen();   /*@ W1443 EA2: the default allocation's T-CONT's Alloc-ID reaches its image (a Get) now */
 	omci_rsp_put_be16(rsp, req->extended ? mib->copy_num_ext : (u16)mib->copy_num);

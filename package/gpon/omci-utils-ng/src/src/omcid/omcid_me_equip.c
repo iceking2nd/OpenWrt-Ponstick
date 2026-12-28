@@ -279,13 +279,7 @@ enum omci_result omcid_equip_volatile_read(struct omci_ctx *ctx, const struct me
 		if (mask & 0x4000u)
 			data[20] = omcid_omcc_presented();
 		if (mask & 0x0040u) {
-			/*@ 0x421920: gettimeofday() minus ctx's start, in 10 ms: (sec - s0) * 100 + (usec - u0) / 10000, with sec-1
-			 * on a usec borrow — while the negative usec difference is still added (signed div) — so stock2 reads
-			 * 1 s SHORT whenever usec < u0, and jumps with every wall-clock step (NTP / settimeofday).
-			 * ⛔ OMCID-FIX(sysuptime): ours is (monotonic now - start) / 10 ms, no borrow error, no clock steps. */
-			u64 us = 0;
-			u32 cs = omcid_equip_uptime_us(&us) ? (u32)(us / 10000u) : 0u;
-			set_be32(data + 31, cs);
+			set_be32(data + 31, omcid_equip_sysuptime());
 		}
 		break;
 	case 263:   /* ANI-G */
@@ -513,7 +507,10 @@ enum omci_result omcid_onu_g_update(struct omci_ctx *ctx, struct mib *mib, struc
 {
 	if (g_set_mask & 0x0200u) {
 		u8 admin = me->data[29];
-		enum omci_result r = uni_walk(ctx, mib, 11, admin, false);
+		enum omci_result r;
+		if (omcid_me_hold(mib, me, admin == 1 ? 0x0200u : 0) & 0x0200u)
+			admin = 0;   /* the template's lock: stored, not driven */
+		r = uni_walk(ctx, mib, 11, admin, false);
 		if (r != OMCI_MR_OK)
 			return r;
 	}
@@ -782,6 +779,8 @@ static enum omci_result circuit_pack_update(struct omci_ctx *ctx, struct mib *mi
 	if (!(g_set_mask & 0x0400u))
 		return OMCI_MR_OK;
 	admin = me->data[28];
+	if (omcid_me_hold(mib, me, admin == 1 ? 0x0400u : 0) & 0x0400u)
+		admin = 0;   /* the template's lock: stored, not driven */
 	type = me->data[0];
 	if (type == 22 || type == 23 || type == 47)
 		cls = 11;
@@ -1056,14 +1055,10 @@ static void dyn_pwr_init(struct mib *mib, struct me *me)
 	(void)mib;
 	me->data[0] = 0x3;
 }
-/*@ TASKS #736: ME 336 in G.988's later (12-attribute) layout — at OMCC 0xA4 / 0xB4 (8.19.3's selector), or where the model
- * presents it so at any version (W1334 part M4f, omcid_layout_now: its class table's entry names that layout, or — no table
- * stating the class — the behaviour dyn_pwr_later: the FGW6 uploads attributes 9-12 at 0x86, W1062 #485-#487); a model's entry
- * naming the FIRST layout keeps it at 0xA4 / 0xB4 too */
-bool omcid_dyn_pwr_later(void) { return omcid_layout_now(336) == 2u; }
+bool omcid_dyn_pwr_second(void) { return omcid_layout_now(336) == 2u; }
 static void dyn_pwr_cap_bound(struct mib *mib, struct me *me)
 {
-	u8 allowed = omcid_dyn_pwr_later() ? 0x7u : 0x3u;
+	u8 allowed = omcid_dyn_pwr_second() ? 0x7u : 0x3u;
 	(void)mib;
 	if (me->data[0] & (u8)~allowed) {
 		omcid_oltreq_log(OMCID_LOG_WARNING, "[omcid] ME 336: Power Reduction Management Capability is set as 0x%02X, but "
@@ -1237,7 +1232,7 @@ const struct me_class *omcid_class_variant_at(const struct me_class *cls, u8 n)
 
 const struct me_class *omcid_class_variant(const struct me_class *cls)
 {
-	return (cls == &me_dyn_pwr && omcid_dyn_pwr_later()) ? &me_dyn_pwr_a4 : cls;
+	return (cls == &me_dyn_pwr && omcid_dyn_pwr_second()) ? &me_dyn_pwr_a4 : cls;
 }
 
 /* =============================================================================== Test result frames */
@@ -1295,9 +1290,10 @@ int omcid_equip_test_result(struct omci_ctx *ctx, u16 class_id, u16 instance, u1
 
 u32 omcid_selfdesc_me_type_table(struct mib *mib, u8 *buf, u32 cap)
 {
-	u32 n = omcid_persona_me_types(buf, cap);   /* the persona's OEM list (omcid_persona.h), else ours */ /*@ TASKS #687 */
-	if (n)
-		return n;
+	int own = omcid_persona_me_types(buf, cap);   /* the persona's OEM list (omcid_persona.h), an empty one too; -1: ours */
+	u32 n = 0;
+	if (own >= 0)
+		return (u32)own;
 	for (u32 i = 0; i < omcid_vendor_class_order_n; i++) {
 		u16 id = omcid_vendor_class_order[i];
 		bool dup = false;

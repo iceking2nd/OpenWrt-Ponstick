@@ -53,6 +53,7 @@
 #include "sfp_i2c.h"
 #include "sfp_dev.h"
 #include "sfp_env.h"
+#include "omng_env.h"
 #include "sfp_flt.h"
 #include "sfp_io.h"
 #include "gpon/prx300.h"
@@ -1005,7 +1006,8 @@ static void status_tick(void)
 	}
 	if (!saturn_is_active() && !prx300_is_active() && D.snap_at && D.now >= D.snap_at && D.processing_ok) {   /*@ W1455 EE2b: settled: one look, a write only on a change */
 		int r = sfp_snapshot_sync(D.addr);        /* the banks as the engine answers now (vpe1_sample, above) */
-		D.snap_at = r < 0 ? D.now + SFP_SNAP_SETTLE_MS : 0;   /* a failed attempt: again after the same wait */
+		D.snap_at = r < 0 ? D.now + SFP_SNAP_SETTLE_MS : 0;   /* the env or the EEPROM not readable now: again after the same
+								       * wait. A write that failed is not (sfp_snapshot_sync) */
 	}
 	bool force = D.tail_dirty;
 	D.tail_dirty = false;
@@ -1188,7 +1190,8 @@ static void wp_put(strbuf *sb)
 
 static void on_signal(int sig)
 {
-	if (sig == SIGHUP) {                                           /* stock ignored it */ /*@ #465 */
+	if (sig == SIGHUP) {                                           /* stock ignored it */
+		omng_env_failed_forget();                                 /* the owner's Save & Apply: the env's flash is tried again */
 		bool was = D.allow_boot_env;
 		D.allow_boot_env = allow_boot_env_read();
 		D.tail_dirty = true;                                      /* the status "policy" follows at the next pass */
@@ -1484,17 +1487,21 @@ static int sat_dir_sync(void)
 static bool sat_load_factory_a0(void)
 {
 	u8 buf[256];
-	int fd = open(SFP_CHIP_ORIGINAL, O_RDONLY | O_CLOEXEC);
-	if (fd >= 0) {
-		ssize_t n = read(fd, buf, sizeof buf);
-		close(fd);
-		if (n == (ssize_t)sizeof buf && buf[0] == 0x03u && buf[1] == 0x04u) {
-			memcpy(sat_a0_factory, buf, sizeof sat_a0_factory);
-			sat_a0_factory_ok = true;
-			sat_a0_factory_saved = true;
-			memcpy(D.a0orig, sat_a0_factory, sizeof D.a0orig);
-			D.a0orig_valid = true;
-			return true;
+	static const char *const paths[] = { SFP_CHIP_ORIGINAL, "/etc/omci-ng/factory_a0_backup.bin" };
+
+	for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+		int fd = open(paths[i], O_RDONLY | O_CLOEXEC);
+		if (fd >= 0) {
+			ssize_t n = read(fd, buf, sizeof buf);
+			close(fd);
+			if (n == (ssize_t)sizeof buf && buf[0] == 0x03u && buf[1] == 0x04u) {
+				memcpy(sat_a0_factory, buf, sizeof sat_a0_factory);
+				sat_a0_factory_ok = true;
+				sat_a0_factory_saved = (i == 0);
+				memcpy(D.a0orig, sat_a0_factory, sizeof D.a0orig);
+				D.a0orig_valid = true;
+				return true;
+			}
 		}
 	}
 
@@ -1544,6 +1551,7 @@ static void sat_apply_config(const char *why)
 {
 	u8 cur[96], img[96], base[64];
 	u8 want[SFP_A0V_N][SFP_A0V_MAXLEN];
+	char compat[24] = "";
 	u32 refused = 0, set;
 	u8 ovr = 0, want_br;
 	int src;
@@ -1559,14 +1567,35 @@ static void sat_apply_config(const char *why)
 	sfp_cc_fix(img, 0, NULL);
 	memcpy(base, img, sizeof base);
 
+	if (ucf_get_str("sfp_eeprom.default.a0_compat", compat, sizeof compat) == 0 && compat[0]) {
+		if (str_eq(compat, "10gbase_lr") || str_eq(compat, "intel_x710")) {
+			img[0x02] = 0x07u; /* LC connector */
+			img[0x03] = 0x20u; /* 10GBASE-LR */
+			img[0x24] = 0x00u; /* Clear extended compliance (Nokia 0x02 = 100G/25G SR rejected by X710) */
+			img[0x0c] = 0x67u; /* 10300 MBd (10GBASE-R) */
+		}
+		if (str_eq(compat, "intel_x710")) {
+			memcpy(img + 0x14, "INTEL CORP      ", 16);
+			img[0x25] = 0x00u;
+			img[0x26] = 0x1bu;
+			img[0x27] = 0x21u;
+			memcpy(img + 0x28, "FTLX1471D3BCV-IT", 16);
+			img[0x3c] = 0x05u; /* 1310 nm */
+			img[0x3d] = 0x1eu;
+		}
+	}
+
 	memset(want, 0, sizeof want);
 	set = sfp_a0v_config(want, &refused, false);
 	if (set)
 		(void)sfp_a0v_apply(img, want, set);
 
 	src = sfp_br_config(&ovr, false);
-	want_br = (src == SFP_BR_SRC_OVERRIDE) ? ovr : base[SFP_BR_OFF];
-	(void)sfp_br_put(img, want_br, base);
+	if (src == SFP_BR_SRC_OVERRIDE) {
+		want_br = ovr;
+		(void)sfp_br_put(img, want_br, base);
+	}
+	sfp_cc_fix(img, 0, NULL);
 
 	if (memcmp(cur, img, sizeof cur) != 0) {
 		if (!sat_a0_factory_ok || cur[0] != 0x03u || cur[1] != 0x04u ||
@@ -1578,8 +1607,8 @@ static void sat_apply_config(const char *why)
 				slog(LOG_ERR, "%s: failed to write Saturn A0h EEPROM (ret=%d)", why, nw);
 			} else {
 				memcpy(cur, img, sizeof cur);
-				slog(LOG_NOTICE, "%s: updated Saturn A0h EEPROM (%d bytes written, BR=%u00 MBd)",
-				     why, nw, (unsigned)cur[SFP_BR_OFF]);
+				slog(LOG_NOTICE, "%s: updated Saturn A0h EEPROM (%d bytes written, compat=%s, BR=%u00 MBd)",
+				     why, nw, compat[0] ? compat : "factory", (unsigned)cur[SFP_BR_OFF]);
 			}
 		}
 	}

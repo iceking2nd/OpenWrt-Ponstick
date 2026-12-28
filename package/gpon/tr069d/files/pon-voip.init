@@ -1,7 +1,8 @@
 #!/bin/sh /etc/rc.common
 # SPDX-License-Identifier: GPL-2.0-only
-# Manage pon_voip VLAN interface, DHCP (network.voip), IMS routing, LAN->VoIP NAT,
-# and platform SIP gateway:
+# Manage pon_voip VLAN interface, DHCP (network.voip), IMS routing in the
+# configured routing table (main when unset), TR-069 interface binding,
+# LAN->VoIP NAT, and platform SIP gateway:
 #   - siproxd  (lightweight SIP/RTP proxy, default on Lantiq FALCON)
 #   - asterisk (mini-PBX with IMS trunk + LAN extensions 1001/1002, default on PRX126)
 
@@ -10,10 +11,16 @@ STOP=12
 
 VOIP_JSON="/var/run/omci-ng/voip.json"
 DNSMASQ_CONF="/tmp/dnsmasq.d/pon_voip.conf"
+DEFAULT_ROUTE_TABLE="voip"
+DEFAULT_ROUTE_TABLE_ID="100"
 SIPROXD_CONF="/tmp/siproxd_pon.conf"
 SIPROXD_PID="/var/run/siproxd_pon.pid"
 AST_PJSIP_INC="/etc/asterisk/pjsip_pon_voip.conf"
 AST_EXT_INC="/etc/asterisk/extensions_pon_voip.conf"
+VOIP_DNS_RULE_BASE=22000
+VOIP_DNS_RULE_MAX=8
+AST_LAN_RULE_PREF=21900
+AST_UID_RULE_PREF=21910
 
 detect_gw_mode() {
 	local req="$1"
@@ -45,11 +52,11 @@ resolve_voip_dev() {
 	local custom="$2"
 	local gem=""
 
-	if [ -n "$custom" ] && [ -d "/sys/class/net/$custom" ]; then
-		if [ -d "/sys/class/net/$custom/bridge" ]; then
-			echo "direct:$custom"
-			return 0
-		fi
+	# Never use a bridge (e.g. the OMCI service bridge swv<vid>) as the L3
+	# device: netifd deletes an existing bridge named as an interface's device
+	# (system_if_clear_state). Use the GEM VLAN subinterface instead: omcid
+	# leaves gem<id>.<vid> unbridged when a UCI interface claims it.
+	if [ -n "$custom" ] && [ -d "/sys/class/net/$custom" ] && [ ! -d "/sys/class/net/$custom/bridge" ]; then
 		case "$custom" in
 			*."$vid")
 				echo "direct:$custom"
@@ -57,12 +64,6 @@ resolve_voip_dev() {
 				;;
 		esac
 		echo "vlan:$custom"
-		return 0
-	fi
-
-	# Prefer OMCI-created per-VLAN service bridge on PRX300 (e.g. swv2000 containing gem*.2000 + eth0_0.2000)
-	if [ -d "/sys/class/net/swv${vid}" ]; then
-		echo "direct:swv${vid}"
 		return 0
 	fi
 
@@ -84,15 +85,10 @@ resolve_voip_dev() {
 				}
 			}
 		' /var/run/omci-ng/service_map.json 2>/dev/null)
-		if [ -n "$gem" ]; then
-			if [ -d "/sys/class/net/${gem}.${vid}" ]; then
-				echo "direct:${gem}.${vid}"
-				return 0
-			fi
-			if [ -d "/sys/class/net/$gem" ]; then
-				echo "vlan:$gem"
-				return 0
-			fi
+		if [ -n "$gem" ] && [ -d "/sys/class/net/$gem" ]; then
+			# netifd creates gem<id>.<vid> itself when the interface claims it
+			echo "direct:${gem}.${vid}"
+			return 0
 		fi
 	fi
 
@@ -339,8 +335,200 @@ EOF
 	fi
 }
 
+# True if $1 is a usable routing table: a numeric ID 1-252 or a name declared in rt_tables
+route_table_valid() {
+	local t="$1"
+	case "$t" in
+		''|*[!A-Za-z0-9_-]*) return 1 ;;
+	esac
+	case "$t" in
+		local|default|prelocal|unspec) return 1 ;;
+		*[A-Za-z_-]*)
+			awk -v n="$t" '
+				/^[[:space:]]*#/ { next }
+				NF >= 2 && $2 == n { found = 1; exit }
+				END { exit !found }' /etc/iproute2/rt_tables 2>/dev/null
+			;;
+		*)
+			[ "$t" -ge 1 ] && [ "$t" -le 252 ]
+			;;
+	esac
+}
+
+# Make sure the default named table is declared (rt_tables is a conffile and an
+# upgraded installation keeps its own copy)
+ensure_default_route_table() {
+	route_table_valid "$DEFAULT_ROUTE_TABLE" && return 0
+	[ -w /etc/iproute2/rt_tables ] || return 1
+	printf '%s\t%s\n' "$DEFAULT_ROUTE_TABLE_ID" "$DEFAULT_ROUTE_TABLE" >> /etc/iproute2/rt_tables
+}
+
+voip_rule_sections() {
+	uci -q show network 2>/dev/null | sed -n 's/^network\.\(voip_ims[0-9]*\)=rule$/\1/p'
+}
+
+# True if two IPv4 CIDRs overlap (bare addresses are /32)
+cidr_overlap() {
+	awk -v a="$1" -v b="$2" '
+	function toint(s,   q, o) { split(s, q, "/"); split(q[1], o, "."); return ((o[1] * 256 + o[2]) * 256 + o[3]) * 256 + o[4] }
+	function bits(s,   q) { split(s, q, "/"); return (q[2] == "") ? 32 : q[2] + 0 }
+	BEGIN {
+		na = toint(a); nb = toint(b); ma = bits(a); mb = bits(b)
+		m = (ma < mb) ? ma : mb
+		s = 2 ^ (32 - m)
+		exit !(int(na / s) == int(nb / s))
+	}'
+}
+
+# Keep the policy rules for the IMS/MGC routes in the VoIP routing table in
+# sync with the settings (like reconcile_voip_fw does for the firewall zone).
+# An empty table means the main table and needs no policy rules.
+reconcile_voip_rules() {
+	local tbl="$1" i=0 name dest s ln conflict=0 lan_nets
+
+	for s in $(voip_rule_sections); do
+		uci -q delete "network.$s"
+	done
+
+	[ -n "$tbl" ] || return 0
+
+	lan_nets=$(uci -q get network.lan.ipaddr)
+	for s in $(printf '%s %s %s %s' \
+		"$(uci -q get pon_voip.main.ims_subnets)" \
+		"$(uci -q get pon_voip.main.sip_proxy)" \
+		"$(uci -q get pon_voip.main.h248_mgc)" \
+		"$(uci -q get pon_voip.main.h248_mgc_backup)" | tr ',' ' '); do
+		case "$s" in
+			[0-9]*.[0-9]*.[0-9]*.[0-9]*)
+				case "$s" in
+					*/*) dest="$s" ;;
+					*) dest="$s/32" ;;
+				esac
+				conflict=0
+				for ln in $lan_nets; do
+					if cidr_overlap "$dest" "$ln"; then
+						conflict=1
+						break
+					fi
+				done
+				if [ "$conflict" = "1" ]; then
+					logger -t pon-voip "No policy rule for IMS route $dest: overlaps LAN subnet $ln"
+					continue
+				fi
+				i=$((i + 1))
+				if [ "$i" = "1" ]; then
+					name="voip_ims"
+				else
+					name="voip_ims$i"
+				fi
+				uci set "network.$name=rule"
+				uci set "network.$name.priority=$((21000 + i - 1))"
+				uci set "network.$name.dest=$dest"
+				uci set "network.$name.lookup=$tbl"
+				;;
+		esac
+	done
+}
+
+# omcid reads /etc/config/network to see which GEM VLAN subinterface a UCI
+# interface claims and re-applies the service bridges when that changes: a
+# disabled VoIP or TR-069 hands its VLAN back to the router.
+notify_omcid_claims() {
+	ubus list omcid >/dev/null 2>&1 && \
+		ubus call omcid reload '{"by":"pon-voip"}' >/dev/null 2>&1 || true
+}
+
+# At boot the OLT's service map does not exist yet: the VLAN is built on pon0.
+# Once the OMCI service VLAN device appears, reload to use the GEM interface.
+start_backend_waiter() {
+	local vid="$1" gem="$2" pidf="/var/run/pon-voip.wait.pid" pid
+	if [ -f "$pidf" ]; then
+		pid=$(cat "$pidf" 2>/dev/null)
+		[ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && return 0
+	fi
+	(
+		echo $$ > "$pidf"
+		i=0
+		while [ "$i" -lt 60 ]; do
+			sleep 5
+			i=$((i + 1))
+			r=$(resolve_voip_dev "$vid" "$gem") || continue
+			case "$r" in
+				vlan:pon0|'') continue ;;
+			esac
+			/etc/init.d/pon-voip reload >/dev/null 2>&1
+			break
+		done
+		rm -f "$pidf"
+	) &
+}
+
+mask_to_prefix() {
+	awk -v m="$1" 'BEGIN {
+		n = split(m, o, ".")
+		p = 0
+		for (i = 1; i <= n; i++) {
+			v = o[i] + 0
+			while (v > 0) { p += v % 2; v = int(v / 2) }
+		}
+		print p
+	}'
+}
+
+# Asterisk runs as an unprivileged user. Its PJSIP transport listens on
+# 0.0.0.0 and is not bound to pon_voip, so route all Asterisk sockets through
+# the VoIP table by uid, keeping LAN traffic in main via the higher-priority
+# LAN destination rule.
+reconcile_asterisk_policy() {
+	local tbl="$1" gw="$2" uid lan_net lan_mask prefix ln
+
+	ip -4 rule del pref "$AST_UID_RULE_PREF" 2>/dev/null || true
+	ip -4 rule del pref "$AST_LAN_RULE_PREF" 2>/dev/null || true
+	[ "$gw" = "asterisk" ] && [ -n "$tbl" ] || return 0
+	uid=$(awk -F: '$1 == "asterisk" { print $3; exit }' /etc/passwd 2>/dev/null)
+	case "$uid" in
+		''|*[!0-9]*) return 0 ;;
+	esac
+	lan_net=$(uci -q get network.lan.ipaddr)
+	lan_mask=$(uci -q get network.lan.netmask)
+	for ln in $lan_net; do
+		case "$ln" in
+			*/*) ;;
+			[0-9]*.[0-9]*.[0-9]*.[0-9]*)
+				[ -n "$lan_mask" ] || lan_mask="255.255.255.0"
+				prefix=$(mask_to_prefix "$lan_mask")
+				case "$prefix" in
+					''|*[!0-9]*) prefix=24 ;;
+				esac
+				[ "$prefix" -ge 1 ] && [ "$prefix" -le 32 ] || prefix=24
+				ln="$ln/$prefix"
+				;;
+			*) continue ;;
+		esac
+		ip -4 rule add pref "$AST_LAN_RULE_PREF" to "$ln" lookup main 2>/dev/null || true
+		break
+	done
+	ip -4 rule add pref "$AST_UID_RULE_PREF" uidrange "$uid-$uid" lookup "$tbl" 2>/dev/null || true
+}
+
+clear_voip_dns_rules() {
+	local i=0
+	while [ "$i" -lt "$VOIP_DNS_RULE_MAX" ]; do
+		ip -4 rule del pref $((VOIP_DNS_RULE_BASE + i)) 2>/dev/null || true
+		i=$((i + 1))
+	done
+}
+
 cleanup_voip() {
-	local net_changed=0
+	local net_changed=0 s
+
+	ip -4 rule del pref "$AST_UID_RULE_PREF" 2>/dev/null || true
+	ip -4 rule del pref "$AST_LAN_RULE_PREF" 2>/dev/null || true
+	clear_voip_dns_rules
+	if [ -f /var/run/pon-voip.wait.pid ]; then
+		kill "$(cat /var/run/pon-voip.wait.pid 2>/dev/null)" 2>/dev/null || true
+		rm -f /var/run/pon-voip.wait.pid
+	fi
 	stop_sip_daemons
 	rm -f "$DNSMASQ_CONF"
 	ip link del pon_voip 2>/dev/null || true
@@ -348,9 +536,14 @@ cleanup_voip() {
 		uci delete network.voip
 		net_changed=1
 	fi
+	for s in $(voip_rule_sections); do
+		uci -q delete "network.$s"
+		net_changed=1
+	done
 	if [ "$net_changed" = "1" ]; then
 		uci commit network
 		ubus list network >/dev/null 2>&1 && /etc/init.d/network reload >/dev/null 2>&1
+		notify_omcid_claims
 	fi
 	reconcile_voip_fw 0
 	write_down_json 0 "$(detect_gw_mode auto)" "pon_voip"
@@ -360,6 +553,7 @@ start() {
 	local enabled gw_req gw vid pcp vproto vip vmask vgw opt60 custom_gem mac base net_changed=0
 	local sip_port proxy proxy_port domain ims_user ims_auth ims_pass ext_pass
 	local h248_mgc h248_mgc_port h248_mgc_bak h248_mid h248_term h248_rtp_pfx h248_short
+	local route_tbl mgmt_vlan
 
 	config_load pon_voip
 	config_get_bool enabled main enabled 0
@@ -389,7 +583,29 @@ start() {
 	config_get h248_rtp_pfx main h248_rtp_prefix "RTP/"
 	config_get_bool h248_short main h248_short_fmt 0
 
+	# VoIP routing table: pon_voip.main.route_table; empty or main/254 means
+	# the main routing table. Keep a declaration for the default named table
+	# on upgraded installations whose rt_tables predates it.
+	config_get route_tbl main route_table ""
+	case "$route_tbl" in
+		''|main|254)
+			route_tbl=""
+			;;
+		*)
+			[ "$route_tbl" = "$DEFAULT_ROUTE_TABLE" ] && ensure_default_route_table
+			if ! route_table_valid "$route_tbl"; then
+				logger -t pon-voip "Routing table '$route_tbl' is reserved or not declared in rt_tables; using main"
+				route_tbl=""
+			fi
+			;;
+	esac
+
 	gw=$(detect_gw_mode "$gw_req")
+
+	# Drop any rules left by a previous run before re-applying them for the
+	# current routing table (also covers early failures and static VoIP).
+	reconcile_asterisk_policy "" ""
+	clear_voip_dns_rules
 
 	if [ "$enabled" != "1" ]; then
 		cleanup_voip
@@ -437,11 +653,33 @@ start() {
 		ip link set dev pon_voip up
 	fi
 
+	# TR-069 rides the VoIP interface and its routing table unless a separate
+	# management VLAN (pon_mgmt) is configured
+	mgmt_vlan=$(uci -q get gpon.onu.mgmt_vlan)
+	case "$mgmt_vlan" in
+		''|*[!0-9]*) mgmt_vlan="" ;;
+		*) [ "$mgmt_vlan" -ge 1 ] && [ "$mgmt_vlan" -le 4094 ] || mgmt_vlan="" ;;
+	esac
+	if [ -z "$mgmt_vlan" ] && [ "$(uci -q get tr069.main.enabled)" = "1" ] && [ "$(uci -q get tr069.main.ifname)" != "$voip_dev" ]; then
+		uci set tr069.main.ifname="$voip_dev"
+		uci commit tr069
+		logger -t pon-voip "Synced tr069.main.ifname to ${voip_dev}"
+		[ -x /etc/init.d/tr069d ] && /etc/init.d/tr069d restart >/dev/null 2>&1 || true
+	fi
+
 	uci set network.voip='interface'
 	uci set network.voip.device="$voip_dev"
-	uci set network.voip.defaultroute='0'
+	uci set network.voip.defaultroute='1'
 	uci set network.voip.peerdns='0'
 	uci set network.voip.metric='200'
+	if [ -n "$route_tbl" ]; then
+		uci set network.voip.ip4table="$route_tbl"
+		uci set network.voip.ip6table="$route_tbl"
+	else
+		uci -q delete network.voip.ip4table
+		uci -q delete network.voip.ip6table
+	fi
+	[ -n "$mac" ] && uci set network.voip.macaddr="$mac"
 	if [ "$vproto" = "static" ] && [ -n "$vip" ]; then
 		uci set network.voip.proto='static'
 		uci set network.voip.ipaddr="$vip"
@@ -463,14 +701,17 @@ start() {
 			uci -q delete network.voip.vendorid
 		fi
 	fi
+	reconcile_voip_rules "$route_tbl"
 	net_changed=1
 
 	if [ "$net_changed" = "1" ]; then
 		uci commit network
 		ubus list network >/dev/null 2>&1 && /etc/init.d/network reload >/dev/null 2>&1
+		notify_omcid_claims
 	fi
 
 	reconcile_voip_fw 1
+	reconcile_asterisk_policy "$route_tbl" "$gw"
 	ubus list network.interface.voip >/dev/null 2>&1 && ifup voip >/dev/null 2>&1 || true
 
 	# For static VoIP IP, wait briefly for netifd to assign the address, then add IMS/MGC routes & write voip.json
@@ -483,7 +724,12 @@ start() {
 		done
 		if [ -n "$vgw" ]; then
 			for sub in $(uci -q get pon_voip.main.ims_subnets | tr ',' ' ') "$h248_mgc" "$h248_mgc_bak"; do
-				[ -n "$sub" ] && ip route replace "$sub" via "$vgw" dev "$voip_dev" 2>/dev/null || true
+				[ -n "$sub" ] || continue
+				if [ -n "$route_tbl" ]; then
+					ip route replace "$sub" via "$vgw" dev "$voip_dev" table "$route_tbl" 2>/dev/null || true
+				else
+					ip route replace "$sub" via "$vgw" dev "$voip_dev" 2>/dev/null || true
+				fi
 			done
 		fi
 		mkdir -p /var/run/omci-ng
@@ -497,6 +743,10 @@ EOF
 		asterisk) start_asterisk_pbx "$sip_port" "$proxy" "$proxy_port" "$domain" "$ims_user" "$ims_auth" "$ims_pass" "$ext_pass" ;;
 		h248)     start_h248_bridge "$voip_dev" "$sip_port" "$h248_mgc" "$h248_mgc_port" "$h248_mgc_bak" "$h248_mid" "$h248_term" "$h248_rtp_pfx" "$h248_short" ;;
 	esac
+
+	if [ "$dev_mode" = "vlan" ] && [ "$base" = "pon0" ]; then
+		start_backend_waiter "$vid" "$custom_gem"
+	fi
 
 	logger -t pon-voip "Started VoIP on ${voip_dev} (mode=${dev_mode}, base=${base}, VLAN ${vid}, PCP ${pcp}, gateway=${gw})"
 }

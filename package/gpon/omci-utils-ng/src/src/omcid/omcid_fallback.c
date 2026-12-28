@@ -92,14 +92,7 @@ u8 omcid_layout_stated(u16 class_id)
 	lc = omcid_persona_layout(class_id);
 	if (lc && (!lc->cls.attrs || lc->added) && (n = omcid_layout_of(class_id, lc->def_on)) != 0)   /* persona-mutant:layout_entry_ignored */
 		return n;
-	/* a model presenting ME 336 in its later layout with no class table stating it (the FGW6's text; lib_dist.py
-	 * refuses the behaviour beside a table document that states the class — one carrier) */ /*@ TASKS #736 */
-	return omcid_layout_behaviour(class_id, omcid_persona_quirk(OMCID_PQ_DYN_PWR_LATER));
-}
-
-u8 omcid_layout_behaviour(u16 class_id, bool dyn_pwr_later)
-{
-	return class_id == 336 && dyn_pwr_later ? 2u : 0u;
+	return 0;
 }
 
 u8 omcid_layout_under(u16 class_id, u8 stated, u8 omcc)

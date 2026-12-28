@@ -120,6 +120,10 @@ bool omcid_equip_uptime_us(u64 *us);   /* false: no clock hook */
 void omcid_equip_uptime_from_boot_set(bool on);
 void omcid_equip_upload_levels_set(bool on);
 bool omcid_equip_upload_levels(void);
+/* ONU2-G SysUpTime, in 10 ms: since the hooks were set, or since the last re-registration that stood for a restart the OLT asked
+ * for (its Reboot, its Activate: omcid_equip_restarted). The clock above, which omcid's own records use, never moves back */
+void omcid_equip_restarted(void);
+u32  omcid_equip_sysuptime(void);
 const struct omcid_equip_hooks *omcid_equip_hooks_get(void);
 /*@ the OLT type stock2's OLT-G update derives from the OLT's identity (omcid_me_equip.c, update 0x41f6f0 steps 1-2: ALCL ->
  * "0"/"1"/"2" by its version, another named vendor -> "0", four spaces -> nothing), stored through olt_type_get / _set when it
@@ -197,18 +201,20 @@ int omci_api_olt_g_update(struct omci_ctx *ctx, u16 me_id, u32 multiframe_count,
 			  u32 tod_seconds, u32 tod_nano_seconds);                      /* 0x43e370 */
 int omci_api_sync_time(struct omci_ctx *ctx);                                       /* 0x433464 */
 int omci_api_ani_g_update(struct omci_ctx *ctx, u16 me_id, u16 gem_block_len, u8 sf_thr, u8 sd_thr,
-			  u8 lower_optical_thr, u8 upper_optical_thr, u8 lower_tx_thr, u8 upper_tx_thr); /* 0x435b88 */
-int omci_api_ani_g_sr_indication_get(struct omci_ctx *ctx, u16 me_id, u8 *v);       /* 0x435f60 */
-int omci_api_ani_g_response_time_get(struct omci_ctx *ctx, u16 me_id, u16 *v);      /* 0x435f70 */
-int omci_api_onu_id_get(struct omci_ctx *ctx, u32 *v);                              /*@ W1443 EA2 (ours): GTC status onu_id */
-int omci_api_ani_g_optical_signal_level_get(struct omci_ctx *ctx, u16 me_id, u16 *v); /* 0x436048 */
-int omci_api_ani_g_tx_optical_level_get(struct omci_ctx *ctx, u16 me_id, u16 *v);   /* 0x436068 */
-/* the optical-line-supervision test result values (ANI-G test thread 0x410964) */
-int omci_api_ani_g_test_voltage_get(struct omci_ctx *ctx, u16 me_id, u16 *v);       /* 0x436430: 20 mV */
-int omci_api_ani_g_test_rx_power_get(struct omci_ctx *ctx, u16 me_id, u16 *v);      /* 0x436058: dBuW, 0.002 dB */
-int omci_api_ani_g_test_tx_power_get(struct omci_ctx *ctx, u16 me_id, u16 *v);      /* 0x4361c0: dBuW, 0.002 dB */
-int omci_api_ani_g_test_bias_get(struct omci_ctx *ctx, u16 me_id, u16 *v);          /* 0x436328: 2 uA */
-int omci_api_ani_g_test_temperature_get(struct omci_ctx *ctx, u16 me_id, u16 *v);   /* 0x4363ac: 1/256 degC */
+			  u8 lower_optical_thr, u8 upper_optical_thr, u8 lower_tx_thr, u8 upper_tx_thr);
+u64 omci_api_ani_g_tx_limits_tick(struct omci_ctx *ctx, u64 now_ms);                 /* (ours) when to call again, 0 = nothing due */
+bool omci_api_ani_g_tx_alarm_held(u32 code, bool active);                            /* (ours) the driver's alarm 8 / 9: kept back? */
+int omci_api_ani_g_sr_indication_get(struct omci_ctx *ctx, u16 me_id, u8 *v);
+int omci_api_ani_g_response_time_get(struct omci_ctx *ctx, u16 me_id, u16 *v);
+int omci_api_onu_id_get(struct omci_ctx *ctx, u32 *v);
+int omci_api_ani_g_optical_signal_level_get(struct omci_ctx *ctx, u16 me_id, u16 *v);
+int omci_api_ani_g_tx_optical_level_get(struct omci_ctx *ctx, u16 me_id, u16 *v);
+/* the optical-line-supervision test result values (the ANI-G test thread's) */
+int omci_api_ani_g_test_voltage_get(struct omci_ctx *ctx, u16 me_id, u16 *v);       /* 20 mV */
+int omci_api_ani_g_test_rx_power_get(struct omci_ctx *ctx, u16 me_id, u16 *v);      /* dBuW, 0.002 dB */
+int omci_api_ani_g_test_tx_power_get(struct omci_ctx *ctx, u16 me_id, u16 *v);      /* dBuW, 0.002 dB */
+int omci_api_ani_g_test_bias_get(struct omci_ctx *ctx, u16 me_id, u16 *v);          /* 2 uA */
+int omci_api_ani_g_test_temperature_get(struct omci_ctx *ctx, u16 me_id, u16 *v);   /* 1/256 degC */
 int omci_api_onu_dyn_pwr_mngmt_ctrl_update(struct omci_ctx *ctx, u16 me_id, u8 mode, u32 max_sleep, u32 arg5,
 					   u32 min_aware, u16 min_active_held, u32 ext_hi, u32 ext_lo); /* 0x443400 */
 

@@ -1,5 +1,5 @@
 {
- "about": "The ENGINES of the persona library (W1334 step 1, W1333 §4.1; W1189 §1.2; TASKS #694 / #695, W1091): an ENGINE is what an OMCI software FAMILY of stock ONTs shares, named by its software (huawei, zte, cig, nokia, fiberhome, broadcom, realtek, econet, lantiq, mitrastar) — its answer facts and the OMCC version its ONTs present (identity cell 257.2), each held ONCE here. A model document (models/ID.json) names its engine and the family facts its own evidence confirms (`engine.takes`: they then apply at the model's evidence), never a copy of them; a fact it does not take stays the family's. Without a device, the engine whose `maker_codes` hold the GPON serial's 4-letter maker code is the fallback guess (the library's `stacks`). Every fact names its evidence — model, maker (every decoded image of the family agrees) or provisional (one image: shown, applied only on the owner's persona_fact row). Compiled with models/, devices.d/ and labels.json by lib_dist.py.",
+ "about": "the family's own firmware",
  "engines": [
   {
    "name": "huawei",
@@ -16,11 +16,11 @@
       "olt_identified": true,
       "olt_vendor_not": "HWTC"
      },
-     "src": "DATA (W1164, the Huawei HGU stacks' OLT type — R020 bin/omci): OMCI_PRO_IsThirdPartyOlt @0x27fb0 (OLT types 2, 4-6); an OLT-G attribute 1 other than its maker's code makes the OLT a third party's — the rule the huawei rows held as `olt: maker` until W1344"
+     "src": "DATA: the family's own firmware"
     },
     {
      "name": "huawei",
-     "src": "DATA (W1164): a fresh start is OLT type 0, Huawei (OMCI_PRO_OltIdentifyInit @0x282f8), then the saved one; OLT-G attribute 1 HWTC identifies Huawei (OMCI_PRO_OltIdentifying131 @0x27b60). W1344, W1334 §5.4.1: the module keeps the OLT as the HGU saves its type (src/omcid/omcid_olt.h); a family's list shapes no MIB, so the mode follows the kept record at once, as the HGU applies a new type at the request that identifies (W1362 §4.2)"
+     "src": "DATA: the family's own firmware"
     }
    ],
    "identify": [
@@ -32,7 +32,7 @@
      "as": {
       "vendor": "HWTC"
      },
-     "src": "DATA (W1362 §4, W1389; both decoded images, bin/omci): while the identification is open a Set of ME 350 identifies a Huawei OLT — HG8240H V300R013 @0x29dac, EG8145V5 V500R020 @0x27a8c; each image reads it only while the identification is open: R013 OMCI_PRO_OltIdentifying @0x29c90-0x29cb4 (state 2, or sub-state 4), R020 the helper @0x2741c-0x2744c its OMCI_PRO_OltIdentifying calls first (@0x27c70-0x27c7c)"
+     "src": "DATA: the family's own firmware"
     },
     {
      "on": {
@@ -42,20 +42,20 @@
      "as": {
       "vendor": ""
      },
-     "src": "DATA (W1362 §4, W1389; both decoded images, bin/omci): a Set of ME 262 (T-CONT) while the OLT is unidentified makes it a third party's, naming no vendor — HG8240H V300R013 @0x29d4c, EG8145V5 V500R020 @0x27a64; the same open-identification gate as the Set of ME 350. R020's Create of ME 266 rule is that image's alone (not the family's)"
+     "src": "DATA: the family's own firmware"
     }
    ],
-   "src": "DATA: 28 decoded Huawei images (FWA_2026-11-03: W1081, W1085, W1086 — HGUs V100R002 to V600R020 and Huawei's own MA5671A firmware); the orchestrator's rule (W1091 brief): every image of a maker agreeing is evidence on the stock ONT of a cloned serial of that maker",
+   "src": "DATA: the family's own firmware",
    "answers": {
     "v": "strict",
     "evidence": "maker",
-    "src": "DATA: W1081 §2 / W1085 §5 / W1086 §4 — every Huawei stack read refuses: unknown class 4, no handler 2, missing instance 5, existing 7, attribute 3 / 9; no branch forces 0 (\"promisc\" in no OMCI ELF)"
+    "src": "DATA: the family's own firmware"
    },
    "identity": {
     "257.2": {
      "v": 133,
      "evidence": "maker",
-     "src": "DATA: W1086 §1 / §3 — OMCI_ME_Ont2Init stores 0x85 into ONU2-G attribute 2 in every Huawei HGU build read (V100R002 to V100R006, W1086) and every V3 / V5 build (W1081); only Huawei's MA5671A firmware (the Lantiq omcid) reports 0xA0, and by the user's decision (2026-11-05, TASKS #707) an HWTC serial answers as a Huawei ONT, not as the MA5671A. An ISP profile can override it on the ONT (/var/omccversion, W1081); an owner's gpon.onu.omcc_version wins here"
+     "src": "DATA: the family's own firmware"
     }
    },
    "known_classes": {
@@ -271,7 +271,7 @@
      65531
     ],
     "evidence": "maker",
-    "src": "DATA: the union of the registered classes of the 28 images with an OMCI core (FWA me_classes: RegMe / MeReg sites, W1081 hwme.py, W1086 hwme1.py, Huawei MA5671A medesc); a class in NONE of them (e.g. 441, W1085 §3) is answered 4 by every Huawei stack - omcid's own answer; a class only some images register stays in the set (faked), unless a refusal row states the maker's answer (292, below)"
+    "src": "DATA: the family's own firmware"
    },
    "refusals": [
     {
@@ -286,7 +286,7 @@
      ],
      "result": 2,
      "evidence": "maker",
-     "src": "DATA: W1085 §3 / private_xtab.json — the class is registered in all 16 Huawei HGU stacks with the message types get/set only; CheckCallBack answers a message type the class has no handler for with 2 (W1081 §2, W1085 §5: a Create of 350 / 373 -> 2); Huawei's MA5671A answers a NULL action 2 (W1081 §2)"
+     "src": "DATA: the family's own firmware"
     },
     {
      "class": 373,
@@ -301,7 +301,7 @@
      ],
      "result": 2,
      "evidence": "maker",
-     "src": "DATA: W1085 §3 / private_xtab.json — the class is registered in all 16 Huawei HGU stacks with the message types get only; CheckCallBack answers a message type the class has no handler for with 2 (W1081 §2, W1085 §5: a Create of 350 / 373 -> 2); Huawei's MA5671A answers a NULL action 2 (W1081 §2)"
+     "src": "DATA: the family's own firmware"
     },
     {
      "class": 370,
@@ -314,7 +314,7 @@
      ],
      "result": 2,
      "evidence": "maker",
-     "src": "DATA: W1085 §3 / private_xtab.json — the class is registered in all 16 Huawei HGU stacks with the message types get/get_next/set only; CheckCallBack answers a message type the class has no handler for with 2 (W1081 §2, W1085 §5: a Create of 350 / 373 -> 2); Huawei's MA5671A answers a NULL action 2 (W1081 §2)"
+     "src": "DATA: the family's own firmware"
     },
     {
      "class": 376,
@@ -328,7 +328,7 @@
      ],
      "result": 2,
      "evidence": "maker",
-     "src": "DATA: W1085 §3 / private_xtab.json — the class is registered in all 16 Huawei HGU stacks with the message types get/get_next only; CheckCallBack answers a message type the class has no handler for with 2 (W1081 §2, W1085 §5: a Create of 350 / 373 -> 2); Huawei's MA5671A answers a NULL action 2 (W1081 §2)"
+     "src": "DATA: the family's own firmware"
     },
     {
      "class": 65427,
@@ -342,7 +342,7 @@
      ],
      "result": 2,
      "evidence": "maker",
-     "src": "DATA: W1085 §3 / private_xtab.json — the class is registered in all 16 Huawei HGU stacks with the message types get/get_next only; CheckCallBack answers a message type the class has no handler for with 2 (W1081 §2, W1085 §5: a Create of 350 / 373 -> 2); Huawei's MA5671A answers a NULL action 2 (W1081 §2)"
+     "src": "DATA: the family's own firmware"
     },
     {
      "class": 292,
@@ -358,7 +358,7 @@
      ],
      "result": 4,
      "evidence": "maker",
-     "src": "DATA: W1081 §3 - only the HG8546M V5 of the 12 HGU stacks read registers ME 292 (libomci_dot1x.so); every other answers its Create 4 (GetMeCallBack: a class never registered), and so does Huawei's MA5671A firmware; a Huawei HGU on a Huawei OLT answered its 4 Creates of 292 with 4 (W1156, firmware_stash/omci_public/huawei_ont_dumps/hw_issue119.rec)"
+     "src": "DATA: the family's own firmware"
     }
    ],
    "classes": [
@@ -464,7 +464,7 @@
        "hex": "01080108"
       }
      ],
-     "src": "DATA: Huawei's MA5671A official omcid class record 0x487320 (W1081 medesc.json: attribute sizes and access); its default values = the MIB template line of Huawei's MA5671A (etc/mibs/data_1g_8q.ini: '350 0 0 0 0 0 0x0000 0x00000000 0 0x00000000 0x00000000 0x00'). The maker's decoded MIB: the HGUs build their defaults in code (W1081 §6, not read)."
+     "src": "DATA: the family's own firmware"
     },
     {
      "class": 373,
@@ -562,7 +562,7 @@
        "hex": "03"
       }
      ],
-     "src": "DATA: Huawei's MA5671A official omcid class record 0x486610 (W1081 medesc.json: attribute sizes and access); its default values = the MIB template line of Huawei's MA5671A (etc/mibs/data_1g_8q.ini: '373 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3'). The maker's decoded MIB: the HGUs build their defaults in code (W1081 §6, not read)."
+     "src": "DATA: the family's own firmware"
     },
     {
      "class": 353,
@@ -594,7 +594,7 @@
        "access": "R"
       }
      ],
-     "src": "DATA: Huawei's MA5671A official omcid class record 0x488848 (W1081 medesc.json: attribute sizes and access); its default values = the MIB template line of Huawei's MA5671A (etc/mibs/data_1g_8q.ini: '353 2'). The maker's decoded MIB: the HGUs build their defaults in code (W1081 §6, not read)."
+     "src": "DATA: the family's own firmware"
     },
     {
      "class": 370,
@@ -621,7 +621,7 @@
       },
       {
        "n": 4,
-       "name": "Auto detection config",
+       "name": "Auto detection configuration",
        "size": 1,
        "access": "RW"
       },
@@ -632,7 +632,7 @@
        "access": "R"
       }
      ],
-     "src": "DATA: Huawei's MA5671A official omcid class record 0x488080 (W1081 medesc.json: attribute sizes and access). The maker's decoded MIB: the HGUs build their defaults in code (W1081 §6, not read)."
+     "src": "DATA: the family's own firmware"
     },
     {
      "class": 376,
@@ -647,7 +647,7 @@
        "table": true
       }
      ],
-     "src": "DATA: Huawei's MA5671A official omcid class record 0x4879f0 (W1081 medesc.json: attribute sizes and access); its default values = the MIB template line of Huawei's MA5671A (etc/mibs/data_1g_8q.ini: '376 0'). The maker's decoded MIB: the HGUs build their defaults in code (W1081 §6, not read)."
+     "src": "DATA: the family's own firmware"
     },
     {
      "class": 65427,
@@ -667,7 +667,7 @@
        "access": "R"
       }
      ],
-     "src": "DATA: Huawei's MA5671A official omcid class record 0x486c70 (W1081 medesc.json: attribute sizes and access); 4 template lines with per-instance values (no class default taken). The maker's decoded MIB: the HGUs build their defaults in code (W1081 §6, not read)."
+     "src": "DATA: the family's own firmware"
     },
     {
      "class": 65437,
@@ -699,7 +699,7 @@
        "access": "R"
       }
      ],
-     "src": "DATA: Huawei's MA5671A official omcid class record 0x488eb0 (W1081 medesc.json: attribute sizes and access). The maker's decoded MIB: the HGUs build their defaults in code (W1081 §6, not read)."
+     "src": "DATA: the family's own firmware"
     },
     {
      "class": 65456,
@@ -719,7 +719,7 @@
        "hex": "ffff"
       }
      ],
-     "src": "DATA: Huawei's MA5671A official omcid class record 0x485fa8 (W1081 medesc.json: attribute sizes and access); its default values = the MIB template line of Huawei's MA5671A (etc/mibs/data_1g_8q.ini: '65456 0 0xffff'). The maker's decoded MIB: the HGUs build their defaults in code (W1081 §6, not read)."
+     "src": "DATA: the family's own firmware"
     },
     {
      "class": 308,
@@ -740,13 +740,13 @@
        "table": true
       }
      ],
-     "src": "DATA: Huawei's MA5671A official omcid class record 0x489530 (W1081 medesc.json: attribute sizes and access). The maker's decoded MIB: the HGUs build their defaults in code (W1081 §6, not read)."
+     "src": "DATA: the family's own firmware"
     },
     {
      "class": 256,
      "name": "ONU-G",
      "evidence": "maker",
-     "src": "DATA (TASKS #745, W1164): attribute 4 (Traffic management option) is RW in the ONT-G RegMe attribute array of all 11 Huawei HGU stacks read (W1081 hwme.json, OMCI_ME_OntRegInt: V3R013 libomci_amp.so 0x1c59c / 0x1c4c0 x2, V3R015 0x44ea4, V3R016 0x43628, V3R017 0x43eec, V5R019 0x41c24 / 0x4195c / 0x437e4 / 0x4b374, V5R020 0x5735c: entry 4 access 3), read-only in G.988, stock2 and Huawei's MA5671A firmware; the Huawei HGU of hw_issue119 answers the Huawei OLT's Set of it (1) with 0. What a write DOES is the module's: the value is stored and read back, the module keeps the traffic management it runs (OMCID-FIX(tm mode own)). Its Set refuses (R020 bin/omci OMCI_ME_OntSet @0x56924; V3R017 @0x42c10): attribute 4 above 1 -> 3 (fcn_563e0 @0x56494-0x564bc 'Para error!'), attribute 6 (Battery backup) above 1 -> 3 (fcn_56530 @0x56584-0x565bc), attribute 6 = 1 -> 9 (@0x56648-0x5667c 'Para error!') unless the OLT is a third party's (OMCI_PRO_IsThirdPartyOlt @0x27fb0: OLT types 2, 4-6; a fresh start is type 0, Huawei, OMCI_PRO_OltIdentifyInit @0x282f8, then the saved one, and OLT-G attribute 1 'HWTC' identifies Huawei, OMCI_PRO_OltIdentifying131 @0x27b60) or the board reports a battery (HW_DM_PDGetAttr 23 and the battery-alarm policy HW_XPON_GetBattAlarm_Policy @0x557cc not both 0) - this module has none. The 9 arm is in every V3R016-V5R020 image (hg8347r 0x42628, hg8346m 0x42f10, eg8145v5 R19-145 0x40894 / C10SPC310 0x40b5c / R020 0x56674, hg8546m 0x42864, hg8245a-c-h 0x4a398); V3R015 tests the OLT type itself (OMCI_PRO_GetOltType, 0x45f9c); V3R013 (libomci_amp.so) not read. hw_issue119: the Huawei OLT's Set of attribute 6 = 1, before its OLT-G Set, answered 9",
+     "src": "DATA: the family's own firmware",
      "access": [
       {
        "n": 4,
@@ -777,7 +777,7 @@
      "class": 278,
      "name": "Traffic scheduler",
      "evidence": "maker",
-     "src": "DATA: W1081 §3 - attribute 3 (Policy) is RW in all 11 Huawei HGU stacks read (RegMe attribute arrays); read-only in Huawei's MA5671A firmware and stock2 (their Set answers 9). A Huawei OLT sets it (Laz r677 #1764 0xff00 mask 0x2000; Micallan r660 0xff00-0xff07). TASKS #735",
+     "src": "DATA: a recording of a line",
      "access": [
       {
        "n": 3,
@@ -789,7 +789,7 @@
      "class": 347,
      "name": "IPv6 host config data",
      "evidence": "maker",
-     "src": "DATA (TASKS #736, W1163): of the 30 Huawei images whose registered classes were read (FWA_2026-11-03 me_classes) only Huawei's MA5671A firmware registers ME 347, and its class ends at attribute 14 (W1081 medesc.json); no Huawei HGU registers the class. G.988's attribute 15 (Relay agent options) is not uploaded",
+     "src": "DATA: the family's own firmware",
      "absent": [
       15
      ]
@@ -800,7 +800,7 @@
      "mode": "third_party",
      "known": false,
      "evidence": "maker",
-     "src": "DATA (W1362 §3, §4.3; both decoded images): ME 65422 is registered at start only when the kept OLT type is not third-party — HG8240H libvoice_omci.so @0x153f4 (cmp r0, #2), EG8145V5 R020 @0x261d0; on a third party's OLT the stock ONT has no such class"
+     "src": "DATA: the family's own firmware"
     }
    ],
    "policy": {
@@ -811,7 +811,7 @@
      ]
     },
     "evidence": "maker",
-    "src": "get_undefined_attr_9_bare — DATA (TASKS #686, W1289 §1): a Huawei HG8244H (OMCC 0xB0) on a Nokia ISAM, recorded (sayakawaii/omcianalyzer isam_omciIsam2, public), answers the OLT's Get of ME 310 attribute 6 (which its ME 310 lacks) with result 9 and the attribute, optional-attribute and execution masks all 0; Huawei's dispatcher (OMCI_PRO_CheckValidity -> OMCI_MIB_GetSupportMask, V3R013 bin/omci 0x282f0 / 0x2b3f0, R020 0x21da0 / 0x2fd48) examines only the attributes inside the class's own count, so an attribute the class does not define reaches the handler (INFERENCE: the recorded 9 is the handler's). ani_g_test_any_select — DATA (TASKS #735): OMCI_ME_AniGTest reads no content byte of the request in the oldest, a middle and the newest Huawei stack read (V1R006 0x45dd0, V3R017 bin/omci 0x37cec, V5R020 0x69718: loads of request bytes 0-3 / 6 / 7 only), answers 0 and sends the self test's result; IsMsgSupport checks only the device id, the length and the message type (R020 0x22df8). A Huawei OLT sends select 0x00 (odi-oss live-bundle 231's omcid.log, OLT-G HWTC 10) as well as 0x07. Huawei's MA5671A firmware (the Lantiq omcid, device ma5671a_own) keeps stock2's select-7 test"
+    "src": "the family's own firmware"
    },
    "ext_lengths": {
     "v": [
@@ -872,7 +872,7 @@
      }
     ],
     "evidence": "maker",
-    "src": "DATA (TASKS #745, W1163): every Huawei HGU stack with an OMCI core whose bin/omci exports it (11 images, V300R013 to V500R020: hg8245h V3R013 0x232fc, hg8245a V3R013 / hg8240h 0x232b0, hg8xxx V3R015 0x2b2bc, hg8347r V3R016 0x262f8, hg8346m V3R017 0x2619c, eg8145v5 R019 0x27684 / R19-145 0x275a0, hg8546m V5R019 0x28660, hg8245a-c-h V5R019 0x2d560, eg8145v5 V5R020 0x21f70) sets an extended answer's content length in OMCI_PRO_SetOutMsgLength from one table per message type, before the request is checked (OMCI_PRO_ProcMsg @0x2444c in V5R020): Create 3, Delete 1, Set 1, Get 7, Get all alarms 2, MIB upload 2, MIB reset 1, Test 1, Download section 2, Activate / Commit 1, Synchronize time 1, Reboot 1, Get next 3, Get current data 7, Set table 1 (V5R020 table @0x7f904, the same 30 entries in all 11); OMCI_PRO_SetFailOutMsgLength (V5R020 0x21fa8, called @0x24770 when the handler returns 9) makes a Set's 5; OMCI_MIB_MsgGet adds each attribute's size to the Get's 7 (V5R020 @0x30504 / @0x30740). The recording of a Huawei HGU on a Huawei OLT over extended OMCI (firmware_stash/omci_public/huawei_ont_dumps/hw_issue119.rec) answers so: 92 Sets 1, one Set refused 9 with 5, 146 Creates 3 (4 of them refused 4), 12 Set tables 1, MIB upload 2, Synchronize time 1. Only the Set differs from G.988's lengths. Huawei's MA5671A firmware (the Lantiq omcid, device ma5671a_own) keeps omcid's own (stock2's) lengths. Start / End software download 6 / 5 (the table's; W1164 traced the handlers, R020 lib/omci_module/libomci_smp.so: OMCI_UPD_StartDownloadProc @0xf73c writes the result (OMCI_PRO_SET_MSG_RESULT) and the window size - 1 (@0xfb00) alone, OMCI_UPD_EndDownloadProc @0xfecc the result alone, into the answer OMCI_PRO_ProcMsg zeroed (HW_OS_MemMallocD 0x7b8 + memset_s @0x24398) and sized from the table before the handler: on the wire result, window, then zeros - G.988's number of instances responding 0 and three zero bytes; End: result and four zero bytes)"
+    "src": "DATA: the family's own firmware, and a recording of a line"
    }
   },
   {
@@ -883,18 +883,18 @@
    "maker_codes": [
     "ZTEG"
    ],
-   "src": "DATA: W1082 (F680 V4.0.10P1T13, F6107A / F6600P V9.0.10P2N14D), W1088 (ZXIC GPE550 / GPE550A)",
+   "src": "DATA: the family's own firmware",
    "answers": {
     "v": "promiscuous",
     "evidence": "maker",
-    "src": "DATA: all four ZTE-lineage stacks answer a request they cannot carry out with result 0 and bump the data sync by default (W1082, W1088); INFERENCE (W1082): five Orange-family profiles of V9 flip it to strict — the default policy already fakes, so nothing here changes an answer"
+    "src": "DATA: the family's own firmware"
    },
    "classes": [
     {
      "class": 347,
      "name": "IPv6 host config data",
      "evidence": "provisional",
-     "src": "DATA (TASKS #736, W1163): the ZTE F680 V4.0.10P1T13's ME 347 table ends at attribute 14 (CurOnLinkPrefixTbl; FWA_2026-11-03/zte_f680_V4.0.10P1T13_yoigo.mib.json); the other ZTE images register the class but their attribute tables were not read - one image: provisional",
+     "src": "DATA: the family's own firmware",
      "absent": [
       15
      ]
@@ -906,18 +906,18 @@
    "label": "CIG MecMgr",
    "maker": "CIG",
    "software": "CIG MecMgr (the Nokia / Alcatel-Lucent SFUs CIG makes)",
-   "src": "DATA: W1083 — CIG MecMgr builds disagree (G-25E slot A strict / slot B promiscuous, FOG421 promiscuous by sys.cfg, XS-010X-Q strict but promiscuous on a Huawei OLT). No serial maker code chooses it (W1303, W1306 §7.3): ALCL names two OMCI software families — CIG's MecMgr and Nokia's own omciMgr (the nokia stack) — so a device names its stack (g010g_r: cig, g010g_d: nokia) and an ALCL serial alone names none",
+   "src": "DATA: the family's own firmware",
    "answers": {
     "v": "strict",
     "evidence": "provisional",
-    "src": "DATA: W1083 — OmciOmitErr defaults off (strict) in CIG MecMgr; the builds disagree (above): no maker consensus, the default policy stays (a model persona, e.g. g010g_r, carries its own facts)"
+    "src": "DATA: the family's own firmware"
    },
    "policy": {
     "v": {
      "get_undefined": "9_masks"
     },
     "evidence": "provisional",
-    "src": "get_undefined_attr_9_masks - DATA (W1293 harness, W1296 §1 static): CIG's MecMgr answers a Get naming an attribute its class lacks beside defined ones with result 9, the attribute mask = the attributes it returned (their values beside it), the optional-attribute mask = the undefined ones and the execution mask = the defined ones not returned (SingleGet @0x4ce6f8: mask `succ` @0x4ce9e8-0x4cea0c, optional @content+28, execution validSet & ~succ @content+30, @0x4cea1c-0x4cea78); executed: Get 65528 attributes 1-6 -> 9, mask 0xe000 with CTC / 1 / 1, optional 0x1c00; Get 65281 1, 3-6 + 11-12 -> 9, mask 0xbc00, optional 0x0030. One build of the maker (3FE49717AOCK38): provisional, as the stack's other facts; the G-010G-R device states it"
+    "src": "the family's own firmware"
    },
    "ext_lengths": {
     "v": [
@@ -954,16 +954,16 @@
      }
     ],
     "evidence": "provisional",
-    "src": "DATA (W1164): ONE ALCL ONT (ONU-G version 3FE49706ADAA01, ONU2-G equipment id BVMKD00ARATW210XA) on a Calix AXOS OLT over extended OMCI (firmware_stash/omci_public/sayakawaii_omcianalyzer/nokiaOnu_extended.rec, from sayakawaii/omcianalyzer's test data): 101 Creates answered 1 (G.988 3), 216 Sets 1 (G.988 5), a Get refused 5 with 1 (G.988 7), Gets 7 + values, Get all alarms / MIB upload 2, Set table / Synchronize time 1. One model of a maker whose stacks disagree (CIG MecMgr, Nokia's own): provisional - G.988's lengths stay in force for the ALCL stack"
+    "src": "DATA: the family's own firmware"
    },
-   "name_src": "W1189 §1.2: stacks are named by OMCI software family (was `alcl`, chosen by the serial code ALCL: every fact of it is from CIG MecMgr builds, W1083)"
+   "name_src": "the family's own firmware"
   },
   {
    "name": "nokia",
    "label": "Nokia omciMgr",
    "maker": "Nokia",
    "software": "Nokia's own omciMgr + parser (the G-010S-A code line; the G-010G-D 2024 build)",
-   "src": "DATA: W1300 §2.4, W1303 §4 — one decoded build (3TN00816JJLJ25, Realtek RTL9607F). No serial maker code chooses it: ALCL is the cig stack's (the G-010G-R line); a device names it (g010g_d)",
+   "src": "DATA: the family's own firmware",
    "policy": {
     "v": {
      "unknown_class": "4",
@@ -971,7 +971,7 @@
      "get_undefined": "3"
     },
     "evidence": "provisional",
-    "src": "DATA (W1303 §4): the parser's class gate / descriptor lookup -> 4; omciMgr's ME code -> 5 for an instance it does not hold; a Get mask bit past the class's attribute count -> 3. One build of the maker: provisional (the G-010G-D device states them with its own evidence)"
+    "src": "DATA: the family's own firmware"
    }
   },
   {
@@ -982,11 +982,11 @@
    "maker_codes": [
     "FHTT"
    ],
-   "src": "DATA: W1082 — ONE image (AN5506-04F 4164patch2, Telkom Indonesia): not a maker consensus, so every fact is provisional (shown, not applied; an overlay's apply turns it on)",
+   "src": "DATA: the family's own firmware",
    "answers": {
     "v": "strict",
     "evidence": "provisional",
-    "src": "DATA: W1082 — libnomci std_fh_onu_omci_me_handle: an unknown class -> result 4, except is_me_ignored {72, 73, 135, 140, 276} -> 0"
+    "src": "DATA: the family's own firmware"
    },
    "start_offset": {
     "v": [
@@ -996,7 +996,7 @@
      }
     ],
     "evidence": "provisional",
-    "src": "DATA, one line (W1447 FH: tester_logs/*daniil_fh*): behind a FiberHome OLT the module refused upstream grants while the flag was 0 (unpatched r684: allocations_lost climbing about 1.3 a second idle, +19,087 in 324 s under upload) and none once it was 1 (24 -> 24 over 180 s): that OLT places its grants at SStart 0, the header offset. A starting hint only (common/omng_soe.h): the driver's own detection and the keeper correct it; no other maker until a line shows it"
+    "src": "DATA: a recording of a line"
    },
    "known_classes": {
     "v": [
@@ -1175,7 +1175,7 @@
      65531
     ],
     "evidence": "provisional",
-    "src": "DATA: the AN5506-04F's registered classes (FWA fiberhome_an5506-04f_telkom-id_4164patch2.json me_classes, 173)"
+    "src": "DATA: the AN5506-04F's registered classes (173, its own firmware's)"
    },
    "success_classes": {
     "v": [
@@ -1186,7 +1186,7 @@
      276
     ],
     "evidence": "provisional",
-    "src": "DATA: W1082 — is_me_ignored 0x37cd0: answered 0 though not implemented"
+    "src": "DATA: the family's own firmware"
    }
   },
   {
@@ -1195,20 +1195,20 @@
    "maker": "Broadcom",
    "software": "Broadcom BCA omcid (promiscuous)",
    "maker_codes": [],
-   "maker_codes_src": "none: the serial maker code PTIN names at least THREE OMCI software stacks — this Broadcom one (the gateways FGW6, GR141DG and GR241: W1061, W1235, W1201), Lantiq's (the ONT7-SFU build 3FE7SWS4040018: W1411 §1) and PT Inovacao's own module on BroadLight (the earlier ONT7-SFU: W1417) — so, as ALCL and MSTC, the code chooses no family: a model names it (W1414; W1334 §5.5 THE LAYERS). Until W1414 this family listed PTIN on its one image",
-   "src": "DATA: W1061 / W1065 — ONE image (the FGW6 3GN9030300r32): its model persona fgw6 carries the facts",
+   "maker_codes_src": "none: the family's own firmware",
+   "src": "DATA: the family's own firmware",
    "answers": {
     "v": "promiscuous",
     "evidence": "provisional",
-    "src": "DATA: W1061 §6.1 — the FGW6's bin/omcid forces 0 on every failing Create / Delete / Set / Get / Set table (PromiscMode default 1); one image, so provisional for the maker"
+    "src": "DATA: the family's own firmware"
    },
-   "name_src": "W1189 §1.2: stacks are named by OMCI software family (was `ptin`, chosen by the Altice Labs serial code PTIN: the FGW6's Broadcom BCA omcid, W1061)",
+   "name_src": "the family's own firmware",
    "classes": [
     {
      "class": 278,
      "name": "Traffic scheduler",
      "evidence": "provisional",
-     "src": "DATA: the FGW6's class table (W1065 fgw6_mib.json, TrafficSchedulerG: read-only only attribute 2) - attribute 3 (Policy) is writable, where stock2's record has it read-only (answer 9). ONE image of the family decoded for access (the Vivo Broadcom BCA images of W1082 carry the class, their access words are not decoded), so provisional: held under a model of this family that does not state the class itself (gr141dg, gr241 — no serial maker code names the family since W1414), applied on the owner's +family.classes row; the fgw6 device states it as its own (model). No OLT recording of a unit on this stack Sets ME 278 (W1284 §3: the household sessions 0, the PTIN captures 0; the 16 Sets of W1066 are Micallan's, an HWTC serial on the huawei stack). TASKS #691",
+     "src": "DATA: the family's own firmware, and a recording of a line",
      "access": [
       {
        "n": 3,
@@ -1224,18 +1224,18 @@
    "maker": "Realtek",
    "software": "Realtek omci_app (RTL960x / RTL8277C SDK: libomci_* and the mib_*.so plugins)",
    "maker_codes": [],
-   "src": "DATA: W1221 (the second pass of W944) — ONE product's firmware read statically, nothing executed: the D-Link DPN-FX3060V V1.1.2 and V2.0.6 (Realtek RTL9607DQ), whose class set, attribute tables and default rows are identical in both versions (W1221 §6). Not Lantiq's omcid line. One product, so every fact is provisional for the family, as broadcom's one image; its device dlink_dpn_fx3060v carries the facts",
-   "maker_codes_src": "none: no serial maker code names this software. The ONT's vendor id is a per-unit setting (PON_VENDOR_ID) the image does not hold, and the SDK's compiled-in RTKG is a placeholder (W1221 §2.2); Realtek's SDK serves many ONT makers",
+   "src": "DATA: the family's own firmware",
+   "maker_codes_src": "none: the family's own firmware",
    "answers": {
     "v": "strict",
     "evidence": "provisional",
-    "src": "DATA: W1221 §5 — omci_app's receive path (@0x412438-0x4124fc): a class with no registered table -> result 4, an instance that does not exist (any message type but Create) -> 5; the 'fake OK' switch (OMCI_FAKE_OK, Q11) is compiled-in 0 and set by no shipped file. ONE EXCEPTION the library has no word for: a message type the class's action word does not allow is answered 0 with every content byte 0 (Q2, @0x412500-0x412554, log 'Receive unsupported cmd') — not stated, so omcid answers such a request by its own rule"
+    "src": "DATA: the family's own firmware"
    },
    "identity": {
     "257.2": {
      "v": 128,
      "evidence": "provisional",
-     "src": "DATA: W1221 §2.2 — ONU2-G attribute 2 from the setting OMCC_VER (omci_app @0x4139e0 / @0x413cdc): compiled-in default 128, set by no shipped XML (config_default.xml, the province files)"
+     "src": "DATA: the family's own firmware"
     }
    },
    "known_classes": {
@@ -1348,7 +1348,7 @@
      65535
     ],
     "evidence": "provisional",
-    "src": "DATA: the classes registered on GPON by default — the 115 classes of the 116 lib/omci/mib_*.so plugins (W944 §2, identical in both versions; re-derived from W1221's per-plugin table out/me_v206.json) less the nine W1221 §4.1 finds not registered by default: 242, 243, 350, 370, 373 (feature 0x14 has no registrant unless OMCI_CUSTOM_BDP bit 0x200) and 247, 65305, 65417, 65427 (/etc/omci_ignore_mib_tbl.conf, its gpon variant). Class 255 stays: the ignore table removes its Tellion plugin, the Genexis PM plugin registers it. No 46, 48 or 51 plugin exists. A class outside is answered 4 (answers)"
+    "src": "DATA: the family's own firmware"
    },
    "policy": {
     "v": {
@@ -1356,7 +1356,7 @@
      "absent_instance": "5"
     },
     "evidence": "provisional",
-    "src": "DATA: W1221 §5 Q1 — unknown_class_4: a class with no registered table is answered 4 before any handler (omci_app @0x412438-0x4124fc, OMCI_ResponseMsg(msg, 4)); absent_instance_5: an instance that does not exist is answered 5 for any message type but Create (the same span; that arm is skipped only when feature 0x2b answers OK, and its plugin me_00000800.so is not selected)"
+    "src": "DATA: the family's own firmware"
    }
   },
   {
@@ -1365,18 +1365,18 @@
    "maker": "EcoNet (Airoha)",
    "software": "EcoNet omci (\"OMCI Frame\" V2.2.4, config tag MTK1.0) + libapi_omci_adpt",
    "maker_codes": [],
-   "src": "DATA: W1222 — two Skyworth images for one operator read statically, nothing executed: GN630V V1.1.0.7 (EcoNet EN7523, tclinux SDK 7.3.267.700) and SK-G7220 V1.0.0.7 (Airoha AN7581, OpenWrt 21.02 with Airoha's BSP), the same daemon ('OMCI Frame version' V2.2.4), 111 classes in identical attribute tables (W1222's out/{gn,sk}/mib.json differ only in ME 65529's upload flag). W1082 / W1084 met the family in four other makers' images without reading these facts. Two builds of ONE ONT maker on an SDK many ONT makers use: every fact is provisional for the family; its devices cwtc_gn630v and cwtc_sk_g7220 carry them",
-   "maker_codes_src": "none: the ONU-G vendor id is the first four characters of the unit's serial (initOnuGStruct: gn @0x17128, sk @0x412000), which neither image holds; the SDK serves many ONT makers, so no serial maker code names this software",
+   "src": "DATA: the family's own firmware",
+   "maker_codes_src": "none: the family's own firmware",
    "answers": {
     "v": "strict",
     "evidence": "provisional",
-    "src": "DATA: W1222 §2 — omciRxHandle (sk omci @0x40e7f0, gn @0x14078): a class not in the table -> result 4 (privateMEAction: neither image ships the 'golden' file that would add private classes), a message type the class has no handler for -> 2, a missing instance (any message type but Create) -> 5, a repeated transaction id -> the cached answer. The switch that forces 0 (omciDebugOkFlag) is stored only by the debug command thread (INFERENCE: off in the field)"
+    "src": "DATA: the family's own firmware"
    },
    "identity": {
     "257.2": {
      "v": 160,
      "evidence": "provisional",
-     "src": "DATA: W1222 §3 — OMCC version 0xA0 in both default configurations (GN630V GPON_ONU OMCCVersion, SK-G7220 gpon.ONU.OMCCVersion) and as the client library's default (sk libapi_omci_lib @0x49d8)"
+     "src": "DATA: the family's own firmware"
     }
    },
    "known_classes": {
@@ -1494,7 +1494,7 @@
      65531
     ],
     "evidence": "provisional",
-    "src": "DATA: W1222 §5.1 — omciStdMeTable (103 classes) + omciVendorMeTbl (8 rows), the same 111 classes in both images (out/{gn,sk}/mib.json). A class outside is answered 4 (answers)"
+    "src": "DATA: the family's own firmware"
    },
    "policy": {
     "v": {
@@ -1502,7 +1502,7 @@
      "absent_instance": "5"
     },
     "evidence": "provisional",
-    "src": "DATA: W1222 §2 — omciRxHandle: unknown_class_4, a class not in the table is answered 4 before any handler; absent_instance_5, a missing instance is answered 5 for any message type but Create. Its 'no handler -> 2' is no word of the library: omcid answers such a request by its own rule"
+    "src": "DATA: the family's own firmware"
    }
   },
   {
@@ -1511,18 +1511,18 @@
    "maker": "MitraStar",
    "software": "MitraStar's own MOS (userfs/bin/mosapp + lib/libmos.so) on the EcoNet / Airoha SDK",
    "maker_codes": [],
-   "src": "DATA: W1324 — ONE build read statically, nothing executed: the Vivo GPT-2742GX4X5v6 firmware GL_g2.5_100XNT0b23_4 (EcoNet EN7523 family, tclinux 7.3.267.800, 32-bit ARM). Not EcoNet's own omci (the econet stack, W1222) and not the TrendChip omci of MitraStar's older EN7521 GPT-2741GNAC (FWA_2026-11-03): mosapp's class tables, handlers and configuration are MitraStar's. One build: every fact is provisional for the family; its device mstc_gpt2742gx4x5v6 states them with model evidence",
-   "maker_codes_src": "none: the serial maker code MSTC names at least three OMCI software families — Broadcom BCA (the GPT-2541GNAC, FWA_2026-11-03), EcoNet's TrendChip omci (the GPT-2741GNAC) and this MOS (the GPT-2742GX4X5v6) — so, as ALCL (W1306 §7.3), the code chooses no stack; a device names it",
+   "src": "DATA: the family's own firmware",
+   "maker_codes_src": "none: the family's own firmware",
    "answers": {
     "v": "strict",
     "evidence": "provisional",
-    "src": "DATA: W1324 §3.2 — frontendHandler (mosapp 0x5dfa4-0x5e2b8): a class with no descriptor -> \"Unknown me!\" -> 4, a message type its handler table leaves empty -> 2, then every answer but 0 is forced to 0 only while the configuration's FakeOk is set; FakeOk = 0 in all three shipped user configurations (mosuserconfig, _BR, _SME). Every Get / Set handler answers a missing instance 5, every Delete 5, a Create of an existing one 7 (the handlers' result constants, 132 / 118 / 57 / 30 of them)"
+    "src": "DATA: the family's own firmware"
    },
    "identity": {
     "257.2": {
      "v": 161,
      "evidence": "provisional",
-     "src": "DATA: W1324 §3.3 — meDefaultOnu2GCreate (mosapp 0xa3dd8-0xa3e04): ONU2-G attribute 2 = the configuration's OMCCversion, else 0xA1; no shipped configuration sets OMCCversion"
+     "src": "DATA: the family's own firmware"
     }
    },
    "policy": {
@@ -1531,7 +1531,7 @@
      "absent_instance": "5"
     },
     "evidence": "provisional",
-    "src": "DATA: W1324 §3.2 — unknown_class_4: frontendHandler answers a class mibMeDefGet (0x12b180) finds no descriptor for with 4 before any handler (0x5e0fc-0x5e160); absent_instance_5: the handlers' mibObjectGet miss (4) is answered 5 (meOnuGGet 0xa27dc-0xa27e8, the same arm in 132 Get and 118 Set handlers; every Delete 5). Its 'no handler -> 2', its undefined-attribute answer (3, or 9 for an attribute of the class's G.988-optional mask, the request's attribute mask echoed — meOnuGGet 0xa2cb4-0xa2d4c) and ME 332's 2 to every message (0x5e164) are no word of the library: omcid answers by its own rule, the device states 332 as a refusal"
+    "src": "DATA: the family's own firmware"
    }
   },
   {
@@ -1540,7 +1540,7 @@
    "maker": "Lantiq",
    "software": "Lantiq OMCI daemon v7.5.1 / v7.4.2",
    "maker_codes": [],
-   "src": "W1189 §1.2: the MA5671A's own OMCI software (Huawei's official MA5671A firmware: W1081 §2, 'OMCI daemon v7.5.1 (compiled on Oct 25 2016)'; the Nokia G-010S-P image carries a byte-identical copy of the live unit's original omcid, another 7.5.1 build: CLAUDE.md FACTS, port_scoping/EXTERNAL_REPOS.md). No serial maker code guesses it (prefixes empty: an HWTC serial is a Huawei ONT, TASKS #707); device ma5671a_own names it; Altice Labs' ONT7-SFU build 3FE7SWS4040018 runs its 7.4.2 (W1411 §2.4: omcid sha256 ebe088be…), named by devices ptin_gs0100gh and ptin_gs0110gh. It states no fact: each device's own policy and the default policy answer"
+   "src": "the family's own firmware"
   }
  ]
 }

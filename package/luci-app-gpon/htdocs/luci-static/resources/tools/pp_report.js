@@ -88,7 +88,7 @@ function worksSentence(doc, label, ans) {
 	const h = (doc.line && typeof doc.line.hours_o5 === 'number') ? doc.line.hours_o5 : 0;
 	return _('%s works on this line: %s, %s.').format(label, N_(n, '%d service delivered', '%d services delivered').format(n),
 		N_(h, '%d hour in service', '%d hours in service').format(h)) + ' ' +
-		_('The operator\'s own ONT is this model: %s.').format({ yes: _('yes'), no: _('no') }[ans] || _('I don\'t know'));
+		_('Matches ISP ONT model: %s.').format({ yes: _('yes'), no: _('no') }[ans] || _('Unknown'));
 }
 
 /* the form's lead, per kind */
@@ -119,7 +119,7 @@ function form(o) {
 			E('option', { 'value': 'model_data', 'disabled': true }, [ _('Data from my original ONT') ]) ]),
 		comment: E('textarea', { 'class': 'cbi-input-textarea', 'rows': 5, 'maxlength': 4000, 'style': 'width:100%',
 			'placeholder': _('What happens, and what you expected instead.') }),
-		country: inp(_('Country')), isp: inp(_('Operator')), ont: inp(_('The operator\'s ONT')), olt: inp(_('OLT maker')),
+		country: inp(_('Country')), isp: inp(_('ISP / Operator')), ont: inp(_('ISP ONT model')), olt: inp(_('OLT vendor')),
 		report: E('input', { 'type': 'checkbox', 'checked': true }),
 		original: E('select', { 'class': 'cbi-input-select' }, [ E('option', { 'value': 'unknown' }, [ _('I don\'t know') ]),
 			E('option', { 'value': 'yes' }, [ _('Yes') ]), E('option', { 'value': 'no' }, [ _('No') ]) ]),
@@ -135,7 +135,7 @@ function form(o) {
 	/* the form's own validation messages, each under its control */
 	const err = { comment: null, file: null, seal: null, consent: null, works: null };
 	Object.keys(err).forEach(function(k) { err[k] = E('div', { 'class': 'ppr-err', 'data-err': k, 'aria-live': 'assertive' }); });
-	const say = function(k, text) { ppt.content(err[k], text || ''); return false; };
+	const say = function(k, text) { ppt.content(err[k], text ? [ text ] : []); return false; };
 	const quiet = function() { Object.keys(err).forEach(function(k) { say(k, ''); }); };
 	const st = { device: o.device || null, label: o.label || null, doc: null, x: null, bytes: null, name: null };
 	const row = function(box, text) { return E('label', { 'class': 'ppr-row' }, [ box, ' ', text ]); };
@@ -144,7 +144,7 @@ function form(o) {
 			E('p', { 'class': 'gpa-small gpa-muted' }, [ _('They help find similar lines; leave a field empty if unsure. They are never written in the public issue text.') ]),
 			g.country, ' ', g.isp, ' ', g.ont, ' ', g.olt ]),
 		row(g.report, _('Attach the logger report (personal data removed)')) ]);
-	ppt.content(g.works, [ E('label', { 'class': 'ppr-row' }, [ _('Is the operator\'s own ONT this model?'), ' ', g.original ]), g.worksOut, err.works ]);
+	ppt.content(g.works, [ E('label', { 'class': 'ppr-row' }, [ _('Does this match your ISP ONT model?'), ' ', g.original ]), g.worksOut, err.works ]);
 	ppt.content(g.data, [ E('div', { 'class': 'ppr-field' }, [ g.file, err.file ]), g.fileOut ]);
 	const sealRow = row(g.sealed, _('Send it sealed'));
 

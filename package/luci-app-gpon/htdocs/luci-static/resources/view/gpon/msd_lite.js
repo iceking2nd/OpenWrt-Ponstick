@@ -20,7 +20,7 @@ return view.extend({
 		var devs = data[1] || [];
 		var pid = data[2] || '';
 
-		var m = new form.Map('msd_lite', _('IPTV Multicast Proxy (msd_lite)'),
+		var m = new form.Map('msd_lite', _('IPTV Multicast Proxy'),
 			_('High-performance zero-copy UDP/RTP multicast to HTTP unicast proxy for IPTV playback (replaces udpxy). Example playback URL: http://<stick-ip>:7088/rtp/239.x.x.x:5140 or /udp/239.x.x.x:5140'));
 
 		var s = m.section(form.NamedSection, 'config', 'msd_lite', _('Service Settings'));

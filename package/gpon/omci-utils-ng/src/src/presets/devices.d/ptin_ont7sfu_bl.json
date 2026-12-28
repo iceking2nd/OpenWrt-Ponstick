@@ -2,9 +2,9 @@
  "name": "ptin_ont7sfu_bl",
  "label": "PT Inovação ONT7-SFU (BroadLight)",
  "oem": "PT Inovação ONT7-SFU (2011): BroadLight BL234x, PTIN's own OMCI module, build 3FE7SW00000089; one Gigabit Ethernet port and an RF video output — the module carries no RF signal",
- "src": "DATA: the unit's own flash read statically by port_scoping/scripts/ptin_ont7_bl.py (W1417; its dispatcher, handlers and upload walked, nothing executed) and its own OMCI exchange on the household line, captured from its log table (omci-utils-ng/tools/corpus/ptinlog2rec.py: 617 of 617 frames, two provisioning rounds). No serial, password, MAC or key value is copied",
+ "src": "DATA: the model's own firmware, and a recording of a line",
  "evidence": "provisional",
- "evidence_src": "W1189 §6 Q1 (decided): automatic only once the entry reproduces the OEM's own session with nothing open, and a line runs on it; W1439 part RG (the owner, 2026-12-01: what failed on this model's line may happen to every other) holds every model to it. Neither half holds here. What stands behind the entry: the unit's own flash walked statically (W1417: its dispatcher, handlers and upload; the rows' count and addressed instances corroborated by the capture, the rows themselves provisional) and the unit's own OMCI exchange on its line (617 of 617 frames, two provisioning rounds; the capture holds no upload record). What is missing: ran on one line 2026-12-01 by name: registered, no internet (an unset VLAN tag type reached the wire as 0; and the OLT sent another set-up than it sends the real ONT, whose upload ours does not equal). Offered by name only (provisional) until a line runs on it",
+ "evidence_src": "a recording of a line",
  "evidence_from": [
   "firmware",
   "recording"
@@ -14,10 +14,10 @@
   {
    "vendor_id": "PTIN",
    "equipment_id_prefix": "PTINONT7RF1GE",
-   "src": "DATA: the household OLT's captured Gets of ONT-G attribute 1 and ONT2-G attribute 1 (W1417 §2.0 rows 4 and 7): what this ONT sends (the evidence's cells 256.1 and 257.1)"
+   "src": "DATA: the model's own firmware, and a recording of a line"
   }
  ],
  "model": "ptin_ont7sfu_bl_3FE7SW00000089",
  "lines": [],
- "lines_src": "no line works on it: the one line that ran it (2026-12-01, chosen by name) registered with no internet (evidence_src), so `lines` stays empty. Before that run no household session, tester report or corpus file types this ONT's equipment id (L9 step 1, 2026-11-21: 0 of the 5 household sessions' 8 BUILD files, 0 of 83 reports' BUILD files, 0 of 164 corpus files; 4 reports type the vendor id PTIN with other equipment ids); the household's sessions type another identity and name no model"
+ "lines_src": "no recording of a line"
 }

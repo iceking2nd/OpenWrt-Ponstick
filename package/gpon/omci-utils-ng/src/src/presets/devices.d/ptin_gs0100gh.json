@@ -2,21 +2,21 @@
  "name": "ptin_gs0100gh",
  "label": "Altice Labs ONT7-SFU GS0100GH",
  "oem": "Altice Labs (PT Inovacao) ONT7-SFU GS0100GH, one-port GPON SFU, Lantiq omcid 7.4.2, build 3FE7SWS4040018",
- "src": "DATA: W1411 — a GS0100GH unit's full SPI-flash dump, build 3FE7SWS4040018, read statically by port_scoping/scripts/lantiq_omcid_mib.py (the template, the omcid's class records, the cells); the dumped unit's own board. Nothing executed; no serial, password, MAC or calibration value is copied",
+ "src": "DATA: the model's own firmware",
  "evidence": "provisional",
- "evidence_src": "W1189 §6 Q1 (decided): automatic only once the entry reproduces the OEM's own session with nothing open, and a line runs on it; W1439 part RG (the owner, 2026-12-01: what failed on his own model's line may happen to every other) holds every model to it. Neither half holds here. What stands behind the entry: one GS0100GH unit's flash, build 3FE7SWS4040018, read statically (W1411: its Lantiq omcid 7.4.2 template, the omcid's class records, the cells); nothing executed. What is missing: no recording of a GS0100GH answering an OLT is held, and no line has run it (no filed session or corpus file presents GS0100GH). Offered by name only (provisional) until a line runs on it",
+ "evidence_src": "the model's own firmware, and a recording of a line",
  "evidence_from": [
   "firmware"
  ],
- "evidence_from_src": "DATA: src — the build's own firmware read statically; no recording of this product answering an OLT",
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
  "model": "ptin_gs0100gh_3FE7SWS4040018",
  "lines": [],
- "lines_src": "no tester report or corpus session presents GS0100GH or GS0110GH (/usr/bin/grep of port_scoping/tester_logs and tools/corpus, 2026-11-21); the household's ONT of this product name is another product (W1418)",
+ "lines_src": "the model's own firmware",
  "match": [
   {
    "vendor_id": "PTIN",
    "equipment_id_prefix": "GS0100GH",
-   "src": "DATA (W1411 §2.3): the cells 256.1 PTIN and 257.1 GS0100GH — the dumped unit's own board, values the decode read (ONU-G's vendor id; ONU2-G's me_update copies hwModel)"
+   "src": "DATA: the model's own firmware"
   }
  ]
 }

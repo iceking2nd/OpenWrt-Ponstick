@@ -62,7 +62,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=omci-utils-ng
 PKG_VERSION:=1.0
-PKG_RELEASE:=35
+PKG_RELEASE:=36
 PKG_MAINTAINER:=Peter Pon <336728588+metal-stress@users.noreply.github.com>
 PKG_LICENSE:=GPL-2.0-only
 PKG_LICENSE_FILES:=LICENSE
@@ -109,9 +109,9 @@ define Package/omci-utils-ng-assist
 endef
 
 define Package/omci-utils-ng/description
-  One static musl program, /usr/sbin/omng, whose applets replace the stock2 GPON helpers at their paths: config_onu,
-  monitor, omci_pipe (omcid's command line, through its ubus method cli), ocal_pipe, omci_simulate, sfp_i2c, omci_hook,
-  omci_trace, omci_ngd (libubus / libubox linked in: the driver events and the live sampler, following omcid's ubus
+  One static musl program, /usr/sbin/omng, whose applets replace the original firmware's GPON helpers: config_onu,
+  monitor, omci_pipe (omcid's command line, through its ubus method cli), ocal_pipe, omci_simulate, sfp_i2c, omci_trace,
+  omci_ngd (libubus / libubox linked in: the driver events and the live sampler, following omcid's ubus
   events; it also runs the SFP EEPROM monitor and the optical calibration server); OUR OMCI daemon omcid (musl, linking
   libuci / libubus / libubox; the OMCI trace and stats inside, and the Service Map of the services the OLT set up);
   the procd services for omci_ngd and monitor.
@@ -168,14 +168,14 @@ OMNG_OUT:=$(PKG_BUILD_DIR)/build/mips
 # it was its own dynamic program)
 # vlan_injector and omci_rules left with the recipe executor and the rules engine (TASKS #672 Part 2, W975/W976)
 OMNG_SBIN_APPLETS:=config_onu omci_pipe ocal_pipe sfp_i2c omci_trace onu optic otop gtop omci_simulate gexdump ocal omci_ngd
-OMNG_LIBEXEC_APPLETS:=monitor omci_hook
+OMNG_LIBEXEC_APPLETS:=monitor
 ifdef CONFIG_TARGET_cortina_saturn
 OMNG_MAKE_EXTRA:=ARCHFLAGS="-march=mips1 -mtune=mips1 -mno-mips16 -msoft-float -EL -mabi=32 -D_GNU_SOURCE= -Wno-sign-compare" LDSTATIC="-Wl,--gc-sections -Wl,-z,noexecstack -Wl,--build-id=none" LTO=0
 else
 OMNG_MAKE_EXTRA:=
 endif
-
 define Build/Compile
+	OMNG_VENDOR_MIBS=$(TOPDIR)/package/gpon/gpon-stack-config/files/etc/mibs \
 	$(MAKE) -C $(PKG_BUILD_DIR) release \
 		CROSS=$(TARGET_CROSS) \
 		STAGING_DIR=$(STAGING_DIR) \
@@ -201,7 +201,7 @@ endef
 # TASKS #498 §14.6 / #657 A6 — the image's identity, /etc/peterpon_release: omng, pon_watch and the LuCI pages read it, so the
 # package every reader depends on writes it (luci-app-gpon did until 2026-10-24). bless.sh exports the values and rebuilds this
 # package at every bless (BLESS_PKGS); a build outside a bless says "dev". The repository URL is set below (the public repo, 2026-11-13).
-PETERPON_LABEL ?= dev r704
+PETERPON_LABEL ?= dev r708
 # The vendor userland's version, the "IOP version" the LuCI pages show: stock2's falcon_version_get constant (the donor's
 # /lib/falcon.sh echoed it; rpcd luci.gpon reads it HERE since TASKS #658 D3 / W909, falcon.sh leaving the image).
 PETERPON_IOP_VERSION := Final_v2021_12_28_c2 / $(shell date +%Y.%m.%d)
@@ -267,9 +267,6 @@ define Package/omci-utils-ng/install
 	# writes it always, EMPTY while no model has rows, where an install glob would fail the build. Gate 2kw clause R.
 	$(INSTALL_DIR) $(1)/usr/share/omci-ng/mib_rows
 	$(CP) $(PKG_BUILD_DIR)/build/mib_rows/. $(1)/usr/share/omci-ng/mib_rows/
-	# every template, never one by name: a template the library names but the image lacks fails the WHOLE library (r680's
-	# first image: g010g_r.ini missing -> no persona at all; gate 2kw, port_scoping/scripts/gate_persona_installed.py)
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/presets/persona/*.ini $(1)/usr/share/omci-ng/persona/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/src/omci_ngd/files/omci_ngd.init $(1)/etc/init.d/omci_ngd
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/src/monitor/files/monitor.init $(1)/etc/init.d/monitor
 ifdef CONFIG_TARGET_lantiq_prx300
@@ -335,7 +332,9 @@ ifdef CONFIG_TARGET_lantiq_falcon
 	# loader settings in one transaction, erases rootfs_data and removes the marker; without one it returns at once
 	$(INSTALL_DIR) $(1)/lib/preinit
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/unit_env/files/unit_env-preinit.sh $(1)/lib/preinit/79_unit_env_reset
-	# W950: the image0 / image1 boundary's shrink, second half — `omng flash_map preinit` before 80_mount_root (and before
+	# asked before both: does a job wait at all? Then omng is not started
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/boot_readahead/files/boot_jobs-preinit.sh $(1)/lib/preinit/78_boot_jobs
+	# the image0 / image1 boundary's shrink, second half — `omng flash_map preinit` before 80_mount_root (and before
 	# 79_unit_env_reset: "79_f" sorts first): with a pending pp_layout marker it carries the settings into the new layout's overlay;
 	# without one it returns after one read of the env
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/flash_map/files/flash_map-preinit.sh $(1)/lib/preinit/79_flash_layout

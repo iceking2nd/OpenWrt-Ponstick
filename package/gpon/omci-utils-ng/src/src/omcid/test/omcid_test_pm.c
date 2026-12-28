@@ -12,6 +12,8 @@
 #include "omcid_pm.h"
 #include "omcid_equip.h"
 #include "omcid_alarm.h"
+#include "omcid_persona.h"
+#include "omcid_present.h"
 #include "omcid_qos.h"   /* the CTP map (QOS_MAP_GEMCTP) the GEM port PMHD apis read */
 #include "base/base.h"
 #include <string.h>
@@ -1021,6 +1023,54 @@ static void t_pm_ext_modes(void)
 	       "334 with an unsupported parent class -> processing error (-14)");
 }
 OMCID_UTEST(t_pm_ext_modes);
+
+/*@ HN8145X6N's extended PM (bin/omci OMCI_ME_ExtendEthPMCreate @0x5af10, OMCI_ExtendPM_GetStatFromHardWare @0x5a8b0): the parent
+ * class list includes ANI-G 263, xDSL 98, 162 and private 65297, a shown-only PPTP UNI 0x0102 is a parent the OLT sees (its
+ * counters read 0 with no driver call), an ANI-G parent reads 0 success, and an unsupported parent class answers 3 */
+static void t_pm_ext_huawei(void)
+{
+	struct omci_msg r;
+	struct omcid_present_ent pe;
+	u8 c[16], sc[18];
+	const struct omcid_persona *p = omcid_persona_find("huawei_hn8145x6n");
+	env();
+	omcid_test_persona_set(p);
+	expect(p && omcid_persona_quirk(OMCID_PQ_EXT_PM_ANY_PARENT), "pm huawei: the HN8145X6N model takes ext_pm_any_parent");
+	parent(263, 0x8001);
+	omcid_present_reset();
+	memset(&pe, 0, sizeof pe);
+	pe.kind = OMCID_PRESENT_SHOWN;
+	pe.me.class_id = 11;
+	pe.me.instance = 0x0102;
+	expect(omcid_present_add(&pe) == 0, "pm huawei: shown-only PPTP UNI 0x0102 presented");
+	mk_thr(7, 100, 0x1000);
+	ext_ctrl(c, 7, 11, 0x0102, 0, 0, 0);
+	F.n = 0;
+	expect(req(OMCI_ACT_CREATE, 334, 9, c, 16, &r) == 0 && r.content[0] == OMCI_MR_OK,
+	       "pm huawei: 334 Create on the shown-only PPTP UNI 0x0102 -> 0");
+	expect(F.n == 0, "pm huawei: the shown-only UNI's counters issue no driver call");
+	get(OMCI_ACT_GET_CURRENT, 334, 9, 0x3e00, &r);
+	expect(r.content[0] == OMCI_MR_OK && get_be32(r.content + 3) == 0 && get_be32(r.content + 7) == 0,
+	       "pm huawei: 334 Get on the shown-only UNI reads 0, success");
+	ext_ctrl(c, 7, 263, 0x8001, 0, 0, 0);
+	F.n = 0;
+	expect(req(OMCI_ACT_CREATE, 334, 10, c, 16, &r) == 0 && r.content[0] == OMCI_MR_OK,
+	       "pm huawei: 334 Create on ANI-G 263 #0x8001 -> 0");
+	get(OMCI_ACT_GET_CURRENT, 334, 10, 0x3e00, &r);
+	expect(r.content[0] == OMCI_MR_OK && get_be32(r.content + 3) == 0 && get_be32(r.content + 7) == 0,
+	       "pm huawei: 334 Get on the ANI-G parent reads 0, success");
+	ext_ctrl(c, 7, 400, 1, 0, 0, 0);
+	expect(req(OMCI_ACT_CREATE, 334, 11, c, 16, &r) == 0 && r.content[0] == OMCI_MR_PARAM_ERR,
+	       "pm huawei: 334 Create with an unsupported parent class -> 3");
+	ext_ctrl(c, 7, 46, 1, 0, 0, 0);
+	set_be16(sc, 0x4000);
+	memcpy(sc + 2, c, 16);
+	expect(req(OMCI_ACT_SET, 334, 9, sc, 18, &r) == 0 && r.content[0] == OMCI_MR_ATTR_FAILED &&
+	       get_be16(r.content + 3) == 0x4000, "pm huawei: 334 Set with parent class 46 -> 9, mask attr2");
+	omcid_present_reset();
+	omcid_test_persona_set(NULL);
+}
+OMCID_UTEST(t_pm_ext_huawei);
 
 /* =============================================================================== 135 IP host monitoring data */
 static u32 iph_v[6];

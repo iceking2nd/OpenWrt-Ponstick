@@ -516,11 +516,15 @@ static bool check_uboot2_uimage(const u8 *img, u32 len)
 	    crc32(0, hdr, 64) != get_unaligned_be32(img + 4))
 		return false;
 	ih_size = get_unaligned_be32(img + 12);
-	if (ih_size + 64 != len ||
-	    get_unaligned_be32(img + 16) != 0x84000000U ||
-	    get_unaligned_be32(img + 20) != 0x84000000U ||
-	    get_unaligned_be32(img + 28) != 0x11050100U)
-		return false;
+	{
+		u32 load = get_unaligned_be32(img + 16);
+		u32 ep = get_unaligned_be32(img + 20);
+
+		if (ih_size + 64 != len || load != ep ||
+		    (load != 0xa4800000U && load != 0x84000000U) ||
+		    get_unaligned_be32(img + 28) != 0x11050100U)
+			return false;
+	}
 	return crc32(0, img + 64, ih_size) == get_unaligned_be32(img + 24);
 }
 
@@ -819,7 +823,6 @@ static const char ui_head[] =
 	"<meta name=viewport content='width=device-width,initial-scale=1'>"
 	"<title>Nokia XS-010S-Q &middot; U-Boot Web Failsafe</title><style>"
 	":root{--bg:#f1f5f9;--card:#fff;--bd:#e2e8f0;--tx:#0f172a;--mu:#64748b;--ac:#2563eb;--ac2:#0ea5e9;--ok:#16a34a;--warn:#d97706;--err:#dc2626;--sh:0 4px 20px rgba(15,23,42,.06)}"
-	"@media(prefers-color-scheme:dark){:root{--bg:#0b1120;--card:#111827;--bd:#1f2937;--tx:#f1f5f9;--mu:#94a3b8;--sh:0 4px 24px rgba(0,0,0,.35)}}"
 	"*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}"
 	".top{background:linear-gradient(135deg,#0f172a,#1e3a8a 60%,#0284c7);color:#fff;padding:18px 20px}"
 	".top-in{max-width:740px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}"

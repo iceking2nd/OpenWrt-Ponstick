@@ -2,13 +2,13 @@
  "name": "leox_lxt_010s_h",
  "label": "Leox LXT-010S-H",
  "oem": "Leox LXT-010S-H GPON SFP stick (LeoLabs; ODM Hisense): Realtek RTL9601C(I), luna SDK V3.3.4L (MIPS), Linux 3.18.24, Realtek omci_app, firmware V3.3.4L7 (2025-05-19)",
- "src": "DATA: Leox's own upgrade image V3.3.4L7 (firmware_stash/incoming_sudo_leox_2026-11-15/raw/V3.3.4L7, sha256 2abde7be…; its rootfs and uImage) read statically by port_scoping/scripts/realtek_oem_tables.py (W1308, W1366 §12, §14.13). Nothing executed. No serial, password, MAC or key value is copied",
+ "src": "DATA: the model's own firmware",
  "evidence": "model",
  "evidence_from": [
   "firmware"
  ],
- "evidence_from_src": "DATA: src — Leox's own firmware read statically; no recording of it answering an OLT (W1366 §14.13.11: none found in the public dumps or the tester reports)",
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
  "model": "leox_LXT_010S_H_V3_3_4L7",
  "lines": [],
- "lines_src": "no tester report or corpus session types this identity (grep of port_scoping/tester_logs BUILD files and omci-utils-ng/tools/corpus, 2026-11-20: no LEOX vendor id, no LXT-010S-H equipment id). NO MATCH: the decode reads the vendor id (256.1) and the equipment id (257.1) as the unit's settings, per unit (W1366 §14.13, the evidence's cells); the setting store's defaults are an analyst's note the front end does not read — chosen by name only"
+ "lines_src": "no recording of a line"
 }

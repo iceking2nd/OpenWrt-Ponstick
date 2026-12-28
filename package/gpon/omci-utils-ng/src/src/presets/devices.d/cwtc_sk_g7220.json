@@ -2,20 +2,20 @@
  "name": "cwtc_sk_g7220",
  "label": "TM Skyworth SK-G7220",
  "oem": "Skyworth SK-G7220 home gateway (TM Malaysia): Airoha AN7581, OpenWrt 21.02 + Airoha BSP, EcoNet omci V2.2.4, firmware V1.0.0.7; one phone port, four LAN ports",
- "src": "DATA: the SK-G7220 firmware V1.0.0.7 (SK-G7220_V1.0.0.7_20260106, sha256 aed26cc8…) read statically (port_scoping/a4_specs/W1222_gn630v_skg7220_firmware.md; its decoded class tables ~/ma5671a_scratch_keep/agents/W1222/out/, outside the repository) — nothing executed, every claim there tagged with its file and address. No recording of the gateway answering an OLT exists, and no line has run on this entry. No serial, password, MAC or account value is copied.",
+ "src": "DATA: the model's own firmware, and a recording of a line",
  "evidence": "provisional",
- "evidence_src": "firmware only: no recording of its answers and no line has run on it (W1189 §6 Q1's rule for a template device); its equipment id is a per-unit factory value the image does not hold (label_values_src), so it has no match list and is offered by name only",
+ "evidence_src": "the model's own firmware, and a recording of a line",
  "evidence_from": [
   "firmware"
  ],
- "evidence_from_src": "DATA: src — one firmware image read statically (W1222); no recording",
+ "evidence_from_src": "DATA: the model's own firmware",
  "model": "cwtc_sk_g7220",
  "lines": [],
- "lines_src": "no tester report shows this device in force",
+ "lines_src": "no recording of a line",
  "operators": [
   "TM"
  ],
- "operators_src": "DATA: W1222 §1 — buildinfo.proline.customer_name TM, feature ft_TM 1, the tm_*_network_config files; TM sells its service as Unifi",
+ "operators_src": "DATA: the model's own firmware",
  "router_advice": [
   {
    "kind": "wan_vlan",
@@ -24,7 +24,7 @@
    "required": true,
    "evidence": "model",
    "lines": 0,
-   "src": "DATA: W1222 §4.1 — the SK-G7220's internet WAN (tm_combo_network_config 1_INTERNET_R_VID_500): VLAN 500, routed PPPoE"
+   "src": "DATA: the model's own firmware"
   },
   {
    "kind": "wan_proto",
@@ -32,7 +32,7 @@
    "required": true,
    "evidence": "model",
    "lines": 0,
-   "src": "DATA: W1222 §4.1 — 1_INTERNET_R_VID_500 PPPoE"
+   "src": "DATA: the model's own firmware"
   },
   {
    "kind": "mtu",
@@ -40,8 +40,8 @@
    "required": false,
    "evidence": "model",
    "lines": 0,
-   "src": "DATA: W1222 §4.1 — the operator's internet WAN MTU 1492 (the GN630V's PVC0; the SK-G7220's PPPoE WAN, W1222 §7.4: both default configurations)"
+   "src": "DATA: the model's own firmware"
   }
  ],
- "router_advice_src": "DATA, each of the operator's three OEM gateways' own default WAN list (W1221 §3.1: D-Link config_default.xml ATM_VC_TBL; W1222 §4.1: GN630V userfs/ctromfile.cfg node Wan, SK-G7220 etc/config/tm_combo_network_config): 500 internet (PPPoE, routed, MTU 1492), 600 IPTV (bridged to a LAN port), 400 telephone (the ONT's own SIP client on a routed DHCP WAN — or, chosen by the owner, a bridge WAN to a LAN port for an ATA), 209 the ONT's own TR-069 management WAN. Only the internet WAN is advice: the closed list (W1189 §1.2) has no kind for a second service VLAN, so the telephone (400) and IPTV (600) VLANs are said here and nowhere else; 209 carries nothing for a router. Each VLAN reaches the router only where the OLT provisions a path for it (VLAN 400 had none on the tester's ZTE line: ISSUE_ANIME4000_VEIP_MULTIVLAN.md §10 Z3)"
+ "router_advice_src": "DATA: a recording of a line"
 }

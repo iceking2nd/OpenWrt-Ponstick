@@ -8,6 +8,7 @@
 #include "omcid_asked.h"    /* omcid_asked_action_name: the ONE action vocabulary */
 #include "omcid_oltreq.h"   /* the resource refusal's syslog line */
 #include "omcid_olt.h"      /* the mode in force, the OLT-G row */
+#include "omcid_present.h"  /* omcid_present_held: what the OLT sees the module holding */
 #include "../common/omng_ident.h"
 #include "../common/omng_line.h"   /* OMNG_LINE_DYING_GASP_NO_PERSONA */
 #include "../config_onu/co_pure.h"
@@ -53,20 +54,20 @@ static const struct omcid_persona_id *ids_hit(const struct omcid_persona *p, con
 {
 	for (u32 k = 0; p && k < p->nids; k++) {
 		const struct omcid_persona_id *id = &p->ids[k];
-		if (str_eq(v, id->vendor) && !strncmp(e, id->equip, strlen(id->equip)))
+		if ((!id->vendor[0] || str_eq(v, id->vendor)) && !strncmp(e, id->equip, strlen(id->equip)))
 			return id;
 	}
 	return NULL;
 }
 
-/* the two option texts decoded as config_onu reads them; false = either absent or empty */
+/* the two option texts decoded as config_onu reads them; false = no equipment id */
 static bool ident_pair(const char *vendor, const char *equip, char v[5], char e[21])
 {
-	if (!vendor || !equip)
+	if (!equip)
 		return false;
-	ident_text(vendor, v, 5);
+	ident_text(vendor ? vendor : "", v, 5);
 	ident_text(equip, e, 21);
-	return v[0] && e[0];
+	return e[0];   /* (no vendor id: only an entry that asks for none can hit) */
 }
 
 bool omcid_persona_automatic(const struct omcid_persona *p)
@@ -98,9 +99,10 @@ const struct omcid_persona *omcid_persona_match_id(const char *vendor, const cha
 		/* only an AUTOMATIC device is the identity's (a provisional one is offered by name, never chosen) */
 		const struct omcid_persona_id *hit = omcid_persona_automatic(&lib->p[i]) ? ids_hit(&lib->p[i], v, e) : NULL;
 		if (hit) {
+			const struct omcid_persona *d = omcid_library_entry(&lib->p[i]);   /* (read whole now) */
 			if (id)
-				*id = hit;
-			return &lib->p[i];
+				*id = d ? ids_hit(d, v, e) : NULL;
+			return d;
 		}
 	}
 	return NULL;
@@ -124,7 +126,7 @@ const struct omcid_persona *omcid_persona_device(const char *name)
 	const struct omcid_library *lib = omcid_library_current();
 	for (u32 i = 0; name && i < lib->ndev; i++)
 		if (str_eq(lib->p[i].name, name))
-			return &lib->p[i];
+			return omcid_library_entry(&lib->p[i]);
 	return NULL;
 }
 
@@ -140,8 +142,6 @@ const struct omcid_persona *omcid_persona_family_of(const char *prefix)
 	return NULL;
 }
 
-bool omcid_persona_shape(const struct omcid_persona *p) { return p && p->mib; }
-
 const struct omcid_persona *omcid_persona_find(const char *name) { return omcid_library_find(name); }
 
 /* a FAMILY of the current library by name (a model's `family`), else NULL */
@@ -152,28 +152,6 @@ const struct omcid_persona *omcid_persona_family_named(const char *name)
 		if (str_eq(lib->p[i].name, name))
 			return &lib->p[i];
 	return NULL;
-}
-
-#define WORD_PREFIX "persona:"
-const char *omcid_persona_mib_word(const struct omcid_persona *p)
-{
-	static char w[40];
-	if (!p)
-		return NULL;
-	snprintf(w, sizeof w, WORD_PREFIX "%s", p->name);
-	return w;
-}
-
-const char *omcid_persona_template(const char *word, u32 *len)
-{
-	const struct omcid_persona *run = omcid_persona_get();
-	*len = 0;
-	if (!word || strncmp(word, WORD_PREFIX, sizeof WORD_PREFIX - 1) || !run || !run->mib)
-		return NULL;
-	if (!str_eq(word + sizeof WORD_PREFIX - 1, run->name))
-		return NULL;
-	*len = run->mib_len;
-	return run->mib;
 }
 
 static bool in_sorted(const u16 *a, u32 n, u16 v)
@@ -379,14 +357,13 @@ const struct omcid_lib_class *omcid_prof_lib_class_now(const struct omcid_profil
 
 /* omcid's model of the layout a class fact is laid on — the one the loader kept (def_on), else, for
  * a class no layer lays on one of omcid's layouts, THE ONE THE MODULE REGISTERS UNDER p's RUN (the layout seam:
- * omcid_layout_now's rule — the model's behaviour, else the OMCC version p runs, p->omcc_run: never the version in force when
+ * omcid_layout_now's rule — the OMCC version p runs, p->omcc_run: never the version in force when
  * the configuration is resolved, which the daemon sets after the resolve) */
 u8 omcid_prof_attr_layout(const struct omcid_profile *p, u16 cls, const struct omcid_lib_class *lc)
 {
 	u8 n = lc && lc->def_on ? omcid_layout_of(cls, lc->def_on) : 0;
 	if (!n)
-		n = omcid_layout_under(cls, omcid_layout_behaviour(cls, p && (p->policy.behaviours & OMCID_PQ_DYN_PWR_LATER)),
-				       p ? p->omcc_run : omcid_omcc_version());
+		n = omcid_layout_under(cls, 0, p ? p->omcc_run : omcid_omcc_version());
 	return n;
 }
 const struct omcid_model_class *omcid_prof_attr_model(const struct omcid_profile *p, u16 cls, const struct omcid_lib_class *lc)
@@ -474,7 +451,7 @@ const struct omcid_ext_len *omcid_prof_ext_len(const struct omcid_profile *p, u3
 const char *omcid_profile_why_text(u8 why)
 {
 	static const char *const W[OMCID_PW__N] = {
-		NULL, "provisional", "set aside", "shape not in force", "the profile answers by its own rule",
+		NULL, "provisional", "set aside", "the profile answers by its own rule",
 		"the model states its own", "no class set is stated with it", "the answer rule is the owner's choice",
 		"the model leaves it", "not in force where the profile was exported",
 	};
@@ -560,8 +537,6 @@ void omcid_persona_record_reset(void)
 
 const struct omcid_persona *omcid_persona_get(void) { return g_have ? g_run.base : NULL; }
 
-bool omcid_persona_shape_in_force(void) { return g_have && g_run.shape_device; }
-
 static const u16 ENGINE_OWNED[] = { 11, 83, 262, 277, 278, 287, 288, 289, 329 };
 static const u16 MODULE_MADE[] = { 46, 48, 49, 50, 79, 303, 304 };
 
@@ -617,7 +592,7 @@ int omcid_persona_row_slot(const struct omcid_profile *p, u16 cls)
 	const struct omcid_persona *d = p ? p->base : NULL;
 	int l = omcid_prof_role(p, OMCID_PK_MODEL), k = -1;
 	bool k_read = false;
-	if (!d || !d->inst || d->inst->beside_text || l < 0)
+	if (!d || !d->inst || l < 0)
 		return -1;
 	for (u32 i = 0; i < d->inst->nrows; i++) {
 		const struct omcid_inst_row *r = &d->inst->rows[i];
@@ -636,14 +611,13 @@ int omcid_persona_row_slot(const struct omcid_profile *p, u16 cls)
 	return -1;
 }
 
-bool omcid_persona_rows_whole(const struct omcid_persona *d) { return d && d->inst && !d->inst->beside_text; }
-
+/* the model's rows state their instances WHOLE in force: every row in force (none held, none set aside) */
 static bool inst_whole(const struct omcid_inst *in, int l)
 {
 	for (u32 i = 0; i < in->nrows; i++)
 		if (!row_on(&in->rows[i], l))
 			return false;
-	return omcid_persona_rows_whole(omcid_persona_get()) || omcid_persona_shape_in_force();
+	return true;
 }
 
 static bool in_list(const u16 *a, u32 n, u16 v)
@@ -719,8 +693,6 @@ static bool inst_decodes(const struct omcid_inst *in, int l, u16 cls)
 		return inst_whole(in, l);
 	if (in_list(in->not_decoded, in->nnot_decoded, cls))
 		return false;
-	if (!omcid_persona_rows_whole(omcid_persona_get()))
-		return omcid_persona_shape_in_force();
 	return !in->nnot_decoded && inst_whole(in, l);
 }
 
@@ -758,20 +730,29 @@ static bool inst_gives(const struct omcid_inst *in, int l, struct mib *mib, u16 
 	return false;
 }
 
+/* the OLT named itself, since the MIB was built, as a release under which the class is another of the model's tables
+ * (omcid_persona_variants): the rows' ids are the first table's, so none of them stands in this one */
+static bool other_table(u16 cls)
+{
+	const struct me_class *b = omcid_persona_variants(cls) ? omcid_persona_class_build(cls) : NULL, *k = b ? omcid_persona_class(cls) : NULL;
+	const struct omcid_lib_class *l1 = k && k != b ? omcid_persona_lib_of(k) : NULL, *l2 = l1 ? omcid_persona_lib_of(b) : NULL;
+	return l1 && (l1->when || (l2 && l2->when));   /* (picked by the OLT's release: a class that differs by mode is laid again at the mode's own build) */
+}
+
 bool omcid_persona_instances_closed(struct mib *mib, u16 cls, u16 inst)
 {
 	int l;
 	const struct omcid_inst *in = run_inst(&l);
 	if (!in)
-		return omcid_persona_shape_in_force();
-	return inst_decodes(in, l, cls) && !inst_gives(in, l, mib, cls, inst);
+		return false;
+	return inst_decodes(in, l, cls) && (other_table(cls) || !inst_gives(in, l, mib, cls, inst));
 }
 
 bool omcid_persona_row_unheld(struct mib *mib, u16 cls, u16 inst)
 {
 	int l;
 	const struct omcid_inst *in = run_inst(&l);
-	return in && mib && !mib_me_find(mib, cls, inst) &&
+	return in && mib && !mib_me_find(mib, cls, inst) && !other_table(cls) &&
 	       inst_gives(in, l, mib, cls, inst);
 }
 
@@ -783,8 +764,6 @@ bool omcid_persona_inst_line(u16 cls, bool model_text)
 		return true;
 	if (model_text)
 		return !omcid_persona_module_gives(cls);
-	if (omcid_shown_over_owned(cls) && !omcid_persona_rows_whole(omcid_persona_get()))
-		return true;
 	return omcid_persona_module_gives(cls) || !inst_decodes(in, l, cls);
 }
 
@@ -912,6 +891,30 @@ u16 omcid_persona_image_of(const struct omcid_lib_class *lc, const struct me_cla
 	return laid;
 }
 
+static const struct omcid_persona *cls_src(u8 kind);
+/* THE ENTRY A ROW IS READ BY: a row leaves an attribute unsaid where the ONT holds its class's default, so the default is the
+ * row's word — also where the model's class tables answer nothing (the owner's switch -model.classes, an entry held): the class
+ * fact in force, else the model's own entry of the mode and release */
+const struct omcid_lib_class *omcid_persona_row_fact(u16 cls)
+{
+	const struct omcid_lib_class *lc = omcid_persona_class_fact(cls);
+	const struct omcid_persona *q = lc ? NULL : cls_src(OMCID_PK_MODEL);
+	for (u32 i = 0; q && i < q->nclasses; i++)
+		if (q->classes[i].cls.class_id == cls && omcid_persona_when(q, &q->classes[i]))
+			return &q->classes[i];
+	return lc;
+}
+
+/* ... and its image, laid as omcid_persona_image_lay lays a Create's */
+static void row_lay(const struct me_class *k, u16 cls, u16 inst, u16 keep, u8 *img)
+{
+	const struct omcid_lib_class *lc;
+	if (!k || !img || omcid_persona_module_gives(cls))
+		return;
+	lc = omcid_persona_lib_of(k);
+	(void)omcid_persona_image_of(lc ? lc : omcid_persona_row_fact(cls), k, cls, inst, keep, img);
+}
+
 /* what a row STATES A VALUE at, the mask moment (b) keeps: what it names but its per-unit attributes */
 static u16 row_states(const struct omcid_inst_row *r)
 {
@@ -934,9 +937,21 @@ void omcid_persona_row_image(const struct me_class *k, u16 cls, u16 inst, u8 *im
 		for (u16 b = 0; b < r->nbyid; b++)
 			if (r->byid[b].id == inst)
 				named |= r->byid[b].named;
-		(void)omcid_persona_image_lay(k, cls, inst, named, img);
+		row_lay(k, cls, inst, named, img);
 		return;
 	}
+}
+
+bool omcid_persona_row_per_unit(u16 cls, u16 inst, u8 n)
+{
+	int l;
+	const struct omcid_inst *in = run_inst(&l);
+	for (u32 i = 0; in && i < in->nrows; i++) {
+		const struct omcid_inst_row *r = &in->rows[i];
+		if (r->cls == cls && !r->parent && row_on(r, l) && row_in_mode(r) && in_list(r->ids, r->nids, inst))
+			return (r->unit & omci_attr_bit(n)) != 0;
+	}
+	return false;
 }
 
 #define COMPANION_DEPTH 8u   /* a companion beside a companion: the deepest chain made (no committed decode has one — no parent
@@ -975,7 +990,7 @@ static bool lay_values(const struct me_class *k, const struct omcid_inst_row *r,
 	for (u16 v = 0; v < r->nvals; v++)
 		if (!value_attr(k, &r->vals[v]))
 			return false;
-	(void)omcid_persona_image_lay(k, r->cls, inst, (u16)(keep | skip), img);
+	row_lay(k, r->cls, inst, (u16)(keep | skip), img);
 	for (u16 v = 0; v < r->nvals; v++) {
 		const struct me_attr *at = value_attr(k, &r->vals[v]);
 		if (skip & omci_attr_bit(at->number))
@@ -1135,9 +1150,18 @@ bool omcid_persona_companion_hidden(struct mib *mib, const struct me *me)
 	       omcid_persona_instances_closed(mib, me->class_id, me->instance);
 }
 
+/* TWO MORE: a number two makers gave two classes — 65282, ZTE's multicast profile (a handler group's) and the Alcatel-Lucent
+ * Ethernet performance history; 289, G.988's attribute entity and CIG's voice image —, of which neither the module's code nor its
+ * templates make an instance: the model's layout goes under no instance of the module's, so a model whose tables hold another
+ * layout there gives its class, whatever its rows name (presets/mib_rows.py SHARED_NUMBERS, checked equal) */
+static const u16 SHARED_NUMBERS[] = { 289, 65282 };
+static bool shared_number(u16 cls) { return in_sorted(SHARED_NUMBERS, (u32)ARRAY_LEN(SHARED_NUMBERS), cls); }
+
 static bool model_gives(const struct omcid_persona *d, u16 cls)
 {
-	if (!omcid_persona_rows_whole(d))
+	if (shared_number(cls))
+		return true;
+	if (!d->inst)
 		return true;
 	if (!omcid_class_nlayouts(cls))
 		return true;
@@ -1147,13 +1171,14 @@ static bool model_gives(const struct omcid_persona *d, u16 cls)
 
 static bool keeps_driven(const struct omcid_persona *d, const struct omcid_lib_class *lc)
 {
-	return omcid_persona_rows_whole(d) && lc->cls.attrs && !lc->added &&
-	       omcid_module_keeps(lc->cls.class_id);
+	return d->inst && lc->cls.attrs && !lc->added &&
+	       omcid_module_keeps(lc->cls.class_id) &&
+	       !shared_number(lc->cls.class_id);
 }
 
 /* an entry of the running model's class tables REGISTERS as its own class: it has a layout, it is not one keeps_driven keeps, and
  * a known-false entry's layout — the class for the MIB alone — only where the model's ROWS state the class in force. (A table
- * document is one per build and carries what every model naming it gives together — lib_dist.table_templates —, so a text model
+ * document is one per build and carries what every model naming it gives together — lib_dist.table_templates —, so a model without rows
  * sharing it with a row model reads the union's MIB-alone layouts too: it registers none of them) */
 static bool entry_own(const struct omcid_persona *d, const struct omcid_lib_class *lc)
 {
@@ -1298,10 +1323,13 @@ s16 omcid_persona_value_refusal(const struct me *me, const struct omci_msg *m)
 	const struct omcid_lib_class *lc = me && me->cls ? omcid_persona_class_fact(me->class_id) : NULL;
 	int mode;
 	u32 cur = 2;
-	u16 mask;
+	u16 mask, others;
 	if (!lc || !lc->nrefuse || !m || m->content_len < 2)
 		return -1;
-	mask = get_be16(m->content);
+	mask = others = get_be16(m->content);
+	for (u8 k = 0; k < lc->nrefuse; k++)
+		if (lc->refuse[k].alone)
+			others &= (u16)~omci_attr_bit(lc->refuse[k].n);
 	mode = omcid_mode_of(fact_owner(me->class_id));   /* a rule naming a mode holds in that mode of its persona */
 	for (u8 n = 1; n <= 16; n++) {
 		const struct me_attr *at = NULL;
@@ -1317,7 +1345,7 @@ s16 omcid_persona_value_refusal(const struct me *me, const struct omci_msg *m)
 			v = v << 8 | m->content[cur + i];
 		for (u8 k = 0; at->size <= 4u && k < lc->nrefuse; k++) {
 			const struct omcid_val_refusal *x = &lc->refuse[k];
-			if (x->n == n && v >= x->min && v <= x->max && (!x->mode || (int)x->mode - 1 == mode)) {
+			if (x->n == n && !(x->alone && others) && v >= x->min && v <= x->max && (!x->mode || (int)x->mode - 1 == mode)) {
 				g_vref = true;
 				return x->result;
 			}
@@ -1501,20 +1529,12 @@ bool omcid_persona_fixed(u16 cls, u8 action, u16 inst, u16 mask, u8 *result, con
 	return omcid_prof_fixed(RUN, cls, action, inst, mask, result, row);
 }
 
-/* a TEMPLATE device's classes (R4): its own (never omcid's model classes) register whenever the device is in force; its
- * sinks — the model classes its template stores without driving — only while its template is the shape */
-static const struct omcid_persona *cls_src(u8 kind);
 
 const struct me_class *omcid_persona_class(u16 class_id)
 {
 	const struct omcid_persona *d = omcid_persona_get();
 	if (!d || !model_gives(d, class_id))
-		return NULL;   /* a TEMPLATE device's classes; a row model's classes omcid lacks, and those its rows state in force */
-	for (u32 i = 0; omcid_prof_model_on(RUN, OMCID_PF_SINK) && i < d->nsink; i++)
-		if (d->sink[i] == class_id) {
-			const struct omcid_model_class *mc = omcid_model_find(class_id);
-			return mc ? mc->fallback : NULL;
-		}
+		return NULL;   /* a model without rows: its every class; a row model's: the classes omcid lacks, and those its rows state in force */
 	{
 		int l = omcid_prof_role(RUN, OMCID_PK_MODEL);
 		const struct omcid_persona *q = cls_src(OMCID_PK_MODEL);   /* (class identity: the MIB's entries) */
@@ -1563,11 +1583,6 @@ const struct me_class *omcid_persona_class_at(u32 i)
 	const struct omcid_persona *d = omcid_persona_get();
 	if (!d)
 		return NULL;
-	if (omcid_prof_model_on(RUN, OMCID_PF_SINK)) {
-		if (i < d->nsink)
-			return omcid_persona_class(d->sink[i]);
-		i -= d->nsink;
-	}
 	/* the classes of its own (an entry about a modelled class - its access / absent attributes - registers nothing) */
 	{
 		int l = omcid_prof_role(RUN, OMCID_PK_MODEL);
@@ -1658,7 +1673,7 @@ bool omcid_persona_variants(u16 class_id)
 }
 
 /* THE STORE-ONLY RULE: the class registered in force for class_id is one the module does NOT drive — a
- * template's declared sink (its stand-in) or a class of its own (`replaces`, the MIB alone, a class omcid lacks). A DERIVED
+ * class of its own (`replaces`, the MIB alone, a class omcid lacks). A DERIVED
  * class (`added`: omcid's class, its handlers, with the OEM's extra attributes appended — only those stored, never driven) is
  * omcid's class: the module drives it, so an ME associated with it is driven as under no model — the OLT's, and the module's
  * own (the management port's ext-VLAN on the IP host, omcid_place.c place_mgmt). A model's entry says what the OLT is SHOWN of
@@ -1670,20 +1685,15 @@ bool omcid_persona_sink(u16 class_id)
 	return k && !(lc && lc->added);
 }
 
-u16 omcid_persona_router(void)
-{
-	return omcid_prof_model_on(RUN, OMCID_PF_ROUTER) ? g_run.base->router_cls : 0;
-}
-
-u32 omcid_persona_me_types(u8 *buf, u32 cap)
+int omcid_persona_me_types(u8 *buf, u32 cap)
 {
 	const struct omcid_persona *d = omcid_prof_model_on(RUN, OMCID_PF_ME_TYPES) ? omcid_persona_get() : NULL;
 	u32 n = 0;
-	if (!d || !d->nme_types)
-		return 0;
+	if (!d || !d->me_types)
+		return -1;
 	for (u32 i = 0; i < d->nme_types && n + 2 <= cap; i++, n += 2)
 		set_be16(buf + n, d->me_types[i]);
-	return n;
+	return (int)n;
 }
 
 /* ------------------------------------------------------------------------------------------------ the names */
@@ -1853,6 +1863,8 @@ bool omcid_persona_answer(struct mib *mib, const struct omci_msg *m, struct omci
 	}
 	if (omcid_persona_unsupported() != OMCID_UNSUP_SUCCESS)
 		return done;
+	if (omcid_accept_read_absent(mib, m, r))
+		return true;
 	if (m->action != OMCI_ACT_CREATE && m->action != OMCI_ACT_DELETE && m->action != OMCI_ACT_SET &&
 	    m->action != OMCI_ACT_GET && m->action != OMCI_ACT_SET_TABLE)
 		return done;
@@ -1870,6 +1882,16 @@ bool omcid_persona_answer(struct mib *mib, const struct omci_msg *m, struct omci
 	if (own && !omcid_persona_row_unheld(mib, m->class_id, m->instance))
 		omcid_accept_record(mib, m, result);
 	return true;
+}
+
+void omcid_persona_get_asked(const struct omci_msg *m, struct omci_rsp *r)
+{
+	if (omcid_persona_slot(OMCID_POL_GET_UNDEFINED) != OMCID_GU_0 || (m->action != OMCI_ACT_GET && m->action != OMCI_ACT_GET_CURRENT) ||
+	    m->content_len < 2 || !r->clen || r->content[0] != OMCI_MR_OK)
+		return;
+	if (r->clen < 3u)
+		r->clen = 3u;   /* (the content is zeroed at the frame's start: a bare result has no value behind it) */
+	memcpy(r->content + 1, m->content, 2);
 }
 
 void omcid_persona_note_get(const struct omci_msg *m, u16 dropped)

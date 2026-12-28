@@ -70,6 +70,24 @@ const PROFILE_OPTS = {
 const callProfileSchema = rpc.declare({ object: 'luci.gpon', method: 'profile_schema' });
 const callProfileDocGet = rpc.declare({ object: 'luci.gpon', method: 'profile_doc_get', params: [ 'name' ] });
 const callProfileDocPut = rpc.declare({ object: 'luci.gpon', method: 'profile_doc_put', params: [ 'name', 'doc', 'dry_run' ] });
+/* luci.gpon profile_schema with its two documents parsed (the module sends schema_doc and layouts_doc as text) -> Promise({ ok,
+ * schema, layouts, model, unit_cells, error } | null) */
+function schemaGet() {
+	return L.resolveDefault(callProfileSchema(), null).then(function(a) {
+		if (!a || a.ok !== true)
+			return a ? { ok: false, error: a.error } : null;
+		try {
+			const sc = (typeof a.schema_doc === 'string') ? JSON.parse(a.schema_doc) : a.schema;
+			const lo = (typeof a.layouts_doc === 'string') ? JSON.parse(a.layouts_doc) : a.layouts;
+			if (!sc || typeof sc !== 'object')
+				return { ok: false, error: _('The editor\'s schema cannot be read.') };
+			return { ok: true, schema: sc, layouts: lo || {}, model: a.model,
+				unit_cells: a.unit_cells, error: null };
+		} catch (e) {
+			return { ok: false, error: _('The editor\'s schema cannot be read.') };
+		}
+	});
+}
 /* door 1 compares a file of the original ONT with what the module presents (the MIB page's call: the model in force's MIB) */
 const callMibGet = rpc.declare({ object: 'luci.gpon', method: 'mib_get', params: [ 'share', 'format', 'known_key' ] });
 const callAgentConfirm = rpc.declare({ object: 'omci.agent', method: 'confirm', params: [ 'args' ] });
@@ -78,7 +96,7 @@ const callAgentConfirm = rpc.declare({ object: 'omci.agent', method: 'confirm', 
 function str(v) { return (v == null) ? '' : String(v); }
 function arr(v) { return Array.isArray(v) ? v.map(String) : (v == null || v === '') ? [] : [ String(v) ]; }
 /* the link to the home of the rows ONU Configuration › What the OLT sees edits */
-function onuLink() { return { href: L.url('admin/gpon/config_onu') + '#ident', text: _('Change on ONU Configuration › What the OLT sees') }; }
+function onuLink() { return { href: L.url('admin/gpon/config_onu') + '#ident', text: _('Edit under ONU Configuration › ONT Identity') }; }
 
 /* W1446 ED2: an installed profile's name — `x_` + 1 to 38 of a-z0-9_ (luci.gpon profile_doc_put), from a section's name or a label */
 function docName(from, taken) {
@@ -526,7 +544,8 @@ const VIEW_SPEC = {
 	},
 
 	libDevice: function(name) {
-		return (this.lib && Array.isArray(this.lib.devices)) ? this.lib.devices.filter(function(d) { return d && d.name === name; })[0] || null : null;
+		return (this.lib && Array.isArray(this.lib.devices)) ? this.lib.devices.filter(function(d) {
+			return d && (d.name === name || (Array.isArray(d.was) && d.was.indexOf(name) >= 0)); })[0] || null : null;
 	},
 
 	baseText: function(base) {
@@ -569,8 +588,8 @@ const VIEW_SPEC = {
 			const ins = b.instances || null;
 			if (ins && ins.source === 'module')
 				kids.push(E('p', { 'class': 'gpp-line gpp-help', 'data-instances': ins.held ? 'held' : str(ins.known) }, [ ins.held
-					? _('Instances: read from the firmware, not yet seen on a line; the module\'s own are presented until it is switched on.')
-					: _('Instances: not known for this model; the module\'s own are presented.') ]));
+					? _('ME instances: extracted from firmware (unverified on line); module defaults are used until enabled.')
+					: _('ME instances: not defined in preset; module defaults are used.') ]));
 			kids.push(ppfid.statement(fid) || '');
 		}
 		if (this.trial)
@@ -644,7 +663,7 @@ const VIEW_SPEC = {
 		this.doc = { from: o.from, label: o.label || '', create: !!o.create, loading: true, error: null };
 		this.drawProfiles();
 		this.drawRows();
-		const schema = this.schemaAns ? Promise.resolve(this.schemaAns) : L.resolveDefault(callProfileSchema(), null);
+		const schema = this.schemaAns ? Promise.resolve(this.schemaAns) : schemaGet();
 		const get = o.from ? L.resolveDefault(callProfileDocGet(o.from), null) : Promise.resolve(null);
 		return Promise.all([ schema, get ]).then(function(r) {
 			if (seq !== self.docSeq || !self.doc)
@@ -855,8 +874,8 @@ const VIEW_SPEC = {
 			self.changed();
 		} }, [ _('Add a card value') ]);
 		return E('details', { 'class': 'gpp-grp', 'data-group': 'unit', 'open': this.unitCells.length ? '' : null }, [
-			E('summary', {}, [ _('This unit\'s identity') ]),
-			E('p', { 'class': 'gpp-help' }, [ _('These stay on this module: a downloaded profile never carries them.') ]),
+			E('summary', {}, [ _('Local Identity Overrides') ]),
+			E('p', { 'class': 'gpp-help' }, [ _('Stored locally on this device; excluded from exported profiles.') ]),
 			rows.length ? E('ul', { 'class': 'gpp-units' }, rows.map(function(c) {
 				const v = c.in_force && c.in_force.value != null ? String(c.in_force.value) : '';
 				return E('li', { 'data-cell': c.id }, [ E('span', {}, [ String(c.name || c.id) ]), ' ', E('code', {}, [ v !== '' ? v : _('(empty)') ]) ]);
@@ -988,7 +1007,7 @@ const VIEW_SPEC = {
 	lineSection: function() {
 		this.lineBox = E('div', {});
 		return ppg.section({ id: 'line', icon: 'talk', title: _('From this line'),
-			lead: _('The OLT requested these and the module did not carry them out. If the operator\'s ONT answers one another way, add that answer to the custom profile.'),
+			lead: _('Unhandled OLT OMCI requests. If the ISP ONT responds differently, add an override to the custom profile.'),
 			body: [ this.lineBox ] });
 	},
 
@@ -1030,7 +1049,7 @@ const VIEW_SPEC = {
 			const line1 = E('p', {}, [ E('strong', {}, [ name ]), ' · ', what ]);
 			const line2 = E('p', { 'class': 'gpa-small' }, [ N_(+s.n || 1, '%s, once', '%s, %d times').format(how, +s.n || 1) + (after.length ? '; ' + after.join('; ') : '') + '.' ]);
 			const line3 = (s.evidence != null) ? E('p', { 'class': 'gpa-small' }, [ self.sugSource(s), s.not_in_force ? ' ' + _('Not in force: %s.').format(String(s.not_in_force)) : '' ])
-				: E('p', { 'class': 'gpa-small gpa-muted' }, [ _('No record says how the operator\'s ONT answers it: choose the answer when its block opens.') ]);
+				: E('p', { 'class': 'gpa-small gpa-muted' }, [ _('No preset response recorded for the ISP ONT; select a response code below.') ]);
 			/* one click: the answer the record gives; none: the result is asked first (the schema's words) */
 			const known = (s.evidence != null && s.result != null);
 			const res = known ? null : E('select', { 'class': 'cbi-input-select', 'data-answer': 'result', 'aria-label': _('The answer') },
@@ -1243,6 +1262,9 @@ const VIEW_SPEC = {
 			}
 			const kids = [ E('p', {}, [ E('strong', {}, [ _('Model:') ]), ' ', String(p.label || p.name || ''),
 				p.base ? ' ' + _('(based on %s)').format(self.baseText(String(p.base))) : '' ]) ];
+			/* a file of an older firmware whose model was replaced (the plan's `note`) */
+			if (p.note)
+				kids.push(E('p', { 'data-note': 'renewed' }, [ _('The model this profile was made for has been replaced by a newer one: the profile\'s own values are used on the new model, its old entity list is left out.') ]));
 			/* the values set on this unit that replace the file's model (the plan's overrides[], gpon.overridesNote's count and rows) and
 			 * the settings the module refuses — each by its option's name and the reason, never the refused text */
 			const ov = gpon.overridesNote({ plan: Array.isArray(p.overrides) ? p.overrides : [] });
@@ -1513,7 +1535,7 @@ const VIEW_SPEC = {
 		const first = this.running ? this.refreshPreview(true) : Promise.resolve();
 		Promise.resolve(first).then(function() { window.setTimeout(function() { self.fromHash(); }, 0); });
 		/* the editor's schema after the page (the words "From this line" answers with; the editor reads it again only if this failed) */
-		L.resolveDefault(callProfileSchema(), null).then(function(sc) {
+		schemaGet().then(function(sc) {
 			if (sc && sc.ok === true) {
 				self.schemaAns = self.schemaAns || sc;
 				self.drawLine();

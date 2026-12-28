@@ -200,7 +200,7 @@ static int prepare_fdt(int slot, const char *fs, u32 initrd, u32 end)
 	if (chosen < 0)
 		return -1;
 	if (initrd) {
-		strcpy(line, "console=ttyS0,115200 rdinit=/init");
+		strcpy(line, "console=ttyS0,115200 rdinit=/init board=saturn");
 		if (fdt_setprop_u32(FDT, chosen, "linux,initrd-start", initrd) ||
 		    fdt_setprop_u32(FDT, chosen, "linux,initrd-end", end))
 			return -1;
@@ -208,7 +208,7 @@ static int prepare_fdt(int slot, const char *fs, u32 initrd, u32 end)
 		fdt_delprop(FDT, chosen, "linux,initrd-start");
 		fdt_delprop(FDT, chosen, "linux,initrd-end");
 		snprintf(line, sizeof(line),
-			 "console=ttyS0,115200 root=/dev/mtdblock%d rootfstype=%s ro",
+			 "console=ttyS0,115200 root=/dev/mtdblock%d rootfstype=%s ro board=saturn",
 			 slot ? 7 : 4, fs);
 	}
 	if (fdt_setprop_string(FDT, chosen, "bootargs", line) || fdt_pack(FDT))

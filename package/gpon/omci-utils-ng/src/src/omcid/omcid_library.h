@@ -48,7 +48,7 @@
  *       · dying_gasp (TASKS #688: true / false, absent = true; that `false` has its evidence is the build's rule —
  *       src/presets/test_library.py — since the installed file carries no provenance) · policy (W1334 §5.5: {unknown_class
  *       default | 4, absent_instance default | 5, get_undefined default | 1 | 3 | 9_bare | 9_masks, table_with_others stock |
- *       all, behaviours [ext_vlan_tpid_8100 | cp_vendor_from_mib | cp_type_any | dyn_pwr_later | ani_g_test_any_select | activate_keeps_commit]} —
+ *       all, behaviours [ext_vlan_tpid_8100 | cp_vendor_from_mib | cp_type_any | dyn_pwr_later | ani_g_test_any_select | activate_keeps_commit | ext_pm_any_parent | vlan_tag_any_mode]} —
  *       a slot unstated is its first word, the module's own answer; omcid_persona.h)
  *     SHAPE  mib (a template file name beside the library: a TEMPLATE device) | module_mib (a template of /etc/mibs, by
  *       name) — one of them at most; without mib: uni_type (pptp | veip) · veip_layout (stock | prx126) · pon_slot (0-255)
@@ -345,12 +345,12 @@
 #include "omcid_persona.h"
 
 #define OMCID_LIB_SHIPPED   "/usr/share/omci-ng/personas.json"
-#define OMCID_LIB_TEMPLATES "/usr/share/omci-ng/persona/"
 #define OMCID_LIB_LOCAL_DIR "/etc/omci-ng/models/"
-#define OMCID_LIB_DOC       "/var/run/omci-ng/library.json"   /* the picker's list (omcid_profile_library_render) */ /*@ W1189 §1.5 */
-#define OMCID_LIB_TEXT_MAX  (192u * 1024u)    /*@ the shipped library's text — its index (build/personas.json: 60 KB in
-                                                 2026-11; W1303: an OEM table is never in it, so it grows with devices,
-                                                 not with OEMs) */
+/* the image's files under the directory above that this unit's flash replaces, where the image has it mounted: absent on a unit
+ * whose library is the one the image was built with */
+#define OMCID_LIB_REPLACED  "/overlay/upper/usr/share/omci-ng"
+#define OMCID_LIB_DOC       "/var/run/omci-ng/library.json"   /* the picker's list (omcid_profile_library_render) */
+#define OMCID_LIB_TEXT_MAX  (192u * 1024u)
 #define OMCID_LIB_TABLES    "/usr/share/omci-ng/oem_tables/"   /* one document per OEM table, <sha256>.json — the
                                                  shipped file's directory + oem_tables/ */ /*@ W1303 */
 #define OMCID_LIB_TABLE_TEXT_MAX (128u * 1024u)   /*@ ONE table document's text (W1303: CIG's 3FE49717AOCK38 77 KB, Nokia's
@@ -364,23 +364,12 @@
 #define OMCID_INST_ROWS_MAX 256u              /* rows of one document, and its not_created / not_decoded classes (largest: 75) */
 #define OMCID_INST_IDS_MAX  4096u             /* ids of one list row, except ids of one parent (largest: 984) */
 #define OMCID_INST_WORDS_MAX 1024u            /* values_not_decoded's words (largest: 418 characters) */
-#define OMCID_LIB_TMPL_MAX  (32u * 1024u)     /* one template's text (fgw6.ini: 9 KB) */
-#define OMCID_LIB_DEV_MAX   516u              /*@ devices, the local ones included: 512 shipped (87 in 2026-11; W1229 raised it
-                                                 from 188 so the chooser's "hundreds" is not refused here first) */
+#define OMCID_LIB_TMPL_MAX  (32u * 1024u)     /* one generated text of a rows document */
+#define OMCID_LIB_DEV_MAX   516u
 #define OMCID_LIB_STK_MAX   64u
 #define OMCID_LIB_LOCAL_MAX 4u                /* local profiles loaded */
-#define OMCID_LIB_LOCAL_MODEL_MAX (64u * 1024u)  /*@ a local profile's entry and model, its rows document apart (W1299: a
-                                                    device built on an OEM table names it, never carries it — the G-010G-R
-                                                    0.6 KB) */
-#define OMCID_LIB_LOCAL_TEXT_MAX (OMCID_LIB_LOCAL_MODEL_MAX + 3u * OMCID_LIB_ROWS_TEXT_MAX + 6u * OMCID_LIB_TMPL_MAX)
-                                              /*@ one local profile's text (= PF_DEVICE_MAX, W1334 part O6b): the model + its
-                                                 rows document and its template as JSON strings the way omcid writes one
-                                                 (omng_json_strn: printable ASCII; a control byte is a \u00XX, six bytes) —
-                                                 a byte of a compiled rows document escapes to two at most (a quote, a
-                                                 backslash) or, in a UTF-8 sequence, to three (a \uXXXX for two bytes): it
-                                                 holds no control byte but its last newline; a template's lines end in a
-                                                 newline and may hold tabs, six bytes a byte at most. Read into a buffer of
-                                                 its own (locals_load, rows_text) */
+#define OMCID_LIB_LOCAL_MODEL_MAX (64u * 1024u)
+#define OMCID_LIB_LOCAL_TEXT_MAX (OMCID_LIB_LOCAL_MODEL_MAX + 3u * OMCID_LIB_ROWS_TEXT_MAX)
 #define OMCID_LIB_EXPORT_MAX (OMCID_LIB_LOCAL_TEXT_MAX + 32u * 1024u)
                                               /* an export document (= PF_FILE_MAX: the installed text + based_on, changes,
                                                  line, verdict): omcid --profile-export's buffer */
@@ -391,7 +380,7 @@
  * t_persona_docs_size_installed; its table: port_scoping/a4_specs/W1334_parts/O6b.md) */
 #define OMCID_LIB_CLASSES_MAX 32u             /* a model's own class entries (`classes`; the largest shipped model states 12) */
 #define OMCID_LIB_TABLE_CLASSES_MAX 512u      /* an OEM table document's class entries (shipped, exact: the largest 205) */
-#define OMCID_LIB_CLASS_IDS_MAX 256u           /* a list of class ids (known / success / absent classes, sinks, ME types,
+#define OMCID_LIB_CLASS_IDS_MAX 256u           /* a list of class ids (known / success / absent classes, ME types,
                                                  a rows document's class lists): within what the MIB registers */
 #define OMCID_LIB_DOC_MAX   131072u           /*@ library.json's bound, the writer's buffer (a document at most 131,071 bytes): what
                                                  can EXIST — the shipped library exact (compiled into the image) + the
@@ -410,7 +399,6 @@
 #define OMCID_LIB_LABEL_MAX  80u    /* a label (bytes): a device's, a family's, an OEM table's */
 #define OMCID_LIB_ID_MAX     40u    /* a model's id, an OEM table's id (1-40 of A-Z a-z 0-9 _) */
 #define OMCID_LIB_NAME_MAX   24u    /* a device's or a family's name (a-z, 0-9, _) */
-#define OMCID_LIB_MIB_FILE_MAX 48u  /* a model's `mib` file name */
 #define OMCID_LIB_MODE_WORD_MAX 16u /* a name of `mib_not_known` */
 /* one document beside the library: <dir>oem_tables/<sha256 hex>.json (the longer: <dir>mib_rows/<model id>.json is asserted
  * shorter) */
@@ -446,7 +434,8 @@ struct omcid_library {
 	struct omcid_persona *p;        /* devices first (ndev of them: the shipped ones, then the local ones), then the families */
 	u32 n, ndev;
 	bool loaded;                    /* false: no persona (the shipped file did not load, or none was read) */
-	char error[OMCID_LIB_WHY_MAX];  /* why the shipped library did not load ("" = it did): one reason, whole */
+	char error[OMCID_LIB_WHY_MAX];  /* why the shipped library did not load, or, loaded, what of it could not be read ("" =
+					 * nothing): one reason, whole */
 	struct omcid_lib_local local[OMCID_LIB_LOCAL_SHOWN];
 	u32 nlocal;                     /* entries of local[] */
 	u32 local_more;                 /* files of the local directory local[] does not name (never read): past its rows, or
@@ -456,12 +445,22 @@ struct omcid_library {
 	u32 nfasks;
 };
 
-/*@ THE loader (the daemon, its check mode and the tests — the only one, W1218): the shipped library at shipped_path and the
- * templates from tmpl_dir, read through rd; the local profiles of local_dir through ls and rd (ls or local_dir NULL = none).
- * Each text is parsed once per content (the cache), the library is reused when nothing changed, and it is made current;
- * returns the current library (the previous one when an allocation failed) */
-const struct omcid_library *omcid_library_refresh(const char *shipped_path, const char *tmpl_dir, const char *local_dir,
-						  omcid_lib_read_fn rd, omcid_lib_list_fn ls, void *user);
+const struct omcid_library *omcid_library_refresh(const char *shipped_path, const char *local_dir, omcid_lib_read_fn rd,
+						  omcid_lib_list_fn ls, void *user);
+/* THE DAEMON'S RELOAD: as omcid_library_refresh, but where the shipped text does not load, or loses a device the current library
+ * has, the devices read before stay (the device in force goes on) and `error` says why the file was not taken */
+const struct omcid_library *omcid_library_reload(const char *shipped_path, const char *local_dir, omcid_lib_read_fn rd,
+						 omcid_lib_list_fn ls, void *user);
+/* THE START'S READING, the daemon's first: as omcid_library_refresh, but of the shipped text only the index is read — each
+ * device's name, former names, evidence and match list (all a choice finds it by), and the families whole — so the device in force costs its own reading alone.
+ * omcid_library_entry reads a device whole when something asks for it (the device; its `unread` says why it could not be);
+ * omcid_library_step reads one more piece of what is left, false when nothing is. A text whose index does
+ * not load is read as omcid_library_refresh reads it. For a library known to load whole: the one the image was built with */
+const struct omcid_library *omcid_library_start(const char *shipped_path, const char *local_dir, omcid_lib_read_fn rd,
+						omcid_lib_list_fn ls, void *user);
+const struct omcid_persona *omcid_library_entry(const struct omcid_persona *d);
+bool omcid_library_step(void);
+bool omcid_library_unread(void);   /* a step is left */
 const struct omcid_library *omcid_library_current(void);
 /*@ W1462 FV2: the version an OLT's pushed image revealed as planned — its pretence record's active image, read at the last refresh
  * through the reader ("" = none): omcid_profile.c THE BUILD RULE */

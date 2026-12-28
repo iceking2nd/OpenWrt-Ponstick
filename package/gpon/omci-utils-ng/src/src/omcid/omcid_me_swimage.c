@@ -6,7 +6,7 @@
 #include "omcid_swstream.h"
 #include "omcid_fwfmt.h"
 #include "omcid_config.h"   /* the configured software version */
-#include "omcid_persona.h"  /* a template device's presented images */
+#include "omcid_persona.h"  /* a model's presented images */
 #include "str/str.h"
 #include "sha256/sha256.h"
 #include "io/io.h"
@@ -59,7 +59,13 @@ static struct swim_boot {
 
 static struct omcid_swdl_pretend g_pr;   /* the pretence in force (PRETEND mode) */
 static u32 g_olt;                        /* bit i: instance i's RAM data holds an OLT-pushed version */
-static struct { u8 sha[32]; u32 size; } g_img[2];   /* the stored download per instance (the pretence's information) */
+static struct { u8 sha[32]; u32 size; bool unread; } g_img[2];   /* the stored download per instance (the pretence's information);
+                                          * unread: stored without a version (none could be read, the owner states none) */
+/* the image the OLT activated although its version could not be read (the record's `unread`): the module went on reporting the
+ * version it had, so an OLT that wants the new one sends the same file again and restarts the module, for ever. The first push
+ * is answered as the original ONT answers it; the SAME file again is not stored (end_pretend_ok) and the OLT leaves it there. */
+static bool g_unread_set;
+static u8 g_unread[32];
 
 static int env_read(const char *name, char *buf, u32 cap)
 {
@@ -151,11 +157,14 @@ static bool boot_now(u8 out[16])
 	return g_hooks.boot_id && g_hooks.boot_id(g_hooks.user, out) == 0;
 }
 
+static bool g_restarted;   /* omcid_swimage_restarted, for the next snapshot */
+void omcid_swimage_restarted(void) { g_restarted = true; }
+
 /* PRETEND: lay a persisted pretence over the presented snapshot — unless the picture it was made on moved under it */
 static void pretend_overlay(void)
 {
 	struct omcid_swdl_pretend p;
-	bool same;
+	bool same, spent = false, bare;
 	if (!g_hooks.pretend_load || g_hooks.pretend_load(g_hooks.user, &p) != 0 || !p.valid)
 		return;
 	if (!pretend()) {
@@ -178,23 +187,25 @@ static void pretend_overlay(void)
 	}
 	if (p.active != p.committed) {
 		u8 now[16];
-		if (boot_now(now) && (!p.boot_set || memcmp(now, p.boot, sizeof now) != 0)) {
+		if (g_restarted || (boot_now(now) && (!p.boot_set || memcmp(now, p.boot, sizeof now) != 0))) {
 			omcid_oltreq_log(OMCID_LOG_NOTICE, "[omcid] software image: the module restarted since the OLT activated image %u "
 					 "without committing it — image %u, the committed one, runs again (as the ONT boots it)", p.active,
 					 p.committed);
 			p.active = p.committed;
 			p.boot_set = false;
 			memset(p.boot, 0, sizeof p.boot);
-			/* nothing of the OLT's left to present (no image of its own, the slots the picture's own): the record goes */
-			if (!p.over && (p.active == 1u) == (g_basis.basis_active != 0) && (p.committed == 1u) == (g_basis.basis_committed != 0)) {
-				if (g_hooks.pretend_save)
-					(void)g_hooks.pretend_save(g_hooks.user, NULL);
-				return;
-			}
-			if (g_hooks.pretend_save)
-				(void)g_hooks.pretend_save(g_hooks.user, &p);
+			spent = true;
 		}
 	}
+	/* nothing of the OLT's left to present (no image of its own, the slots the picture's own): the record goes, or stays only for
+	 * the image whose version could not be read */
+	bare = !p.over && (p.active == 1u) == (g_basis.basis_active != 0) && (p.committed == 1u) == (g_basis.basis_committed != 0);
+	g_unread_set = p.unread_set;
+	memcpy(g_unread, p.unread, sizeof g_unread);
+	if (spent && g_hooks.pretend_save)
+		(void)g_hooks.pretend_save(g_hooks.user, bare && !p.unread_set ? NULL : &p);
+	if (bare && (spent || p.unread_set))
+		return;
 	g_pr = p;
 	for (u32 img = 0; img < 2; img++) {
 		g_boot.active[img] = p.active == img;
@@ -272,8 +283,11 @@ int omcid_swimage_reboot_read(void)
 	memset(&g_boot, 0, sizeof g_boot);
 	memset(&g_pr, 0, sizeof g_pr);
 	memset(g_img, 0, sizeof g_img);
+	g_unread_set = false;
 	omcid_oltreq_pretend(NULL);
-	return omcid_swimage_boot_read();
+	int rc = omcid_swimage_boot_read();
+	g_restarted = false;
+	return rc;
 }
 
 bool omcid_swimage_boot_values(u32 img, u8 version[OMCID_SWIMAGE_VERSION_LEN], u8 *committed, u8 *active, u8 *valid)
@@ -344,6 +358,7 @@ static s32 g_fs_owner = -1;               /* the instance whose download feeds g
 static struct omcid_fwfmt_scan g_fx;
 static u8 g_owner_ver[OMCID_SWIMAGE_VERSION_LEN];
 static void swimage_present(const struct me *me, u8 *data);
+static void dl_expire(u32 img);
 static u64 g_mem_next_ms;                 /* the tick's next MemAvailable read, CLOCK_MONOTONIC ms (0: not scheduled) */
 
 bool omcid_swimage_dl_state(u32 img, u32 *state, u32 *bytes, u32 *size)
@@ -498,6 +513,10 @@ static void cap_drop_pressure(long kb)
 void omcid_swimage_tick(u64 now_ms)
 {
 	long kb;
+	/* the 15-minute timer fires when it is due, not only at the OLT's next action on that image: an OLT that stops
+	 * sending ends the download (and its capture in tmpfs) all the same */
+	for (u32 img = 0; img < 2; img++)
+		dl_expire(img);
 	{
 		static u32 seen;
 		struct omcid_swstream_status ss;
@@ -625,6 +644,7 @@ void omcid_swimage_config_reset(void)
 	memset(&g_st, 0, sizeof g_st);
 	memset(&g_pr, 0, sizeof g_pr);
 	memset(g_img, 0, sizeof g_img);
+	g_unread_set = false;
 	g_olt = 0;
 	g_cap_owner = -1;
 	g_cap_file = CAPF_NONE;
@@ -989,6 +1009,30 @@ static void ver_words(const struct omcid_fwver *fw, bool known, char *out, u32 c
 	snprintf(out, cap, "version \"%s\" (%s%s)", v, omcid_fwver_source_name(fw->source), fw->derived ? ", derived" : "");
 }
 
+/* an image whose CRC and size are right but which is NOT stored */
+static enum omci_result end_not_stored(struct me *me, struct swim_dl *dl, struct omci_rsp *rsp, const char *why)
+{
+	u32 img = img_of(me);
+	char line[360], sha[17];
+	g_st.have_version = false;
+	memset(g_st.version, 0, sizeof g_st.version);
+	for (u32 i = 0; i < 8; i++)
+		snprintf(sha + 2 * i, 3, "%02x", g_st.sha256[i]);
+	ram_invalidate(me);
+	g_img[img].unread = false;
+	dl->state = SWIM_IDLE;
+	g_st.state = SWIM_IDLE;
+	g_st.outcome = OMCID_SWDL_OUT_REJECTED;
+	stream_end(img, "rejected");
+	snprintf(line, sizeof line, "[omcid] OLT software download END: ME 7 instance %u, %u bytes, CRC %08x ok, but %s: not stored, "
+		    "ME 7 reports it invalid as the vendor's store would; sha256 %s…; %s", img, dl->size, g_st.crc_ours, why, sha,
+		    g_st.kept ? "kept in RAM: " OMCID_SWDL_CAPTURE_FILE : "not kept");
+	st_publish();
+	omcid_oltreq_swdl_step(OMCI_ACT_SW_DL_END, me->instance, "rejected", OMCI_MR_DEVICE_BUSY, OMCID_LOG_NOTICE, line);
+	put_rsp(rsp, OMCI_MR_DEVICE_BUSY, 0, 2);
+	return OMCI_MR_DEVICE_BUSY;
+}
+
 static enum omci_result end_pretend_ok(struct mib *mib, struct me *me, struct swim_dl *dl, struct omci_rsp *rsp)
 {
 	u32 img = img_of(me);
@@ -1010,23 +1054,8 @@ static enum omci_result end_pretend_ok(struct mib *mib, struct me *me, struct sw
 	if (dl->size < OMCID_SWDL_IMAGE_MIN) {
 		fw->format = OMCID_FWVER_FMT_UNKNOWN;
 		fw->why = OMCID_FWVER_WHY_TOO_SHORT;
-		g_st.have_version = false;
-		memset(g_st.version, 0, sizeof g_st.version);
-		for (u32 i = 0; i < 8; i++)
-			snprintf(sha + 2 * i, 3, "%02x", g_st.sha256[i]);
-		ram_invalidate(me);
-		dl->state = SWIM_IDLE;
-		g_st.state = SWIM_IDLE;
-		g_st.outcome = OMCID_SWDL_OUT_REJECTED;
-		stream_end(img, "rejected");
-		snprintf(line, sizeof line, "[omcid] OLT software download END: ME 7 instance %u, %u bytes, CRC %08x ok, but %u bytes: %s: not "
-			    "stored, ME 7 reports it invalid as the vendor's store would; sha256 %s…; %s", img, dl->size, g_st.crc_ours, dl->size,
-			    omcid_fwver_why_text(OMCID_FWVER_WHY_TOO_SHORT), sha,
-			    g_st.kept ? "kept in RAM: " OMCID_SWDL_CAPTURE_FILE : "not kept");
-		st_publish();
-		omcid_oltreq_swdl_step(OMCI_ACT_SW_DL_END, me->instance, "rejected", OMCI_MR_DEVICE_BUSY, OMCID_LOG_NOTICE, line);
-		put_rsp(rsp, OMCI_MR_DEVICE_BUSY, 0, 2);
-		return OMCI_MR_DEVICE_BUSY;
+		snprintf(why, sizeof why, "%u bytes: %s", dl->size, omcid_fwver_why_text(OMCID_FWVER_WHY_TOO_SHORT));
+		return end_not_stored(me, dl, rsp, why);
 	}
 	if (pass) {
 		fw->format = OMCID_FWVER_FMT_UIMAGE;
@@ -1076,6 +1105,9 @@ static enum omci_result end_pretend_ok(struct mib *mib, struct me *me, struct sw
 	}
 	if (!fw->format)
 		fw->format = OMCID_FWVER_FMT_UNKNOWN;
+	if (!pass && g_unread_set && !memcmp(g_unread, g_st.sha256, sizeof g_unread))
+		return end_not_stored(me, dl, rsp, "the OLT activated this same image before and its version is still unknown "
+				      "(gpon.onu.olt_fw_version states it)");
 	g_st.have_version = pass;
 	memcpy(g_st.version, fw->version, OMCID_SWIMAGE_VERSION_LEN);
 	for (u32 i = 0; i < 8; i++)
@@ -1091,6 +1123,7 @@ static enum omci_result end_pretend_ok(struct mib *mib, struct me *me, struct sw
 	}
 	memcpy(g_img[img].sha, g_st.sha256, 32);
 	g_img[img].size = dl->size;
+	g_img[img].unread = !pass;
 	dl->state = SWIM_STORED;
 	g_st.state = SWIM_STORED;
 	g_st.outcome = OMCID_SWDL_OUT_OK;
@@ -1140,6 +1173,7 @@ void omcid_swimage_owner_version(struct mib *mib, const u8 *v, u32 n)
 		return;
 	memcpy(m->data + OMCID_SWIMAGE_OFF_VERSION, nv, sizeof nv);
 	g_olt |= 1u << img;
+	g_img[img].unread = false;
 	memcpy(g_st.version, nv, sizeof nv);
 	memcpy(g_st.fw.version, nv, sizeof nv);
 	g_st.fw.source = OMCID_FWVER_SRC_OWNER;
@@ -1294,6 +1328,13 @@ static void pretend_make(struct mib *mib, u32 active, u32 committed)
 	}
 	if (p.active != p.committed)
 		p.boot_set = boot_now(p.boot);
+	for (u32 i = 0; i < 2; i++)
+		if (g_img[i].unread && (active == i || committed == i)) {
+			memcpy(g_unread, g_img[i].sha, sizeof g_unread);
+			g_unread_set = true;
+		}
+	p.unread_set = g_unread_set;
+	memcpy(p.unread, g_unread, sizeof p.unread);
 	g_pr = p;
 	omcid_oltreq_pretend(&g_pr);
 }

@@ -968,6 +968,12 @@ int omci_api_eth_ext_pmhd_total_cnt_get(struct omci_ctx *ctx, u16 parent_class, 
 	case 329:   /*@ VEIP: mapper type 30 (VEIP -> port, US @0x4374cc / DS @0x437f20 then the UNI helpers) — not kept by OUR
 		     * framework yet (VEIP group) -> fails like stock2 on a mapper miss. */
 		return OMCI_API_ERROR;
+	case 98:    /* HN8145X6N OMCI_ExtendPM_GetStatFromHardWare @0x5a8b0: xDSL, ANI-G PON, private 65297 ... */
+	case 162:
+	case 263:   /*@ ANI-G PON: the image calls BLL_GMAC_GetPonStat (a 200-byte hardware snapshot); this module has no PON
+		     * stat ioctl in its PM API -> report zeros, success (the OLT's counters read 0 rather than fail) */
+	case 65297:
+		return 0;
 	default:
 		return -3;   /*@ DATA: `li v0,3; neg` @0x438002 */
 	}

@@ -164,6 +164,9 @@ void omcid_swimage_hooks_set(const struct omcid_swimage_hooks *h);   /* copied; 
 int  omcid_swimage_boot_read(void);
 /* the snapshot taken again (and the pretence re-read) — the in-process re-registration standing in for a restart */ /*@ TASKS #620 */
 int  omcid_swimage_reboot_read(void);
+/* the next omcid_swimage_reboot_read stands for a restart of the module that followed no Activate: an image activated and never
+ * committed gives way to the committed one, as at a restart */
+void omcid_swimage_restarted(void);
 /* the snapshot of one image (0/1): version (14 B), committed, active, valid — false if img > 1 */
 bool omcid_swimage_boot_values(u32 img, u8 version[OMCID_SWIMAGE_VERSION_LEN], u8 *committed, u8 *active, u8 *valid);
 /* the REAL boot values (no pretence laid over), for the tests and the document */
@@ -183,8 +186,9 @@ void omcid_swimage_test_mode_note(bool on, int rc);
 /*@ incremental ITU-T I.363.5 CRC-32 (MSB-first 0x04C11DB7, no inversion per step — stock2 0x4336b4, table @0x48205c);
  * exported so the test checks it against crc32_aal5. */
 u32  omcid_swimage_crc_update(u32 crc, const u8 *p, u32 n);
-/* the memory rule's PRESSURE RELEASE (above): omcid's loop calls it on every pass with CLOCK_MONOTONIC ms; it reads
- * MemAvailable at most every OMCID_SWDL_MEM_POLL_MS, and only while a capture file exists */
+/* omcid's loop calls it on every pass with CLOCK_MONOTONIC ms. It ends a download whose 15-minute timer has run out, and
+ * it is the memory rule's PRESSURE RELEASE (above): it reads MemAvailable at most every OMCID_SWDL_MEM_POLL_MS, and only
+ * while a capture file exists */
 void omcid_swimage_tick(u64 now_ms);
 /*@ W1451 FWB: gpon.onu.olt_fw_version (the owner's 14-byte text; "" / NULL = none), handed over at start and at every reload: the
  * owner's value wins over a read one — at the next End, and AT ONCE for the instance the last download stored (its ME 7 cell, and
@@ -196,5 +200,7 @@ void omcid_swimage_config_reset(void);
 /* the daemon's file seams + the OLT-requests record's hooks (omcid_sys_swdl.c, MIPS only): fills h's dl_window, mem_kb,
  * cap_*, pretend_* and sets the record's log / publish / wall-clock hooks */
 void omcid_sys_swdl_hooks(struct omcid_swimage_hooks *h, s32 pid);
+/* the last write of olt_requests.json failed: the daemon's document tick publishes it again (omcid_oltreq_publish) */
+bool omcid_sys_oltreq_due(void);
 
 #endif /* OMCID_SWIMAGE_H */

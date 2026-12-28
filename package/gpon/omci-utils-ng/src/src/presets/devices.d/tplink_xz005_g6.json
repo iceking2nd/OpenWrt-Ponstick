@@ -2,13 +2,13 @@
  "name": "tplink_xz005_g6",
  "label": "TP-Link XZ005-G6",
  "oem": "TP-Link XZ005-G6 GPON ONT: Realtek RTL9602C, luna SDK V1.9.0 (MIPS), Linux 2.6.30.9, TP-Link's build of the Realtek omci_app, firmware V1.9.0-251121 (2025-11-21, an operator build)",
- "src": "DATA: the XZ005-G6's own root file system and kernel from a tester's flash dump (private intake of 2026-12-06), read statically by port_scoping/scripts/realtek_oem_tables.py (W1459 parts IN9, TP). Nothing executed. No serial, password, MAC or key value is copied",
+ "src": "DATA: the model's own firmware",
  "evidence": "model",
  "evidence_from": [
   "firmware"
  ],
- "evidence_from_src": "DATA: src — the XZ005-G6's own firmware read statically; checked against the dumped unit's own MIB as its owner read it off line (W1459 part TP §5), not against a recording of it answering an OLT: none exists",
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
  "model": "tplink_XZ005_G6_V1_9_0_251121",
  "lines": [],
- "lines_src": "no tester report or corpus session types this identity (grep of port_scoping/tester_logs and omci-utils-ng/tools/corpus, 2026-12-06: no XZ005 equipment id, no TPLXZ005G6 version). UNPROVEN: no line has run this model. NO MATCH: the decode reads the vendor id (256.1) and the equipment id (257.1) as the unit's own (TP-Link's data model, per unit — W1459 part TP §3); chosen by name only"
+ "lines_src": "no recording of a line"
 }

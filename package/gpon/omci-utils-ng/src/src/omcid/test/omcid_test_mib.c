@@ -803,17 +803,18 @@ static void t_fw_upload_extended(void)
 		set_be16(c, (u16)s);
 		req_x(&ctx, &m, (u16)(0x21 + s), OMCI_ACT_MIB_UPLOAD_NEXT, 2, 0, c, 2, rsp, &r);
 		ok = ok && r.extended && r.content_len <= OMCID_EXT_UPLOAD_BUDGET && r.content_len > 0;
-		while (o + 6 <= r.content_len) {
-			u16 cls = get_be16(r.content + o), inst = get_be16(r.content + o + 2), mask = get_be16(r.content + o + 4);
+		while (o + 8 <= r.content_len) {
+			u16 alen = get_be16(r.content + o), cls = get_be16(r.content + o + 2),
+			    inst = get_be16(r.content + o + 4), mask = get_be16(r.content + o + 6);
 			u16 m2 = 0;
-			u32 v = o + 6;
+			u32 v = o + 8;
 			while (ent < m.copy_num && m.copy[ent].class_id == cls && m.copy[ent].instance == inst) {
 				ok = ok && memcmp(r.content + v, m.copy[ent].values, m.copy[ent].nvalues) == 0;
 				v += m.copy[ent].nvalues;
 				m2 |= m.copy[ent].attr_mask;
 				ent++;
 			}
-			ok = ok && m2 == mask;
+			ok = ok && m2 == mask && v == o + 8 + alen;
 			o = v;
 		}
 		ok = ok && o == r.content_len;
@@ -851,13 +852,14 @@ static void t_fw_copy_rules(void)
 	expect(!pm, "PM and PM-internal classes are not in the snapshot (0x40fe60: prop & 0x18)");
 	expect(w242 && m.copy_num == 3 && !m.copy_failed,
 	       "242's only attribute (30 B) cannot fit one upload-next: skipped, the ME uploads as one empty entry");
-	/* the extended rule "rem - size < 1": records of 10*3 + 382*5 + 26 = 1966 bytes exactly need TWO messages */
+	/* the extended rule "rem - size < 1" with G.988 A.2.16 8-byte record headers:
+	 * 137 (4+8=12)*3 + 157 (376+8=384)*5 = 36 + 1920 = 1956 bytes in msg 0, 280 (20+8=28) in msg 1 */
 	g_tmpl = "137 1 1 1\n137 2\n137 3\n157 1\n157 2\n157 3\n157 4\n157 5\n280 1\n";
 	g_tmpl_len = (u32)strlen(g_tmpl);
 	expect(mib_init_ex(&ctx, &m) == 0 && m.copy_num == 3 + 5 * 15 + 1, "boundary MIB: 79 baseline entries");
-	expect(m.copy_num_ext == 2, "1966 bytes of records: 2 extended upload-nexts (a message keeps >= 1 byte spare)");
-	expect(mib_upload_next_ext(&m, 0, out, sizeof out) == 1940 && mib_upload_next_ext(&m, 1, out, sizeof out) == 26 &&
-	       get_be16(out) == 280, "message 0 = 1940 bytes, message 1 = the 280 record (26)");
+	expect(m.copy_num_ext == 2, "1984 bytes of G.988 extended records: 2 extended upload-nexts");
+	expect(mib_upload_next_ext(&m, 0, out, sizeof out) == 1956 && mib_upload_next_ext(&m, 1, out, sizeof out) == 28 &&
+	       get_be16(out) == 20 && get_be16(out + 2) == 280, "message 0 = 1956 bytes, message 1 = the 280 record (28)");
 	expect(mib_upload_next_ext(&m, 2, out, sizeof out) == 0, "message 2: none");
 }
 

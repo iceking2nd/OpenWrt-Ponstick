@@ -5,16 +5,16 @@
  "file": "bin/gpon_omci",
  "sha256": "ece624021024f12159bd810116b943fff599ddcc6e432b385a7cf5b774291a9c",
  "image_sha256": "61c6c48938fdec1d9be10cf7427be4df7bdb6708295a29e44e8c2620f545eee5",
- "src": "DATA: port_scoping/scripts/zte_oem_tables.py --oem-tables (the *_me_map_function registry tables OMCIGetCurrentAbility registers, each class's Check run with Create / Delete / Set / Test, the PM module's records) — W1361",
+ "src": "DATA: the model's own firmware",
  "attrs_whole": true,
  "classes_whole": true,
  "std_types": {
   "0": "the classes the dispatcher routes: the registered tables (upgrade, equipment, general, layer2, layer3, firewall), the PM module's classes and the special path's; gpon_omci has no OLT mode for its class set"
  },
- "class_rule": "OMCI_map_to_func @0x338c8 walks the registered list (OMCIGetCurrentAbility @0x62408: kinds [3, 1, 2, 5, 6, 10] via Omci_get_common_ability @0x621d4, the first entry of a class kept by CspOMCIAddItem); a class it does not hold -> Sub_NotSupport_ReturnSuccess @0x12be0: result 0 (a Get echoes the mask with zero values; Create / Delete / Set bump the MIB data sync) while g_bNotSupporRetSuccess is 1 — set at start, cleared only by a non-zero stored OMCI-configuration byte (ISPC12 §4.4); the PM classes Perf_IsPerfMe lists go to the PM module first. THE DISPATCH, READ WHOLE (zte_oem_tables.py dispatch_reading: each step RUN for every 16-bit class, its callees hooked). Leaf_omci_operate @0x136e8 reads the frame from the driver itself and hands it to OMCI_me_explain_func @0x13480, but class 7 to the upgrade thread (sendmsg_to_omcitoplat @0x137bc). Leaf_upgrade_operate @0x6d518 answers, of a frame relayed to it, class 7 by OMCI_Execute_software_image_start_download @0x6d65c; class 65300 by OMCI_Execute_xml_cfg_file_start_download @0x6d6e0; any other class it sends back. OMCI_me_explain_func drops class 0 (an error line, no answer) and calls, in turn, OMCI_me_special_deal @0x12c9c (its class test takes 2, 256, 287, 65326, 65327, 65530; 287, which the registry lacks, is answered by OMCI_me_omci; 65327, which the registry lacks, goes through the registry lookup to the not-supported rule), the PM module (Perf_IsPerfMe @0x695b4 lists 47 classes; the 26 without a record are refused by Perf_IsMeClassSupport @0x69b68 and answered result 2 by OMCI_me_perf_func itself (sendmsg_to_sender @0x67ca4)) and Leaf_omci_Pretreatment @0x1301c, whose first step is OMCI_map_to_func @0x338c8 on the frame's class (no comparison on the class before it): a class it does not hold -> Sub_NotSupport_ReturnSuccess @0x12be0, the not-supported rule",
- "actions_src": "bit a-1 = OMCI action a: Get always (Leaf_omci_Pretreatment @0x1301c answers it from the data base); Get next with a table attribute (the generic path; INFERENCE that a class without one is not asked); Create / Delete / Set / Test as the class's Check (entry +2) takes them — run per action, refused = every path returns 2 with no call. The message types OMCI_me_special_deal @0x12c9c takes first (MIB upload / reset, reboot and the like, classes 2, 256, 287, 65326, 65327, 65530) are not in the word",
- "pm_src": "Perf_IsPerfMe @0x695b4 lists 47 classes (0xe75a4-0xe7602); the 21 with a record (Omci_get_perf_ability @0x61f50, 853-byte records @0xe2c56) are answered: Create / Delete / Set / Get / Get current data; Set takes attribute 2 only (OMCI_Me_Perf_Set: mask 0x4000, else 1) and Create reads it (OMCI_Me_Perf_Create) -> attribute 2 RWC, the others R; a listed class with no record -> 2 for every action (OMCI_me_perf_func: Perf_IsMeClassSupport): each a row, `actions` 0 as read, its attributes not read",
- "upload_src": "an attribute whose record byte +36 is 0, or every attribute of a class whose entry +0x17 is 0, is left out of the MIB upload (Sub_GenerateMibSnapTable @0x1f098, OMCI_me_general_snap @0x1d9cc)",
+ "class_rule": "the model's own firmware",
+ "actions_src": "the model's own firmware",
+ "pm_src": "the model's own firmware",
+ "upload_src": "the model's own firmware",
  "defined_options": [
   1
  ],
@@ -24,7 +24,7 @@
    "std_types": [
     0
    ],
-   "src": "gpon_omci keeps one class set for every OLT (the F601 builds have no OLT-vendor class switch; ISPC12 §4.4: one ZTEG branch, AVCs only)"
+   "src": "the model's own firmware"
   }
  ],
  "not_registered": [
@@ -73,7 +73,7 @@
   {
    "index": 1,
    "class": 7,
-   "name": "soft_image",
+   "name": "Software image",
    "std": 0,
    "created_by": "onu",
    "actions": 256,
@@ -123,22 +123,20 @@
      "avc": false
     }
    ],
-   "record": "0xe2aec",
+   "record": "the model's own firmware",
    "group": "upgrade",
    "limit": 2,
-   "special": "Leaf_omci_operate @0x136e8 hands every message of this class to the upgrade thread (relayed under id 0xa468, sendmsg_to_omcitoplat) before the dispatcher; there Leaf_upgrade_operate @0x6d518 answers it by its own handlers (a Start software download, the message type run: OMCI_Execute_software_image_start_download): `actions` is its Check's word, which that path does not consult (not decoded past it)"
+   "special": "the model's own firmware"
   },
   {
    "index": 2,
    "class": 65300,
-   "name": "xml_cfg_file",
    "std": 0,
    "created_by": "onu",
    "actions": 256,
    "attrs": [
     {
      "n": 1,
-     "name": "useless",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -148,21 +146,21 @@
      "avc": false
     }
    ],
-   "record": "0xe2b05",
+   "record": "the model's own firmware",
    "group": "upgrade",
    "limit": 1
   },
   {
    "index": 3,
    "class": 256,
-   "name": "ont_g",
+   "name": "ONU-G",
    "std": 0,
    "created_by": "onu",
    "actions": 131456,
    "attrs": [
     {
      "n": 1,
-     "name": "Vendorid",
+     "name": "Vendor id",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -184,7 +182,7 @@
     },
     {
      "n": 3,
-     "name": "Serialnumber",
+     "name": "Serial number",
      "type": "u64",
      "size": 8,
      "read": true,
@@ -195,7 +193,7 @@
     },
     {
      "n": 4,
-     "name": "TrafficMO",
+     "name": "Traffic management option",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -206,7 +204,7 @@
     },
     {
      "n": 5,
-     "name": "VP/VC",
+     "name": "Deprecated",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -217,7 +215,7 @@
     },
     {
      "n": 6,
-     "name": "Batterybackup",
+     "name": "Battery backup",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -228,7 +226,7 @@
     },
     {
      "n": 7,
-     "name": "adstate",
+     "name": "Administrative state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -239,7 +237,7 @@
     },
     {
      "n": 8,
-     "name": "opstate",
+     "name": "Operational state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -250,7 +248,7 @@
     },
     {
      "n": 9,
-     "name": "survialtime",
+     "name": "ONU survival time",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -261,7 +259,7 @@
     },
     {
      "n": 10,
-     "name": "logicalONUID",
+     "name": "Logical ONU ID",
      "type": "octets",
      "size": 24,
      "read": true,
@@ -273,7 +271,7 @@
     },
     {
      "n": 11,
-     "name": "logicalPassword",
+     "name": "Logical password",
      "type": "octets",
      "size": 12,
      "read": true,
@@ -285,7 +283,7 @@
     },
     {
      "n": 12,
-     "name": "credentialsStatus",
+     "name": "Credentials status",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -296,22 +294,22 @@
      "upload": false
     }
    ],
-   "record": "0xdc4ac",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 1,
-   "special": "OMCI_me_special_deal @0x12c9c hands every message of this class to OMCI_me_ont_g before Leaf_omci_Pretreatment: `actions` is its Check's word, which that path does not consult (not decoded past it); created_by onu: the device creates it at start (the instance document)"
+   "special": "the model's own firmware"
   },
   {
    "index": 4,
    "class": 257,
-   "name": "ont2_g",
+   "name": "ONU2-G",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "EquipmentID",
+     "name": "Equipment id",
      "type": "octets",
      "size": 20,
      "read": true,
@@ -322,7 +320,7 @@
     },
     {
      "n": 2,
-     "name": "OmccVersion",
+     "name": "OMCC version",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -333,7 +331,7 @@
     },
     {
      "n": 3,
-     "name": "VendoPproductCode",
+     "name": "Vendor product code",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -344,7 +342,7 @@
     },
     {
      "n": 4,
-     "name": "SecurityCapability",
+     "name": "Security capability",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -355,7 +353,7 @@
     },
     {
      "n": 5,
-     "name": "SecurityMode",
+     "name": "Security mode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -366,7 +364,7 @@
     },
     {
      "n": 6,
-     "name": "TotalPriorityQueueNumber",
+     "name": "Total priority queue number",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -377,7 +375,7 @@
     },
     {
      "n": 7,
-     "name": "TotalTrafficSchedulerNumber",
+     "name": "Total traffic scheduler number",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -399,7 +397,7 @@
     },
     {
      "n": 9,
-     "name": "GemPortNum",
+     "name": "Total GEM port-ID number",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -421,7 +419,7 @@
     },
     {
      "n": 11,
-     "name": "Concapability",
+     "name": "Connectivity capability",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -432,7 +430,7 @@
     },
     {
      "n": 12,
-     "name": "CurConMod",
+     "name": "Current connectivity mode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -443,7 +441,7 @@
     },
     {
      "n": 13,
-     "name": "Qosconfig",
+     "name": "QoS configuration flexibility",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -454,7 +452,7 @@
     },
     {
      "n": 14,
-     "name": "PQscale",
+     "name": "Priority queue scale factor",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -464,21 +462,19 @@
      "avc": false
     }
    ],
-   "record": "0xdc4c5",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 1
   },
   {
    "index": 5,
    "class": 247,
-   "name": "ont3_g",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "CpuUsage",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -489,7 +485,6 @@
     },
     {
      "n": 2,
-     "name": "MemoryUsage",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -500,7 +495,6 @@
     },
     {
      "n": 3,
-     "name": "ONTtype",
      "type": "octets",
      "size": 14,
      "read": true,
@@ -511,7 +505,6 @@
     },
     {
      "n": 4,
-     "name": "BroadPackRate",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -522,7 +515,6 @@
     },
     {
      "n": 5,
-     "name": "controycode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -533,7 +525,6 @@
     },
     {
      "n": 6,
-     "name": "Coconfigfilecap",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -544,7 +535,6 @@
     },
     {
      "n": 7,
-     "name": "Coconfigfilecap2",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -555,7 +545,6 @@
     },
     {
      "n": 8,
-     "name": "LoopDetectTime1",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -566,7 +555,6 @@
     },
     {
      "n": 9,
-     "name": "LoopDetectTime2",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -577,7 +565,6 @@
     },
     {
      "n": 10,
-     "name": "ONUPassword",
      "type": "octets",
      "size": 10,
      "read": false,
@@ -589,7 +576,6 @@
     },
     {
      "n": 11,
-     "name": "HoldO5statetime",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -600,7 +586,6 @@
     },
     {
      "n": 12,
-     "name": "HoldO6statetime",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -611,7 +596,6 @@
     },
     {
      "n": 13,
-     "name": "Option60Enable",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -622,7 +606,6 @@
     },
     {
      "n": 14,
-     "name": "Option60ControlLevel",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -633,7 +616,6 @@
     },
     {
      "n": 15,
-     "name": "Option60String",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -644,7 +626,6 @@
     },
     {
      "n": 16,
-     "name": "ONURestoreFactory",
      "type": "u8",
      "size": 1,
      "read": false,
@@ -655,21 +636,19 @@
      "upload": false
     }
    ],
-   "record": "0xdc4de",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 1
   },
   {
    "index": 6,
    "class": 65294,
-   "name": "timemanage",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "Timezone",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -680,7 +659,6 @@
     },
     {
      "n": 2,
-     "name": "Mastimeserver",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -691,7 +669,6 @@
     },
     {
      "n": 3,
-     "name": "Slatimeserver",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -702,7 +679,6 @@
     },
     {
      "n": 4,
-     "name": "Interval",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -713,7 +689,6 @@
     },
     {
      "n": 5,
-     "name": "EnDaylightSavingTime",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -724,7 +699,6 @@
     },
     {
      "n": 6,
-     "name": "DSCP",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -734,21 +708,21 @@
      "avc": false
     }
    ],
-   "record": "0xdc4f7",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 1
   },
   {
    "index": 7,
    "class": 2,
-   "name": "ont_data",
+   "name": "ONU data",
    "std": 0,
    "created_by": "onu",
    "actions": 131496,
    "attrs": [
     {
      "n": 1,
-     "name": "mib_data_sync",
+     "name": "MIB data sync",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -758,22 +732,22 @@
      "avc": false
     }
    ],
-   "record": "0xdc510",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 1,
-   "special": "OMCI_me_special_deal @0x12c9c hands every message of this class to OMCI_me_ont_data before Leaf_omci_Pretreatment: `actions` is its Check's word, which that path does not consult (not decoded past it); created_by onu: the device creates it at start (the instance document)"
+   "special": "the model's own firmware"
   },
   {
    "index": 8,
    "class": 5,
-   "name": "cardholder",
+   "name": "Cardholder",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "ActualUnitType",
+     "name": "Actual plug-in unit type",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -784,7 +758,7 @@
     },
     {
      "n": 2,
-     "name": "ExpectUnitType",
+     "name": "Expected plug-in unit type",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -795,7 +769,7 @@
     },
     {
      "n": 3,
-     "name": "ExpectPortCount",
+     "name": "Expected port count",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -806,7 +780,7 @@
     },
     {
      "n": 4,
-     "name": "ExpectEquipmentID",
+     "name": "Expected equipment id",
      "type": "octets",
      "size": 20,
      "read": true,
@@ -817,7 +791,7 @@
     },
     {
      "n": 5,
-     "name": "ActualEquipmentID",
+     "name": "Actual equipment id",
      "type": "octets",
      "size": 20,
      "read": true,
@@ -828,7 +802,7 @@
     },
     {
      "n": 6,
-     "name": "ProtectProfilePointer",
+     "name": "Protection profile pointer",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -839,7 +813,7 @@
     },
     {
      "n": 7,
-     "name": "InvokeProtectSwitch",
+     "name": "Invoke protection switch",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -849,14 +823,14 @@
      "avc": false
     }
    ],
-   "record": "0xdc529",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 32
   },
   {
    "index": 9,
    "class": 6,
-   "name": "circuit_pack",
+   "name": "Circuit pack",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
@@ -874,7 +848,7 @@
     },
     {
      "n": 2,
-     "name": "NumberOfPorts",
+     "name": "Number of ports",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -885,7 +859,7 @@
     },
     {
      "n": 3,
-     "name": "SerialNumber",
+     "name": "Serial number",
      "type": "u64",
      "size": 8,
      "read": true,
@@ -907,7 +881,7 @@
     },
     {
      "n": 5,
-     "name": "VendorId",
+     "name": "Vendor id",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -918,7 +892,7 @@
     },
     {
      "n": 6,
-     "name": "AdminState",
+     "name": "Administrative state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -929,7 +903,7 @@
     },
     {
      "n": 7,
-     "name": "OperationState",
+     "name": "Operational state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -940,7 +914,7 @@
     },
     {
      "n": 8,
-     "name": "BridgeorIpInd",
+     "name": "Bridged or IP ind",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -951,7 +925,7 @@
     },
     {
      "n": 9,
-     "name": "EquipmentId",
+     "name": "Equipment id",
      "type": "octets",
      "size": 20,
      "read": true,
@@ -962,7 +936,7 @@
     },
     {
      "n": 10,
-     "name": "CardConfig",
+     "name": "Card configuration",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -973,7 +947,7 @@
     },
     {
      "n": 11,
-     "name": "TotalTcontBufNum",
+     "name": "Total T-CONT buffer number",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -984,7 +958,7 @@
     },
     {
      "n": 12,
-     "name": "TotalPriorityQueueNum",
+     "name": "Total priority queue number",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -995,7 +969,7 @@
     },
     {
      "n": 13,
-     "name": "TotalTrafficSchedulerNum",
+     "name": "Total traffic scheduler number",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1006,7 +980,7 @@
     },
     {
      "n": 14,
-     "name": "PowerShedOverride",
+     "name": "Power shed override",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -1016,21 +990,21 @@
      "avc": false
     }
    ],
-   "record": "0xdc542",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 32
   },
   {
    "index": 10,
    "class": 133,
-   "name": "power_shed",
+   "name": "ONU power shedding",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "restoreinterval",
+     "name": "Restore power timer reset interval",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1041,7 +1015,7 @@
     },
     {
      "n": 2,
-     "name": "datainterval",
+     "name": "Data class shedding interval",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1052,7 +1026,7 @@
     },
     {
      "n": 3,
-     "name": "voiceinterval",
+     "name": "Voice class shedding interval",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1063,7 +1037,7 @@
     },
     {
      "n": 4,
-     "name": "videooverlay",
+     "name": "Video overlay class shedding interval",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1074,7 +1048,7 @@
     },
     {
      "n": 5,
-     "name": "videoreturn",
+     "name": "Video return class shedding interval",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1085,7 +1059,7 @@
     },
     {
      "n": 6,
-     "name": "dslinterval",
+     "name": "DSL class shedding interval",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1096,7 +1070,7 @@
     },
     {
      "n": 7,
-     "name": "atminterval",
+     "name": "ATM class shedding interval",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1107,7 +1081,7 @@
     },
     {
      "n": 8,
-     "name": "cesinterval",
+     "name": "CES class shedding interval",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1118,7 +1092,7 @@
     },
     {
      "n": 9,
-     "name": "frameinterval",
+     "name": "Frame class shedding interval",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1129,7 +1103,7 @@
     },
     {
      "n": 10,
-     "name": "sonetinterval",
+     "name": "SDH/SONET class shedding interval",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1140,7 +1114,7 @@
     },
     {
      "n": 11,
-     "name": "sheddingstatus",
+     "name": "Shedding status",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1150,21 +1124,21 @@
      "avc": false
     }
    ],
-   "record": "0xdc55b",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 10
   },
   {
    "index": 11,
    "class": 158,
-   "name": "ont_remote_debug",
+   "name": "ONU remote debug",
    "std": 0,
    "created_by": "onu",
    "actions": 33554816,
    "attrs": [
     {
      "n": 1,
-     "name": "commandFormat",
+     "name": "Command format",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1176,7 +1150,7 @@
     },
     {
      "n": 2,
-     "name": "command",
+     "name": "Command",
      "type": "octets",
      "size": 25,
      "read": false,
@@ -1188,7 +1162,7 @@
     },
     {
      "n": 3,
-     "name": "replyTable",
+     "name": "Reply table",
      "type": "table",
      "size": 40,
      "read": true,
@@ -1199,21 +1173,19 @@
      "upload": false
     }
    ],
-   "record": "0xdc574",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 1
   },
   {
    "index": 12,
    "class": 65295,
-   "name": "Powersavingmode",
    "std": 0,
    "created_by": "olt",
    "actions": 131496,
    "attrs": [
     {
      "n": 1,
-     "name": "SupportMode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1224,7 +1196,6 @@
     },
     {
      "n": 2,
-     "name": "UsedMode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1235,7 +1206,6 @@
     },
     {
      "n": 3,
-     "name": "SleepStatus",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1246,7 +1216,6 @@
     },
     {
      "n": 4,
-     "name": "SheddingTimes",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -1257,7 +1226,6 @@
     },
     {
      "n": 5,
-     "name": "DozingTimes",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -1268,7 +1236,6 @@
     },
     {
      "n": 6,
-     "name": "FastSleepTimes",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -1279,7 +1246,6 @@
     },
     {
      "n": 7,
-     "name": "DeepSleepTimes",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -1289,21 +1255,19 @@
      "avc": false
     }
    ],
-   "record": "0xdc58d",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 1
   },
   {
    "index": 13,
    "class": 65529,
-   "name": "onu_capability",
    "std": 0,
    "created_by": "onu",
    "actions": 256,
    "attrs": [
     {
      "n": 1,
-     "name": "OperatorID",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -1314,7 +1278,6 @@
     },
     {
      "n": 2,
-     "name": "CTCSpecVersion",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1325,7 +1288,6 @@
     },
     {
      "n": 3,
-     "name": "OnuType",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1336,7 +1298,6 @@
     },
     {
      "n": 4,
-     "name": "OnuTxPowerSupplyControl",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1346,21 +1307,19 @@
      "avc": false
     }
    ],
-   "record": "0xdc5a6",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 1
   },
   {
    "index": 14,
    "class": 65320,
-   "name": "ont_transceiver_info",
    "std": 0,
    "created_by": "onu",
    "actions": 256,
    "attrs": [
     {
      "n": 1,
-     "name": "Identifier",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1371,7 +1330,6 @@
     },
     {
      "n": 2,
-     "name": "Vendor name",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -1382,7 +1340,6 @@
     },
     {
      "n": 3,
-     "name": "Vendor OUI",
      "type": "octets",
      "size": 3,
      "read": true,
@@ -1393,7 +1350,6 @@
     },
     {
      "n": 4,
-     "name": "Vendor PN",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -1404,7 +1360,6 @@
     },
     {
      "n": 5,
-     "name": "Vendor rev",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -1415,7 +1370,6 @@
     },
     {
      "n": 6,
-     "name": "Vendor SN",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -1426,7 +1380,6 @@
     },
     {
      "n": 7,
-     "name": "Data code",
      "type": "u64",
      "size": 8,
      "read": true,
@@ -1437,7 +1390,6 @@
     },
     {
      "n": 8,
-     "name": "Diagnostic Monitor Type",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1447,21 +1399,19 @@
      "avc": false
     }
    ],
-   "record": "0xdc5bf",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 1
   },
   {
    "index": 15,
    "class": 350,
-   "name": "hwextendedont",
    "std": 0,
    "created_by": "olt",
    "actions": 131496,
    "attrs": [
     {
      "n": 1,
-     "name": "FlowMapMode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1472,7 +1422,6 @@
     },
     {
      "n": 2,
-     "name": "Traffmanageoption",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1483,7 +1432,6 @@
     },
     {
      "n": 3,
-     "name": "FlowCAR",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1494,7 +1442,6 @@
     },
     {
      "n": 4,
-     "name": "Onttransparant",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1505,7 +1452,6 @@
     },
     {
      "n": 5,
-     "name": "CurrMacLearnNum",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1516,7 +1462,6 @@
     },
     {
      "n": 6,
-     "name": "MACAgeTime",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -1527,7 +1472,6 @@
     },
     {
      "n": 7,
-     "name": "Timesyncfromolt",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1538,7 +1482,6 @@
     },
     {
      "n": 8,
-     "name": "OLTtimehigh32bit",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -1549,7 +1492,6 @@
     },
     {
      "n": 9,
-     "name": "OLTtimelow32bit",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -1560,7 +1502,6 @@
     },
     {
      "n": 10,
-     "name": "TxOpticalsignall",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1571,7 +1512,6 @@
     },
     {
      "n": 11,
-     "name": "LaserBiasCurrent",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1582,7 +1522,6 @@
     },
     {
      "n": 12,
-     "name": "Temperature",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1593,7 +1532,6 @@
     },
     {
      "n": 13,
-     "name": "voltage",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1604,7 +1542,6 @@
     },
     {
      "n": 14,
-     "name": "802.1p_to_queueca",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1615,7 +1552,6 @@
     },
     {
      "n": 15,
-     "name": "802.1p_to_quemap",
      "type": "u64",
      "size": 8,
      "read": true,
@@ -1626,7 +1562,6 @@
     },
     {
      "n": 16,
-     "name": "BatteryMode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1636,21 +1571,19 @@
      "avc": false
     }
    ],
-   "record": "0xdc5d8",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 1
   },
   {
    "index": 16,
    "class": 65326,
-   "name": "onu_info",
    "std": 0,
    "created_by": "onu",
    "actions": 131496,
    "attrs": [
     {
      "n": 1,
-     "name": "Information",
      "type": "octets",
      "size": 24,
      "read": true,
@@ -1661,22 +1594,20 @@
      "upload": false
     }
    ],
-   "record": "0xdc5f1",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 1,
-   "special": "OMCI_me_special_deal @0x12c9c hands every message of this class to OMCI_me_onu_info before Leaf_omci_Pretreatment: `actions` is its Check's word, which that path does not consult (not decoded past it); created_by onu: the device creates it at start (the instance document)"
+   "special": "the model's own firmware"
   },
   {
    "index": 17,
    "class": 65528,
-   "name": "Onu_Loop_Detection",
    "std": 0,
    "created_by": "olt",
    "actions": 33685928,
    "attrs": [
     {
      "n": 1,
-     "name": "OperatorID",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -1687,7 +1618,6 @@
     },
     {
      "n": 2,
-     "name": "LoopDetectionMgmt",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1698,7 +1628,6 @@
     },
     {
      "n": 3,
-     "name": "LoopedPortDown",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1709,7 +1638,6 @@
     },
     {
      "n": 4,
-     "name": "LoopDetectionMsgFq",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1720,7 +1648,6 @@
     },
     {
      "n": 5,
-     "name": "LoopRecoveryInterval",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1731,7 +1658,6 @@
     },
     {
      "n": 6,
-     "name": "PortAndVlanTbl",
      "type": "table",
      "size": 7,
      "read": true,
@@ -1742,21 +1668,19 @@
      "upload": false
     }
    ],
-   "record": "0xdc60a",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 1
   },
   {
    "index": 18,
    "class": 65319,
-   "name": "ont4_g",
    "std": 0,
    "created_by": "olt",
    "actions": 131496,
    "attrs": [
     {
      "n": 1,
-     "name": "ONU Alias",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -1768,7 +1692,6 @@
     },
     {
      "n": 2,
-     "name": "XGPON Down FEC func",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1780,7 +1703,6 @@
     },
     {
      "n": 3,
-     "name": "Region code",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -1792,7 +1714,6 @@
     },
     {
      "n": 4,
-     "name": "Bugsell flag",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1804,7 +1725,6 @@
     },
     {
      "n": 5,
-     "name": "ProductSn",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -1816,7 +1736,6 @@
     },
     {
      "n": 6,
-     "name": "ChipInfo",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1827,21 +1746,21 @@
      "upload": false
     }
    ],
-   "record": "0xdc623",
+   "record": "the model's own firmware",
    "group": "equipment",
    "limit": 1
   },
   {
    "index": 19,
    "class": 264,
-   "name": "uni_g",
+   "name": "UNI-G",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "ConfigOptState",
+     "name": "Deprecated",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1852,7 +1771,7 @@
     },
     {
      "n": 2,
-     "name": "AdminState",
+     "name": "Administrative state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1863,7 +1782,7 @@
     },
     {
      "n": 3,
-     "name": "Managecap",
+     "name": "Management capability",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -1874,7 +1793,7 @@
     },
     {
      "n": 4,
-     "name": "NonOMCIManageID",
+     "name": "Non-OMCI management identifier",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1884,21 +1803,21 @@
      "avc": false
     }
    ],
-   "record": "0xdd7ca",
+   "record": "the model's own firmware",
    "group": "general",
    "limit": 20
   },
   {
    "index": 20,
    "class": 131,
-   "name": "olt_g",
+   "name": "OLT-G",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "Vendorid",
+     "name": "OLT vendor id",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -1909,7 +1828,7 @@
     },
     {
      "n": 2,
-     "name": "EquipmentID",
+     "name": "Equipment id",
      "type": "octets",
      "size": 20,
      "read": true,
@@ -1931,7 +1850,7 @@
     },
     {
      "n": 4,
-     "name": "TimeofDay",
+     "name": "Time of day information",
      "type": "octets",
      "size": 14,
      "read": true,
@@ -1941,21 +1860,21 @@
      "avc": false
     }
    ],
-   "record": "0xdd7e3",
+   "record": "the model's own firmware",
    "group": "general",
    "limit": 1
   },
   {
    "index": 21,
    "class": 137,
-   "name": "network_address",
+   "name": "Network address",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "p_security",
+     "name": "Security pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1966,7 +1885,7 @@
     },
     {
      "n": 2,
-     "name": "p_address",
+     "name": "Address pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -1976,21 +1895,21 @@
      "avc": false
     }
    ],
-   "record": "0xdd7fc",
+   "record": "the model's own firmware",
    "group": "general",
    "limit": 36
   },
   {
    "index": 22,
    "class": 148,
-   "name": "auth_sec_method",
+   "name": "Authentication security method",
    "std": 0,
    "created_by": "olt",
    "actions": 131496,
    "attrs": [
     {
      "n": 1,
-     "name": "validationsche",
+     "name": "Validation scheme",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2001,7 +1920,7 @@
     },
     {
      "n": 2,
-     "name": "username1",
+     "name": "Username 1",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2012,7 +1931,7 @@
     },
     {
      "n": 3,
-     "name": "password",
+     "name": "Password",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2023,7 +1942,7 @@
     },
     {
      "n": 4,
-     "name": "realm",
+     "name": "Realm",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2034,7 +1953,7 @@
     },
     {
      "n": 5,
-     "name": "username2",
+     "name": "Username 2",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2044,21 +1963,21 @@
      "avc": false
     }
    ],
-   "record": "0xdd815",
+   "record": "the model's own firmware",
    "group": "general",
    "limit": 32
   },
   {
    "index": 23,
    "class": 157,
-   "name": "large_string",
+   "name": "Large string",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "numberofparts",
+     "name": "Number of parts",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2069,7 +1988,7 @@
     },
     {
      "n": 2,
-     "name": "part1",
+     "name": "Part 1",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2080,7 +1999,7 @@
     },
     {
      "n": 3,
-     "name": "part2",
+     "name": "Part 2",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2091,7 +2010,7 @@
     },
     {
      "n": 4,
-     "name": "part3",
+     "name": "Part 3",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2102,7 +2021,7 @@
     },
     {
      "n": 5,
-     "name": "part4",
+     "name": "Part 4",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2113,7 +2032,7 @@
     },
     {
      "n": 6,
-     "name": "part5",
+     "name": "Part 5",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2124,7 +2043,7 @@
     },
     {
      "n": 7,
-     "name": "part6",
+     "name": "Part 6",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2135,7 +2054,7 @@
     },
     {
      "n": 8,
-     "name": "part7",
+     "name": "Part 7",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2146,7 +2065,7 @@
     },
     {
      "n": 9,
-     "name": "part8",
+     "name": "Part 8",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2157,7 +2076,7 @@
     },
     {
      "n": 10,
-     "name": "part9",
+     "name": "Part 9",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2168,7 +2087,7 @@
     },
     {
      "n": 11,
-     "name": "part10",
+     "name": "Part 10",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2179,7 +2098,7 @@
     },
     {
      "n": 12,
-     "name": "part11",
+     "name": "Part 11",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2190,7 +2109,7 @@
     },
     {
      "n": 13,
-     "name": "part12",
+     "name": "Part 12",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2201,7 +2120,7 @@
     },
     {
      "n": 14,
-     "name": "part13",
+     "name": "Part 13",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2212,7 +2131,7 @@
     },
     {
      "n": 15,
-     "name": "part14",
+     "name": "Part 14",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2223,7 +2142,7 @@
     },
     {
      "n": 16,
-     "name": "part15",
+     "name": "Part 15",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2233,21 +2152,21 @@
      "avc": false
     }
    ],
-   "record": "0xdd82e",
+   "record": "the model's own firmware",
    "group": "general",
    "limit": 114
   },
   {
    "index": 24,
    "class": 273,
-   "name": "thres_data1",
+   "name": "Threshold data 1",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "value1",
+     "name": "Threshold value 1",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -2258,7 +2177,7 @@
     },
     {
      "n": 2,
-     "name": "value2",
+     "name": "Threshold value 2",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -2269,7 +2188,7 @@
     },
     {
      "n": 3,
-     "name": "value3",
+     "name": "Threshold value 3",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -2280,7 +2199,7 @@
     },
     {
      "n": 4,
-     "name": "value4",
+     "name": "Threshold value 4",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -2291,7 +2210,7 @@
     },
     {
      "n": 5,
-     "name": "value5",
+     "name": "Threshold value 5",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -2302,7 +2221,7 @@
     },
     {
      "n": 6,
-     "name": "value6",
+     "name": "Threshold value 6",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -2313,7 +2232,7 @@
     },
     {
      "n": 7,
-     "name": "value7",
+     "name": "Threshold value 7",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -2323,21 +2242,21 @@
      "avc": false
     }
    ],
-   "record": "0xdd847",
+   "record": "the model's own firmware",
    "group": "general",
    "limit": 127
   },
   {
    "index": 25,
    "class": 274,
-   "name": "thres_data2",
+   "name": "Threshold data 2",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "value8",
+     "name": "Threshold value 8",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -2348,7 +2267,7 @@
     },
     {
      "n": 2,
-     "name": "value9",
+     "name": "Threshold value 9",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -2359,7 +2278,7 @@
     },
     {
      "n": 3,
-     "name": "value10",
+     "name": "Threshold value 10",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -2370,7 +2289,7 @@
     },
     {
      "n": 4,
-     "name": "value11",
+     "name": "Threshold value 11",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -2381,7 +2300,7 @@
     },
     {
      "n": 5,
-     "name": "value12",
+     "name": "Threshold value 12",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -2392,7 +2311,7 @@
     },
     {
      "n": 6,
-     "name": "value13",
+     "name": "Threshold value 13",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -2403,7 +2322,7 @@
     },
     {
      "n": 7,
-     "name": "value14",
+     "name": "Threshold value 14",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -2413,21 +2332,21 @@
      "avc": false
     }
    ],
-   "record": "0xdd860",
+   "record": "the model's own firmware",
    "group": "general",
    "limit": 127
   },
   {
    "index": 26,
    "class": 308,
-   "name": "gpbuff_db",
+   "name": "General purpose buffer",
    "std": 0,
    "created_by": "olt",
    "actions": 296,
    "attrs": [
     {
      "n": 1,
-     "name": "maxsize ",
+     "name": "Maximum size",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -2439,7 +2358,7 @@
     },
     {
      "n": 2,
-     "name": "buffertable",
+     "name": "Buffer table",
      "type": "octets",
      "size": 100,
      "read": true,
@@ -2450,21 +2369,21 @@
      "upload": false
     }
    ],
-   "record": "0xdd879",
+   "record": "the model's own firmware",
    "group": "general",
    "limit": 10
   },
   {
    "index": 27,
    "class": 340,
-   "name": "tr069manaser",
+   "name": "BBF TR-069 management server",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "AdminState",
+     "name": "Administrative state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2475,7 +2394,7 @@
     },
     {
      "n": 2,
-     "name": "Acsnetworkadd",
+     "name": "ACS network address",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -2486,7 +2405,7 @@
     },
     {
      "n": 3,
-     "name": "Associatedtag",
+     "name": "Associated tag",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -2496,21 +2415,21 @@
      "avc": false
     }
    ],
-   "record": "0xdd892",
+   "record": "the model's own firmware",
    "group": "general",
    "limit": 10
   },
   {
    "index": 28,
    "class": 307,
-   "name": "octet_string",
+   "name": "Octet string",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "length",
+     "name": "Length",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -2521,7 +2440,7 @@
     },
     {
      "n": 2,
-     "name": "part1",
+     "name": "Part 1",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2532,7 +2451,7 @@
     },
     {
      "n": 3,
-     "name": "part2",
+     "name": "Part 2",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2543,7 +2462,7 @@
     },
     {
      "n": 4,
-     "name": "part3",
+     "name": "Part 3",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2554,7 +2473,7 @@
     },
     {
      "n": 5,
-     "name": "part4",
+     "name": "Part 4",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2565,7 +2484,7 @@
     },
     {
      "n": 6,
-     "name": "part5",
+     "name": "Part 5",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2576,7 +2495,7 @@
     },
     {
      "n": 7,
-     "name": "part6",
+     "name": "Part 6",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2587,7 +2506,7 @@
     },
     {
      "n": 8,
-     "name": "part7",
+     "name": "Part 7",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2598,7 +2517,7 @@
     },
     {
      "n": 9,
-     "name": "part8",
+     "name": "Part 8",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2609,7 +2528,7 @@
     },
     {
      "n": 10,
-     "name": "part9",
+     "name": "Part 9",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2620,7 +2539,7 @@
     },
     {
      "n": 11,
-     "name": "part10",
+     "name": "Part 10",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2631,7 +2550,7 @@
     },
     {
      "n": 12,
-     "name": "part11",
+     "name": "Part 11",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2642,7 +2561,7 @@
     },
     {
      "n": 13,
-     "name": "part12",
+     "name": "Part 12",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2653,7 +2572,7 @@
     },
     {
      "n": 14,
-     "name": "part13",
+     "name": "Part 13",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2664,7 +2583,7 @@
     },
     {
      "n": 15,
-     "name": "part14",
+     "name": "Part 14",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2675,7 +2594,7 @@
     },
     {
      "n": 16,
-     "name": "part15",
+     "name": "Part 15",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -2685,21 +2604,21 @@
      "avc": false
     }
    ],
-   "record": "0xdd8ab",
+   "record": "the model's own firmware",
    "group": "general",
    "limit": 10
   },
   {
    "index": 29,
    "class": 263,
-   "name": "ani_g",
+   "name": "ANI-G",
    "std": 0,
    "created_by": "onu",
    "actions": 131456,
    "attrs": [
     {
      "n": 1,
-     "name": "SrIndication",
+     "name": "SR indication",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2710,7 +2629,7 @@
     },
     {
      "n": 2,
-     "name": "TotalTcontNumber",
+     "name": "Total T-CONT number",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -2721,7 +2640,7 @@
     },
     {
      "n": 3,
-     "name": "GemBlockLength",
+     "name": "GEM block length",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -2732,7 +2651,7 @@
     },
     {
      "n": 4,
-     "name": "PiggybackDbaReport",
+     "name": "Piggyback DBA reporting",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2743,7 +2662,7 @@
     },
     {
      "n": 5,
-     "name": "WholeOnuDbaReport",
+     "name": "Deprecated",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2754,7 +2673,7 @@
     },
     {
      "n": 6,
-     "name": "SfThreshold",
+     "name": "Signal fail threshold",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2765,7 +2684,7 @@
     },
     {
      "n": 7,
-     "name": "SdThreshold",
+     "name": "Signal degrade threshold",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2776,7 +2695,7 @@
     },
     {
      "n": 8,
-     "name": "Arc",
+     "name": "ARC",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2787,7 +2706,7 @@
     },
     {
      "n": 9,
-     "name": "ArcInterval",
+     "name": "ARC interval",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2798,7 +2717,7 @@
     },
     {
      "n": 10,
-     "name": "OptSignalLevel",
+     "name": "Optical signal level",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -2809,7 +2728,7 @@
     },
     {
      "n": 11,
-     "name": "LowOptThreshold",
+     "name": "Lower optical threshold",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2820,7 +2739,7 @@
     },
     {
      "n": 12,
-     "name": "UpOptThreshold",
+     "name": "Upper optical threshold",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2831,7 +2750,7 @@
     },
     {
      "n": 13,
-     "name": "OntResponseTime",
+     "name": "ONU response time",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -2842,7 +2761,7 @@
     },
     {
      "n": 14,
-     "name": "TransmitOpticalLevel",
+     "name": "Transmit optical level",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -2853,7 +2772,7 @@
     },
     {
      "n": 15,
-     "name": "LowerTransmitPowerThreshold",
+     "name": "Lower transmit power threshold",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2864,7 +2783,7 @@
     },
     {
      "n": 16,
-     "name": "UpperTransmitPowerThreshold",
+     "name": "Upper transmit power threshold",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2874,21 +2793,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1bc5",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 127
   },
   {
    "index": 30,
    "class": 262,
-   "name": "tcont",
+   "name": "T-CONT",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "alloc_id",
+     "name": "Alloc-ID",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -2899,7 +2818,7 @@
     },
     {
      "n": 2,
-     "name": "mode",
+     "name": "Deprecated",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2910,7 +2829,7 @@
     },
     {
      "n": 3,
-     "name": "policy",
+     "name": "Policy",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2920,21 +2839,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1bde",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 16
   },
   {
    "index": 31,
    "class": 268,
-   "name": "gem_port",
+   "name": "GEM port network CTP",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "port_id",
+     "name": "Port-ID",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -2945,7 +2864,7 @@
     },
     {
      "n": 2,
-     "name": "p_tcont",
+     "name": "T-CONT pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -2956,7 +2875,7 @@
     },
     {
      "n": 3,
-     "name": "direction",
+     "name": "Direction",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -2967,7 +2886,7 @@
     },
     {
      "n": 4,
-     "name": "p_tm_upstream",
+     "name": "Traffic management pointer for upstream",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -2978,7 +2897,7 @@
     },
     {
      "n": 5,
-     "name": "p_des_profile_up",
+     "name": "Traffic descriptor profile pointer for upstream",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -2989,7 +2908,7 @@
     },
     {
      "n": 6,
-     "name": "uni_counter",
+     "name": "UNI counter",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3000,7 +2919,7 @@
     },
     {
      "n": 7,
-     "name": "p_queue_down",
+     "name": "Priority queue pointer for downstream",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3011,7 +2930,7 @@
     },
     {
      "n": 8,
-     "name": "encryption_state",
+     "name": "Encryption state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3022,7 +2941,7 @@
     },
     {
      "n": 9,
-     "name": "p_des_profile_dn",
+     "name": "Traffic descriptor profile pointer for downstream",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3033,7 +2952,7 @@
     },
     {
      "n": 10,
-     "name": "Encryptionkey",
+     "name": "Encryption key ring",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3043,21 +2962,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1bf7",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 256
   },
   {
    "index": 32,
    "class": 266,
-   "name": "gem_itwk",
+   "name": "GEM interworking termination point",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "p_gem_ctp",
+     "name": "GEM port network CTP connectivity pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3068,7 +2987,7 @@
     },
     {
      "n": 2,
-     "name": "interworking",
+     "name": "Interworking option",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3079,7 +2998,7 @@
     },
     {
      "n": 3,
-     "name": "p_srv_profile",
+     "name": "Service profile pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3090,7 +3009,7 @@
     },
     {
      "n": 4,
-     "name": "p_interworking",
+     "name": "Interworking termination point pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3101,7 +3020,7 @@
     },
     {
      "n": 5,
-     "name": "pptp_counter",
+     "name": "PPTP counter",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3112,7 +3031,7 @@
     },
     {
      "n": 6,
-     "name": "opr_state",
+     "name": "Operational state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3123,7 +3042,7 @@
     },
     {
      "n": 7,
-     "name": "p_gal_profile",
+     "name": "GAL profile pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3134,7 +3053,7 @@
     },
     {
      "n": 8,
-     "name": "loopback_cfg",
+     "name": "GAL loopback configuration",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3144,21 +3063,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1c10",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 256
   },
   {
    "index": 33,
    "class": 281,
-   "name": "mul_iwtp",
+   "name": "Multicast GEM interworking termination point",
    "std": 0,
    "created_by": "olt",
    "actions": 33554856,
    "attrs": [
     {
      "n": 1,
-     "name": "GemCtpPoint",
+     "name": "GEM port network CTP connectivity pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3169,7 +3088,7 @@
     },
     {
      "n": 2,
-     "name": "IwOption",
+     "name": "Interworking option",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3180,7 +3099,7 @@
     },
     {
      "n": 3,
-     "name": "ServicePoint",
+     "name": "Service profile pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3191,7 +3110,7 @@
     },
     {
      "n": 4,
-     "name": "IwtpPoint",
+     "name": "Not used 1",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3202,7 +3121,7 @@
     },
     {
      "n": 5,
-     "name": "PptpCount",
+     "name": "PPTP counter",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3213,7 +3132,7 @@
     },
     {
      "n": 6,
-     "name": "OperState",
+     "name": "Operational state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3224,7 +3143,7 @@
     },
     {
      "n": 7,
-     "name": "GalPoint",
+     "name": "GAL profile pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3235,7 +3154,7 @@
     },
     {
      "n": 8,
-     "name": "GalConfig",
+     "name": "Not used 2",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3246,7 +3165,7 @@
     },
     {
      "n": 9,
-     "name": "MulAddressIPV4",
+     "name": "IPv4 multicast address table",
      "type": "table",
      "size": 12,
      "read": true,
@@ -3258,7 +3177,7 @@
     },
     {
      "n": 10,
-     "name": "MulAddressIPV6",
+     "name": "IPv6 multicast address table",
      "type": "table",
      "size": 24,
      "read": true,
@@ -3269,21 +3188,21 @@
      "upload": false
     }
    ],
-   "record": "0xe1c29",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 10
   },
   {
    "index": 34,
    "class": 272,
-   "name": "gal_eth",
+   "name": "GAL Ethernet profile",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "payload_size",
+     "name": "Maximum GEM payload size",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3293,21 +3212,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1c42",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 127
   },
   {
    "index": 35,
    "class": 45,
-   "name": "mac_service",
+   "name": "MAC bridge service profile",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "spanning_tree",
+     "name": "Spanning tree ind",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3318,7 +3237,7 @@
     },
     {
      "n": 2,
-     "name": "learning_ind",
+     "name": "Learning ind",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3329,7 +3248,7 @@
     },
     {
      "n": 3,
-     "name": "port_bridging",
+     "name": "Port bridging ind",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3340,7 +3259,7 @@
     },
     {
      "n": 4,
-     "name": "priority",
+     "name": "Priority",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3351,7 +3270,7 @@
     },
     {
      "n": 5,
-     "name": "max_age",
+     "name": "Max age",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3362,7 +3281,7 @@
     },
     {
      "n": 6,
-     "name": "hello_time",
+     "name": "Hello time",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3373,7 +3292,7 @@
     },
     {
      "n": 7,
-     "name": "forward_delay",
+     "name": "Forward delay",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3384,7 +3303,7 @@
     },
     {
      "n": 8,
-     "name": "mac_address",
+     "name": "Unknown MAC address discard",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3395,7 +3314,7 @@
     },
     {
      "n": 9,
-     "name": "mac_learning",
+     "name": "MAC learning depth",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3406,7 +3325,7 @@
     },
     {
      "n": 10,
-     "name": "dynfilteragetime",
+     "name": "Dynamic filtering ageing time",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -3416,21 +3335,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1c5b",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 32
   },
   {
    "index": 36,
    "class": 46,
-   "name": "mac_config",
+   "name": "MAC bridge configuration data",
    "std": 0,
    "created_by": "onu",
    "actions": 256,
    "attrs": [
     {
      "n": 1,
-     "name": "BridgeMacAddress",
+     "name": "Bridge MAC address",
      "type": "octets",
      "size": 6,
      "read": true,
@@ -3441,7 +3360,7 @@
     },
     {
      "n": 2,
-     "name": "BridgePriority",
+     "name": "Bridge priority",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3452,7 +3371,7 @@
     },
     {
      "n": 3,
-     "name": "DesignRoot",
+     "name": "Designated root",
      "type": "u64",
      "size": 8,
      "read": true,
@@ -3463,7 +3382,7 @@
     },
     {
      "n": 4,
-     "name": "RootPathCost",
+     "name": "Root path cost",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -3474,7 +3393,7 @@
     },
     {
      "n": 5,
-     "name": "BridgePortCount",
+     "name": "Bridge port count",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3485,7 +3404,7 @@
     },
     {
      "n": 6,
-     "name": "RootPortNum",
+     "name": "Root port num",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3496,7 +3415,7 @@
     },
     {
      "n": 7,
-     "name": "HelloTime",
+     "name": "Hello time",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3507,7 +3426,7 @@
     },
     {
      "n": 8,
-     "name": "ForwardDelay",
+     "name": "Forward delay",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3517,21 +3436,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1c74",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 32
   },
   {
    "index": 37,
    "class": 47,
-   "name": "mac_port",
+   "name": "MAC bridge port configuration data",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "p_bridge_id",
+     "name": "Bridge id pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3542,7 +3461,7 @@
     },
     {
      "n": 2,
-     "name": "port_num",
+     "name": "Port num",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3553,7 +3472,7 @@
     },
     {
      "n": 3,
-     "name": "tp_type",
+     "name": "TP type",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3564,7 +3483,7 @@
     },
     {
      "n": 4,
-     "name": "p_tp",
+     "name": "TP pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3575,7 +3494,7 @@
     },
     {
      "n": 5,
-     "name": "port_priority",
+     "name": "Port priority",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3586,7 +3505,7 @@
     },
     {
      "n": 6,
-     "name": "path_cost",
+     "name": "Port path cost",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3597,7 +3516,7 @@
     },
     {
      "n": 7,
-     "name": "spanning_tree",
+     "name": "Port spanning tree ind",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3608,7 +3527,7 @@
     },
     {
      "n": 8,
-     "name": "enc_method",
+     "name": "Deprecated 1",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3619,7 +3538,7 @@
     },
     {
      "n": 9,
-     "name": "lan_fcs_ind",
+     "name": "Deprecated 2",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3630,7 +3549,7 @@
     },
     {
      "n": 10,
-     "name": "mac_address",
+     "name": "Port MAC address",
      "type": "octets",
      "size": 6,
      "read": true,
@@ -3641,7 +3560,7 @@
     },
     {
      "n": 11,
-     "name": "p_outbound",
+     "name": "Outbound TD pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3652,7 +3571,7 @@
     },
     {
      "n": 12,
-     "name": "p_inbound",
+     "name": "Inbound TD pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3663,7 +3582,7 @@
     },
     {
      "n": 13,
-     "name": "mac_learning",
+     "name": "MAC learning depth",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3673,21 +3592,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1c8d",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 256
   },
   {
    "index": 38,
    "class": 48,
-   "name": "mac_design",
+   "name": "MAC bridge port designation data",
    "std": 0,
    "created_by": "onu",
    "actions": 256,
    "attrs": [
     {
      "n": 1,
-     "name": "DesignBridgeRootCostPort",
+     "name": "Designated bridge root cost port",
      "type": "octets",
      "size": 24,
      "read": true,
@@ -3698,7 +3617,7 @@
     },
     {
      "n": 2,
-     "name": "PortState",
+     "name": "Port state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3708,21 +3627,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1ca6",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 256
   },
   {
    "index": 39,
    "class": 49,
-   "name": "mac_filter",
+   "name": "MAC bridge port filter table data",
    "std": 0,
    "created_by": "onu",
    "actions": 33554816,
    "attrs": [
     {
      "n": 1,
-     "name": "macfiltertable",
+     "name": "MAC filter table",
      "type": "table",
      "size": 8,
      "read": true,
@@ -3733,21 +3652,21 @@
      "upload": false
     }
    ],
-   "record": "0xe1cbf",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 256
   },
   {
    "index": 40,
    "class": 79,
-   "name": "mac_preassign",
+   "name": "MAC bridge port filter pre-assign table",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "IPv4MulFilter",
+     "name": "IPv4 multicast filtering",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3758,7 +3677,7 @@
     },
     {
      "n": 2,
-     "name": "IPv6MulFilter",
+     "name": "IPv6 multicast filtering",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3769,7 +3688,7 @@
     },
     {
      "n": 3,
-     "name": "IPv4BroadcastFilter",
+     "name": "IPv4 broadcast filtering",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3780,7 +3699,7 @@
     },
     {
      "n": 4,
-     "name": "RarpFilter",
+     "name": "RARP filtering",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3791,7 +3710,7 @@
     },
     {
      "n": 5,
-     "name": "IpxFilter",
+     "name": "IPX filtering",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3802,7 +3721,7 @@
     },
     {
      "n": 6,
-     "name": "NetBeuiFilter",
+     "name": "NetBEUI filtering",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3813,7 +3732,7 @@
     },
     {
      "n": 7,
-     "name": "AppleTalkFilter",
+     "name": "AppleTalk filtering",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3824,7 +3743,7 @@
     },
     {
      "n": 8,
-     "name": "BridgeManageInforFilter",
+     "name": "Bridge management information filtering",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3835,7 +3754,7 @@
     },
     {
      "n": 9,
-     "name": "ArpFilter",
+     "name": "ARP filtering",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3846,7 +3765,7 @@
     },
     {
      "n": 10,
-     "name": "PppoeFilter",
+     "name": "PPPoE broadcast filtering",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3856,21 +3775,19 @@
      "avc": false
     }
    ],
-   "record": "0xe1cd8",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 256
   },
   {
    "index": 41,
    "class": 249,
-   "name": "exmacpreassign",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "vlanfilterlist",
      "type": "octets",
      "size": 24,
      "read": true,
@@ -3881,7 +3798,6 @@
     },
     {
      "n": 2,
-     "name": "forwardstate",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3892,7 +3808,6 @@
     },
     {
      "n": 3,
-     "name": "numofentries",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -3902,21 +3817,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1cf1",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 256
   },
   {
    "index": 42,
    "class": 50,
-   "name": "mac_table",
+   "name": "MAC bridge port bridge table data",
    "std": 0,
    "created_by": "onu",
    "actions": 256,
    "attrs": [
     {
      "n": 1,
-     "name": "BridgeTable",
+     "name": "Bridge table",
      "type": "u64",
      "size": 8,
      "read": true,
@@ -3927,21 +3842,21 @@
      "upload": false
     }
    ],
-   "record": "0xe1d0a",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 256
   },
   {
    "index": 43,
    "class": 130,
-   "name": "p802_mapprofile",
+   "name": "IEEE 802.1p mapper service profile",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "p_tp",
+     "name": "TP pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3952,7 +3867,7 @@
     },
     {
      "n": 2,
-     "name": "priority_0",
+     "name": "Interwork TP pointer for P-bit priority 0",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3963,7 +3878,7 @@
     },
     {
      "n": 3,
-     "name": "priority_1",
+     "name": "Interwork TP pointer for P-bit priority 1",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3974,7 +3889,7 @@
     },
     {
      "n": 4,
-     "name": "priority_2",
+     "name": "Interwork TP pointer for P-bit priority 2",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3985,7 +3900,7 @@
     },
     {
      "n": 5,
-     "name": "priority_3",
+     "name": "Interwork TP pointer for P-bit priority 3",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -3996,7 +3911,7 @@
     },
     {
      "n": 6,
-     "name": "priority_4",
+     "name": "Interwork TP pointer for P-bit priority 4",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4007,7 +3922,7 @@
     },
     {
      "n": 7,
-     "name": "priority_5",
+     "name": "Interwork TP pointer for P-bit priority 5",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4018,7 +3933,7 @@
     },
     {
      "n": 8,
-     "name": "priority_6",
+     "name": "Interwork TP pointer for P-bit priority 6",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4029,7 +3944,7 @@
     },
     {
      "n": 9,
-     "name": "priority_7",
+     "name": "Interwork TP pointer for P-bit priority 7",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4040,7 +3955,7 @@
     },
     {
      "n": 10,
-     "name": "frame_option",
+     "name": "Unmarked frame option",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4051,7 +3966,7 @@
     },
     {
      "n": 11,
-     "name": "dscp_to_pbit",
+     "name": "DSCP to P-bit mapping",
      "type": "octets",
      "size": 24,
      "read": true,
@@ -4062,7 +3977,7 @@
     },
     {
      "n": 12,
-     "name": "default_pbit",
+     "name": "Default P-bit assumption",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4073,7 +3988,7 @@
     },
     {
      "n": 13,
-     "name": "tp_type",
+     "name": "TP type",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4083,21 +3998,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1d23",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 1008
   },
   {
    "index": 44,
    "class": 84,
-   "name": "vlan_filter",
+   "name": "VLAN tagging filter data",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "vlan_filter_list",
+     "name": "VLAN filter list",
      "type": "octets",
      "size": 24,
      "read": true,
@@ -4108,7 +4023,7 @@
     },
     {
      "n": 2,
-     "name": "forward_opr",
+     "name": "Forward operation",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4119,7 +4034,7 @@
     },
     {
      "n": 3,
-     "name": "number",
+     "name": "Number of entries",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4129,21 +4044,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1d3c",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 256
   },
   {
    "index": 45,
    "class": 78,
-   "name": "vlan_config",
+   "name": "VLAN tagging operation configuration data",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "up_mode",
+     "name": "Upstream VLAN tagging operation mode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4154,7 +4069,7 @@
     },
     {
      "n": 2,
-     "name": "up_tci",
+     "name": "Upstream VLAN tag TCI value",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4165,7 +4080,7 @@
     },
     {
      "n": 3,
-     "name": "down_mode",
+     "name": "Downstream VLAN tagging operation mode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4176,7 +4091,7 @@
     },
     {
      "n": 4,
-     "name": "ass_type",
+     "name": "Association type",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4187,7 +4102,7 @@
     },
     {
      "n": 5,
-     "name": "p_associated",
+     "name": "Associated ME pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4197,21 +4112,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1d55",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 256
   },
   {
    "index": 46,
    "class": 171,
-   "name": "extend_vlan",
+   "name": "Extended VLAN tagging operation configuration data",
    "std": 0,
    "created_by": "olt",
    "actions": 33554856,
    "attrs": [
     {
      "n": 1,
-     "name": "ass_type",
+     "name": "Association type",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4222,7 +4137,7 @@
     },
     {
      "n": 2,
-     "name": "oprtable_maxsize",
+     "name": "Received frame VLAN tagging operation table max size",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4233,7 +4148,7 @@
     },
     {
      "n": 3,
-     "name": "input_tpid",
+     "name": "Input TPID",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4244,7 +4159,7 @@
     },
     {
      "n": 4,
-     "name": "output_tpid",
+     "name": "Output TPID",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4255,7 +4170,7 @@
     },
     {
      "n": 5,
-     "name": "down_mode",
+     "name": "Downstream mode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4266,7 +4181,7 @@
     },
     {
      "n": 6,
-     "name": "oprtable",
+     "name": "Received frame VLAN tagging operation table",
      "type": "table",
      "size": 16,
      "read": true,
@@ -4278,7 +4193,7 @@
     },
     {
      "n": 7,
-     "name": "p_associated",
+     "name": "Associated ME pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4289,7 +4204,7 @@
     },
     {
      "n": 8,
-     "name": "dscp2Pbitmapping",
+     "name": "DSCP to P-bit mapping",
      "type": "octets",
      "size": 24,
      "read": true,
@@ -4299,21 +4214,19 @@
      "avc": false
     }
    ],
-   "record": "0xe1d6e",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 5000
   },
   {
    "index": 47,
    "class": 254,
-   "name": "extend_vlan2",
    "std": 0,
    "created_by": "olt",
    "actions": 33554856,
    "attrs": [
     {
      "n": 1,
-     "name": "ass_type",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4324,7 +4237,6 @@
     },
     {
      "n": 2,
-     "name": "oprtable_maxsize",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4335,7 +4247,6 @@
     },
     {
      "n": 3,
-     "name": "input_tpid",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4346,7 +4257,6 @@
     },
     {
      "n": 4,
-     "name": "output_tpid",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4357,7 +4267,6 @@
     },
     {
      "n": 5,
-     "name": "down_mode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4368,7 +4277,6 @@
     },
     {
      "n": 6,
-     "name": "oprtable",
      "type": "table",
      "size": 24,
      "read": true,
@@ -4380,7 +4288,6 @@
     },
     {
      "n": 7,
-     "name": "p_associated",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4391,7 +4298,6 @@
     },
     {
      "n": 8,
-     "name": "dscp2Pbitmapping",
      "type": "octets",
      "size": 24,
      "read": true,
@@ -4401,21 +4307,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1d87",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 10
   },
   {
    "index": 48,
    "class": 309,
-   "name": "multi_oper_pro",
+   "name": "Multicast operations profile",
    "std": 0,
    "created_by": "olt",
    "actions": 33554856,
    "attrs": [
     {
      "n": 1,
-     "name": "IGMPversion",
+     "name": "IGMP version",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4426,7 +4332,7 @@
     },
     {
      "n": 2,
-     "name": "IGMPfunction",
+     "name": "IGMP function",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4437,7 +4343,7 @@
     },
     {
      "n": 3,
-     "name": "ImmLeave",
+     "name": "Immediate leave",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4448,7 +4354,7 @@
     },
     {
      "n": 4,
-     "name": "US_IGMP_TCI",
+     "name": "Upstream IGMP TCI",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4459,7 +4365,7 @@
     },
     {
      "n": 5,
-     "name": "US_IGMPTagCtrl",
+     "name": "Upstream IGMP tag control",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4470,7 +4376,7 @@
     },
     {
      "n": 6,
-     "name": "US_IGMPRate",
+     "name": "Upstream IGMP rate",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -4481,7 +4387,7 @@
     },
     {
      "n": 7,
-     "name": "DynamicTable",
+     "name": "Dynamic access control list table",
      "type": "table",
      "size": 24,
      "read": true,
@@ -4493,7 +4399,7 @@
     },
     {
      "n": 8,
-     "name": "StaticTable",
+     "name": "Static access control list table",
      "type": "table",
      "size": 24,
      "read": true,
@@ -4505,7 +4411,7 @@
     },
     {
      "n": 9,
-     "name": "Lostgrouptable",
+     "name": "Lost groups list table",
      "type": "octets",
      "size": 10,
      "read": true,
@@ -4528,7 +4434,7 @@
     },
     {
      "n": 11,
-     "name": "QuerierIP",
+     "name": "Querier IP address",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -4539,7 +4445,7 @@
     },
     {
      "n": 12,
-     "name": "QueryInterval",
+     "name": "Query interval",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -4550,7 +4456,7 @@
     },
     {
      "n": 13,
-     "name": "ResponseTime",
+     "name": "Query max response time",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -4561,7 +4467,7 @@
     },
     {
      "n": 14,
-     "name": "LastQuery",
+     "name": "Last member query interval",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -4572,7 +4478,7 @@
     },
     {
      "n": 15,
-     "name": "JoinRequestBehaviour",
+     "name": "Unauthorized join request behaviour",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4583,7 +4489,7 @@
     },
     {
      "n": 16,
-     "name": "DW_IGMP_MUL_TCI",
+     "name": "Downstream IGMP and multicast TCI",
      "type": "octets",
      "size": 3,
      "read": true,
@@ -4593,21 +4499,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1da0",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 10
   },
   {
    "index": 49,
    "class": 310,
-   "name": "multi_subs_con",
+   "name": "Multicast subscriber config info",
    "std": 0,
    "created_by": "olt",
    "actions": 33554856,
    "attrs": [
     {
      "n": 1,
-     "name": "MeType",
+     "name": "ME type",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4618,7 +4524,7 @@
     },
     {
      "n": 2,
-     "name": "MultopproPnt",
+     "name": "Multicast operations profile pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4629,7 +4535,7 @@
     },
     {
      "n": 3,
-     "name": "Maxsimultangrp",
+     "name": "Max simultaneous groups",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -4640,7 +4546,7 @@
     },
     {
      "n": 4,
-     "name": "MaxMultBndwid",
+     "name": "Max multicast bandwidth",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -4651,7 +4557,7 @@
     },
     {
      "n": 5,
-     "name": "BandwidEnfor",
+     "name": "Bandwidth enforcement",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4662,7 +4568,7 @@
     },
     {
      "n": 6,
-     "name": "ServicePackageTbl",
+     "name": "Multicast service package table",
      "type": "table",
      "size": 20,
      "read": true,
@@ -4674,7 +4580,7 @@
     },
     {
      "n": 7,
-     "name": "AllowedPreviewGpTbl",
+     "name": "Allowed preview groups table",
      "type": "table",
      "size": 22,
      "read": true,
@@ -4685,21 +4591,21 @@
      "upload": false
     }
    ],
-   "record": "0xe1db9",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 10
   },
   {
    "index": 50,
    "class": 311,
-   "name": "mc_subscriber_monitor",
+   "name": "Multicast subscriber monitor",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "MeType",
+     "name": "ME type",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -4710,7 +4616,7 @@
     },
     {
      "n": 2,
-     "name": "Curmulbandwid:",
+     "name": "Current multicast bandwidth",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -4721,7 +4627,7 @@
     },
     {
      "n": 3,
-     "name": "Joincount",
+     "name": "Join messages counter",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -4732,7 +4638,7 @@
     },
     {
      "n": 4,
-     "name": "Bandexceed",
+     "name": "Bandwidth exceeded counter",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -4743,7 +4649,7 @@
     },
     {
      "n": 5,
-     "name": "IPV4ActiveGpTbl",
+     "name": "IPv4 active group list table",
      "type": "octets",
      "size": 24,
      "read": true,
@@ -4755,7 +4661,7 @@
     },
     {
      "n": 6,
-     "name": "IPV6ActiveGpTbl",
+     "name": "IPv6 active group list table",
      "type": "octets",
      "size": 58,
      "read": true,
@@ -4766,317 +4672,14 @@
      "upload": false
     }
    ],
-   "record": "0xe1dd2",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 10
   },
   {
    "index": 51,
    "class": 11,
-   "name": "pptp_eth",
-   "std": 0,
-   "created_by": "onu",
-   "actions": 384,
-   "attrs": [
-    {
-     "n": 1,
-     "name": "expected_type",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 2,
-     "name": "sensed_type",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": false,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 3,
-     "name": "auto_detection",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 4,
-     "name": "loopback_cfg",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 5,
-     "name": "admin_state",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 6,
-     "name": "opr_state",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": false,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 7,
-     "name": "cfg_ind",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": false,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 8,
-     "name": "max_frame_size",
-     "type": "u16",
-     "size": 2,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 9,
-     "name": "dte_dce_ind",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 10,
-     "name": "pause_time",
-     "type": "u16",
-     "size": 2,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 11,
-     "name": "bridged_ip_ind",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 12,
-     "name": "arc",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 13,
-     "name": "arc_interval",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 14,
-     "name": "pppoe_filter",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 15,
-     "name": "power_control",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    }
-   ],
-   "record": "0xe1deb",
-   "group": "layer2",
-   "limit": 30
-  },
-  {
-   "index": 52,
-   "class": 253,
-   "name": "expptp_eth",
-   "std": 0,
-   "created_by": "onu",
-   "actions": 384,
-   "attrs": [
-    {
-     "n": 1,
-     "name": "BroadPackRate",
-     "type": "u32",
-     "size": 4,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 2,
-     "name": "DhcpMode",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 3,
-     "name": "Option60string",
-     "type": "u16",
-     "size": 2,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 4,
-     "name": "uniEthLoopback",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    }
-   ],
-   "record": "0xe1e04",
-   "group": "layer2",
-   "limit": 30
-  },
-  {
-   "index": 53,
-   "class": 329,
-   "name": "vireth_point",
-   "std": 0,
-   "created_by": "onu",
-   "actions": 384,
-   "attrs": [
-    {
-     "n": 1,
-     "name": "AdminState",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 2,
-     "name": "OperationState",
-     "type": "u8",
-     "size": 1,
-     "read": true,
-     "write": false,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 3,
-     "name": "Interdomainname",
-     "type": "octets",
-     "size": 25,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 4,
-     "name": "Tcpudppointer",
-     "type": "u16",
-     "size": 2,
-     "read": true,
-     "write": true,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    },
-    {
-     "n": 5,
-     "name": "Ianaassignedport",
-     "type": "u16",
-     "size": 2,
-     "read": true,
-     "write": false,
-     "sbc": false,
-     "option": 1,
-     "avc": false
-    }
-   ],
-   "record": "0xe1e1d",
-   "group": "layer2",
-   "limit": 10
-  },
-  {
-   "index": 54,
-   "class": 12,
-   "name": "pptp_ces",
+   "name": "Physical path termination point Ethernet UNI",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
@@ -5094,7 +4697,7 @@
     },
     {
      "n": 2,
-     "name": "Sensed type:",
+     "name": "Sensed type",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5105,7 +4708,7 @@
     },
     {
      "n": 3,
-     "name": "loopback",
+     "name": "Auto detection configuration",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5116,7 +4719,7 @@
     },
     {
      "n": 4,
-     "name": "Admin_state",
+     "name": "Ethernet loopback configuration",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5127,7 +4730,305 @@
     },
     {
      "n": 5,
-     "name": "Op state",
+     "name": "Administrative state",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 6,
+     "name": "Operational state",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 7,
+     "name": "Configuration ind",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 8,
+     "name": "Max frame size",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 9,
+     "name": "DTE or DCE ind",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 10,
+     "name": "Pause time",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 11,
+     "name": "Bridged or IP ind",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 12,
+     "name": "ARC",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 13,
+     "name": "ARC interval",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 14,
+     "name": "PPPoE filter",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 15,
+     "name": "Power control",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "record": "the model's own firmware",
+   "group": "layer2",
+   "limit": 30
+  },
+  {
+   "index": 52,
+   "class": 253,
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "attrs": [
+    {
+     "n": 1,
+     "type": "u32",
+     "size": 4,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 4,
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "record": "the model's own firmware",
+   "group": "layer2",
+   "limit": 30
+  },
+  {
+   "index": 53,
+   "class": 329,
+   "name": "Virtual Ethernet interface point",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Administrative state",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "Operational state",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "name": "Interdomain name",
+     "type": "octets",
+     "size": 25,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 4,
+     "name": "TCP/UDP pointer",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 5,
+     "name": "IANA assigned port",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "record": "the model's own firmware",
+   "group": "layer2",
+   "limit": 10
+  },
+  {
+   "index": 54,
+   "class": 12,
+   "name": "Physical path termination point CES UNI",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Expected type",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "Sensed type",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "name": "CES loopback configuration",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 4,
+     "name": "Administrative state",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 5,
+     "name": "Operational state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5138,7 +5039,7 @@
     },
     {
      "n": 6,
-     "name": "DS1 framing",
+     "name": "Framing",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5214,14 +5115,14 @@
      "avc": false
     }
    ],
-   "record": "0xe1e36",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 20
   },
   {
    "index": 55,
    "class": 162,
-   "name": "pptp_moca",
+   "name": "Physical path termination point MoCA UNI",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
@@ -5239,7 +5140,7 @@
     },
     {
      "n": 2,
-     "name": "adminstate",
+     "name": "Administrative state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5250,7 +5151,7 @@
     },
     {
      "n": 3,
-     "name": "operationstate",
+     "name": "Operational state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5338,7 +5239,7 @@
     },
     {
      "n": 11,
-     "name": "MinBW alarm threshold",
+     "name": "Minimum bandwidth alarm threshold",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -5381,21 +5282,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1e4f",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 8
   },
   {
    "index": 56,
    "class": 277,
-   "name": "priority_queue",
+   "name": "Priority queue",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "queue_option",
+     "name": "Queue configuration option",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5406,7 +5307,7 @@
     },
     {
      "n": 2,
-     "name": "max_queue_size",
+     "name": "Maximum queue size",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -5417,7 +5318,7 @@
     },
     {
      "n": 3,
-     "name": "allo_queue_size",
+     "name": "Allocated queue size",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -5428,7 +5329,7 @@
     },
     {
      "n": 4,
-     "name": "reset_interval",
+     "name": "Discard-block counter reset interval",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -5439,7 +5340,7 @@
     },
     {
      "n": 5,
-     "name": "thre_to_buffer",
+     "name": "Threshold value for discarded blocks due to buffer overflow",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -5450,7 +5351,7 @@
     },
     {
      "n": 6,
-     "name": "relate_port",
+     "name": "Related port",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -5461,7 +5362,7 @@
     },
     {
      "n": 7,
-     "name": "ts_pointer",
+     "name": "Traffic scheduler pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -5472,7 +5373,7 @@
     },
     {
      "n": 8,
-     "name": "weight",
+     "name": "Weight",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5483,7 +5384,7 @@
     },
     {
      "n": 9,
-     "name": "backpressop",
+     "name": "Back pressure operation",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -5494,7 +5395,7 @@
     },
     {
      "n": 10,
-     "name": "backpresstime",
+     "name": "Back pressure time",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -5505,7 +5406,7 @@
     },
     {
      "n": 11,
-     "name": "occur_thres",
+     "name": "Back pressure occur queue threshold",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -5516,7 +5417,7 @@
     },
     {
      "n": 12,
-     "name": "clear_thres",
+     "name": "Back pressure clear queue threshold",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -5527,7 +5428,7 @@
     },
     {
      "n": 13,
-     "name": "packdropthrd",
+     "name": "Packet drop queue thresholds",
      "type": "u64",
      "size": 8,
      "read": true,
@@ -5538,7 +5439,7 @@
     },
     {
      "n": 14,
-     "name": "packdropmaxp",
+     "name": "Packet drop max_p",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -5549,7 +5450,7 @@
     },
     {
      "n": 15,
-     "name": "Queuedropwq",
+     "name": "Queue drop w_q",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5560,7 +5461,7 @@
     },
     {
      "n": 16,
-     "name": "Dropprcolour",
+     "name": "Drop precedence colour marking",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5570,21 +5471,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1e68",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 350
   },
   {
    "index": 57,
    "class": 278,
-   "name": "traff_schedule",
+   "name": "Traffic scheduler",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "TcontPointer",
+     "name": "T-CONT pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -5595,7 +5496,7 @@
     },
     {
      "n": 2,
-     "name": "TraffSchedulePoint",
+     "name": "Traffic scheduler pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -5617,7 +5518,7 @@
     },
     {
      "n": 4,
-     "name": "PriorityWeight",
+     "name": "Priority/weight",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5627,21 +5528,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1e81",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 350
   },
   {
    "index": 58,
    "class": 280,
-   "name": "gem_traff_des",
+   "name": "Traffic descriptor",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "sir",
+     "name": "CIR",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -5652,7 +5553,7 @@
     },
     {
      "n": 2,
-     "name": "pir",
+     "name": "PIR",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -5663,7 +5564,7 @@
     },
     {
      "n": 3,
-     "name": "cbs",
+     "name": "CBS",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -5674,7 +5575,7 @@
     },
     {
      "n": 4,
-     "name": "pbs",
+     "name": "PBS",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -5685,7 +5586,7 @@
     },
     {
      "n": 5,
-     "name": "ColorMode",
+     "name": "Colour mode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5696,7 +5597,7 @@
     },
     {
      "n": 6,
-     "name": "InColorMark",
+     "name": "Ingress colour marking",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5707,7 +5608,7 @@
     },
     {
      "n": 7,
-     "name": "EnColorMark",
+     "name": "Egress colour marking",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5718,7 +5619,7 @@
     },
     {
      "n": 8,
-     "name": "MeterType",
+     "name": "Meter type",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5728,21 +5629,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1e9a",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 260
   },
   {
    "index": 59,
    "class": 82,
-   "name": "pptp_video",
+   "name": "Physical path termination point video UNI",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "adminstate",
+     "name": "Administrative state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5753,7 +5654,7 @@
     },
     {
      "n": 2,
-     "name": "operationstate",
+     "name": "Operational state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5764,7 +5665,7 @@
     },
     {
      "n": 3,
-     "name": "arc",
+     "name": "ARC",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5775,7 +5676,7 @@
     },
     {
      "n": 4,
-     "name": "arcinterval",
+     "name": "ARC interval",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5786,7 +5687,7 @@
     },
     {
      "n": 5,
-     "name": "powercontrol",
+     "name": "Power control",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5796,21 +5697,21 @@
      "avc": false
     }
    ],
-   "record": "0xe1eb3",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 32
   },
   {
    "index": 60,
    "class": 83,
-   "name": "pptp_lct",
+   "name": "Physical path termination point LCT UNI",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "Admin state",
+     "name": "Administrative state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5821,21 +5722,21 @@
      "upload": false
     }
    ],
-   "record": "0xe1ecc",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 1
   },
   {
    "index": 61,
    "class": 332,
-   "name": "enhanced_security_ctrl",
+   "name": "Enhanced security control",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "OLTCryptoCapability",
+     "name": "OLT crypto capabilities",
      "type": "octets",
      "size": 16,
      "read": false,
@@ -5846,7 +5747,7 @@
     },
     {
      "n": 2,
-     "name": "OLTRandomChallengeTable",
+     "name": "OLT random challenge table",
      "type": "octets",
      "size": 17,
      "read": true,
@@ -5858,7 +5759,7 @@
     },
     {
      "n": 3,
-     "name": "OLTChallengeStatus",
+     "name": "OLT challenge status",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5869,7 +5770,7 @@
     },
     {
      "n": 4,
-     "name": "ONUSelectCryptoCapibility",
+     "name": "ONU selected crypto capabilities",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5880,7 +5781,7 @@
     },
     {
      "n": 5,
-     "name": "ONURandomChallengeTable",
+     "name": "ONU random challenge table",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -5892,7 +5793,7 @@
     },
     {
      "n": 6,
-     "name": "ONUAuthResultTable",
+     "name": "ONU authentication result table",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -5904,7 +5805,7 @@
     },
     {
      "n": 7,
-     "name": "OLTAuthResultTable",
+     "name": "OLT authentication result table",
      "type": "octets",
      "size": 17,
      "read": false,
@@ -5916,7 +5817,7 @@
     },
     {
      "n": 8,
-     "name": "OLTResultStatus",
+     "name": "OLT result status",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5927,7 +5828,7 @@
     },
     {
      "n": 9,
-     "name": "ONUAuthState",
+     "name": "ONU authentication status",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -5938,7 +5839,7 @@
     },
     {
      "n": 10,
-     "name": "MasterSessionKeyName",
+     "name": "Master session key name",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -5949,7 +5850,7 @@
     },
     {
      "n": 11,
-     "name": "BroadcastKeyTable",
+     "name": "Broadcast key table",
      "type": "octets",
      "size": 18,
      "read": true,
@@ -5961,7 +5862,7 @@
     },
     {
      "n": 12,
-     "name": "EffectiveKeyLength",
+     "name": "Effective key length",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -5971,21 +5872,19 @@
      "avc": false
     }
    ],
-   "record": "0xe1ee5",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 1
   },
   {
    "index": 62,
    "class": 240,
-   "name": "ex8021p",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "alterUpPQPt_0",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -5996,7 +5895,6 @@
     },
     {
      "n": 2,
-     "name": "alterUpPQPt_1",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6007,7 +5905,6 @@
     },
     {
      "n": 3,
-     "name": "alterUpPQPt_2",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6018,7 +5915,6 @@
     },
     {
      "n": 4,
-     "name": "alterUpPQPt_3",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6029,7 +5925,6 @@
     },
     {
      "n": 5,
-     "name": "alterUpPQPt_4",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6040,7 +5935,6 @@
     },
     {
      "n": 6,
-     "name": "alterUpPQPt_5",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6051,7 +5945,6 @@
     },
     {
      "n": 7,
-     "name": "alterUpPQPt_6",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6062,7 +5955,6 @@
     },
     {
      "n": 8,
-     "name": "alterUpPQPt_7",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6072,21 +5964,19 @@
      "avc": false
     }
    ],
-   "record": "0xe1efe",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 250
   },
   {
    "index": 63,
    "class": 245,
-   "name": "traffic_limit",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "pptppointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6097,7 +5987,6 @@
     },
     {
      "n": 2,
-     "name": "filtervid",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6108,7 +5997,6 @@
     },
     {
      "n": 3,
-     "name": "filterpri",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6119,7 +6007,6 @@
     },
     {
      "n": 4,
-     "name": "filterethertype",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6130,7 +6017,6 @@
     },
     {
      "n": 5,
-     "name": "cirtag",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6141,7 +6027,6 @@
     },
     {
      "n": 6,
-     "name": "cir",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -6152,7 +6037,6 @@
     },
     {
      "n": 7,
-     "name": "pri1",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6163,7 +6047,6 @@
     },
     {
      "n": 8,
-     "name": "pri2",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6173,21 +6056,19 @@
      "avc": false
     }
    ],
-   "record": "0xe1f17",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 250
   },
   {
    "index": 64,
    "class": 242,
-   "name": "traff_uni",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "Policy",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6198,7 +6079,6 @@
     },
     {
      "n": 2,
-     "name": "traffpointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6208,21 +6088,19 @@
      "avc": false
     }
    ],
-   "record": "0xe1f30",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 50
   },
   {
    "index": 65,
    "class": 243,
-   "name": "traff_pro",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "CosNum",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6233,7 +6111,6 @@
     },
     {
      "n": 2,
-     "name": "Priority2Cos",
      "type": "u64",
      "size": 8,
      "read": true,
@@ -6244,7 +6121,6 @@
     },
     {
      "n": 3,
-     "name": "Cos2weitht",
      "type": "u64",
      "size": 8,
      "read": true,
@@ -6254,21 +6130,19 @@
      "avc": false
     }
    ],
-   "record": "0xe1f49",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 50
   },
   {
    "index": 66,
    "class": 65282,
-   "name": "mc_ext_oper_pro",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "tagControlMode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6279,7 +6153,6 @@
     },
     {
      "n": 2,
-     "name": "numOfTransEntries",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6290,7 +6163,6 @@
     },
     {
      "n": 3,
-     "name": "vlanTransList",
      "type": "octets",
      "size": 24,
      "read": true,
@@ -6300,21 +6172,19 @@
      "avc": false
     }
    ],
-   "record": "0xe1f62",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 10
   },
   {
    "index": 67,
    "class": 251,
-   "name": "hg_config_data",
    "std": 0,
    "created_by": "onu",
    "actions": 33554816,
    "attrs": [
     {
      "n": 1,
-     "name": "management VLAN",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6326,7 +6196,6 @@
     },
     {
      "n": 2,
-     "name": "MAC code table",
      "type": "table",
      "size": 7,
      "read": true,
@@ -6337,21 +6206,19 @@
      "upload": false
     }
    ],
-   "record": "0xe1f7b",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 1
   },
   {
    "index": 68,
    "class": 252,
-   "name": "hg_connection_data",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "MAC address",
      "type": "octets",
      "size": 6,
      "read": true,
@@ -6363,7 +6230,6 @@
     },
     {
      "n": 2,
-     "name": "connection ind",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6375,7 +6241,6 @@
     },
     {
      "n": 3,
-     "name": "DATA VLAN",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6387,7 +6252,6 @@
     },
     {
      "n": 4,
-     "name": "IPTV VLAN",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6399,7 +6263,6 @@
     },
     {
      "n": 5,
-     "name": "VOIP VLAN",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6410,21 +6273,19 @@
      "upload": false
     }
    ],
-   "record": "0xe1f94",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 30
   },
   {
    "index": 69,
    "class": 65296,
-   "name": "eth_uni_pppoe",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "PppoeTestFlag",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6436,7 +6297,6 @@
     },
     {
      "n": 2,
-     "name": "UserName",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -6448,7 +6308,6 @@
     },
     {
      "n": 3,
-     "name": "UserPassword",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -6460,7 +6319,6 @@
     },
     {
      "n": 4,
-     "name": "PppoeTestAuthMode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6472,7 +6330,6 @@
     },
     {
      "n": 5,
-     "name": "VLAN",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6484,7 +6341,6 @@
     },
     {
      "n": 6,
-     "name": "PppoeTestStatus",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6496,7 +6352,6 @@
     },
     {
      "n": 7,
-     "name": "PppoeTestFailReason",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6507,21 +6362,19 @@
      "upload": false
     }
    ],
-   "record": "0xe1fad",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 10
   },
   {
    "index": 70,
    "class": 65302,
-   "name": "ethoamcfg_db",
    "std": 0,
    "created_by": "olt",
    "actions": 131496,
    "attrs": [
     {
      "n": 1,
-     "name": "msgType",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6532,7 +6385,6 @@
     },
     {
      "n": 2,
-     "name": "pri and drop eligibility",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6543,7 +6395,6 @@
     },
     {
      "n": 3,
-     "name": "mac",
      "type": "octets",
      "size": 6,
      "read": true,
@@ -6554,7 +6405,6 @@
     },
     {
      "n": 4,
-     "name": "rmepid",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6565,7 +6415,6 @@
     },
     {
      "n": 5,
-     "name": "interval",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6576,7 +6425,6 @@
     },
     {
      "n": 6,
-     "name": "count",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6587,7 +6435,6 @@
     },
     {
      "n": 7,
-     "name": "pattern",
      "type": "u64",
      "size": 8,
      "read": true,
@@ -6597,21 +6444,19 @@
      "avc": false
     }
    ],
-   "record": "0xe1fc6",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 3
   },
   {
    "index": 71,
    "class": 244,
-   "name": "ethoamperformonitor_db",
    "std": 0,
    "created_by": "onu",
    "actions": 256,
    "attrs": [
     {
      "n": 1,
-     "name": "moniopti",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6623,7 +6468,6 @@
     },
     {
      "n": 2,
-     "name": "lm near ratio ",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6635,7 +6479,6 @@
     },
     {
      "n": 3,
-     "name": "lm near count",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -6647,7 +6490,6 @@
     },
     {
      "n": 4,
-     "name": "lm far ratio",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6659,7 +6501,6 @@
     },
     {
      "n": 5,
-     "name": "lm far count",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -6671,7 +6512,6 @@
     },
     {
      "n": 6,
-     "name": "lm aver near ratio",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6683,7 +6523,6 @@
     },
     {
      "n": 7,
-     "name": "lm aver near count",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -6695,7 +6534,6 @@
     },
     {
      "n": 8,
-     "name": "lm aver far ratio",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6707,7 +6545,6 @@
     },
     {
      "n": 9,
-     "name": "lm aver far count",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -6719,7 +6556,6 @@
     },
     {
      "n": 10,
-     "name": "dm last delay",
      "type": "octets",
      "size": 5,
      "read": true,
@@ -6731,7 +6567,6 @@
     },
     {
      "n": 11,
-     "name": "dm curr delay",
      "type": "octets",
      "size": 5,
      "read": true,
@@ -6743,7 +6578,6 @@
     },
     {
      "n": 12,
-     "name": "dm delay statis",
      "type": "octets",
      "size": 5,
      "read": true,
@@ -6755,7 +6589,6 @@
     },
     {
      "n": 13,
-     "name": "dm delay diff statis",
      "type": "octets",
      "size": 5,
      "read": true,
@@ -6767,7 +6600,6 @@
     },
     {
      "n": 14,
-     "name": "dm delay diff aver statis",
      "type": "octets",
      "size": 5,
      "read": true,
@@ -6779,7 +6611,6 @@
     },
     {
      "n": 15,
-     "name": "dm delay diff aver diff statis",
      "type": "octets",
      "size": 5,
      "read": true,
@@ -6790,21 +6621,19 @@
      "upload": false
     }
    ],
-   "record": "0xe1fdf",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 3
   },
   {
    "index": 72,
    "class": 65530,
-   "name": "loidauthen",
    "std": 0,
    "created_by": "onu",
    "actions": 131496,
    "attrs": [
     {
      "n": 1,
-     "name": "OperatorID",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -6816,7 +6645,6 @@
     },
     {
      "n": 2,
-     "name": "LOID",
      "type": "octets",
      "size": 24,
      "read": true,
@@ -6828,7 +6656,6 @@
     },
     {
      "n": 3,
-     "name": "Password",
      "type": "octets",
      "size": 12,
      "read": true,
@@ -6840,7 +6667,6 @@
     },
     {
      "n": 4,
-     "name": "Authenstates",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -6851,22 +6677,20 @@
      "upload": false
     }
    ],
-   "record": "0xe1ff8",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 1,
-   "special": "OMCI_me_special_deal @0x12c9c hands every message of this class to OMCI_me_loid_authentication before Leaf_omci_Pretreatment: `actions` is its Check's word, which that path does not consult (not decoded past it); created_by onu: the device creates it at start (the instance document)"
+   "special": "the model's own firmware"
   },
   {
    "index": 73,
    "class": 65297,
-   "name": "protocol_processing_cfg",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "PptpEthUniPointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6877,7 +6701,6 @@
     },
     {
      "n": 2,
-     "name": "ProcessingType",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -6888,7 +6711,6 @@
     },
     {
      "n": 3,
-     "name": "ARPThreshold",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6899,7 +6721,6 @@
     },
     {
      "n": 4,
-     "name": "DHCPThreshold",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6910,7 +6731,6 @@
     },
     {
      "n": 5,
-     "name": "PPPoEThreshold",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6921,7 +6741,6 @@
     },
     {
      "n": 6,
-     "name": "IGMPThreshold",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6932,7 +6751,6 @@
     },
     {
      "n": 7,
-     "name": "CFMThreshold",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6943,7 +6761,6 @@
     },
     {
      "n": 8,
-     "name": "DHCPSnoopingTbl",
      "type": "octets",
      "size": 30,
      "read": true,
@@ -6955,7 +6772,6 @@
     },
     {
      "n": 9,
-     "name": "DHCPAgentIP",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -6966,7 +6782,6 @@
     },
     {
      "n": 10,
-     "name": "DHCPSvrIPMaxNum",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -6977,7 +6792,6 @@
     },
     {
      "n": 11,
-     "name": "DHCPSvrIPList",
      "type": "octets",
      "size": 5,
      "read": true,
@@ -6988,21 +6802,19 @@
      "upload": false
     }
    ],
-   "record": "0xe2011",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 32
   },
   {
    "index": 74,
    "class": 65531,
-   "name": "ctcmultioperpro",
    "std": 0,
    "created_by": "olt",
    "actions": 33554856,
    "attrs": [
     {
      "n": 1,
-     "name": "IgmpVer",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7013,7 +6825,6 @@
     },
     {
      "n": 2,
-     "name": "IgmpFunc",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7024,7 +6835,6 @@
     },
     {
      "n": 3,
-     "name": "ImmediateLeave",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7035,7 +6845,6 @@
     },
     {
      "n": 4,
-     "name": "UpIgmpTci",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -7046,7 +6855,6 @@
     },
     {
      "n": 5,
-     "name": "UpIgmpTagCtrl",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7057,7 +6865,6 @@
     },
     {
      "n": 6,
-     "name": "UpIgmpRate",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7068,7 +6875,6 @@
     },
     {
      "n": 7,
-     "name": "DynamicTbl",
      "type": "table",
      "size": 30,
      "read": true,
@@ -7080,7 +6886,6 @@
     },
     {
      "n": 8,
-     "name": "StaticTbl",
      "type": "table",
      "size": 30,
      "read": true,
@@ -7092,7 +6897,6 @@
     },
     {
      "n": 9,
-     "name": "LostGrpsTbl",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -7104,7 +6908,6 @@
     },
     {
      "n": 10,
-     "name": "Robustness",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7115,7 +6918,6 @@
     },
     {
      "n": 11,
-     "name": "QuerierIPAddr",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -7126,7 +6928,6 @@
     },
     {
      "n": 12,
-     "name": "QueryInterval",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7137,7 +6938,6 @@
     },
     {
      "n": 13,
-     "name": "QueryMaxRespTime",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7148,7 +6948,6 @@
     },
     {
      "n": 14,
-     "name": "LastQueryInterval",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7159,7 +6958,6 @@
     },
     {
      "n": 15,
-     "name": "UnauthJoinReqBehav",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7170,7 +6968,6 @@
     },
     {
      "n": 16,
-     "name": "DwIgmpTagInfo",
      "type": "octets",
      "size": 3,
      "read": true,
@@ -7180,21 +6977,19 @@
      "avc": false
     }
    ],
-   "record": "0xe202a",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 10
   },
   {
    "index": 75,
    "class": 65317,
-   "name": "Ipoe_test",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "Action",
      "type": "u8",
      "size": 1,
      "read": false,
@@ -7206,7 +7001,6 @@
     },
     {
      "n": 2,
-     "name": "EmulationMethod",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7218,7 +7012,6 @@
     },
     {
      "n": 3,
-     "name": "UserName",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -7230,7 +7023,6 @@
     },
     {
      "n": 4,
-     "name": "Password",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -7242,7 +7034,6 @@
     },
     {
      "n": 5,
-     "name": "MacAddress",
      "type": "octets",
      "size": 6,
      "read": true,
@@ -7254,7 +7045,6 @@
     },
     {
      "n": 6,
-     "name": "Option60",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -7266,7 +7056,6 @@
     },
     {
      "n": 7,
-     "name": "TCI",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -7278,7 +7067,6 @@
     },
     {
      "n": 8,
-     "name": "VPI",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7290,7 +7078,6 @@
     },
     {
      "n": 9,
-     "name": "VCI",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -7302,7 +7089,6 @@
     },
     {
      "n": 10,
-     "name": "Timeout",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -7313,21 +7099,19 @@
      "upload": false
     }
    ],
-   "record": "0xe2043",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 10
   },
   {
    "index": 76,
    "class": 65318,
-   "name": "IPoE_Test_Result",
    "std": 0,
    "created_by": "onu",
    "actions": 256,
    "attrs": [
     {
      "n": 1,
-     "name": "State",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7339,7 +7123,6 @@
     },
     {
      "n": 2,
-     "name": "Conclusion",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7351,7 +7134,6 @@
     },
     {
      "n": 3,
-     "name": "FailReason",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7363,7 +7145,6 @@
     },
     {
      "n": 4,
-     "name": "IpAddress",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7375,7 +7156,6 @@
     },
     {
      "n": 5,
-     "name": "GatewayIpAddress",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7387,7 +7167,6 @@
     },
     {
      "n": 6,
-     "name": "TCIUsed",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -7399,7 +7178,6 @@
     },
     {
      "n": 7,
-     "name": "VPI",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7411,7 +7189,6 @@
     },
     {
      "n": 8,
-     "name": "VCI",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -7423,7 +7200,6 @@
     },
     {
      "n": 9,
-     "name": "PingTimes",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7435,7 +7211,6 @@
     },
     {
      "n": 10,
-     "name": "PingAckedTimes",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7447,7 +7222,6 @@
     },
     {
      "n": 11,
-     "name": "MinDelay",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -7459,7 +7233,6 @@
     },
     {
      "n": 12,
-     "name": "MaxDelay",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -7471,7 +7244,6 @@
     },
     {
      "n": 13,
-     "name": "AvgDelay",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -7482,21 +7254,19 @@
      "upload": false
     }
    ],
-   "record": "0xe205c",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 10
   },
   {
    "index": 77,
    "class": 65322,
-   "name": "Iptv_Test",
    "std": 0,
    "created_by": "olt",
    "actions": 131496,
    "attrs": [
     {
      "n": 1,
-     "name": "TestFlag",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7507,7 +7277,6 @@
     },
     {
      "n": 2,
-     "name": "TestTime",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -7518,7 +7287,6 @@
     },
     {
      "n": 3,
-     "name": "Vlan Id",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -7529,7 +7297,6 @@
     },
     {
      "n": 4,
-     "name": "Pbit",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7540,7 +7307,6 @@
     },
     {
      "n": 5,
-     "name": "IpAddr",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -7551,7 +7317,6 @@
     },
     {
      "n": 6,
-     "name": "MacAddr",
      "type": "octets",
      "size": 6,
      "read": true,
@@ -7561,21 +7326,19 @@
      "avc": false
     }
    ],
-   "record": "0xe2075",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 10
   },
   {
    "index": 78,
    "class": 65323,
-   "name": "Iptv_Test_Result",
    "std": 0,
    "created_by": "onu",
    "actions": 256,
    "attrs": [
     {
      "n": 1,
-     "name": "TestStatus",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7586,7 +7349,6 @@
     },
     {
      "n": 2,
-     "name": "IgmpTestResult",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7597,7 +7359,6 @@
     },
     {
      "n": 3,
-     "name": "McTrafficBw",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7608,7 +7369,6 @@
     },
     {
      "n": 4,
-     "name": "McBytesCnt",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7619,7 +7379,6 @@
     },
     {
      "n": 5,
-     "name": "McPktsCnt",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7630,7 +7389,6 @@
     },
     {
      "n": 6,
-     "name": "TotalJoinsCnt",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7641,7 +7399,6 @@
     },
     {
      "n": 7,
-     "name": "SuccessJoinsCnt",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7652,7 +7409,6 @@
     },
     {
      "n": 8,
-     "name": "FailJoinsCnt",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7663,7 +7419,6 @@
     },
     {
      "n": 9,
-     "name": "TotalLeavesCnt",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7674,7 +7429,6 @@
     },
     {
      "n": 10,
-     "name": "GeneQueriesCnt",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7685,7 +7439,6 @@
     },
     {
      "n": 11,
-     "name": "SpecQueriesCnt",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7696,7 +7449,6 @@
     },
     {
      "n": 12,
-     "name": "InvalidIgmpCnt",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7706,21 +7458,21 @@
      "avc": false
     }
    ],
-   "record": "0xe208e",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 10
   },
   {
    "index": 79,
    "class": 90,
-   "name": "pptp_video_ani",
+   "name": "Physical path termination point video ANI",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "adminstate",
+     "name": "Administrative state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7731,7 +7483,7 @@
     },
     {
      "n": 2,
-     "name": "operationstate",
+     "name": "Operational state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7742,7 +7494,7 @@
     },
     {
      "n": 3,
-     "name": "arc",
+     "name": "ARC",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7753,7 +7505,7 @@
     },
     {
      "n": 4,
-     "name": "arcinterval",
+     "name": "ARC interval",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7764,7 +7516,7 @@
     },
     {
      "n": 5,
-     "name": "freq_range_low",
+     "name": "Frequency range low",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7775,7 +7527,7 @@
     },
     {
      "n": 6,
-     "name": "freq_range_high",
+     "name": "Frequency range high",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7786,7 +7538,7 @@
     },
     {
      "n": 7,
-     "name": "signalcapability",
+     "name": "Signal capability",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7797,7 +7549,7 @@
     },
     {
      "n": 8,
-     "name": "optical_signal_level",
+     "name": "Optical signal level",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7808,7 +7560,7 @@
     },
     {
      "n": 9,
-     "name": "pilot_signal_level",
+     "name": "Pilot signal level",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7819,7 +7571,7 @@
     },
     {
      "n": 10,
-     "name": "signal_level_min",
+     "name": "Signal level min",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7830,7 +7582,7 @@
     },
     {
      "n": 11,
-     "name": "signal_level_max",
+     "name": "Signal level max",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7841,7 +7593,7 @@
     },
     {
      "n": 12,
-     "name": "pilotfrequency",
+     "name": "Pilot frequency",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -7852,7 +7604,7 @@
     },
     {
      "n": 13,
-     "name": "agcmode",
+     "name": "AGC mode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7863,7 +7615,7 @@
     },
     {
      "n": 14,
-     "name": "agcsetting",
+     "name": "AGC setting",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7874,7 +7626,7 @@
     },
     {
      "n": 15,
-     "name": "video_lower_optical_threshold",
+     "name": "Video lower optical threshold",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7885,7 +7637,7 @@
     },
     {
      "n": 16,
-     "name": "video_upper_optical_threshold",
+     "name": "Video upper optical threshold",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7895,21 +7647,19 @@
      "avc": false
     }
    ],
-   "record": "0xe20a7",
+   "record": "the model's own firmware",
    "group": "layer2",
    "limit": 32
   },
   {
    "index": 80,
    "class": 68,
-   "name": "ip_route_service_profile",
    "std": 0,
    "created_by": "olt",
    "actions": 131496,
    "attrs": [
     {
      "n": 1,
-     "name": "ForwardingInd",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7921,7 +7671,6 @@
     },
     {
      "n": 2,
-     "name": "ProxyARPind",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7933,7 +7682,6 @@
     },
     {
      "n": 3,
-     "name": "Directedbroadcastind",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7945,7 +7693,6 @@
     },
     {
      "n": 4,
-     "name": "Upstreammulticastfiltering",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7957,7 +7704,6 @@
     },
     {
      "n": 5,
-     "name": "Downstreammulticastfiltering",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -7968,21 +7714,19 @@
      "upload": false
     }
    ],
-   "record": "0xe27bd",
+   "record": "the model's own firmware",
    "group": "layer3",
    "limit": 32
   },
   {
    "index": 81,
    "class": 75,
-   "name": "ip_static_routes",
    "std": 0,
    "created_by": "onu",
    "actions": 33554816,
    "attrs": [
     {
      "n": 1,
-     "name": "Ipstaticroutetablemaxsize",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -7994,7 +7738,6 @@
     },
     {
      "n": 2,
-     "name": "Ipstaticroutetable",
      "type": "table",
      "size": 21,
      "read": true,
@@ -8005,21 +7748,21 @@
      "upload": false
     }
    ],
-   "record": "0xe27d6",
+   "record": "the model's own firmware",
    "group": "layer3",
    "limit": 32
   },
   {
    "index": 82,
    "class": 134,
-   "name": "ip_host_config",
+   "name": "IP host config data",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "ip_options",
+     "name": "IP options",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8030,7 +7773,7 @@
     },
     {
      "n": 2,
-     "name": "mac_address",
+     "name": "MAC address",
      "type": "octets",
      "size": 6,
      "read": true,
@@ -8041,7 +7784,7 @@
     },
     {
      "n": 3,
-     "name": "ont_identifier",
+     "name": "ONU identifier",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -8052,7 +7795,7 @@
     },
     {
      "n": 4,
-     "name": "ip_address",
+     "name": "IP address",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8063,7 +7806,7 @@
     },
     {
      "n": 5,
-     "name": "mask",
+     "name": "Mask",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8074,7 +7817,7 @@
     },
     {
      "n": 6,
-     "name": "gateway",
+     "name": "Gateway",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8085,7 +7828,7 @@
     },
     {
      "n": 7,
-     "name": "primary_dns",
+     "name": "Primary DNS",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8096,7 +7839,7 @@
     },
     {
      "n": 8,
-     "name": "secondary_dns",
+     "name": "Secondary DNS",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8107,7 +7850,7 @@
     },
     {
      "n": 9,
-     "name": "current_address",
+     "name": "Current address",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8118,7 +7861,7 @@
     },
     {
      "n": 10,
-     "name": "current_mask",
+     "name": "Current mask",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8129,7 +7872,7 @@
     },
     {
      "n": 11,
-     "name": "current_gateway",
+     "name": "Current gateway",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8140,7 +7883,7 @@
     },
     {
      "n": 12,
-     "name": "current_pri_dns",
+     "name": "Current primary DNS",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8151,7 +7894,7 @@
     },
     {
      "n": 13,
-     "name": "current_sec_dns",
+     "name": "Current secondary DNS",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8162,7 +7905,7 @@
     },
     {
      "n": 14,
-     "name": "domain_name",
+     "name": "Domain name",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -8173,7 +7916,7 @@
     },
     {
      "n": 15,
-     "name": "host_name",
+     "name": "Host name",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -8183,21 +7926,21 @@
      "avc": false
     }
    ],
-   "record": "0xe27ef",
+   "record": "the model's own firmware",
    "group": "layer3",
    "limit": 10
   },
   {
    "index": 83,
    "class": 347,
-   "name": "ipv6_host",
+   "name": "IPv6 host config data",
    "std": 0,
    "created_by": "onu",
    "actions": 33554816,
    "attrs": [
     {
      "n": 1,
-     "name": "IpOptions",
+     "name": "IP options",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8208,7 +7951,7 @@
     },
     {
      "n": 2,
-     "name": "MacAddr",
+     "name": "MAC address",
      "type": "octets",
      "size": 6,
      "read": true,
@@ -8219,7 +7962,7 @@
     },
     {
      "n": 3,
-     "name": "OntIdentifier",
+     "name": "ONU identifier",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -8230,7 +7973,7 @@
     },
     {
      "n": 4,
-     "name": "Ipv6LinkLocalAddr",
+     "name": "IPv6 link local address",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -8241,7 +7984,7 @@
     },
     {
      "n": 5,
-     "name": "Ipv6Addr",
+     "name": "IPv6 address",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -8252,7 +7995,7 @@
     },
     {
      "n": 6,
-     "name": "DefRouter",
+     "name": "Default router",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -8263,7 +8006,7 @@
     },
     {
      "n": 7,
-     "name": "PrimaryDns",
+     "name": "Primary DNS",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -8274,7 +8017,7 @@
     },
     {
      "n": 8,
-     "name": "SecondaryDns",
+     "name": "Secondary DNS",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -8285,7 +8028,7 @@
     },
     {
      "n": 9,
-     "name": "CurAddrTbl",
+     "name": "Current address table",
      "type": "table",
      "size": 24,
      "read": true,
@@ -8297,7 +8040,7 @@
     },
     {
      "n": 10,
-     "name": "CurDefRouterTbl",
+     "name": "Current default router table",
      "type": "table",
      "size": 16,
      "read": true,
@@ -8309,7 +8052,7 @@
     },
     {
      "n": 11,
-     "name": "CurDnsTbl",
+     "name": "Current DNS table",
      "type": "table",
      "size": 16,
      "read": true,
@@ -8321,7 +8064,7 @@
     },
     {
      "n": 12,
-     "name": "Dhcpv6UniqueId",
+     "name": "DUID",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -8332,7 +8075,7 @@
     },
     {
      "n": 13,
-     "name": "OnLinkPrefix",
+     "name": "On-link prefix",
      "type": "octets",
      "size": 17,
      "read": true,
@@ -8343,7 +8086,7 @@
     },
     {
      "n": 14,
-     "name": "CurOnLinkPrefixTbl",
+     "name": "Current on-link prefix table",
      "type": "table",
      "size": 26,
      "read": true,
@@ -8354,21 +8097,19 @@
      "upload": false
     }
    ],
-   "record": "0xe2808",
+   "record": "the model's own firmware",
    "group": "layer3",
    "limit": 10
   },
   {
    "index": 84,
    "class": 65306,
-   "name": "iphostfeature",
    "std": 0,
    "created_by": "onu",
    "actions": 384,
    "attrs": [
     {
      "n": 1,
-     "name": "Iphostpointers1",
      "type": "octets",
      "size": 24,
      "read": true,
@@ -8380,7 +8121,6 @@
     },
     {
      "n": 2,
-     "name": "Iphostpointers2",
      "type": "octets",
      "size": 24,
      "read": true,
@@ -8391,21 +8131,21 @@
      "upload": false
     }
    ],
-   "record": "0xe2821",
+   "record": "the model's own firmware",
    "group": "layer3",
    "limit": 32
   },
   {
    "index": 85,
    "class": 136,
-   "name": "tcp_udp_con",
+   "name": "TCP/UDP config data",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "portid",
+     "name": "Port id",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8416,7 +8156,7 @@
     },
     {
      "n": 2,
-     "name": "protocol",
+     "name": "Protocol",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8427,7 +8167,7 @@
     },
     {
      "n": 3,
-     "name": "TOSfield",
+     "name": "TOS/diffserv field",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8438,7 +8178,7 @@
     },
     {
      "n": 4,
-     "name": "IPhostpointer",
+     "name": "IP host pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8448,21 +8188,19 @@
      "avc": false
     }
    ],
-   "record": "0xe283a",
+   "record": "the model's own firmware",
    "group": "layer3",
    "limit": 40
   },
   {
    "index": 86,
    "class": 250,
-   "name": "ex_ip_host",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "NAT_enable",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8473,7 +8211,6 @@
     },
     {
      "n": 2,
-     "name": "PPPOE_Mode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8484,7 +8221,6 @@
     },
     {
      "n": 3,
-     "name": "Con_Trigger",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8495,7 +8231,6 @@
     },
     {
      "n": 4,
-     "name": "Release _timer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8506,7 +8241,6 @@
     },
     {
      "n": 5,
-     "name": "username",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -8517,7 +8251,6 @@
     },
     {
      "n": 6,
-     "name": "password",
      "type": "octets",
      "size": 25,
      "read": true,
@@ -8528,7 +8261,6 @@
     },
     {
      "n": 7,
-     "name": "status",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8539,7 +8271,6 @@
     },
     {
      "n": 8,
-     "name": "online_duration",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8550,7 +8281,6 @@
     },
     {
      "n": 9,
-     "name": "proxy",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8561,7 +8291,6 @@
     },
     {
      "n": 10,
-     "name": "username2",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8571,21 +8300,19 @@
      "avc": false
     }
    ],
-   "record": "0xe2853",
+   "record": "the model's own firmware",
    "group": "layer3",
    "limit": 10
   },
   {
    "index": 87,
    "class": 65285,
-   "name": "portforwarding",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "EnablePortForward",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8596,7 +8323,6 @@
     },
     {
      "n": 2,
-     "name": "Procotol",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8607,7 +8333,6 @@
     },
     {
      "n": 3,
-     "name": "IPhost_pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8618,7 +8343,6 @@
     },
     {
      "n": 4,
-     "name": "Macmapp_state",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8629,7 +8353,6 @@
     },
     {
      "n": 5,
-     "name": "Lanhost_ipadd",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8640,7 +8363,6 @@
     },
     {
      "n": 6,
-     "name": "Lanhost_macadd",
      "type": "octets",
      "size": 6,
      "read": true,
@@ -8651,7 +8373,6 @@
     },
     {
      "n": 7,
-     "name": "Wanstart_port",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8662,7 +8383,6 @@
     },
     {
      "n": 8,
-     "name": "Wanend_port",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8673,7 +8393,6 @@
     },
     {
      "n": 9,
-     "name": "Lanhost_stport",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8684,7 +8403,6 @@
     },
     {
      "n": 10,
-     "name": "Lanhost_enport",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8695,7 +8413,6 @@
     },
     {
      "n": 11,
-     "name": "Wan_start_ipadd",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8706,7 +8423,6 @@
     },
     {
      "n": 12,
-     "name": "Wan_end_ipadd",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8716,21 +8432,19 @@
      "avc": false
     }
    ],
-   "record": "0xdcca2",
+   "record": "the model's own firmware",
    "group": "firewall",
    "limit": 20
   },
   {
    "index": 88,
    "class": 65283,
-   "name": "firewall_g",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "EnAntiHacking",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8741,7 +8455,6 @@
     },
     {
      "n": 2,
-     "name": "FirewallLevel",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8751,21 +8464,19 @@
      "avc": false
     }
    ],
-   "record": "0xdccbb",
+   "record": "the model's own firmware",
    "group": "firewall",
    "limit": 1
   },
   {
    "index": 89,
    "class": 65284,
-   "name": "ipfilter_g",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "EnIPFilter",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8776,7 +8487,6 @@
     },
     {
      "n": 2,
-     "name": "Filtermode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8787,7 +8497,6 @@
     },
     {
      "n": 3,
-     "name": "Procotol",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8798,7 +8507,6 @@
     },
     {
      "n": 4,
-     "name": "Startsourceip",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8809,7 +8517,6 @@
     },
     {
      "n": 5,
-     "name": "Endsourceip",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8820,7 +8527,6 @@
     },
     {
      "n": 6,
-     "name": "Startdistip",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8831,7 +8537,6 @@
     },
     {
      "n": 7,
-     "name": "Enddistiip",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -8842,7 +8547,6 @@
     },
     {
      "n": 8,
-     "name": "Startsourport",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8853,7 +8557,6 @@
     },
     {
      "n": 9,
-     "name": "Endsourport",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8864,7 +8567,6 @@
     },
     {
      "n": 10,
-     "name": "Startdistiport",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8875,7 +8577,6 @@
     },
     {
      "n": 11,
-     "name": "Enddistiport",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8886,7 +8587,6 @@
     },
     {
      "n": 12,
-     "name": "Ingretype",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8897,7 +8597,6 @@
     },
     {
      "n": 13,
-     "name": "Ingrepointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8908,7 +8607,6 @@
     },
     {
      "n": 14,
-     "name": "Engretype",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8919,7 +8617,6 @@
     },
     {
      "n": 15,
-     "name": "Engrepointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8929,21 +8626,19 @@
      "avc": false
     }
    ],
-   "record": "0xdccd4",
+   "record": "the model's own firmware",
    "group": "firewall",
    "limit": 20
   },
   {
    "index": 90,
    "class": 65305,
-   "name": "servicecon_g",
    "std": 0,
    "created_by": "olt",
    "actions": 424,
    "attrs": [
     {
      "n": 1,
-     "name": "Enservicecon",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8954,7 +8649,6 @@
     },
     {
      "n": 2,
-     "name": "controlmode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8965,7 +8659,6 @@
     },
     {
      "n": 3,
-     "name": "servicelist",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8976,7 +8669,6 @@
     },
     {
      "n": 4,
-     "name": "Ingretype",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -8987,7 +8679,6 @@
     },
     {
      "n": 5,
-     "name": "Ingrepointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -8998,7 +8689,6 @@
     },
     {
      "n": 6,
-     "name": "Startsourceip",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -9009,7 +8699,6 @@
     },
     {
      "n": 7,
-     "name": "Endsourceip",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -9019,21 +8708,19 @@
      "avc": false
     }
    ],
-   "record": "0xdcced",
+   "record": "the model's own firmware",
    "group": "firewall",
    "limit": 20
   },
   {
    "index": 91,
    "class": 65286,
-   "name": "macfilter_g",
    "std": 0,
    "created_by": "olt",
    "actions": 33554856,
    "attrs": [
     {
      "n": 1,
-     "name": "MacFilstate",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -9044,7 +8731,6 @@
     },
     {
      "n": 2,
-     "name": "Mode",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -9055,7 +8741,6 @@
     },
     {
      "n": 3,
-     "name": "MacFiltable",
      "type": "table",
      "size": 9,
      "read": true,
@@ -9066,14 +8751,14 @@
      "upload": false
     }
    ],
-   "record": "0xdcd06",
+   "record": "the model's own firmware",
    "group": "firewall",
    "limit": 1
   },
   {
    "index": 92,
    "class": 267,
-   "name": "ME267",
+   "name": "GEM port performance monitoring history data",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
@@ -9167,13 +8852,13 @@
      "avc": false
     }
    ],
-   "record": "0xe2c56",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 93,
    "class": 341,
-   "name": "ME341",
+   "name": "GEM port network CTP performance monitoring history data",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
@@ -9256,13 +8941,13 @@
      "avc": false
     }
    ],
-   "record": "0xe2fab",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 94,
    "class": 51,
-   "name": "ME51",
+   "name": "MAC bridge performance monitoring history data",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
@@ -9301,13 +8986,13 @@
      "avc": false
     }
    ],
-   "record": "0xe3300",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 95,
    "class": 52,
-   "name": "ME52",
+   "name": "MAC bridge port performance monitoring history data",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
@@ -9390,13 +9075,13 @@
      "avc": false
     }
    ],
-   "record": "0xe3655",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 96,
    "class": 24,
-   "name": "ME24",
+   "name": "Ethernet performance monitoring history data",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
@@ -9578,13 +9263,13 @@
      "avc": false
     }
    ],
-   "record": "0xe39aa",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 97,
    "class": 89,
-   "name": "ME89",
+   "name": "Ethernet performance monitoring history data 2",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
@@ -9623,13 +9308,13 @@
      "avc": false
     }
    ],
-   "record": "0xe3cff",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 98,
    "class": 296,
-   "name": "ME296",
+   "name": "Ethernet performance monitoring history data 3",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
@@ -9811,13 +9496,13 @@
      "avc": false
     }
    ],
-   "record": "0xe4054",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 99,
    "class": 322,
-   "name": "ME322",
+   "name": "Ethernet frame performance monitoring history data upstream",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
@@ -9901,7 +9586,7 @@
     },
     {
      "n": 8,
-     "name": "CRCErr packets",
+     "name": "CRC errored packets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -9999,13 +9684,13 @@
      "avc": false
     }
    ],
-   "record": "0xe43a9",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 100,
    "class": 321,
-   "name": "ME321",
+   "name": "Ethernet frame performance monitoring history data downstream",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
@@ -10089,7 +9774,7 @@
     },
     {
      "n": 8,
-     "name": "CRCErr packets",
+     "name": "CRC errored packets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10187,13 +9872,13 @@
      "avc": false
     }
    ],
-   "record": "0xe46fe",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 101,
    "class": 312,
-   "name": "ME312",
+   "name": "FEC performance monitoring history data",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
@@ -10276,13 +9961,13 @@
      "avc": false
     }
    ],
-   "record": "0xe4a53",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 102,
    "class": 140,
-   "name": "ME140",
+   "name": "Call control performance monitoring history data",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
@@ -10365,13 +10050,13 @@
      "avc": false
     }
    ],
-   "record": "0xe4da8",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 103,
    "class": 144,
-   "name": "ME144",
+   "name": "RTP performance monitoring history data",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
@@ -10465,13 +10150,13 @@
      "avc": false
     }
    ],
-   "record": "0xe50fd",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 104,
    "class": 334,
-   "name": "ME334",
+   "name": "Ethernet frame extended PM",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
@@ -10489,7 +10174,7 @@
     },
     {
      "n": 2,
-     "name": "Control Block",
+     "name": "Control block",
      "type": "octets",
      "size": 16,
      "read": true,
@@ -10522,7 +10207,7 @@
     },
     {
      "n": 5,
-     "name": "Packets",
+     "name": "Frames",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10533,7 +10218,7 @@
     },
     {
      "n": 6,
-     "name": "Broadcast packets",
+     "name": "Broadcast frames",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10544,7 +10229,7 @@
     },
     {
      "n": 7,
-     "name": "Multicast packets",
+     "name": "Multicast frames",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10555,7 +10240,7 @@
     },
     {
      "n": 8,
-     "name": "CRCErr packets",
+     "name": "CRC errored frames",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10566,7 +10251,7 @@
     },
     {
      "n": 9,
-     "name": "Undersize packets",
+     "name": "Undersize frames",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10577,7 +10262,7 @@
     },
     {
      "n": 10,
-     "name": "Oversize packets",
+     "name": "Oversize frames",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10588,7 +10273,7 @@
     },
     {
      "n": 11,
-     "name": "Packets 64 octets",
+     "name": "Frames 64 octets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10599,7 +10284,7 @@
     },
     {
      "n": 12,
-     "name": "Packets 65 to 127 octets",
+     "name": "Frames 65 to 127 octets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10610,7 +10295,7 @@
     },
     {
      "n": 13,
-     "name": "Packets 128 to 255 octets",
+     "name": "Frames 128 to 255 octets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10621,7 +10306,7 @@
     },
     {
      "n": 14,
-     "name": "Packets 256 to 511 octets",
+     "name": "Frames 256 to 511 octets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10632,7 +10317,7 @@
     },
     {
      "n": 15,
-     "name": "Packets 512 to 1023 octets",
+     "name": "Frames 512 to 1023 octets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10643,7 +10328,7 @@
     },
     {
      "n": 16,
-     "name": "Packets 1024 to 1518 octets",
+     "name": "Frames 1024 to 1518 octets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10653,20 +10338,18 @@
      "avc": false
     }
    ],
-   "record": "0xe5452",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 105,
    "class": 241,
-   "name": "ME241",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
    "attrs": [
     {
      "n": 1,
-     "name": "Interval end time",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -10677,7 +10360,6 @@
     },
     {
      "n": 2,
-     "name": "Threshold data 1/2 id",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -10688,7 +10370,6 @@
     },
     {
      "n": 3,
-     "name": "Transmit broadcast packets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10699,7 +10380,6 @@
     },
     {
      "n": 4,
-     "name": "Transmit total rate",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10710,7 +10390,6 @@
     },
     {
      "n": 5,
-     "name": "Transmit multicast rate",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10721,7 +10400,6 @@
     },
     {
      "n": 6,
-     "name": "Transmit discarded packets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10732,7 +10410,6 @@
     },
     {
      "n": 7,
-     "name": "Received broadcast packets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10743,7 +10420,6 @@
     },
     {
      "n": 8,
-     "name": "Received total rate",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10754,7 +10430,6 @@
     },
     {
      "n": 9,
-     "name": "Received multicast rate",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10765,7 +10440,6 @@
     },
     {
      "n": 10,
-     "name": "Received discarded packets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10776,7 +10450,6 @@
     },
     {
      "n": 11,
-     "name": "Transmitted PAUSE packets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10787,7 +10460,6 @@
     },
     {
      "n": 12,
-     "name": "Received PAUSE packets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10798,7 +10470,6 @@
     },
     {
      "n": 13,
-     "name": "Transmitted error packets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10809,7 +10480,6 @@
     },
     {
      "n": 14,
-     "name": "Received error packets packets bytes",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10819,20 +10489,18 @@
      "avc": false
     }
    ],
-   "record": "0xe57a7",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 106,
    "class": 65303,
-   "name": "ME65303",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
    "attrs": [
     {
      "n": 1,
-     "name": "Interval end time",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -10843,7 +10511,6 @@
     },
     {
      "n": 2,
-     "name": "Threshold data 1/2 id",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -10854,7 +10521,6 @@
     },
     {
      "n": 3,
-     "name": "Received packets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10865,7 +10531,6 @@
     },
     {
      "n": 4,
-     "name": "Transmit packets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10876,7 +10541,6 @@
     },
     {
      "n": 5,
-     "name": "Received Bytes",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10887,7 +10551,6 @@
     },
     {
      "n": 6,
-     "name": "Transmit Bytes",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10897,20 +10560,18 @@
      "avc": false
     }
    ],
-   "record": "0xe5afc",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 107,
    "class": 65298,
-   "name": "ME65298",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
    "attrs": [
     {
      "n": 1,
-     "name": "Interval end time",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -10921,7 +10582,6 @@
     },
     {
      "n": 2,
-     "name": "Threshold data 1/2 id",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -10932,7 +10592,6 @@
     },
     {
      "n": 3,
-     "name": "PPTP pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -10943,7 +10602,6 @@
     },
     {
      "n": 4,
-     "name": "vlan",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -10954,7 +10612,6 @@
     },
     {
      "n": 5,
-     "name": "current active groups num",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10965,7 +10622,6 @@
     },
     {
      "n": 6,
-     "name": "transmitted joins num",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10976,7 +10632,6 @@
     },
     {
      "n": 7,
-     "name": "received joins num",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10987,7 +10642,6 @@
     },
     {
      "n": 8,
-     "name": "successful joins num",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -10998,7 +10652,6 @@
     },
     {
      "n": 9,
-     "name": "unsuccessful joins num",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11009,7 +10662,6 @@
     },
     {
      "n": 10,
-     "name": "received leave msgs num",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11020,7 +10672,6 @@
     },
     {
      "n": 11,
-     "name": "transmitted leave msgs num",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11031,7 +10682,6 @@
     },
     {
      "n": 12,
-     "name": "transmitted general queries num",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11042,7 +10692,6 @@
     },
     {
      "n": 13,
-     "name": "received general queries num",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11053,7 +10702,6 @@
     },
     {
      "n": 14,
-     "name": "transmitted specific queries num",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11064,7 +10712,6 @@
     },
     {
      "n": 15,
-     "name": "received specific queries num",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11075,7 +10722,6 @@
     },
     {
      "n": 16,
-     "name": "received invalid igmp msgs num",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11085,20 +10731,18 @@
      "avc": false
     }
    ],
-   "record": "0xe5e51",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 108,
    "class": 65299,
-   "name": "ME65299",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
    "attrs": [
     {
      "n": 1,
-     "name": "Interval end time",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -11109,7 +10753,6 @@
     },
     {
      "n": 2,
-     "name": "Threshold data 1/2 id",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -11120,7 +10763,6 @@
     },
     {
      "n": 3,
-     "name": "frames transmitted",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11131,7 +10773,6 @@
     },
     {
      "n": 4,
-     "name": "octets transmitted",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11142,7 +10783,6 @@
     },
     {
      "n": 5,
-     "name": "unicast frames transmitted",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11153,7 +10793,6 @@
     },
     {
      "n": 6,
-     "name": "multicast frames transmitted",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11164,7 +10803,6 @@
     },
     {
      "n": 7,
-     "name": "broadcast frames transmitted",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11175,7 +10813,6 @@
     },
     {
      "n": 8,
-     "name": "transmit collisions (half-duplex Mode)",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11186,7 +10823,6 @@
     },
     {
      "n": 9,
-     "name": "frames received",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11197,7 +10833,6 @@
     },
     {
      "n": 10,
-     "name": "frame check sequence errors",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11208,7 +10843,6 @@
     },
     {
      "n": 11,
-     "name": "unicast frame received",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11219,7 +10853,6 @@
     },
     {
      "n": 12,
-     "name": "multicast frames received",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11230,7 +10863,6 @@
     },
     {
      "n": 13,
-     "name": "broadcast frames received",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11241,7 +10873,6 @@
     },
     {
      "n": 14,
-     "name": "received undersized ethernet frames",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11252,7 +10883,6 @@
     },
     {
      "n": 15,
-     "name": "discarded ethernet frames(UNI to NNI)",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11263,7 +10893,6 @@
     },
     {
      "n": 16,
-     "name": "discarded ethernet frames(NNI to UNI)",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11273,20 +10902,18 @@
      "avc": false
     }
    ],
-   "record": "0xe61a6",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 109,
    "class": 65301,
-   "name": "ME65301",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
    "attrs": [
     {
      "n": 1,
-     "name": "Interval end time",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -11297,7 +10924,6 @@
     },
     {
      "n": 2,
-     "name": "Threshold data 1/2 id",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -11308,7 +10934,6 @@
     },
     {
      "n": 3,
-     "name": "PPTP pointer",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -11319,7 +10944,6 @@
     },
     {
      "n": 4,
-     "name": "vlan",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -11330,7 +10954,6 @@
     },
     {
      "n": 5,
-     "name": "received frames",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11341,7 +10964,6 @@
     },
     {
      "n": 6,
-     "name": "received octets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11352,7 +10974,6 @@
     },
     {
      "n": 7,
-     "name": "discard inbound",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11363,7 +10984,6 @@
     },
     {
      "n": 8,
-     "name": "forward outbound",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11374,7 +10994,6 @@
     },
     {
      "n": 9,
-     "name": "discard lack of buffer",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11385,7 +11004,6 @@
     },
     {
      "n": 10,
-     "name": "discard transmit delay exceeded",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11396,7 +11014,6 @@
     },
     {
      "n": 11,
-     "name": "discard on error",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11407,7 +11024,6 @@
     },
     {
      "n": 12,
-     "name": "discard on ingress filtering",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11417,20 +11033,18 @@
      "avc": false
     }
    ],
-   "record": "0xe64fb",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 110,
    "class": 351,
-   "name": "ME351",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
    "attrs": [
     {
      "n": 1,
-     "name": "Interval end time",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -11441,7 +11055,6 @@
     },
     {
      "n": 2,
-     "name": "Threshold data 1/2 id",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -11452,7 +11065,6 @@
     },
     {
      "n": 3,
-     "name": "EtherReceiveUnicastPkts",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11463,7 +11075,6 @@
     },
     {
      "n": 4,
-     "name": "EtherSendUnicastPkts",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11474,7 +11085,6 @@
     },
     {
      "n": 5,
-     "name": "EtherSendBroadcastPkts",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11485,7 +11095,6 @@
     },
     {
      "n": 6,
-     "name": "EtherSendMulticastPks",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11496,7 +11105,6 @@
     },
     {
      "n": 7,
-     "name": "EtherReceivePauseFlowCtrlFr",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11507,7 +11115,6 @@
     },
     {
      "n": 8,
-     "name": "EtherSendPauseFlowCtrlFrame",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11518,7 +11125,6 @@
     },
     {
      "n": 9,
-     "name": "EtherReceiveGoodPktsOctets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11529,7 +11135,6 @@
     },
     {
      "n": 10,
-     "name": "EtherSendGoodPktdOctets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11540,7 +11145,6 @@
     },
     {
      "n": 11,
-     "name": "EtherReceiveBadPktsOctets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11551,7 +11155,6 @@
     },
     {
      "n": 12,
-     "name": "EtherSendBadPktsOctets",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11562,7 +11165,6 @@
     },
     {
      "n": 13,
-     "name": "Unknow",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11573,7 +11175,6 @@
     },
     {
      "n": 14,
-     "name": "Unknow",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11584,7 +11185,6 @@
     },
     {
      "n": 15,
-     "name": "Unknow",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11595,7 +11195,6 @@
     },
     {
      "n": 16,
-     "name": "Unknow",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11605,20 +11204,18 @@
      "avc": false
     }
    ],
-   "record": "0xe6850",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 111,
    "class": 65324,
-   "name": "ME65324",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
    "attrs": [
     {
      "n": 1,
-     "name": "Interval end time",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -11629,7 +11226,6 @@
     },
     {
      "n": 2,
-     "name": "Threshold data 1/2 id",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -11640,7 +11236,6 @@
     },
     {
      "n": 3,
-     "name": "TxRTPPkts",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11651,7 +11246,6 @@
     },
     {
      "n": 4,
-     "name": "RxRTPPkts",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11662,7 +11256,6 @@
     },
     {
      "n": 5,
-     "name": "AverageDelay",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -11673,7 +11266,6 @@
     },
     {
      "n": 6,
-     "name": "AverageJitter",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -11684,7 +11276,6 @@
     },
     {
      "n": 7,
-     "name": "PktLossRate",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -11695,7 +11286,6 @@
     },
     {
      "n": 8,
-     "name": "UpstreamRate",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11706,7 +11296,6 @@
     },
     {
      "n": 9,
-     "name": "DownstreamRate",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11717,7 +11306,6 @@
     },
     {
      "n": 10,
-     "name": "CurrentCallDuration",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11728,7 +11316,6 @@
     },
     {
      "n": 11,
-     "name": "TotalCallsDuration",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11739,7 +11326,6 @@
     },
     {
      "n": 12,
-     "name": "CallTimes",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -11749,20 +11335,18 @@
      "avc": false
     }
    ],
-   "record": "0xe6ba5",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 112,
    "class": 65325,
-   "name": "ME65325",
    "std": 0,
    "created_by": "olt",
    "actions": 134218152,
    "attrs": [
     {
      "n": 1,
-     "name": "Interval end time",
      "type": "u8",
      "size": 1,
      "read": true,
@@ -11773,7 +11357,6 @@
     },
     {
      "n": 2,
-     "name": "Threshold data 1/2 id",
      "type": "u16",
      "size": 2,
      "read": true,
@@ -11784,7 +11367,6 @@
     },
     {
      "n": 3,
-     "name": "TxSignallingMsg",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11795,7 +11377,6 @@
     },
     {
      "n": 4,
-     "name": "RxSignallingMsg",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11806,7 +11387,6 @@
     },
     {
      "n": 5,
-     "name": "ReTxSignallingMsg",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11817,7 +11397,6 @@
     },
     {
      "n": 6,
-     "name": "LostSignallingMsg",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11828,7 +11407,6 @@
     },
     {
      "n": 7,
-     "name": "ErrorSignallingMsg",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11839,7 +11417,6 @@
     },
     {
      "n": 8,
-     "name": "Unknown",
      "type": "u32",
      "size": 4,
      "read": true,
@@ -11849,23 +11426,22 @@
      "avc": false
     }
    ],
-   "record": "0xe6efa",
+   "record": "the model's own firmware",
    "pm": true
   },
   {
    "index": 113,
    "class": 287,
-   "name": "omci",
+   "name": "OMCI",
    "std": 0,
    "created_by": "onu",
    "actions": null,
    "attrs": null,
-   "special": "OMCI_me_special_deal @0x12c9c takes every message of this class first and answers it by OMCI_me_omci without the registry (the class has no registry entry): its actions and attributes were not decoded"
+   "special": "the model's own firmware"
   },
   {
    "index": 114,
    "class": 23,
-   "name": "ME23",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -11875,7 +11451,6 @@
   {
    "index": 115,
    "class": 36,
-   "name": "ME36",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -11885,7 +11460,6 @@
   {
    "index": 116,
    "class": 41,
-   "name": "ME41",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -11895,7 +11469,6 @@
   {
    "index": 117,
    "class": 55,
-   "name": "ME55",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -11905,7 +11478,6 @@
   {
    "index": 118,
    "class": 57,
-   "name": "ME57",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -11915,7 +11487,7 @@
   {
    "index": 119,
    "class": 62,
-   "name": "ME62",
+   "name": "VP performance monitoring history data",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -11925,7 +11497,6 @@
   {
    "index": 120,
    "class": 66,
-   "name": "ME66",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -11935,7 +11506,6 @@
   {
    "index": 121,
    "class": 70,
-   "name": "ME70",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -11945,7 +11515,6 @@
   {
    "index": 122,
    "class": 71,
-   "name": "ME71",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -11955,7 +11524,6 @@
   {
    "index": 123,
    "class": 72,
-   "name": "ME72",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -11965,7 +11533,6 @@
   {
    "index": 124,
    "class": 73,
-   "name": "ME73",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -11975,7 +11542,6 @@
   {
    "index": 125,
    "class": 88,
-   "name": "ME88",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -11985,7 +11551,7 @@
   {
    "index": 126,
    "class": 112,
-   "name": "ME112",
+   "name": "xDSL xTU-C performance monitoring history data",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -11995,7 +11561,7 @@
   {
    "index": 127,
    "class": 113,
-   "name": "ME113",
+   "name": "xDSL xTU-R performance monitoring history data",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -12005,7 +11571,7 @@
   {
    "index": 128,
    "class": 114,
-   "name": "ME114",
+   "name": "xDSL xTU-C channel performance monitoring history data",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -12015,7 +11581,7 @@
   {
    "index": 129,
    "class": 115,
-   "name": "ME115",
+   "name": "xDSL xTU-R channel performance monitoring history data",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -12025,7 +11591,7 @@
   {
    "index": 130,
    "class": 116,
-   "name": "ME116",
+   "name": "TC adaptor performance monitoring history data xDSL",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -12035,7 +11601,6 @@
   {
    "index": 131,
    "class": 124,
-   "name": "ME124",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -12045,7 +11610,6 @@
   {
    "index": 132,
    "class": 125,
-   "name": "ME125",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -12055,7 +11619,6 @@
   {
    "index": 133,
    "class": 126,
-   "name": "ME126",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -12065,7 +11628,6 @@
   {
    "index": 134,
    "class": 127,
-   "name": "ME127",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -12075,7 +11637,7 @@
   {
    "index": 135,
    "class": 135,
-   "name": "ME135",
+   "name": "IP host performance monitoring history data",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -12085,7 +11647,7 @@
   {
    "index": 136,
    "class": 152,
-   "name": "ME152",
+   "name": "SIP call initiation performance monitoring history data",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -12095,7 +11657,6 @@
   {
    "index": 137,
    "class": 275,
-   "name": "ME275",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -12105,7 +11666,7 @@
   {
    "index": 138,
    "class": 276,
-   "name": "ME276",
+   "name": "GAL Ethernet performance monitoring history data",
    "std": 0,
    "created_by": "onu",
    "actions": 0,
@@ -12115,7 +11676,7 @@
   {
    "index": 139,
    "class": 285,
-   "name": "ME285",
+   "name": "Pseudowire performance monitoring history data",
    "std": 0,
    "created_by": "onu",
    "actions": 0,

@@ -1,0 +1,29 @@
+{
+ "name": "vnpt_gw040h",
+ "was": [
+  "hwtc_f600wv5_0_t001"
+ ],
+ "label": "VNPT iGate GW040H",
+ "oem": "VNPT Technology iGate GW040H home gateway: EcoNet EN751221, EcoNet omci MTK1.0, release G040DEVN00T009; four LAN ports",
+ "src": "DATA: the model's own firmware",
+ "note": "Took the place of the entry \"Huawei F600WV5.0\" of release G010E0VN10T001 (a preset table of a Realtek stick's web interface, there model \"G010\"): its version was ONT070404E, this box's, with OMCC 0x85. No firmware of that release is known; this is the nearest one. Its number of LAN ports is not known.",
+ "evidence": "provisional",
+ "evidence_src": "the model's own firmware alone: chosen by name until a line has run it",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware",
+ "match": [
+  {
+   "equipment_id_prefix": "F600WV5.0",
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "model": "vnpt_gw040h",
+ "operators": [
+  "VNPT"
+ ],
+ "operators_src": "DATA: the firmware is VNPT Technology's, for VNPT's own lines",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

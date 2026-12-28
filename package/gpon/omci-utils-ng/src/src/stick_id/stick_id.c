@@ -33,7 +33,7 @@
 #endif
 
 static const char *g_root = "";
-static char g_cmdline[4096], g_sfp[4096];
+static char g_cmdline[4096], g_dt_model[256], g_sfp[4096];
 static u8 g_chip[257], g_mfginfo[256];
 static struct sid_kv g_kv[SID_MAX_ENV];
 static char g_dev[160], g_release[64];
@@ -44,6 +44,16 @@ static bool cmdline_is_saturn(const char *cmd, u32 len)
 	for (u32 i = 0; i + 6 <= len; i++) {
 		if (i + 16 <= len && memcmp(cmd + i, "ca_spinand_flash", 16) == 0) return true;
 		if (memcmp(cmd + i, "saturn", 6) == 0) return true;
+	}
+	return false;
+}
+
+static bool dt_is_saturn(const char *dt, u32 len)
+{
+	if (!dt || !len) return false;
+	for (u32 i = 0; i + 6 <= len; i++) {
+		if (memcmp(dt + i, "Saturn", 6) == 0 || memcmp(dt + i, "saturn", 6) == 0)
+			return true;
 	}
 	return false;
 }
@@ -143,12 +153,15 @@ int main(int argc, char **argv, char **envp)
 	sid_read_uboot(&in, m, g_dev, g_release, sizeof g_release);
 	/* S2 */
 	sid_read_cmdline(&in, g_root, g_cmdline, sizeof g_cmdline);
+	long n = rd("/proc/device-tree/model", g_dt_model, sizeof g_dt_model);
+	if (n > 0) { in.dt_model = g_dt_model; in.dt_model_len = (u32)n; }
 	/*@ S3: mod_sfp_i2c's census of the router's bus and the chip's A0h it read (W1291; never the bus itself) */
-	long n = rd("/proc/driver/sfp_i2c/stats", g_sfp, sizeof g_sfp);
+	n = rd("/proc/driver/sfp_i2c/stats", g_sfp, sizeof g_sfp);
 	if (n > 0) { in.sfp_stats = g_sfp; in.sfp_stats_len = (u32)n; }
 	n = rd("/proc/driver/sfp_i2c/chip_a0", (char *)g_chip, sizeof g_chip);
 	if (n > 0) { in.chip_a0 = g_chip; in.chip_a0_len = (u32)n; }
-	else if (cmdline_is_saturn(in.cmdline, in.cmdline_len)) {
+	else if (cmdline_is_saturn(in.cmdline, in.cmdline_len) ||
+		 dt_is_saturn(in.dt_model, in.dt_model_len)) {
 		n = read_saturn_a0(g_chip, sizeof g_chip);
 		if (n > 0) { in.chip_a0 = g_chip; in.chip_a0_len = (u32)n; }
 		n = read_saturn_mfginfo(g_mfginfo, sizeof g_mfginfo);

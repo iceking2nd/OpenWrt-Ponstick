@@ -40,11 +40,8 @@ struct omcid_library;            /* omcid_library.h */ /*@ W1091 */
 
 /* where a value came from (the status document's "source") */
 enum omcid_src { OMCID_SRC_DEFAULT = 0, OMCID_SRC_AUTO, OMCID_SRC_UCI, OMCID_SRC_ARGV,
-                 OMCID_SRC_PERSONA,     /* the base's (the device in force: its template, its IOP mask) */ /*@ TASKS #687 */
-                 OMCID_SRC_LINE };      /*@ W1462 AO2: the OMCC version learned on this line (gpon.onu.omcc_learned) */
-/*@ W1462 AO2: what became of the learned OMCC version (struct omcid_cfg.learn): none stored · in force · stored for another model
- * (its `for` is not the model in force) · outranked by the owner (his option, his custom profile's switch on the row) · refused
- * (not a version THE validator takes) */
+                 OMCID_SRC_PERSONA,     /* the base's (the device in force: the template it names, its IOP mask) */
+                 OMCID_SRC_LINE };
 enum { OMCID_LEARN_NONE = 0, OMCID_LEARN_IN_FORCE, OMCID_LEARN_OTHER_MODEL, OMCID_LEARN_OWNER, OMCID_LEARN_REFUSED };
 const char *omcid_learn_state_name(u8 st);
 
@@ -148,7 +145,7 @@ struct omcid_ident {
 	u8   vendor[4];               /* _CONFIG: ONU-G attr 1, ME 6 attr 5 */
 	bool pad_space;               /* ident_pad in force is 'space' (R3: the owner's option, else the base's, else nul) */
 	bool equip_pad;               /* ident_pad 'space' over the equipment id (wins over equip_src) */
-	u8   equip[20];               /* _CONFIG or equip_pad: ONU2-G attr 1 */
+	u8   equip[20];               /* _CONFIG or equip_pad: ONU2-G attr 1 (zeros: a model's not known one) */
 	bool version_set;             /* ONU-G attr 2 */
 	u8   version[14];
 	int  tm;                      /* ONU-G attr 4 as presented: -1 = the template's */
@@ -313,10 +310,12 @@ struct omcid_cfg {
 	char wbuf[512];
 	/* the MIB template (Phase 1) */
 	char tmpl[192];              /* the path omcid loads */
-	u8   tmpl_src;               /* AUTO | UCI | ARGV | PERSONA (the base's: its own template, or the module's it names) */
+	u8   tmpl_src;               /* AUTO | UCI | ARGV | PERSONA (the module's template the base names) */
 	char mib_uci[GK_MIB_FILE_MAX + 2];   /* gpon.onu.mib_file as read ("" = unset): one byte past THE validator's longest, so a
 					      * longer text reads long enough to be refused, never loaded cut */ /*@ W1334 part O5c */
 	bool mib_bad;                /* mib_file set but no name THE validator takes: not loaded, the automatic choice (logged) */
+	bool mib_gone;               /* mib_file names no file of /etc/mibs: the template chosen as if it were unset, every other
+				      * setting applied (logged) — a file that exists and cannot be used is the build's to refuse */
 	char uni_type[24];           /* gpon.onu.uni_type as read */
 	char veip_layout[24];        /* gpon.onu.veip_layout as read */
 	char pon_slot[24];           /* gpon.onu.pon_slot as read */
@@ -326,7 +325,7 @@ struct omcid_cfg {
 	char ip_hosts[24];           /* gpon.onu.ip_hosts as read */ /*@ W866 */
 	bool ip_hosts_bad;           /* set, not empty, and not a number 1..OMCID_IP_HOSTS_MAX: not applied (logged) */
 	/* identity, as read — personal; resolved into id */ /*@ D12; TASKS #621 */
-	char vendor_id[96], ont_version[96], equipment_id[96];
+	char vendor_id[96], ont_version[96], equipment_id[96], vendor_product_code[24];
 	struct omcid_ident id;
 	struct omcid_mib_xform xf;   /* the transform stage's configuration (UCI start only) */
 	/* the other keys: the effective value is struct omcid_opts' after the parse; here where it came from */
@@ -391,6 +390,9 @@ struct omcid_cfg {
 	struct omcid_profile prof;
 };
 
+/* struct omcid_cfg.mib_gone in the words the documents and a reload's answer give it */
+#define OMCID_MIB_GONE_WHY "there is no file of that name in /etc/mibs: the template is chosen automatically"
+
 /* Resolve the UCI start's configuration: c->argv[0 .. argc) are the option words for the keys NOT in `given`
  * (OMCID_OPT_* of the real command line). With OMCID_OPT_P in given nothing is read (c->from_uci = false). */
 void omcid_cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_io *io);
@@ -410,8 +412,12 @@ void omcid_cfg_copy(struct omcid_cfg *dst, const struct omcid_cfg *src);
  * that keep the module reachable and its log where the user put it: the LCT device (-g, the LCT port: netifd's answer and the
  * three network.lct inputs of gk_lct_device) and gpon.onu.omci_log_level / omci_log_to_console (-d / -l). `given` and io as
  * omcid_cfg_resolve's. */
+/* Keep LCT, logging, and user-configured ONT identity labels on MIB fallback so the ONU never registers as factory
+ * "SPGA"/"SPGMAC" and triggers OLT vendor-whitelist penalties (e.g. 600s O2 cooldown on Huawei OLTs). */
 #define OMCID_CFG_FALLBACK_KEEP { "network.lct", "network.lct.device", "network.lct.ifname", "gpon.onu.omci_log_level", \
-				  "gpon.onu.omci_log_to_console" }
+				  "gpon.onu.omci_log_to_console", "gpon.onu.vendor_id", "gpon.onu.equipment_id", \
+				  "gpon.onu.ont_version", "gpon.onu.omcid_version", "gpon.onu.omcid_version2", \
+				  "gpon.onu.vendor_product_code" }
 void omcid_cfg_resolve_fallback(struct omcid_cfg *c, u32 given, const struct omcid_cfg_io *io);
 /*@ W1230 (the profile builder's preview, W1225 §3.6): the configuration a Save & Apply of the DRAFT d would resolve — the same
  * resolve over the same io, with d's options laid over the saved ones (src/common/omng_draft.h: an option d unsets reads as
@@ -450,8 +456,8 @@ struct omcid_doc_state {
 	bool ubus;                   /* the ubus object "omcid" is registered (else SIGHUP only) */
 	const char *start_kind;      /* "boot" (the boot's first omcid) · "restart" · "respawn" (after a crash); NULL = "boot" */
 	bool start_cycled;           /* this start switched the PON line off and on before the MIB build */
-	const char *start_dg;        /* that cycle's Dying_Gasp (omng_line_dg_word); NULL = the line was not cycled */ /*@ TASKS #688 */
-	u64  start_mono_ms;          /*@ TASKS #702 item 7: CLOCK_MONOTONIC ms of this start, stored once (the agent's omcid_start event) */
+	const char *start_dg;        /* that cycle's Dying_Gasp: "off", a re-registration sends none; NULL = the line was not cycled */
+	u64  start_mono_ms;
 	u32  rr_count;               /* in-process re-registrations since the start */
 	bool rr_active;              /* one is running now (the document is written at its begin and its end) */
 	bool rr_have;                /* rr_* below hold the last one */
@@ -461,9 +467,7 @@ struct omcid_doc_state {
 	u32  rr_n;
 	const char *rr_reasons[OMCID_DOC_RR_MAX];   /* the keys (static strings: the plan's), none for a plain `reregister` */
 	const char *rr_result, *rr_line, *rr_cred;  /* ok · partial · failed / omcid_rr_line_word / omcid_cred_word */
-	const char *rr_dg;           /* its leave's Dying_Gasp (omng_line_dg_word); NULL = the line was not switched off */ /*@ TASKS #688 */
-	/*@ TASKS #666 (OMCID-FIX(mib build fallback)): the last template load's failing line (0 = none / not a line) and the build
-	 * that could not be done with the configuration — what the MIB runs on instead (STATUS_SCHEMA §24 `mib_fallback`) */
+	const char *rr_dg;           /* its leave's Dying_Gasp: "off"; NULL = the line was not switched off */
 	u32  err_line;
 	bool fb_have;
 	const char *fb_when;         /* "start" (the shipped defaults) · "reload" (the configuration before it) */
@@ -477,6 +481,7 @@ struct omcid_doc_state {
 	/*@ OMCID-FIX(log target fallback): the -l target written when the requested one could not be opened (omcid_main.c
 	 * log_target_open: the default file, "" = none — syslog only); NULL = the requested one (log.target, log.target_source) */
 	const char *log_in_use;
+	u32  or_n, or_first_s, or_last_s;   /* the OLT's Reboot commands since omcid started (omcid_restart.h), CLOCK_MONOTONIC s */
 	bool rl_have, rl_rereg;      /* the last reload (not a plain reregister) and whether it re-registered */
 	u32  rl_mono_s;
 	char rl_by[40];

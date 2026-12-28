@@ -1,24 +1,5 @@
 #!/usr/bin/ucode
 // SPDX-License-Identifier: GPL-2.0-only
-// omci_qos_prov — which provider limit (OMCI traffic descriptor, ME 280) programmed which shaper / meter (TASKS #531, W764;
-// document port_scoping/omci_utils/STATUS_SCHEMA.md §20; the rule: port_scoping/a4_specs/W764_531_shaper_provenance.md §2)
-//
-//   omci_qos_prov [--json | --text] [--mib PATH | --mib-text PATH] [--trace-text PATH] [--qos-hw PATH | --no-hw]
-//                 [--iop-mask N] [--root DIR] [--omng PATH]
-//
-//   (default)        English text
-//   --json           the omci-ng/1 document (tool `qos_prov`) on stdout
-//   --mib PATH       mib.json to read (default /var/run/omci-ng/mib.json — the MIB viewer's cache; this program never asks omcid)
-//   --mib-text PATH  a logger MIB file instead (a tester's run-mib.scrubbed.txt: the mib.json line the logger writes since #523,
-//                    or its retired `omci-mib: dump` text form — the LAST dump in the file, TASKS #632 (a))
-//   --trace-text P   omci_trace's printed text (a tester's run-omci_trace.scrubbed.txt): when each ME was created / set
-//   --qos-hw PATH    `omng qos_hw`'s document instead of running it; --no-hw: no hardware (the prediction only)
-//                    (default: runs `/usr/sbin/omng qos_hw --gem-ids <the MIB's GEM port ids>` under `timeout 20`: getters only)
-//   --iop-mask N     omcid's IOP mask (default: the running omcid's own /var/run/omci-ng/omcid.json — iop_mask.value, TASKS #619 —
-//                    else its `-i` from /proc/<pid>/cmdline (an older omcid); unknown when omcid does not run)
-//   --root DIR       TESTS: a prefix for every file read (/var/run/omci-ng/…, /proc)
-// rc 0 done · 2 BROKEN PROBE: no MIB (the document is still printed, complete=false) · 3 usage
-// READ-ONLY: reads files and runs one getter walk; never talks to omcid (W759/W760: our MIB readers stay off its CLI pipe here).
 'use strict';
 
 const fs = require('fs');
@@ -59,42 +40,45 @@ if (hw_path != null && no_hw) usage('--qos-hw and --no-hw exclude each other');
 function rd(p) { return fs.readfile(p); }
 function uptime_s() { let u = rd(root + '/proc/uptime'); return u ? int(split(u, '.')[0]) : 0; }
 
-// omcid's IOP mask: TASKS #619 — our omcid resolves it itself (env > uci > 0) and publishes it in omcid.json, the document of ITS
-// pid; an older omcid got `-i N` on its command line (stock2's omcid.sh passed `-i $omci_iop_mask`, default 0)
-function omcid_doc_iop(pid) {
-	let t = rd(root + '/var/run/omci-ng/omcid.json'), d = null;
-	if (t) try { d = json(t); } catch (e) { d = null; }
-	let o = (type(d) == 'object' && d.tool == 'omcid' && d.pid == pid && type(d.omcid) == 'object') ? d.omcid : null;
-	let im = o ? o.iop_mask : null;
-	if (type(im) != 'object' || type(im.value) != 'int')
-		return null;
-	// W1457 UC: the unit the descriptors are read in is omcid's td_unit (the owner's bit 0x10 only where he stated it, else what
-	// the line shows): bit 0x10 of the mask handed on follows it, so the prediction scales x125 exactly where omcid does
-	let u = (type(o.td_unit) == 'object') ? o.td_unit.unit : null;
-	return (u == 'kbit') ? (im.value | 0x10) : (u == 'bytes') ? (im.value & ~0x10) : im.value;
+
+// the words of process pid's command line when that process is an omcid, else null
+function omcid_argv(pid) {
+	let c = rd(root + '/proc/' + pid + '/cmdline');
+	if (!c) return null;
+	let v = split(rtrim(c, chr(0)), chr(0));
+	return (length(v) && match(v[0], /(^|\/)omcid$/)) ? v : null;
 }
 
+// an omcid's mask from its command line: its last `-i N`, else 0 (only -i sets the mask at the start)
+function argv_iop(v) {
+	let r = null;
+	for (let k = 1; k + 1 < length(v); k++)
+		if (v[k] == '-i') {
+			let s = v[k + 1];
+			r = match(s, /^0[xX][0-9a-fA-F]+$/) ? hex(s) : (match(s, /^[0-9]+$/) ? int(s) : null);
+		}
+	return r ?? 0;
+}
+
+// the running omcid's mask: the document's when the pid it names is a running omcid (that one process looked at), else the first
+// omcid /proc lists (its document's mask when the document names it, else its command line's); null when no omcid runs
 function omcid_iop() {
-	let d = fs.opendir(root + '/proc');
-	if (!d) return null;
+	let t = rd(root + '/var/run/omci-ng/omcid.json'), d = null;
+	if (t) try { d = json(t); } catch (e) { d = null; }
+	let o = (type(d) == 'object' && d.tool == 'omcid' && type(d.pid) == 'int' && type(d.omcid) == 'object') ? d.omcid : null;
+	let v = o ? omcid_argv(d.pid) : null;
+	if (v)
+		return QP.iop_from_omcid(o) ?? argv_iop(v);
+	let dir = fs.opendir(root + '/proc');
+	if (!dir) return null;
 	let e, r = null;
-	while ((e = d.read()) != null) {
-		if (!match(e, /^[0-9]+$/)) continue;
-		let c = rd(root + '/proc/' + e + '/cmdline');
-		if (!c) continue;
-		let v = split(rtrim(c, chr(0)), chr(0));
-		if (!length(v) || !match(v[0], /(^|\/)omcid$/)) continue;
-		r = omcid_doc_iop(int(e));
-		if (r != null) break;
-		for (let k = 1; k + 1 < length(v); k++)
-			if (v[k] == '-i') {
-				let s = v[k + 1];
-				r = match(s, /^0[xX][0-9a-fA-F]+$/) ? hex(s) : (match(s, /^[0-9]+$/) ? int(s) : null);
-			}
-		if (r == null) r = 0;                 // omcid without -i: its mask starts at 0 (W679 §2: only -i writes it at start)
+	while ((e = dir.read()) != null) {
+		if (!match(e, /^[0-9]+$/) || !(v = omcid_argv(e))) continue;
+		r = (o && d.pid == int(e)) ? QP.iop_from_omcid(o) : null;
+		if (r == null) r = argv_iop(v);
 		break;
 	}
-	d.close();
+	dir.close();
 	return r;
 }
 

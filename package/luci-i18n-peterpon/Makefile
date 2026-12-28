@@ -19,6 +19,8 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-i18n-peterpon
+# the version is the release label's number (rNNN -> NNN), from the label's one home; a tree without it builds version 0
+-include $(TOPDIR)/package/gpon/omci-utils-ng/peterpon_release.mk
 PETERPON_LABEL ?= dev
 PKG_VERSION:=$(or $(shell echo '$(PETERPON_LABEL)' | sed -n 's/^r\([0-9][0-9]*[a-z]\{0,1\}\)$$/\1/p'),0)
 PKG_RELEASE:=1
@@ -80,6 +82,8 @@ define PeterponTranslation
   endef
 
   Package/luci-i18n-peterpon-$(2)/REPLACES = $$(call pp_replaces,$(1))
+  # stored, not compressed: the release archive compresses every language together, and once with the copy add-languages carries
+  Package/luci-i18n-peterpon-$(2)/COMPRESSION := none
 
   define Package/luci-i18n-peterpon-$(2)/install
 	$$(INSTALL_DIR) $$(1)/etc/uci-defaults $$(1)/usr/lib/lua/luci/i18n

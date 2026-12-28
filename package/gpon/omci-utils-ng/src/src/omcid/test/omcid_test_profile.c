@@ -2600,7 +2600,8 @@ static void t_persona_cells_fixtures(void)
 				   "7.1.6=ffeeddccbbaa99887766554433221100" },
 		{ FIX_SEC ".policy", "unknown_class=default absent_instance=default get_undefined=9_masks table_with_others=all "
 				     "absent_action=2 unsupported=default ext_vlan_tpid_8100=off cp_vendor_from_mib=on cp_type_any=on "
-				     "dyn_pwr_later=on ani_g_test_any_select=on card_identity=all iop_mask=4294967295 dying_gasp=off" },
+				     "dyn_pwr_later=on ani_g_test_any_select=on ext_pm_any_parent=off vlan_tag_any_mode=off "
+				     "card_identity=all iop_mask=4294967295 dying_gasp=off" },
 		{ FIX_SEC ".fact", "+model.success_classes -model.fixed_answers +family.known_classes -family.omcc" }, END };
 	static const struct { const char *name; const struct tkv *uci, *env; } CASE[] = {
 		{ "no_model", no_model, sn_b }, { "model", model, sn_b }, { "custom", custom, sn_u }, { "fullest", fullest, sn_b },

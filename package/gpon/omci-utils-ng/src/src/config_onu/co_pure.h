@@ -125,20 +125,6 @@ int co_pw_config(const char *fmt, const char *raw, char *words, size_t cap, u8 b
  * without -s), then atoi() — i.e. get_cmd_output_int("… | cut -f 3 -d '='", 0) when the command produced output. */
 int co_cut_atoi(const char *text, char delim, int field);
 
-/* `cat /proc/mtd | grep image | cut -c 31` captured, shell_trim()'d, first character: the first line containing
- * "image" whose 31st byte exists and is not whitespace. Returns that byte, or 0. */
-char co_mtd_slot_char(const char *text, size_t len);
-
-/*@ #CLONE-DELTA(los line state) (W812, 2026-10-18; DEVIATIONS §G "LOS pin state from sysfs"): is a sysfs-exported GPIO line
- * DRIVEN LOW? From the texts of its three attributes in the kernel's sysfs ABI (Documentation/ABI/obsolete/sysfs-gpio, kernel
- * 6.18 drivers/gpio/gpiolib-sysfs.c): /sys/class/gpio/gpio<N>/direction reads "in" or "out", value "0" or "1" (the LOGICAL
- * level), active_low "0" or "1" — each with one trailing newline (tolerated, not required). True exactly when direction is
- * "out" and the PHYSICAL level (value XOR active_low) is 0: what `gpio_setup.sh <pin> low` leaves, the state stock2's
- * `grep 'gpio-<pin> ' /sys/kernel/debug/gpio | grep -c lo` == 1 stood for. active_low may be NULL or "" (= 0, the default
- * gpio_setup.sh never changes). Anything unparsable (NULL, another word) is NOT low. Replaces co_gpio_lo_count, the debugfs
- * count: kernel 6.18 numbers each debugfs line within its chip (gpiolib_dbg_show: `gpio` starts at 0 per chip; 6.12 started
- * it at gdev->base), so "gpio-<gpiolib number> " matched nothing on 6.18 (r645 onward) and every disable "failed"; the count
- * also took the label "los" for the level "lo". */
 bool co_gpio_driven_low(const char *direction, const char *value, const char *active_low);
 
 /* Line iterator over a buffer: returns the next line start (NULL at the end) and its length (without '\n'). */

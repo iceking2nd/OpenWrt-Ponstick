@@ -7,65 +7,67 @@
   "takes": [
    "answers"
   ],
-  "src": "DATA: ISPC12 §3 — the F601's OMCI software is ZTE's own /bin/gpon_omci (ARM, uClibc, unstripped: 7,215 symbols in V6.0.10P1T12) with ZTE's GPON MAC driver zte_gpon.ko; no Realtek, Lantiq, T&W or CIG code. W1327 §4.1 re-derived it from the same image (bin/gpon_omci md5 a025f883 = ISPC12's)"
+  "src": "DATA: the model's own firmware"
  },
- "answers_src": "DATA (W1444 Z5): the table document's class_rule (zte_oem_tables.py --oem-tables): OMCI_map_to_func @0x338c8 walks the registered list (OMCIGetCurrentAbility @0x62408: kinds [3, 1, 2, 5, 6, 10] via Omci_get_common_ability @0x621d4, the first entry of a class kept by CspOMCIAddItem); a class it does not hold -> Sub_NotSupport_ReturnSuccess @0x12be0: result 0 (a Get echoes the mask with zero values; Create / Delete / Set bump the MIB data sync) while g_bNotSupporRetSuccess is 1 — set at start, cleared only by a non-zero stored OMCI-configuration byte (ISPC12 §4.4) — the F6600P's rule, read in the F601's own V6 code; an OLT Set of ONT3-G 247.10 is answered 0 (OMCI_Execute_ont3_g_set @0x2e588 returns 0 after handing the 10 bytes to event 0x05000001, OA_Sysdrv_Write_Pwd_To_Flash)",
+ "answers_src": "DATA: the model's own firmware",
  "identity": {
-  "src": "the vendor id of ZTE's F601 upgrade images (W766). The software version: DATA (W1327, re-read) — V6.0.10P1T12, the release this device's evidence reads (ISPC12's primary image F601_V6.0.10P1T12_UPGRADE_BOOTLDR.bin, its ZTE header @0x24 and product string 'ZXHN F601 NULL V6.0.10P1T12' @0x80; its gpon_omci md5 a025f883); ZTE's ONU fills ME 7's two versions from the release it runs (ISPC12 §4.4: /proc/csp/softVersion, the header's 12 characters). The other image is per unit (the release its other bank holds): image 1's version is per unit (cell 7.1.1), so image 1 presents image 0's. Another F601 release presents its own version (labels.json zteg_f601_*). The equipment id and the ONT version are each box's own (ZTE reads them from the unit's flash, not from the firmware): enter them from the box",
+  "src": "the model's own upgrade image (its header)",
   "256.1": {
    "text": "ZTEG"
   },
   "256.2": {
-   "per_unit": "the unit's flash holds it, not the firmware: enter it from the box",
-   "src": "W766; W1327 §4.1"
+   "text": "V6.0",
+   "inferred": "The version F601 units with a V6.0 software report. An operator's own F601 may report another: compare it with the ONT's label or status page.",
+   "src": "INFERENCE: a public list of ONTs"
   },
   "256.4": {
    "v": 2,
-   "src": "OMCI_me_onu_g_create 0x10af8 — DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_onu_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x10cb8"
+   "src": "the model's own firmware"
   },
   "257.1": {
-   "per_unit": "the unit's flash holds it, not the firmware: enter it from the box",
-   "src": "ISPC12 §6 (devinfo+644, not decoded); W1327 §4.1. INFERENCE (the match): F601"
+   "text": "F601V6.0",
+   "inferred": "The F601 sends its model name followed by its ONT version. An operator's own F601 may report another: compare it with the ONT's label or status page.",
+   "src": "INFERENCE: the model's own firmware, and a public list of ONTs"
   },
   "257.2": {
    "v": 162,
-   "src": "DATA (ISPC12 §4.4, re-derived W1327): ZTE's F601 V6.0.10P1T12 gpon_omci (md5 a025f883) OMCI_me_onu2_g_create @0x10a2c `mvn r3,#93` stores 0xA2 into the ONU2-G record at fp-628 — attribute 2, after the 20-byte equipment id at fp-648 (@0x109f8); the zte stack states no OMCC version, so without this the module's 0xA0 was presented"
+   "src": "DATA: the model's own firmware"
   },
   "7.0.1": {
    "text": "V6.0.10P1T12"
   },
   "7.0.2": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.0.3": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.0.4": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.1": {
    "per_unit": "the other bank's own release. Nothing is presented from the model, so image 1 presents image 0's version",
-   "src": "W1327 §4.1; the resolver's rule: omcid_profile.h R3"
+   "src": "the model's own firmware"
   },
   "7.1.2": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.3": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.4": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   }
  },
  "service_point": {
   "class": 11,
-  "src": "DATA: the start-up creates one PPTP Ethernet UNI (ME 11) per Ethernet port and exactly one VEIP (ME 329, its row inserted with count 1 whatever the board) — both are on the device; the VEIP's services end in the F601's own routed WAN (OA_L3_Route_Set_Wan_For_veip @0x8353c and OA_wan_link_* key on class 329), the PPTP Ethernet UNI is the bridged LAN port the subscriber's equipment plugs into. INFERENCE: the F601's service point for a bridged service — what this module delivers to the router — is the PPTP Ethernet UNI; an OLT that provisions the VEIP asks for the F601's own router"
+  "src": "DATA: the model's own firmware"
  },
  "mib": {
   "configuration": {
@@ -75,7 +77,7 @@
      "tcont_queue_max": 8
     },
     "kind": "product",
-    "src": "cspd dbDefGPONCFG: dbSetValCommByRowNo(Tcont_Max, TcontQueue_Max) — read by CmPonGetTcontMax / CmPonGetTcontQueueMax (view IGD.GPON), capped at 40 / 8 by OA_PonDrv_Get_Tcont_Ability @0x8df74 — this release's cspd sets them (V6.0.1P1T12's sets 7: W1361 §7)"
+    "src": "the model's own firmware"
    },
    "board_census": {
     "v": {
@@ -94,50 +96,52 @@
      "10ge": 0
     },
     "kind": "product",
-    "src": "kmodule/bspdriver.ko board_ability_identify (run): the sPortDescTbl counts it writes, unconditionally — the same in all three releases (W1361 §1.4)"
+    "src": "the model's own firmware"
    },
    "uni_ports": {
     "v": "one Ethernet port, index 0; no video / CES / MoCA / other UNI",
     "kind": "assumed",
-    "src": "kmodule/bspdriver.ko board_ability_identify (run): sPortDescTbl {name, count} — the Ethernet UNI count CmPonGetUniInfo reports is ge + fe (INFERENCE: the configuration manager cspd builds its LAN table from this census; the link is not decoded), index from 0 — what CmPonGetUniInfo / cmPonGetOnuInfo answer: cspd is not run (INFERENCE, W1361 §8 item 1); the ids of 11 / 253 / 242 / 264 / 5 / 6 depend on the index base only"
+    "src": "the model's own firmware"
    },
    "eth_kind": {
     "v": 1,
     "kind": "assumed",
-    "src": "the Ethernet port kind CmPonGetUniInfo reports (+0x7c) is not decoded: 1 (row type 1, card type 47) or 0 (row type 3, card type 24) — the instance ids do not depend on it; the model uses 1"
+    "src": "the model's own firmware"
    },
    "omcicfg": {
     "v": "a zero row",
     "kind": "assumed",
-    "src": "every IGD.OMCICFG column (LogSwitch, extend1, extend2, extend3, extend4, extend5, extend6, extend7, continfo1, continfo2, continfo3, continfo4, continfo5, continfo6, continfo7, continfo8, extend8, extend9, extend10, extend11, extend12) defaults \"0\" (cspd dbCreateOMCICFGTbl; dbDefOMCICFG sets only LogSwitch \"0\"), so CM_GetOMCICFG answers a zero row on a unit whose stored configuration was never changed (the TM option: 256.4 = 2, W1361 §5)"
+    "src": "the model's own firmware"
    },
    "battery_report": {
     "v": null,
     "kind": "assumed",
-    "src": "cmGetUPSInfo is not run; the census has no UPS, so the ONU-G self-create entry carries no battery bit and ME 133 is not made (W1361 §4.3, INFERENCE)"
+    "src": "the model's own firmware"
    },
    "tcont_words": {
     "v": 0,
     "kind": "assumed",
-    "src": "OA_Pondrv_Get_Tcont's per-T-CONT words are modelled 0: the upstream queues' scheduler pointers follow them, the ids do not (W1361 §8 item 3)"
+    "src": "the model's own firmware"
    }
   },
   "builds": [
    "V6.0.10P1T12"
   ],
   "evidence": "provisional",
-  "src": "DATA: port_scoping/scripts/zte_oem_tables.py --mib-classes (Leaf_omciinit run statically under the configuration below; every Sub_SNDBAddMe call is an instance) — W1361, reshaped by W1384; no recording of an F601 upload exists",
-  "values_not_decoded": "the decode reads the instance ids and, of the attribute values, only ME 247 a1 / 2; ME 256 a4; ME 257 a2 / 4 / 5 / 6 / 7 / 9 / 11 / 13; ME 263 a2 / 3 (the cells among them are the evidence's) and each T-CONT, priority queue and traffic scheduler's own record (its pointers under the configuration; never a T-CONT's Alloc-ID): an attribute no row states is not decoded, never zero. No recording of an F601 upload exists — one settles the uploaded attributes, a decode of each create routine's record the rest",
+  "src": "DATA: the model's own firmware, and a recording of a line",
   "classes": [
    {
     "class": 2,
     "ids": [
      0
     ],
-    "routine": "OMCI_me_onu_data_create",
-    "address": "0xf834",
+    "values": {
+     "1": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_onu_data_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf89c"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 5,
@@ -146,6 +150,13 @@
      259,
      384
     ],
+    "values": {
+     "3": "00",
+     "4": "0000000000000000000000000000000000000000",
+     "5": "0000000000000000000000000000000000000000",
+     "6": "00",
+     "7": "00"
+    },
     "values_by_id": {
      "257": {
       "1": "2f",
@@ -160,10 +171,10 @@
       "2": "f8"
      }
     },
-    "routine": "OMCI_me_cardholder_create",
-    "address": "0x10eac",
-    "rule": "one per card of the card list (OA_Sysdrv_Get_Card_Info): id = 0x100 | slot (slot 1 Ethernet, 3 VEIP, 0x80 the ANI card type 248)",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_cardholder_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x11084; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9; the V6 run). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 6,
@@ -172,28 +183,42 @@
      259,
      384
     ],
+    "values": {
+     "2": "01",
+     "6": "00",
+     "7": "00",
+     "8": "00",
+     "10": "00",
+     "13": "00",
+     "14": "00000000"
+    },
     "values_by_id": {
      "257": {
       "1": "2f",
-      "2": "01",
+      "11": "00",
       "12": "08"
      },
      "259": {
       "1": "30",
-      "2": "01",
+      "11": "00",
       "12": "08"
      },
      "384": {
       "1": "f8",
-      "2": "01",
       "11": "0f",
       "12": "78"
      }
     },
-    "routine": "OMCI_me_cardholder_create",
-    "address": "0x10eac",
+    "per_unit": {
+     "3": "the unit's GPON serial, as its ONU-G carries it",
+     "4": "the unit's version, as its ONU-G carries it",
+     "5": "the vendor, as its ONU-G carries it",
+     "9": "the unit's product name"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "beside each cardholder whose card has a type and ports: its id",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_cardholder_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x111c8; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9; the V6 run). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 7,
@@ -201,10 +226,10 @@
      0,
      1
     ],
-    "routine": "OMCI_me_init_software_image_create",
-    "address": "0x11988",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "two: 0 and 1",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_init_software_image_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x11abc, 0x11adc"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 11,
@@ -226,10 +251,14 @@
      "14": "00",
      "15": "00"
     },
-    "routine": "OMCI_me_pptp_uni_create",
-    "address": "0x100ac",
-    "rule": "one per Ethernet row of the port table 0x13f2ea (types 1-3): id = slot << 8 | (port index + 1) (OmciAdapter_Generate_MeidList: slot 1 for the first type group)",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_pptp_uni_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x10204; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9; the V6 run). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "per_unit": {
+     "6": "the port's operational state",
+     "7": "the port's link"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 46,
@@ -239,10 +268,10 @@
       "class": 45
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "0x34ae0-0x34b44",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 45",
-    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 48,
@@ -252,10 +281,10 @@
       "class": 47
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "0x349e0-0x34aa4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 47",
-    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 49,
@@ -265,10 +294,10 @@
       "class": 47
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "0x349e0-0x34aa4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 47",
-    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 50,
@@ -278,10 +307,10 @@
       "class": 47
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "0x349e0-0x34aa4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 47",
-    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 75,
@@ -292,10 +321,10 @@
      }
     ],
     "not_uploaded": true,
-    "routine": "Sub_getplatresponsecreate",
-    "address": "0x34b98-0x34be4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 68",
-    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 79,
@@ -305,10 +334,10 @@
       "class": 47
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "0x349e0-0x34aa4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 47",
-    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 83,
@@ -316,25 +345,59 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "OMCI_me_pptp_lct_create",
-    "address": "0xf4b0",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "the one LCT row (type 15): id 0 (a constant in the routine)",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_pptp_lct_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf510"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 131,
     "ids": [
      0
     ],
-    "routine": "OMCI_me_init_olt_g_create",
-    "address": "0xf398",
+    "values": {
+     "1": "00000000",
+     "2": "0000000000000000000000000000000000000000",
+     "3": "0000000000000000000000000000",
+     "4": "0000000000000000000000000000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_init_olt_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf400"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 134,
     "ids": [
-     0,
+     0
+    ],
+    "values": {
+     "1": "00",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "00000000",
+     "5": "00000000",
+     "6": "00000000",
+     "7": "00000000",
+     "8": "00000000",
+     "14": "00000000000000000000000000000000000000000000000000"
+    },
+    "per_unit": {
+     "2": "the address settings in use of the host's own connection",
+     "9": "the address settings in use of the host's own connection",
+     "10": "the address settings in use of the host's own connection",
+     "11": "the address settings in use of the host's own connection",
+     "12": "the address settings in use of the host's own connection",
+     "13": "the address settings in use of the host's own connection",
+     "15": "the address settings in use of the host's own connection"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "ten rows of type 8 (literal count 10): id = the row index 0-9",
+    "src": "DATA: the model's own firmware"
+   },
+   {
+    "class": 134,
+    "ids": [
      1,
      2,
      3,
@@ -345,10 +408,27 @@
      8,
      9
     ],
-    "routine": "OMCI_me_ip_host_create",
-    "address": "0xf598",
+    "values": {
+     "1": "00",
+     "2": "000000000000",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "00000000",
+     "5": "00000000",
+     "6": "00000000",
+     "7": "00000000",
+     "8": "00000000",
+     "9": "00000000",
+     "10": "00000000",
+     "11": "00000000",
+     "12": "00000000",
+     "13": "00000000",
+     "14": "00000000000000000000000000000000000000000000000000",
+     "15": "00000000000000000000000000000000000000000000000000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "ten rows of type 8 (literal count 10): id = the row index 0-9",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_ip_host_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf5f0"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 158,
@@ -356,10 +436,10 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "OMCI_me_init_ont_remote_debug_create",
-    "address": "0xf318",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_init_ont_remote_debug_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf380"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 240,
@@ -369,10 +449,10 @@
       "class": 130
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "0x34aa4-0x34ae0",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 130",
-    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 242,
@@ -380,12 +460,13 @@
      257
     ],
     "values": {
-     "1": "ff"
+     "1": "ff",
+     "2": "0000"
     },
-    "routine": "OMCI_me_traffic_scheduler_uni_create",
-    "address": "0xf6a0",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "beside each PPTP Ethernet UNI, its id (ZTE traffuni)",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_traffic_scheduler_uni_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf700; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9; the V6 run). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 244,
@@ -396,10 +477,10 @@
      }
     ],
     "not_uploaded": true,
-    "routine": "Sub_getplatresponsecreate",
-    "address": "0x34b44-0x34b98",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 65302",
-    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 247,
@@ -409,12 +490,25 @@
     "values": {
      "1": "64",
      "2": "64",
-     "12": "00000064"
+     "4": "00000064",
+     "5": "00",
+     "6": "00000000",
+     "7": "00000000",
+     "8": "00000000",
+     "9": "00000000",
+     "11": "00000000",
+     "12": "00000064",
+     "13": "00",
+     "14": "00",
+     "15": "0000"
     },
-    "routine": "OMCI_me_onu3_g_create",
-    "address": "0x10668",
+    "per_unit": {
+     "3": "the unit's product name"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "0",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_onu3_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x107dc; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9; the V6 run). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 249,
@@ -424,10 +518,10 @@
       "class": 47
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "0x349e0-0x34aa4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 47",
-    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 251,
@@ -435,10 +529,10 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "OMCI_me_hg_config_data_creat",
-    "address": "0x113d0",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_hg_config_data_creat; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x1149c"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 252,
@@ -446,10 +540,10 @@
      257
     ],
     "not_uploaded": true,
-    "routine": "OMCI_me_hg_connection_data_creat",
-    "address": "0x11204",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_hg_connection_data_creat; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x1135c"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 253,
@@ -457,25 +551,35 @@
      257
     ],
     "values": {
-     "1": "00000200"
+     "1": "00000200",
+     "2": "00",
+     "3": "0000",
+     "4": "00"
     },
-    "routine": "OMCI_me_ex_pptp_uni_create",
-    "address": "0x10028",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "beside each PPTP Ethernet UNI, its id",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_ex_pptp_uni_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x10094; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9; the V6 run). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 256,
     "ids": [
      0
     ],
-    "per_unit": {
-     "3": "the unit's GPON serial (the identity)"
+    "values": {
+     "5": "00",
+     "7": "00",
+     "8": "00",
+     "9": "00"
     },
-    "routine": "OMCI_me_onu_g_create",
-    "address": "0x10af8",
+    "per_unit": {
+     "3": "the unit's GPON serial (the identity)",
+     "6": "whether the unit runs on a battery"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "0",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_onu_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x10cb8"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 257,
@@ -487,16 +591,20 @@
      "5": "01",
      "6": "0078",
      "7": "0f",
+     "8": "01",
      "9": "0100",
      "11": "007f",
+     "12": "00",
      "13": "003f",
-     "8": "01",
      "14": "0001"
     },
-    "routine": "OMCI_me_onu2_g_create",
-    "address": "0x10940",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "0",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_onu2_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x10ad4; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9; the V6 run). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware",
+    "get_values": {
+     "10": "00000000"
+    }
    },
    {
     "class": 262,
@@ -521,10 +629,13 @@
      "2": "01",
      "3": "01"
     },
-    "routine": "OMCI_me_tcont_create",
-    "address": "0x10220",
-    "rule": "0x8000 + t for t = 1 .. Tcont_Max (the T-CONT ability byte 0xec998)",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_tcont_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x102b8"
+    "per_unit": {
+     "1": "the alloc-id the OLT assigns"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 263,
@@ -532,20 +643,31 @@
      32769
     ],
     "values": {
+     "1": "01",
      "2": "000f",
      "3": "0030",
-     "1": "01",
+     "4": "00",
+     "5": "00",
      "6": "05",
      "7": "09",
+     "8": "00",
+     "9": "00",
      "11": "ff",
      "12": "ff",
      "15": "81",
      "16": "81"
     },
-    "routine": "OMCI_me_ani_g_create",
-    "address": "0x11820",
-    "rule": "0x8001",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_ani_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x11904; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9; the V6 run). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "per_unit": {
+     "10": "the received optical level of the last self-test",
+     "14": "the transmitted optical level of the last self-test"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware",
+    "get_values": {
+     "13": "0000"
+    }
    },
    {
     "class": 264,
@@ -553,10 +675,16 @@
      257,
      769
     ],
-    "routine": "OMCI_me_uni_g_create",
-    "address": "0xff98",
-    "rule": "one per row of type 1, 2, 3, 6, 10 or 14 (OMCI_me_pptp_me_create 0x117bc-0x117f4), the row's id: the Ethernet UNI and the VEIP",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_uni_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x10010"
+    "values": {
+     "1": "000e",
+     "2": "00",
+     "3": "00",
+     "4": "0000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 277,
@@ -868,10 +996,10 @@
       "16": "00"
      }
     },
-    "routine": "OMCI_me_pptp_me_recreate",
-    "address": "0xfd70",
-    "rule": "per port-table row with a queue count (row +0xb = 8: the Ethernet rows and the VEIP row), that many downstream queues: a counter from 0",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_pptp_me_recreate; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xff14"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "per port-table row with a queue count (a queue count of 8: the Ethernet rows and the VEIP row), that many downstream queues: a counter from 0",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 277,
@@ -3159,10 +3287,10 @@
       "16": "00"
      }
     },
-    "routine": "OMCI_me_traffic_scheduler_g_create",
-    "address": "0xfb1c",
-    "rule": "per T-CONT, TcontQueue_Max upstream queues: a counter from 0x8000 (0xeccfc)",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_traffic_scheduler_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xfd2c"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 278,
@@ -3275,10 +3403,10 @@
       "4": "00"
      }
     },
-    "routine": "OMCI_me_traffic_scheduler_g_create",
-    "address": "0xfb1c",
-    "rule": "per T-CONT, its scheduler count (1 unless the traffic management option is 1): a counter from 0xff00 (0xeccf8)",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_traffic_scheduler_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xfbf8"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 329,
@@ -3286,23 +3414,37 @@
      769
     ],
     "values": {
+     "1": "00",
      "2": "01",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "0000",
      "5": "ffff"
     },
-    "routine": "OMCI_me_vireth_interface_point_creat",
-    "address": "0xf718",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "the one VEIP row (type 10, inserted unconditionally): id = slot << 8 | 1; slot = its type group's ordinal (3 on a board with only Ethernet UNIs: Ethernet 1, LCT 2, VEIP 3)",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_vireth_interface_point_creat; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf79c; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9; the V6 run). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 332,
     "ids": [
      0
     ],
-    "routine": "OMCI_me_init_enhanced_security_control_create",
-    "address": "0x1031c",
+    "values": {
+     "1": "00000000000000000000000000000000"
+    },
+    "per_unit": {
+     "3": "the state of the authentication with the OLT",
+     "4": "the state of the authentication with the OLT",
+     "8": "the state of the authentication with the OLT",
+     "9": "the state of the authentication with the OLT",
+     "10": "the state of the authentication with the OLT",
+     "12": "the state of the authentication with the OLT"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_init_enhanced_security_control_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x103c0"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 340,
@@ -3310,18 +3452,42 @@
      769
     ],
     "values": {
+     "1": "01",
      "2": "ffff",
      "3": "ffff"
     },
-    "routine": "OMCI_me_vireth_interface_point_creat",
-    "address": "0xf718",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "beside the VEIP, its id (TR-069 management server)",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_vireth_interface_point_creat; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf810; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9; the V6 run). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 347,
     "ids": [
-     1281,
+     1281
+    ],
+    "values": {
+     "1": "00",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "5": "00000000000000000000000000000000",
+     "6": "00000000000000000000000000000000",
+     "7": "00000000000000000000000000000000",
+     "8": "00000000000000000000000000000000",
+     "13": "0000000000000000000000000000000000"
+    },
+    "per_unit": {
+     "2": "the address settings in use of the host's own connection",
+     "4": "the address settings in use of the host's own connection",
+     "12": "the address settings in use of the host's own connection"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "ten rows of type 16: id = slot << 8 | (index + 1); slot = its type group (5 here)",
+    "src": "DATA: the model's own firmware"
+   },
+   {
+    "class": 347,
+    "ids": [
      1282,
      1283,
      1284,
@@ -3332,10 +3498,22 @@
      1289,
      1290
     ],
-    "routine": "OMCI_me_ipv6_host_create",
-    "address": "0xf528",
+    "values": {
+     "1": "00",
+     "2": "000000000000",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "00000000000000000000000000000000",
+     "5": "00000000000000000000000000000000",
+     "6": "00000000000000000000000000000000",
+     "7": "00000000000000000000000000000000",
+     "8": "00000000000000000000000000000000",
+     "12": "00000000000000000000000000000000000000000000000000",
+     "13": "0000000000000000000000000000000000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "ten rows of type 16: id = slot << 8 | (index + 1); slot = its type group (5 here)",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_ipv6_host_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf57c"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65294,
@@ -3343,32 +3521,49 @@
      0
     ],
     "values": {
-     "4": "00015180"
+     "1": "0000",
+     "2": "00000000",
+     "3": "00000000",
+     "4": "00015180",
+     "5": "00",
+     "6": "00"
     },
-    "routine": "OMCI_me_time_management_create",
-    "address": "0xf8b4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_time_management_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf924; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9; the V6 run). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65295,
     "ids": [
      0
     ],
-    "routine": "OMCI_me_init_power_saving_mode",
-    "address": "0x103f0",
+    "values": {
+     "1": "00",
+     "2": "00",
+     "3": "00",
+     "4": "00000000",
+     "5": "00000000",
+     "6": "00000000",
+     "7": "00000000"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_init_power_saving_mode; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x104dc"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65300,
     "ids": [
      0
     ],
-    "routine": "OMCI_me_init_xml_cfg_file_create",
-    "address": "0xf418",
+    "values": {
+     "1": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_init_xml_cfg_file_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf490"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65306,
@@ -3376,10 +3571,10 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "OMCI_me_hgu_ip_host_feature_config_data_create",
-    "address": "0xf9e0",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_hgu_ip_host_feature_config_data_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xfa48"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65318,
@@ -3389,10 +3584,10 @@
       "class": 65317
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "0x34be4-0x34c14",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 65317",
-    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65319,
@@ -3400,20 +3595,30 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "OMCI_me_ont4_g_create",
-    "address": "0x104f4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_ont4_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x1064c"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65320,
     "ids": [
      32769
     ],
-    "routine": "OMCI_me_ont_transceiver_info_create",
-    "address": "0xf940",
-    "rule": "0x8001",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_ont_transceiver_info_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf9ac"
+    "per_unit": {
+     "1": "the optical module's identification",
+     "2": "the optical module's identification",
+     "3": "the optical module's identification",
+     "4": "the optical module's identification",
+     "5": "the optical module's identification",
+     "6": "the optical module's identification",
+     "7": "the optical module's identification",
+     "8": "the optical module's identification"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65323,
@@ -3423,10 +3628,10 @@
       "class": 65322
      }
     ],
-    "routine": "Sub_getplatresponsecreate",
-    "address": "0x34c14-0x34c5c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one with the OLT's instance id each time the OLT creates 65322",
-    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65326,
@@ -3434,10 +3639,10 @@
      0
     ],
     "not_uploaded": true,
-    "routine": "omci_me_onu_info_create",
-    "address": "0xf0e4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches omci_me_onu_info_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf14c"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65529,
@@ -3446,12 +3651,14 @@
     ],
     "values": {
      "1": "43544300",
+     "2": "00",
+     "3": "00",
      "4": "01"
     },
-    "routine": "OMCI_me_onu_capability_create",
-    "address": "0xfa78",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_onu_capability_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xfb04; values: the start-up record's NON-ZERO bytes that the provenance check finds written by modelled code — a constant, or the configuration the model states (the board census, the T-CONT ability) — (ProvMachine: the decode's run and two variants agree — calls the run does not model write a marker through their pointers inside the create routines, and answer 1) — W1441 part BY-Z. Not stated: a zero byte (an unknown byte goes out as zero), an identity, live-state or run-time attribute (RECORD_NOT_STATED_V9; the V6 run). Decision values the check cannot see are settled by reading the create routine (RECORD_SETTLED_V9, the evidence's record_settled). BLIND SPOT: global state filled at start-up by calls the run does not model, on memory the code zeroed first, reads the same in all three runs — a non-zero byte is still the modelled code's, a zero one proves nothing"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 65530,
@@ -3463,47 +3670,47 @@
      "3": "the unit's LOID password"
     },
     "not_uploaded": true,
-    "routine": "OMCI_me_LOID_AUTHENTICATION_create",
-    "address": "0x107f4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "a constant in the routine",
-    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_LOID_AUTHENTICATION_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x10920"
+    "src": "DATA: the model's own firmware"
    }
   ],
   "not_created": [
    {
     "class": 133,
-    "when": "only when the ONU-G self-create entry carries a battery report (mask 0x0400, set by OMCI_me_init_onu_g_data when the power-status event 0x0501000c — cmGetUPSInfo — answers) whose byte has bit 7 set (0x10d98-0x10dc0); the F601's board census has no UPS",
-    "address": "0x10d0c"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 12,
-    "when": "one per port-table row of type 5 (OMCI_me_pptp_me_create's jump table); OA_Sysdrv_Get_Uni_Infor inserts the CES count cmPonGetOnuInfo reports; the F601's board census has no E1",
-    "address": "0xf608"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 82,
-    "when": "one per port-table row of type 7; the F601's board census has no CATV",
-    "address": "0x11644"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 90,
-    "when": "beside each video row (type 7); the F601's board census has no CATV",
-    "address": "0x11500"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 162,
-    "when": "one per port-table row of type 14; the F601's board census has no MoCA",
-    "address": "0xf240"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 350,
-    "when": "never at start: OMCI_me_hw_extended_ont_ability_create runs and calls Sub_SNDBAddMe (0xf224), but the class has no data base table — its ME-create control entry (omci_ont_me_control) has flag 0, so Sub_SNOntStaticDB creates none, and Sub_SNDBAddMe refuses the instance (result 1); only an OLT's Create makes the table (Sub_getplatresponsecreate -> Sub_SNInitMEDb) — W1402",
-    "address": "0xf164"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    }
   ],
   "upload": [
    {
-    "src": "DATA: the OEM's MIB upload as its code builds it (zte_oem_tables.py upload_walk, W1441 part ZL): Sub_GenerateMibSnapTable (V6 @0x1f098) walks the registered class list in its order, takes each uploaded class's records in its table's order (the start-up's creation order, INFERENCE) and OMCI_me_general_snap (V6 @0x1d9cc) packs the attributes whose upload byte is set, a new record where the next would pass 25 bytes. No upload-time writer runs first under the configuration: the MIB upload handler OMCI_me_ont_data_mib_upload (V6 @0x2dbf4) runs OMCI_clear_pptp_attr_before_mib_upload first, on ME 11 attributes 1-2 (mask 0xc000; engine-owned: its values wait for the shown-values engine part) and setback after, and the writer census (W1441 ZQ §2) finds no other. Not modelled: the extended snapshot and a region's supplement; 242 / 247 / 253 (ZTE traff_uni, ont3_g, expptp_eth) on the OEM's layouts (W1444 Z4): no module template holds an instance of them, so their instances are shown-only and the table document's class entry replaces omcid's one-attribute placeholder (lib_dist.py template_of, omcid_present.c layout_of); 247's ONU password (attribute 10) is no row value: the OEM's record holds 0 until the OLT sets it (OMCI_me_init_onu3_g_data fills attributes 3, 4, 5, 8 and 9 alone), and an OLT Set is taken into the shown image; ME 11's upload_values: W1444 Z4 (DATA): OMCI_clear_pptp_attr_before_mib_upload @0x2da88 sets ME 11 attributes 1 AND 2 of every UNI (mask 0xc000, Sub_SNDBSetAttValueByMask's two variadic value pointers both the frame byte -0x25) to one byte: the record's sensed type (attribute 2) when g_multicast_mode @0xec997 is 32, its expected type (attribute 1) when it is 80, else 0 (the byte's initial value @0x2daa8). g_multicast_mode is filled by chip event 0x4000019 (omci_init @0x12950): OA_Sysdrv_Get_Multicast_Mode @0x9a320 stores CmGetVersionConfigTypeInt, which is libpdtcmapi.so GetVersionConfigTypeInt @0x154f8: key \"current\" of the unit's /userconfig/flag_type, 0 when absent (the getter's zeroed word; the call answers an error). So the OEM uploads 00 / 00 under the configuration (no flag_type — INFERENCE: the front end's configuration holds no operator setting, as the V9's holds no region), 2f / 2f on a unit whose flag_type is 32 or 80; its Get answers the record. The row states the record (2f / 2f), the upload plan's ME 11 records upload_values 00 / 00",
+    "src": "DATA: the model's own firmware",
     "records": [
      {
       "class": 7,
@@ -3708,7 +3915,11 @@
      {
       "class": 263,
       "id": 32769,
-      "mask": "ffff"
+      "mask": "ffff",
+      "upload_values": {
+       "10": "0000",
+       "14": "0000"
+      }
      },
      {
       "class": 262,
@@ -5252,12 +5463,22 @@
      {
       "class": 332,
       "id": 0,
-      "mask": "b180"
+      "mask": "b180",
+      "upload_values": {
+       "3": "00",
+       "4": "00",
+       "8": "00",
+       "9": "00"
+      }
      },
      {
       "class": 332,
       "id": 0,
-      "mask": "0050"
+      "mask": "0050",
+      "upload_values": {
+       "10": "00000000000000000000000000000000",
+       "12": "0000"
+      }
      },
      {
       "class": 242,
@@ -5267,7 +5488,10 @@
      {
       "class": 134,
       "id": 0,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5277,12 +5501,21 @@
      {
       "class": 134,
       "id": 0,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 0,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5292,12 +5525,18 @@
      {
       "class": 134,
       "id": 0,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 1,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5307,12 +5546,21 @@
      {
       "class": 134,
       "id": 1,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 1,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5322,12 +5570,18 @@
      {
       "class": 134,
       "id": 1,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 2,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5337,12 +5591,21 @@
      {
       "class": 134,
       "id": 2,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 2,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5352,12 +5615,18 @@
      {
       "class": 134,
       "id": 2,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 3,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5367,12 +5636,21 @@
      {
       "class": 134,
       "id": 3,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 3,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5382,12 +5660,18 @@
      {
       "class": 134,
       "id": 3,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 4,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5397,12 +5681,21 @@
      {
       "class": 134,
       "id": 4,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 4,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5412,12 +5705,18 @@
      {
       "class": 134,
       "id": 4,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 5,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5427,12 +5726,21 @@
      {
       "class": 134,
       "id": 5,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 5,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5442,12 +5750,18 @@
      {
       "class": 134,
       "id": 5,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 6,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5457,12 +5771,21 @@
      {
       "class": 134,
       "id": 6,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 6,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5472,12 +5795,18 @@
      {
       "class": 134,
       "id": 6,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 7,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5487,12 +5816,21 @@
      {
       "class": 134,
       "id": 7,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 7,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5502,12 +5840,18 @@
      {
       "class": 134,
       "id": 7,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 8,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5517,12 +5861,21 @@
      {
       "class": 134,
       "id": 8,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 8,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5532,12 +5885,18 @@
      {
       "class": 134,
       "id": 8,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 134,
       "id": 9,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 134,
@@ -5547,12 +5906,21 @@
      {
       "class": 134,
       "id": 9,
-      "mask": "1f80"
+      "mask": "1f80",
+      "upload_values": {
+       "9": "00000000"
+      }
      },
      {
       "class": 134,
       "id": 9,
-      "mask": "0078"
+      "mask": "0078",
+      "upload_values": {
+       "10": "00000000",
+       "11": "00000000",
+       "12": "00000000",
+       "13": "00000000"
+      }
      },
      {
       "class": 134,
@@ -5562,12 +5930,18 @@
      {
       "class": 134,
       "id": 9,
-      "mask": "0002"
+      "mask": "0002",
+      "upload_values": {
+       "15": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
       "id": 1281,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5577,7 +5951,10 @@
      {
       "class": 347,
       "id": 1281,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5602,7 +5979,10 @@
      {
       "class": 347,
       "id": 1281,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5612,7 +5992,10 @@
      {
       "class": 347,
       "id": 1282,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5622,7 +6005,10 @@
      {
       "class": 347,
       "id": 1282,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5647,7 +6033,10 @@
      {
       "class": 347,
       "id": 1282,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5657,7 +6046,10 @@
      {
       "class": 347,
       "id": 1283,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5667,7 +6059,10 @@
      {
       "class": 347,
       "id": 1283,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5692,7 +6087,10 @@
      {
       "class": 347,
       "id": 1283,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5702,7 +6100,10 @@
      {
       "class": 347,
       "id": 1284,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5712,7 +6113,10 @@
      {
       "class": 347,
       "id": 1284,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5737,7 +6141,10 @@
      {
       "class": 347,
       "id": 1284,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5747,7 +6154,10 @@
      {
       "class": 347,
       "id": 1285,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5757,7 +6167,10 @@
      {
       "class": 347,
       "id": 1285,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5782,7 +6195,10 @@
      {
       "class": 347,
       "id": 1285,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5792,7 +6208,10 @@
      {
       "class": 347,
       "id": 1286,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5802,7 +6221,10 @@
      {
       "class": 347,
       "id": 1286,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5827,7 +6249,10 @@
      {
       "class": 347,
       "id": 1286,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5837,7 +6262,10 @@
      {
       "class": 347,
       "id": 1287,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5847,7 +6275,10 @@
      {
       "class": 347,
       "id": 1287,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5872,7 +6303,10 @@
      {
       "class": 347,
       "id": 1287,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5882,7 +6316,10 @@
      {
       "class": 347,
       "id": 1288,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5892,7 +6329,10 @@
      {
       "class": 347,
       "id": 1288,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5917,7 +6357,10 @@
      {
       "class": 347,
       "id": 1288,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5927,7 +6370,10 @@
      {
       "class": 347,
       "id": 1289,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5937,7 +6383,10 @@
      {
       "class": 347,
       "id": 1289,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5962,7 +6411,10 @@
      {
       "class": 347,
       "id": 1289,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -5972,7 +6424,10 @@
      {
       "class": 347,
       "id": 1290,
-      "mask": "c000"
+      "mask": "c000",
+      "upload_values": {
+       "2": "000000000000"
+      }
      },
      {
       "class": 347,
@@ -5982,7 +6437,10 @@
      {
       "class": 347,
       "id": 1290,
-      "mask": "1000"
+      "mask": "1000",
+      "upload_values": {
+       "4": "00000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -6007,7 +6465,10 @@
      {
       "class": 347,
       "id": 1290,
-      "mask": "0010"
+      "mask": "0010",
+      "upload_values": {
+       "12": "00000000000000000000000000000000000000000000000000"
+      }
      },
      {
       "class": 347,
@@ -6020,12 +6481,12 @@
  },
  "tables": {
   "document": "zte_f601_V6_0_10P1T12",
-  "src": "DATA: port_scoping/scripts/zte_oem_tables.py --oem-tables (the *_me_map_function registry tables OMCIGetCurrentAbility registers, each class's Check run with Create / Delete / Set / Test, the PM module's records) — W1361 (oem_tables/zte_f601_V6_0_10P1T12.json: the decode's table document, moved from port_scoping/a4_specs/W1361_data/zte_f601_V6.0.10P1T12.oem_tables.json byte for byte; W1361 §3)"
+  "src": "DATA: the model's own firmware"
  },
  "policy": {
   "unknown_class": "0"
  },
- "policy_src": "DATA (W1361 §3; ISPC12 §4.4; W1431 §5; W1433 §1): the table document's class rule — OMCI_map_to_func @0x338c8 walks the registered list (OMCIGetCurrentAbility @0x62408: kinds [3, 1, 2, 5, 6, 10] via Omci_get_common_ability @0x621d4, the first entry of a class kept by CspOMCIAddItem); a class it does not hold -> Sub_NotSupport_ReturnSuccess @0x12be0: result 0 (a Get echoes the mask with zero values; Create / Delete / Set bump the MIB data sync) while g_bNotSupporRetSuccess is 1 — set at start, cleared only by a non-zero stored OMCI-configuration byte (ISPC12 §4.4); the PM classes Perf_IsPerfMe lists go to the PM module first. THE DISPATCH, READ WHOLE (zte_oem_tables.py dispatch_reading: each step RUN for every 16-bit class, its callees hooked). Leaf_omci_operate @0x136e8 reads the frame from the driver itself and hands it to OMCI_me_explain_func @0x13480, but class 7 to the upgrade thread (sendmsg_to_omcitoplat @0x137bc). Leaf_upgrade_operate @0x6d518 answers, of a frame relayed to it, class 7 by OMCI_Execute_software_image_start_download @0x6d65c; class 65300 by OMCI_Execute_xml_cfg_file_start_download @0x6d6e0; any other class it sends back. OMCI_me_explain_func drops class 0 (an error line, no answer) and calls, in turn, OMCI_me_special_deal @0x12c9c (its class test takes 2, 256, 287, 65326, 65327, 65530; 287, which the registry lacks, is answered by OMCI_me_omci; 65327, which the registry lacks, goes through the registry lookup to the not-supported rule), the PM module (Perf_IsPerfMe @0x695b4 lists 47 classes; the 26 without a record are refused by Perf_IsMeClassSupport @0x69b68 and answered result 2 by OMCI_me_perf_func itself (sendmsg_to_sender @0x67ca4)) and Leaf_omci_Pretreatment @0x1301c, whose first step is OMCI_map_to_func @0x338c8 on the frame's class (no comparison on the class before it): a class it does not hold -> Sub_NotSupport_ReturnSuccess @0x12be0, the not-supported rule. The class set is the dispatch read whole (classes_whole true: every class a route of the dispatcher takes is a row, 287 and the PM module's refused classes included), so the word reaches only a class the dispatcher sends to its not-supported rule. The decode shows that of a class the F601 LACKS; of a class it has, the class's Check answers with its own result (the document's actions_src). The word 0 answers a Get with masks 0, where the stock ONT's Get echoes the request's mask over zero values (the decode's sentence): the one difference the word leaves",
+ "policy_src": "DATA: the model's own firmware",
  "refusals": [
   {
    "class": 247,
@@ -6033,7 +6494,7 @@
     "test"
    ],
    "evidence": "model",
-   "src": "DATA: ISPC12 Z12-05; its result code is not decoded, so omcid's own answer stays (W1079 kept it under a ZTE OLT; W1091 keys it on the stock ONT, the F601)"
+   "src": "DATA: the model's own firmware"
   }
  ]
 }

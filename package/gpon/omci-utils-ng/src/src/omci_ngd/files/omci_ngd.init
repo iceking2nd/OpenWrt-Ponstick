@@ -1,34 +1,11 @@
 #!/bin/sh /etc/rc.common
 # SPDX-License-Identifier: GPL-2.0-only
-# omci_ngd — the status daemon beside our omcid: events.json (the ONU and optic drivers' events), the live sampler and
-# /var/run/omci-ng/ngd.json (`kill -USR1 <pid>` writes it at once). Since TASKS #632 N2.7 it follows omcid's ubus events (MIB
-# resets, the OLT's identity); the OMCI counters are omcid's own omci_stats.json. `--prepare` creates the stats page omcid's in-process
-# hook maps. Since TASKS #632 N2.3 the recipe triggers, the rules and /tmp/last_mib_reset are omcid's own.
-# THE SUPERVISOR since TASKS #657 C6 (W933): it also runs the EEPROM monitor (`sfp_i2c -a` until then, /etc/init.d/gpon's
-# instance `eeprom`) and ocal's pipe server (/etc/init.d/load_ocal.sh's instance until then) on threads of its own.
-#
-# START=21: right after S21gpon (`config_onu boot chain` loads the EEPROM, its service_started `config_onu boot lan` brings the
-# LAN up), where the EEPROM monitor started — the host reads the EEPROM early — and before omcid.sh (START=33).
-# procd starts an instance ASYNCHRONOUSLY, so start order alone would race omcid; `omci_ngd --prepare` below runs
-# SYNCHRONOUSLY inside start_service and leaves the document directory created before this script returns, which is
-# what makes the order hold.
-# Install: /usr/sbin/omci_ngd (-> omng: an applet of the static program, libubus / libubox linked in — TASKS #663), /etc/init.d/omci_ngd
-# (0755), then `/etc/init.d/omci_ngd enable`. ubusd is procd's own and runs long before START=21.
+# START=23: after omcid (14), the firewall (19) and the network service (20), whose start the PON line and the router's first
+# answer wait for, and after config_onu (21), whose trigger applies the identity a router writes into the EEPROM (this daemon's
+# monitor announces it; an event with no trigger registered is lost). The router reads the EEPROM long before: the driver
+# serves it from the bring-up's early stage on.
 
-# STOP=05 and service_stopped (W1038, R4 #1): THE STOP IS SYNCHRONOUS. The EEPROM monitor (a thread of this daemon) flushes its
-# pending U-Boot env saves when the daemon gets SIGTERM — a router's EEPROM write that is still inside its D7 window (1-s settle,
-# at most one save every 30 s), an A0 field from LuCI. procd's stop only SENDS the SIGTERM and returns (instance_stop), and
-# without a K link the daemon met the shutdown only in procd's HALT: kill(-1, SIGTERM), 1 s, kill(-1, SIGKILL) — the save
-# was lost, or cut mid-erase. Now the shutdown's K05 runs `stop`, and service_stopped below returns only once the daemon has
-# EXITED (its lock is free), bounded: the daemon's own stop is <= NGD_MOD_STOP_MS (10 s: a 3-s env-lock wait, the write, a
-# 3-s hand-over to config_onu), procd SIGKILLs it at term_timeout (12 s), and this wait gives up at 13 s — inside the 15 s
-# procd allows each K script and the 20 s omng_reboot leaves the whole shutdown before sysrq-b (omng_reboot.h). Every
-# orderly reboot goes through it (omng_reboot's `reboot`, LuCI's, a shell's), and so does every `/etc/init.d/omci_ngd
-# stop|restart`. K05: before the logger (K10, so the flush's lines are in
-# its report) and before K15config_onu, whose `config_onu init` writes the configured identity into the EEPROM — a router's
-# identity write must reach /etc/config/gpon (the monitor's hand-over) before that. (sysupgrade's stage 2 does not run K
-# scripts: it deletes every service and sends TERM, then KILL 4 s later — a pending save gets those 4 s.)
-START=21
+START=23
 STOP=05
 USE_PROCD=1
 
@@ -40,7 +17,6 @@ STOP_WAIT_S=13
 # (load_ocal.sh) with `&` and stops them with killall; here both run under procd, as threads of this one service (TASKS #657 C6,
 # DEVIATIONS §G "The omci_ngd supervisor") — the monitor started again by omci_ngd after an end, ocal never, as stock2.
 start_service() {
-	"$PROG" --prepare
 	procd_open_instance
 	procd_set_param command "$PROG"
 	procd_set_param respawn

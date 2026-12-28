@@ -9,7 +9,7 @@
 'require tools.gpon_svg as gsvg';
 'require tools.pp_flash as ppf';
 'require tools.pp_slots as pps';
-'require tools.pp_flash_words as ppfw';
+'require tools.pp_slotjob as ppj';
 
 /*
  * GPON › Flash (OURS; TASKS #671, the user 2026-10-28; backend W950 — omci-utils-ng src/flash_map, rpcd luci.gpon flash_*).
@@ -23,6 +23,10 @@
  * A module with ONE firmware partition (layout.kind 'one_slot': a Zyxel PMG3000-D20B, W1435 Z6) is drawn as the kernel's table
  * has it; its firmware partition has no slot actions and the slot sizes are not offered.
  * The jobs (copy, a layout change) run detached: flash_job_status every 1.5 s until they end; a layout change ends in a restart.
+ * Below the map: the SFP EEPROM card (the physical 24C02 chips on the I2C bus: A0h identity, A2h thresholds and calibration).
+ * It exists only when a chip answers (eeprom_info: 256 bytes readable from both nodes); Download EEPROM backup is always
+ * offered then, Restore (Expert mode, confirmed, with the backup validated, compared with this module and the result read
+ * back) writes A0h and A2h bytes 0-95 and needs a restart. No chip = the card says so and offers nothing.
  */
 
 const callMap = rpc.declare({ object: 'luci.gpon', method: 'flash_map' });
@@ -33,6 +37,10 @@ const callLayoutStart = rpc.declare({ object: 'luci.gpon', method: 'flash_layout
 	params: [ 'boundary_kib', 'factory', 'single', 'confirm' ], nobatch: true });
 const callJob = rpc.declare({ object: 'luci.gpon', method: 'flash_job_status' });
 const callBackupPlan = rpc.declare({ object: 'luci.gpon', method: 'flash_backup_plan' });
+const callEepromInfo = rpc.declare({ object: 'luci.gpon', method: 'eeprom_info' });
+const callEepromBackup = rpc.declare({ object: 'luci.gpon', method: 'eeprom_backup' });
+const callEepromPlan = rpc.declare({ object: 'luci.gpon', method: 'eeprom_restore_plan', params: [ 'text' ] });
+const callEepromRestore = rpc.declare({ object: 'luci.gpon', method: 'eeprom_restore', params: [ 'text', 'confirm' ], nobatch: true });
 
 const OMNG = '/usr/sbin/omng';
 
@@ -57,9 +65,7 @@ function btn(cls, icon, label, fn, disabledWhy) {
 
 /* a refusal in words: the flash tools' one table (omci-utils-ng src/common/omng_flash_refuse.h), its page words generated into
  * tools/pp_flash_words.js; a code that table does not have shows the backend's own (English) text */
-function refusalText(r) {
-	return ppfw.text(r && r.code, r && r.text);
-}
+const refusalText = ppj.refusalText;
 
 /* the first refusal's text for an action (map.refused.<action>), or null = allowed now */
 function refusal(map, action) {
@@ -114,6 +120,55 @@ function saveBlob(blob, name) {
 	window.setTimeout(function() { URL.revokeObjectURL(url); }, 10000);
 }
 
+/* ---------------------------------------------------------------- SFP EEPROM (A0h / A2h) backup and restore */
+function eepromErrorText(r) {
+	const e = (r && r.error) || 'failed';
+	const chip = (r && r.failed_chip) === 'a0' ? 'A0h' : (r && r.failed_chip) === 'a2' ? 'A2h' : '?';
+	switch (e) {
+	case 'no_chip': return _('No physical EEPROM chip was detected on this module.');
+	case 'bad_file': return _('The file is empty or not a text file.');
+	case 'too_large': return _('The file is too large to be an EEPROM backup.');
+	case 'bad_json': return _('The file is not JSON.');
+	case 'bad_schema': return _('This file is not an EEPROM backup made by this firmware.');
+	case 'bad_size': return _('The EEPROM image in the file has the wrong size (256 bytes are expected for A0h and A2h).');
+	case 'bad_data': return _('The EEPROM image in the file is not valid base64 data.');
+	case 'bad_sha256': return _('The EEPROM image in the file does not match its own SHA-256 checksum.');
+	case 'bad_a0_id': return _('The A0h image is not an SFP EEPROM (identifier byte is not 0x03).');
+	case 'bad_a0_checksum': return _('The A0h checksum is invalid: the backup is damaged.');
+	case 'bad_a2_checksum': return _('The A2h checksum is invalid: the backup is damaged.');
+	case 'bad_confirm': return _('The confirmation word is missing.');
+	case 'tmp_failed': return _('A temporary file could not be created.');
+	case 'write_failed': return _('Writing the EEPROM failed (chip %s, rc %s).').format(chip, r.rc != null ? r.rc : '?');
+	case 'verify_failed': return _('The data read back from chip %s does not match the backup.').format(chip);
+	}
+	return _('The module could not do it (%s).').format(e);
+}
+
+function eepromIdText(id, empty) {
+	if (!id)
+		return empty || '?';
+	const a = [];
+	if (id.vendor) a.push(id.vendor);
+	if (id.part_number) a.push(id.part_number);
+	if (id.serial) a.push(_('S/N %s').format(id.serial));
+	if (id.date_code) a.push(id.date_code);
+	if (id.wavelength_nm) a.push(_('%s nm').format(id.wavelength_nm));
+	return a.length ? a.join(' · ') : (empty || '?');
+}
+
+function eepromFieldText(k) {
+	switch (k) {
+	case 'vendor': return _('vendor name');
+	case 'oui': return _('vendor OUI');
+	case 'part_number': return _('part number');
+	case 'revision': return _('revision');
+	case 'wavelength_nm': return _('wavelength');
+	case 'serial': return _('serial number');
+	case 'date_code': return _('date code');
+	}
+	return k;
+}
+
 let styled = false;
 function injectStyle() {
 	if (styled)
@@ -129,8 +184,6 @@ function injectStyle() {
 		   card they sit in instead — the rule the U-Boot page carried for the same lists */
 		'#view .gfm :is(ul, ol):not(.cbi-tabmenu):not(.cbi-dropdown *):not(.dropdown-menu) > li { color:inherit }',
 		'.gfm .gfm-row { display:flex; flex-wrap:wrap; gap:.6em; align-items:center; margin:.6em 0 }',
-		'.gfm .gfm-bar { height:10px; border-radius:calc(var(--fs-radius-base, 12px) * 5 / 12); background:var(--background-color-low, rgba(127,127,127,.18)); overflow:hidden; margin:.5em 0 }',
-		'.gfm .gfm-bar > span { display:block; height:100%; background:var(--primary-color-high, #1976d2) }',
 		'.gfm .gfm-size { display:flex; gap:1em; flex-wrap:wrap; align-items:center; margin:.4em 0 }',
 		'.gfm .gfm-size input[type="range"] { flex:1 1 16em; min-width:12em }',
 		'.gfm .gfm-sub { opacity:.85 }',
@@ -142,7 +195,8 @@ function injectStyle() {
 
 return view.extend({
 	load: function() {
-		return Promise.all([ L.resolveDefault(callMap(), null), gpon.loadMode() ]);
+		return Promise.all([ L.resolveDefault(callMap(), null), gpon.loadMode(), L.resolveDefault(gpon.callStatus(), null),
+			L.resolveDefault(callEepromInfo(), null) ]);
 	},
 
 	slotLabel: function(s) {
@@ -213,7 +267,7 @@ return view.extend({
 			return;
 		const m = this.map || {}, id = this.sel, p = part(m, id);
 		if (!p) {
-			ppt.content(this.panelBox, P(_('Select a part of the flash to see what you can do with it.'), 'gfm-sub'));
+			ppt.content(this.panelBox, P(_('Select a partition to inspect or back up.'), 'gfm-sub'));
 			return;
 		}
 		const kids = [];
@@ -223,37 +277,39 @@ return view.extend({
 		const dl = btn('cbi-button-neutral', 'download', _('Download %s').format(dlNames[id] || id),
 			ui.createHandlerFn(this, 'download', id));
 		if (id === 'uboot') {
-			kids.push(E('h3', {}, [ _('U-Boot — the boot loader') ]), this.ft.bootLoader(), E('div', { 'class': 'gfm-row' }, [ dl ]));
+			kids.push(E('h3', {}, [ _('U-Boot Bootloader') ]), this.ft.bootLoader(), E('div', { 'class': 'gfm-row' }, [ dl ]));
 		}
 		else if (id === 'uboot_env') {
 			if (this.isPrx) {
-				kids.push(E('h3', {}, [ _('env — redundant U-Boot environment') ]),
+				kids.push(E('h3', {}, [ _('U-Boot Environment (Redundant)') ]),
 					P(_('%s at %s (%s + ubootconfigB)').format(mib(p.size), '0x' + Number(p.offset).toString(16).toUpperCase(), p.mtd || 'mtd1'), 'gfm-sub'),
-					P(_('Redundant U-Boot boot settings stored across ubootconfigA and ubootconfigB. Factory optical calibration lives separately on mtd4.')));
+					P(_('Redundant U-Boot environment across ubootconfigA and ubootconfigB. Factory optical calibration is stored separately on mtd4.')));
 			}
 			else {
-				kids.push(E('h3', {}, [ _('env — the boot settings') ]),
-					this.expert ? this.ft.envArea() : P(_('The boot settings, this module\'s optical calibration and its identity. Download a copy and keep it.')));
+				kids.push(E('h3', {}, [ _('U-Boot Environment') ]));
+				if (this.boot)
+					kids.push(E('p', { 'data-boot-settings': this.boot.level }, [ E('strong', {}, [ this.boot.title ]), E('br'), this.boot.text ]));
+				kids.push(this.expert ? this.ft.envArea() : P(_('Boot environment containing optical calibration and identity. Back up before making changes.')));
 			}
 			const row = [ dl ];
 			if (this.expert)
 				row.push(E('a', { 'class': 'btn gpa-btn cbi-button-neutral', 'href': L.url('admin/gpon/uboot') },
-					[ gpon.icon('sliders', 18), _('Edit boot settings…') ]));
+					[ gpon.icon('sliders', 18), _('Edit U-Boot Environment…') ]));
 			kids.push(E('div', { 'class': 'gfm-row' }, row));
 		}
 		else if (id === 'calibration') {
-			kids.push(E('h3', {}, [ _('calibration — factory calibration partition') ]),
+			kids.push(E('h3', {}, [ _('Factory Calibration (mtd4)') ]),
 				P(_('%s at %s (%s)').format(mib(p.size), '0x' + Number(p.offset).toString(16).toUpperCase(), p.mtd || 'mtd4'), 'gfm-sub'),
-				P(_('Read-only factory calibration partition. This firmware never modifies it; download and keep a backup copy safe.')),
+				P(_('Read-only factory optical calibration partition. Keep a backup copy.')),
 				E('div', { 'class': 'gfm-row' }, [ dl ]));
 		}
 		else if (id === 'rootfs_data') {
-			kids.push(E('h3', {}, [ _('rootfs_data — settings overlay (UBIFS)') ]),
+			kids.push(E('h3', {}, [ _('Configuration Overlay (UBIFS)') ]),
 				P(_('%s reserved (%s used) on UBI volume %s').format(mib(p.size), mib(p.data_bytes || 0), p.mtd || 'ubi0_3'), 'gfm-sub'),
-				P(_('Writable overlay storing configuration changes and installed packages across boots and sysupgrade.')),
+				P(_('Writable UBIFS overlay storing UCI configuration and installed packages across reboots.')),
 				E('div', { 'class': 'gfm-row' }, [
 					E('a', { 'class': 'btn gpa-btn cbi-button-neutral', 'href': L.url('admin/system/flash') },
-						[ gpon.icon('download', 18), _('Backup / Restore settings…') ])
+						[ gpon.icon('download', 18), _('Backup / Restore Configuration…') ])
 				]));
 		}
 		else
@@ -279,37 +335,39 @@ return view.extend({
 		   loader's layout is not one this page knows, W1238) is shown for reading only: what starting or erasing it does is unknown */
 		const writes = this.expert && (m.running === 0 || m.running === 1) && !p.from_kernel;
 		const tags = [];
-		if (p.running) tags.push(E('span', { 'class': 'gfm-tag gpa-s-ok' }, [ _('runs now') ]));
-		if (p.committed) tags.push(E('span', { 'class': 'gfm-tag' }, [ _('starts at boot') ]));
-		if (p.retired) tags.push(E('span', { 'class': 'gfm-tag gpa-s-err' }, [ _('retired') ]));
-		else if (p.valid !== 1) tags.push(E('span', { 'class': 'gfm-tag gpa-s-warn' }, [ _('not valid') ]));
+		if (p.running) tags.push(E('span', { 'class': 'gfm-tag gpa-s-ok' }, [ _('Active') ]));
+		if (p.committed) tags.push(E('span', { 'class': 'gfm-tag' }, [ _('Next Boot') ]));
+		if (p.retired) tags.push(E('span', { 'class': 'gfm-tag gpa-s-err' }, [ _('Retired') ]));
+		else if (p.valid !== 1) tags.push(E('span', { 'class': 'gfm-tag gpa-s-warn' }, [ _('Invalid') ]));
 		const sub = this.isPrx
 			? _('%s reserved (%s + %s)').format(mib(p.size), p.mtd || '?', p.rootfs_dev || '?')
 			: _('%s at %s').format(mib(p.size), '0x' + Number(p.offset).toString(16).toUpperCase());
-		const kids = [ E('h3', {}, [ _('Firmware %s').format(sname), E('span', { 'class': 'gfm-tags' }, tags) ]),
+		const kids = [ E('h3', {}, [ _('Boot Slot %s').format(sname), E('span', { 'class': 'gfm-tags' }, tags) ]),
 			P(sub, 'gfm-sub'),
 			this.insp.part(s) ];
 		if (p.from_kernel)
 			kids.push(P(_('Read from the kernel\'s partition table: the boot loader uses a layout this page does not know, so it offers no changes here.'), 'gfm-sub'));
-		if (other && writes) {
+		if (this.isPrx && writes) {
 			const acts = [];
-			/* not while a copy or a layout change runs (W1034 F5: the panel is the one drawn before the job — a copy's target
-			   reads valid until the job's first step; config_onu switch refuses then too) */
 			if (p.valid === 1 && !p.committed && !p.retired && !this.jobRunning)
-				acts.push(btn('cbi-button-action', 'refresh', _('Start this one from now on'), ui.createHandlerFn(this, 'startThis', p)));
-			if (!this.isPrx) {
-				const why = refusal(m, 'copy');
-				acts.push(btn('cbi-button-action', 'copy', _('Copy the running firmware here'), ui.createHandlerFn(this, 'copyHere', p), why));
-				if (acts.length)
-					kids.push(E('div', { 'class': 'gfm-row' }, acts));
-				if (why)
-					kids.push(P(why, 'gfm-sub'));
-			}
-			else {
-				if (acts.length)
-					kids.push(E('div', { 'class': 'gfm-row' }, acts));
-				kids.push(P(_('Firmware updates on PRX126 are performed through System › Backup / Flash Firmware (sysupgrade).'), 'gfm-sub'));
-			}
+				acts.push(btn('cbi-button-action', 'refresh', _('Switch Active Partition'), ui.createHandlerFn(this, 'startThis', p)));
+			if (acts.length)
+				kids.push(E('div', { 'class': 'gfm-row' }, acts));
+			if (other)
+				kids.push(P(_('Use System › Backup / Flash Firmware (sysupgrade) to flash firmware updates.'), 'gfm-sub'));
+		}
+		else if (other && writes) {
+			const acts = [];
+			const s1 = refusal(m, 'start_today'), s2 = refusal(m, 'start_own');
+			if (!p.committed && !p.retired && !this.jobRunning)
+				acts.push(btn('cbi-button-action', 'refresh', _('Start this firmware…'), ui.createHandlerFn(this, 'startThis'), s1 && s2));
+			const why = refusal(m, 'copy');
+			acts.push(btn('cbi-button-action', 'copy', _('Copy the running firmware here'), ui.createHandlerFn(this, 'copyHere', p), why));
+			kids.push(E('div', { 'class': 'gfm-row' }, acts));
+			if (s1 && s2 && !p.retired && s2 !== why)
+				kids.push(P(s2, 'gfm-sub'));
+			if (why)
+				kids.push(P(why, 'gfm-sub'));
 		}
 		kids.push(this.ft.check(s));
 		if (other && writes && !this.isPrx)
@@ -343,23 +401,27 @@ return view.extend({
 	/* ---------------------------------------------------------------- actions */
 	startThis: function(p) {
 		const self = this;
-		const sname = this.isSaturn ? _('Bank %s').format(p.bank) : this.isPrx ? this.slotLabel(p.name === 'image1' ? 1 : 0) : p.name;
-		return new Promise(function(resolve) {
-			gpon.dialog({ title: _('Start %s from now on?').format(sname), onClose: function() { resolve(); },
-				body: P(_('The module starts this firmware at every boot from now on. The running firmware stays in its slot.')),
-				actions: [ { label: _('Cancel'), cancel: true }, { label: _('Start this one'), cls: 'cbi-button-action important', fn: function(d) {
-						d.close();
-						resolve(gpon.callSlotSwitch('switch').then(function(r) {
-							if (!r || r.ok === false) {
-								gpon.notify(false, _('The change was not made: %s').format((r && r.error) || _('unknown error')));
-								return self.reload();
-							}
-							return self.reload().then(function() {
-								return gpon.rebootDialog(_('Restart now?'), _('The module starts %s at the next boot.').format(sname), 'partition');
-							});
-						}));
-					} } ] });
-		});
+		if (this.isSaturn || this.isPrx) {
+			const sname = this.isSaturn ? _('Bank %s').format(p.bank) : this.slotLabel(p.name === 'image1' ? 1 : 0);
+			const targetBank = p.bank || (p.name === 'image1' ? 'B' : 'A');
+			return new Promise(function(resolve) {
+				gpon.dialog({ title: _('Switch Active Partition to %s?').format(sname), onClose: function() { resolve(); },
+					body: P(_('Set U-Boot default boot slot to %s. The active slot remains untouched; takes effect after reboot.').format(sname)),
+					actions: [ { label: _('Cancel'), cancel: true }, { label: _('Switch Partition'), cls: 'cbi-button-action important', fn: function(d) {
+							d.close();
+							resolve(gpon.callSlotSwitch('switch', targetBank).then(function(r) {
+								if (!r || r.ok === false) {
+									gpon.notify(false, _('Boot slot switch failed: %s').format((r && r.error) || _('unknown error')));
+									return self.reload();
+								}
+								return self.reload().then(function() {
+									return gpon.rebootDialog(_('Reboot Now?'), _('%s is set as the next boot slot. Reboot to activate.').format(sname), 'partition');
+								});
+							}));
+						} } ] });
+			});
+		}
+		return ppj.startDialog({ map: this.map }).then(function(gone) { return gone ? gone : self.reload(); });
 	},
 
 	copyHere: function(p) {
@@ -407,6 +469,152 @@ return view.extend({
 				gpon.notify(false, _('The download failed: %s').format(e.message || e));
 			});
 		}).then(function() { if (!self.isSaturn) return self.reload(); });
+	},
+
+	/* ---------------------------------------------------------------- SFP EEPROM (A0h / A2h) */
+	eepromSection: function() {
+		const self = this, e = this.eeprom || {};
+		const kids = [ E('h3', {}, [ _('SFP EEPROM (A0h / A2h)') ]) ];
+		if (!e.available) {
+			kids.push(P(e.error ? _('The EEPROM state could not be read (%s).').format(e.error)
+				: _('No physical EEPROM chip was detected on this module: EEPROM backup and restore are not available.'), 'gfm-sub'));
+			return E('section', { 'class': 'gpa-card gpa-s-info gfm-panel gfm-eeprom' }, kids);
+		}
+		const c = e.chips || {}, a0 = c.a0 || {}, a2 = c.a2 || {};
+		kids.push(P(_('Physical I2C EEPROM chip: %s (A0h, identity) and %s (A2h, thresholds and calibration), 256 bytes each.')
+			.format(a0.addr || '?', a2.addr || '?'), 'gfm-sub'));
+		kids.push(P(_('Module identity: %s').format(eepromIdText(e.identity, _('unreadable')))));
+		if (!e.valid)
+			kids.push(gpon.notice('warn', P(_('The EEPROM data currently on this module fails its checksum: it may be damaged.'))));
+		const dl = btn('cbi-button-neutral', 'download', _('Download EEPROM backup'), ui.createHandlerFn(this, 'downloadEeprom'));
+		const file = E('input', { 'type': 'file', 'accept': '.json,application/json', 'style': 'display:none' });
+		file.addEventListener('change', function() {
+			const f = file.files && file.files[0];
+			file.value = '';
+			if (!f)
+				return;
+			if (f.size > 16384) {
+				gpon.notify(false, eepromErrorText({ error: 'too_large' }));
+				return;
+			}
+			const rd = new FileReader();
+			rd.onload = function() { self.eepromPlan(String(rd.result || '')); };
+			rd.onerror = function() { gpon.notify(false, _('The file could not be read.')); };
+			rd.readAsText(f);
+		});
+		const row = [ dl, file ];
+		if (this.expert)
+			row.push(btn('cbi-button-negative', 'upload', _('Restore EEPROM from backup…'), function() { file.click(); }));
+		kids.push(E('div', { 'class': 'gfm-row' }, row));
+		if (this.expert)
+			kids.push(gpon.notice('warn', P(e.a2_protected
+				? _('Restoring the EEPROM writes only changed bytes in the SFF-8472 identity area (A0h bytes 0–95). A0h bytes 96–255 and A2h are never modified so the transceiver\'s internal optical calibration is preserved.')
+				: _('Restoring the EEPROM writes only changed bytes in the SFF-8472 identity area (A0h bytes 0–95) and A2h bytes 0–95. Wrong data or another module\'s backup can stop the optical link and the line. Only restore a backup made on this module.'))));
+		else
+			kids.push(P(_('Restoring is an Expert-mode action: switch to Expert mode to restore an EEPROM backup.'), 'gfm-sub'));
+		return E('section', { 'class': 'gpa-card gpa-s-info gfm-panel gfm-eeprom' }, kids);
+	},
+
+	downloadEeprom: function() {
+		const wait = gpon.dialog({ title: _('Preparing the download'), body: E('p', { 'class': 'spinning' }, [ _('Reading the EEPROM…') ]) });
+		return L.resolveDefault(callEepromBackup(), { error: 'rpc' }).then(function(r) {
+			wait.close();
+			if (!r || r.ok !== true || !r.backup) {
+				gpon.notify(false, eepromErrorText(r));
+				return;
+			}
+			const name = r.filename || 'eeprom-backup.json';
+			gpon.saveFile(name, JSON.stringify(r.backup, null, 2) + '\n', 'application/json');
+			gpon.notify(true, _('EEPROM backup downloaded: %s').format(name));
+		});
+	},
+
+	eepromPlan: function(text) {
+		const self = this;
+		return L.resolveDefault(callEepromPlan(text), { error: 'rpc' }).then(function(r) {
+			if (!r || r.ok !== true) {
+				gpon.dialog({ title: _('Restore SFP EEPROM from backup'), body: [ gpon.notice('err', P(eepromErrorText(r))) ],
+					actions: [ { label: _('Close'), cancel: true } ] });
+				return;
+			}
+			const p = r.plan || {}, kids = [];
+			const li = function(t) { return E('li', { 'style': 'color:inherit' }, [ t ]); };
+			kids.push(P(_('Backup identity: %s').format(eepromIdText(p.identity))));
+			kids.push(P(_('This module: %s').format(p.current_identity ? eepromIdText(p.current_identity)
+				: _('identity unreadable (the current EEPROM fails its checksum)'))));
+			if (p.created)
+				kids.push(P(_('The backup was made at %s.').format(p.created), 'gfm-sub'));
+			if (p.foreign)
+				kids.push(gpon.notice('err', [
+					E('p', {}, [ E('strong', {}, [ _('This backup belongs to another module.') ]), ' ',
+						_('Its identity differs from this module in: %s.').format((p.diff_fields || []).map(eepromFieldText).join(', ')) ]),
+					P(_('Restoring it would copy that module\'s identity and optical calibration onto this module. Only continue if you are certain this is the right file.'))
+				]));
+			if (!p.current_valid)
+				kids.push(gpon.notice('warn', P(_('The EEPROM currently on this module fails its checksum; its identity cannot be compared with the backup.'))));
+			if (p.same)
+				kids.push(gpon.notice('info', P(_('The backup is identical to the EEPROM on this module: there is nothing to write.'))));
+			else
+				kids.push(E('ul', {}, [
+					li(_('A0h bytes 0–95 (SFF-8472 identity): %s').format(p.same_a0 ? _('unchanged')
+						: _('%d changed byte(s) will be written').format(p.a0_diff_bytes || 0))),
+					li(_('A0h bytes 96–255 (vendor-private / transceiver area) are never written.')),
+					li(p.a2_protected
+						? _('A2h (DDMI thresholds and internal optical calibration): protected, will not be written.')
+						: _('A2h bytes 0–95 (thresholds and calibration): %s').format(p.same_a2 ? _('unchanged')
+							: _('%d changed byte(s) will be written').format(p.a2_diff_bytes || 0))),
+					li(_('A2h bytes 96–255 are live diagnostics written by the hardware and are not restored.'))
+				]));
+			kids.push(gpon.notice('warn', [
+				E('p', {}, [ E('strong', {}, [ _('Risks of writing the EEPROM') ]) ]),
+				E('ul', {}, [
+					li(_('Wrong or damaged data can stop the optical link: the module may not register with the OLT.')),
+					li(_('Never restore another module\'s backup: it clones that module\'s identity and optical calibration.')),
+					li(_('The module writes only the changed bytes, reads them back and checks them. If the check fails, it tries to write the previous bytes back.')),
+					li(_('Do not cut power while writing. Re-lock EEPROM write protection or power-cycle the module afterwards so the restored identity takes effect.')),
+					li(_('If you have not backed up this module\'s EEPROM yet, cancel and use "Download EEPROM backup" first.'))
+				])
+			]));
+			const ack = E('input', { 'type': 'checkbox', 'id': 'gfm-eeprom-ack' });
+			kids.push(E('label', { 'for': 'gfm-eeprom-ack', 'style': 'display:inline-flex; gap:.5em; align-items:flex-start; margin-top:.6em' },
+				[ ack, _('I understand the risk and want to write this backup to the EEPROM') ]));
+			const dlg = gpon.dialog({ title: _('Restore SFP EEPROM from backup?'), body: kids,
+				actions: [ { label: _('Cancel'), cancel: true },
+					{ label: _('Restore EEPROM'), cls: 'cbi-button-negative important', disabled: true, fn: function(d) { d.close(); self.startEepromRestore(text); } } ] });
+			const btns = dlg.node ? dlg.node.querySelectorAll('.gpa-dlg-actions button') : [];
+			const go = btns.length ? btns[btns.length - 1] : null;
+			ack.addEventListener('change', function() { if (go) go.disabled = !ack.checked || !!p.same; });
+		});
+	},
+
+	startEepromRestore: function(text) {
+		const self = this;
+		const wait = gpon.dialog({ title: _('Writing the EEPROM…'), body: E('p', { 'class': 'spinning' }, [ _('Writing and verifying the EEPROM…') ]) });
+		return L.resolveDefault(callEepromRestore(text, 'eeprom-restore'), { error: 'rpc' }).then(function(r) {
+			wait.close();
+			if (r && r.ok === true && r.result === 'ok') {
+				gpon.notify(true, _('The EEPROM was written and verified.'));
+				return self.refreshEeprom().then(function() {
+					return gpon.rebootDialog(_('Restart to use the restored EEPROM'), _('The restored EEPROM is used after the module restarts.'), 'calibration');
+				});
+			}
+			const kids = [ gpon.notice('err', P(eepromErrorText(r))) ];
+			if (r && r.rollback && r.rollback.attempted)
+				kids.push(gpon.notice(r.rollback.ok ? 'warn' : 'err', P(r.rollback.ok
+					? _('The previous EEPROM data was written back and verified.')
+					: _('The previous EEPROM data could not be written back. Restore a backup before restarting the module.'))));
+			gpon.dialog({ title: _('EEPROM restore failed'), body: kids, actions: [ { label: _('Close'), cancel: true } ] });
+			return self.refreshEeprom();
+		});
+	},
+
+	refreshEeprom: function() {
+		return L.resolveDefault(callEepromInfo(), null).then(L.bind(function(r) {
+			if (r && r.available !== undefined)
+				this.eeprom = r;
+			if (this.eepromBox)
+				ppt.content(this.eepromBox, this.eepromSection());
+		}, this));
 	},
 
 	/* ---------------------------------------------------------------- the slot sizes (Expert mode) */
@@ -496,13 +704,11 @@ return view.extend({
 
 	watch: function() {
 		const self = this;
-		return L.resolveDefault(callJob(), null).then(function(r) {
-			const doc = (r && r.doc && r.doc.flash_map && r.doc.flash_map.job) || (r && r.doc && r.doc.job) || {};
-			self.paintJob(r ? r.state : 'none', doc);
-			if (r && r.state === 'running')
-				return new Promise(function(res) { window.setTimeout(res, 1500); }).then(L.bind(self.watch, self));
+		return ppj.watch(function(state, job) { self.paintJob(state, job); }).then(function(e) {
 			self.jobRunning = false;
-			if (doc.state === 'restart_needed')
+			if (e.job && e.job.state === 'restarting')
+				return ppj.restarting();
+			if (e.job && e.job.state === 'restart_needed')
 				return self.reload().then(function() {
 					return gpon.rebootDialog(_('Restart to use the new sizes'), _('The new slot sizes take effect after a restart.'), 'partition');
 				});
@@ -517,19 +723,18 @@ return view.extend({
 			ppt.content(this.jobBox, '');
 			return;
 		}
-		const pr = job.progress || {}, pct = (pr.total > 0) ? Math.round(100 * pr.done / pr.total) : null;
-		const phase = { invalidate: _('marking the slot not valid'), erase: _('erasing'), copy: _('copying'), settings: _('adding the settings'),
-			verify: _('checking the copy'), validate: _('marking the slot valid'), marker: _('saving the settings'), layout: _('writing the new sizes'),
-			done: _('done') }[job.phase] || job.phase || '';
-		let kind = 'info', title = this.jobWhat || _('Flash job');
-		if (state === 'running')
-			title += ' — ' + phase;
+		let kind = 'info', title = this.jobWhat || (job.verb === 'upgrade' ? _('Writing the new firmware') : _('Flash job'));
+		if (state === 'running' || job.state === 'restarting')
+			title += ' — ' + ppj.phaseText(job.phase);
 		else if (job.state === 'done' || job.state === 'restart_needed') { kind = 'ok'; title += ' — ' + _('done'); }
-		else { kind = 'err'; title += ' — ' + (job.error || _('it did not finish')); }
-		ppt.content(this.jobBox, gpon.notice(kind, [
-			E('strong', {}, [ title ]),
-			(state === 'running' && pct != null) ? E('div', { 'class': 'gfm-bar' }, [ E('span', { 'style': 'width:' + pct + '%' }) ]) : ''
-		]));
+		else { kind = 'err'; title += ' — ' + ppj.jobError(job); }
+		ppt.content(this.jobBox, gpon.notice(kind, [ E('strong', {}, [ title ]), state === 'running' ? ppj.bar(job) : '' ]));
+	},
+
+	/* the last restart into the other slot that did not happen, and why */
+	lastStart: function() {
+		const l = (this.map || {}).last_start;
+		return l ? gpon.notice('warn', P(_('image%d was not started at the last restart: %s').format(l.target, l.error || _('unknown error')))) : '';
 	},
 
 	satContent: function() {
@@ -568,6 +773,7 @@ return view.extend({
 		const m = this.map || {};
 		this.isSaturn = (m.platform === 'saturn');
 		this.isPrx = (m.platform === 'prx300');
+		this.eeprom = data[3] || { available: false, error: 'rpc' };
 		const running = (m.running === 0 || m.running === 1) ? m.running : null;
 		this.insp = pps.inspector({ slotText: function(s) { return self.slotLabel(s); } });
 		this.ft = ppf.tools({ running: running, isPrx: this.isPrx || this.isSaturn, slotText: function(s) { return self.slotLabel(s); },
@@ -577,40 +783,41 @@ return view.extend({
 			return this.satNode;
 		}
 		const other = (part(m, 'image1') && !part(m, 'image1').alias_of) ? ((running === 0) ? 'image1' : 'image0') : 'image0';
-		this.sel = (running == null) ? null : other;
-		/* the boot settings area is read at once (Expert mode, where its panel has the area), so onAttention above can select env
-		   when it needs attention (a damaged copy, a run or its result, the backup steps started) — W952: built only on a click,
-		   the area never asked before the user had already opened it */
+		this.boot = gpon.bootSettings((data[2] || {}).boot_settings);
+		this.sel = (!this.isPrx && this.boot && part(m, 'uboot_env')) ? 'uboot_env' : (running == null) ? null : other;
 		if (this.expert && this.map && !this.isPrx)
 			this.ft.envArea();
 
 		if (!this.map)
-			return E('div', { 'class': 'cbi-map gfm' }, [ E('h2', {}, [ _('Flash') ]),
-				gpon.notice('err', P(_('The flash map could not be read: %s').format((r && r.error) || _('unknown error')))) ]);
+			return E('div', { 'class': 'cbi-map gfm' }, [ E('h2', {}, [ _('Flash & Partitions') ]),
+				gpon.notice('err', P(_('Failed to read flash layout: %s').format((r && r.error) || _('unknown error')))) ]);
 
 		const mapBox = E('div', { 'class': 'gfm-map' });
 		this.panelBox = E('div', {});
 		this.jobBox = E('div', {});
+		this.eepromBox = E('div', {}, [ this.eepromSection() ]);
 		this.layoutNode = this.isPrx ? null : E('div', {}, [ this.layoutBox() ]);
 		this.paintPanel();
 		const descr = this.isPrx
-			? _('The module\'s 128 MiB SPI-NAND flash: U-Boot, redundant environment, factory calibration, dual-bank firmware (Bank A / Bank B) and UBIFS overlay. Select a part to inspect, check or back up.')
-			: _('The module\'s flash: the boot loader, its settings and the firmware images. Select a part to see what you can do with it.');
+			? _('128 MiB SPI-NAND flash layout: U-Boot, redundant environment, factory calibration, dual-bank firmware (Bank A / B), and UBIFS overlay.')
+			: _('Flash partition layout: bootloader, environment, and firmware slots. Select a partition to inspect or back up.');
 		const tip = this.isPrx
-			? _('One archive with the critical SPI-NAND partitions (env A+B, calibration, U-Boot, GPHY firmware, plus SHA256SUMS and manifest.json). Select Bank A or Bank B below to download each firmware bank.')
-			: _('One file with every part of the flash. The boot settings come first: they hold this module\'s optical calibration and identity, which exist nowhere else.');
+			? _('Archive of critical SPI-NAND partitions (env A/B, calibration, U-Boot, GPHY firmware) with SHA-256 manifest. Download Bank A/B separately below.')
+			: _('Full flash image including bootloader environment, factory calibration, and firmware slots.');
 		const page = E('div', { 'class': 'cbi-map gfm' }, [
-			E('h2', {}, [ _('Flash') ]),
+			E('h2', {}, [ _('Flash & Partitions') ]),
 			E('div', { 'class': 'cbi-map-descr' }, [ descr ]),
 			gpon.notice('shield', [
 				E('div', { 'class': 'gfm-row' }, [
-					btn('cbi-button-action important', 'download', _('Download a full backup'), ui.createHandlerFn(this, 'download', 'all')),
+					btn('cbi-button-action important', 'download', _('Download Full Backup'), ui.createHandlerFn(this, 'download', 'all')),
 					gpon.tipBadge(tip)
 				])
 			], { icon: 'shield' }),
+			this.lastStart(),
 			this.jobBox,
 			mapBox,
 			this.panelBox,
+			this.eepromBox,
 			this.isPrx ? gpon.details(_('SPI-NAND partitions and UBI volumes'), this.prxTables())
 				: (this.expert ? gpon.details(_('Slot sizes'), this.layoutNode) : ''),
 			gpon.details(_('Flash chip health'), this.ft.health())

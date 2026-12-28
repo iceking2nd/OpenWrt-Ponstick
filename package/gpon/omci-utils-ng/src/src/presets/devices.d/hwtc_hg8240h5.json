@@ -1,0 +1,14 @@
+{
+ "name": "hwtc_hg8240h5",
+ "label": "Huawei HG8240H5 (V500R019C10SPC310B002)",
+ "oem": "Huawei HG8240H5 GPON ONT, Huawei OMCI core, build V500R019C10SPC310B002",
+ "src": "DATA: the model's own firmware",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware",
+ "model": "huawei_V500R019C10SPC310B002",
+ "lines": [],
+ "lines_src": "no match: the device is in force only by name"
+}

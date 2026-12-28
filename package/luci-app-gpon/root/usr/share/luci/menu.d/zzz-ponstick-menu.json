@@ -1,0 +1,8 @@
+{
+	"admin/system/plugins": {
+		"depends": {
+			"fs": { "/www/luci-static/resources/view/plugins": "directory" },
+			"acl": [ "luci-mod-system-plugins" ]
+		}
+	}
+}

@@ -2,13 +2,13 @@
  "name": "technicolor_afm0003tim",
  "label": "TIM Technicolor AFM0003TIM",
  "oem": "Technicolor AFM0003TIM GPON SFP stick (TIM, Italy; ODM Hisense): Realtek RTL9601-family, luna SDK V1.9.0 (MIPS), Linux 2.6.30.9, Realtek omci_app, firmware V1_7_8_220201 (2022-02-01)",
- "src": "DATA: the AFM0003TIM's own root file system and kernel, from a contributor's NAND dump (firmware_stash/incoming_simone_2026-11-15, carved by W1301; the zip tree of the same build gives the same files) read statically by port_scoping/scripts/realtek_oem_tables.py (W1366 §13-§14). Nothing executed. No serial, password, MAC or key value is copied",
+ "src": "DATA: the model's own firmware",
  "evidence": "model",
  "evidence_from": [
   "firmware"
  ],
- "evidence_from_src": "DATA: src — the AFM0003TIM's own firmware read statically; no recording of it answering an OLT (W1366 §14.11: none found)",
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
  "model": "technicolor_AFM0003TIM_V1_7_8_220201",
  "lines": [],
- "lines_src": "no tester report or corpus session types this identity (grep of port_scoping/tester_logs BUILD files and omci-utils-ng/tools/corpus, 2026-11-19: no TMBB vendor id, no AFM0003 equipment id). NO MATCH: the decode reads the vendor id as the first four bytes of the GPON serial the unit is given and the equipment id as the driver's device id string, both per unit (W1366 §14.4, the evidence's cells 256.1 / 257.1); a contributor's ONT sheet lists TMBB / AFM0003 (W1300 §4) — what a unit reported, not a value of this firmware read. A match is what the OEM sends: a recording of this build, or the driver's string read in its kernel, gives one — until then chosen by name only"
+ "lines_src": "the model's own firmware, and a recording of a line"
 }

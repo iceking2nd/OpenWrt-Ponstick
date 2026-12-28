@@ -9,7 +9,7 @@
 #include "omcid_tv.h"      /* the `tv` method's document */
 #include "omcid_asked.h"   /* the `olt_asked` method's document */
 #include "omcid_uni.h"
-#include "omcid_present.h"
+#include "omcid_present.h" /* the shown entries of mib.dump and me.get */
 #include "omcid_olt.h"     /* omcid.json olt, the OLT's identity's one owner */
 #include "omcid_soe.h"
 #include "omcid_qos.h"
@@ -91,7 +91,6 @@ const char *omcid_reset_by_name(u8 by) { return by < OMCID_RESET_BY_N ? g_origin
 
 static const char *const g_kind_name[OMCID_API__N] = {
 	"", "status", "mib.state", "mib.dump", "me.get", "cli", "services", "tv", "olt_asked", "profile_export", "profile_resolve",
-	"unit_cells",
 };
 
 u8 omcid_mib_origin(struct mib *m, u8 origin)
@@ -897,7 +896,6 @@ void omcid_api_run(struct omci_ctx *ctx, struct mib *mib, const struct omcid_api
 	case OMCID_API_SERVICES:     omcid_svc_ubus(rb); break;       /* the Service Map document */
 	case OMCID_API_TV:           omcid_tv_ubus(rb); break;        /* the TV / multicast overview (tv.json's members) */
 	case OMCID_API_OLT_ASKED:    omcid_asked_ubus(rb); break;     /* olt_asked.json's section, from memory */
-	case OMCID_API_UNIT_CELLS:   omcid_present_unit_render(ctx, mib, rb); break;
 	case OMCID_API_PROFILE_EXPORT: {                              /* the applied profile as an export */
 		char why[200] = "";
 		if (!g_env || !g_env->profile_export)

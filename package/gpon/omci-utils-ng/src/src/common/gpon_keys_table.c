@@ -129,6 +129,7 @@ const char *gk_judge_name(enum gk_judge judge)
 	case GKJ_ROUTER: return "router";
 	case GKJ_TV: return "tv";
 	case GKJ_REBOOT: return "reboot";
+	case GKJ_HOST: return "host";
 	}
 	return "?";
 }

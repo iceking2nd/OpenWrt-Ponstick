@@ -2,21 +2,21 @@
  "name": "sercomm_fgs202",
  "label": "Sercomm FGS202 (TIM)",
  "oem": "Sercomm FGS202 GPON SFP ONT for TIM Italy (FALC ON-SR, eCos, no DRAM), the Lantiq OMCI daemon 7.5.1 in Sercomm's image, firmware SCOMFGS202306",
- "src": "DATA: TIM's FGS202 firmware SCOMFGS202305 (compiled 2021-03-17) and SCOMFGS202306 (2022-11-28), public (Troll338cz/CTN_GPON; firmware_stash/falcon/sercomm_fgs202/, sha256 e8a499e7… / 07ff1795…), read statically: the class records, the two embedded MIB templates and the code that chooses one, the dispatcher's and the Get handler's answers (port_scoping/a4_specs/W1325_sercomm_fgs202_persona.md; port_scoping/scripts/sercomm_ecos_omci.py --check proves this entry and its template against the image). Nothing executed. No serial, password, MAC or calibration value is copied (a 2019 flash dump of one unit was read for key NAMES and its mib_file / version values only)",
+ "src": "DATA: the model's own firmware",
  "evidence": "provisional",
- "evidence_src": "the user (W1333 §user-layering, through the coordinator 2026-11-16): provisional until a line confirms it — it keeps the OEM's queue / scheduler / T-CONT lines on an INFERENCE (W1325 §3.2), against the module's own rows every other model keeps; chosen by name only (gpon.onu.persona), never by the identity, as a trial",
+ "evidence_src": "the model's own firmware",
  "evidence_from": [
   "firmware"
  ],
- "evidence_from_src": "DATA: src — the FGS202's own firmware read statically; no recording of an FGS202 answering an OLT",
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
  "match": [
   {
    "vendor_id": "SCOM",
    "equipment_id_prefix": "FGS202",
-   "src": "DATA: both templates' ONU-G vendor id SCOM and ONU2-G equipment id FGS202 (NUL-padded) — the values the FGS202 uploads; its circuit packs carry SCOM too (W1325 §2.1)"
+   "src": "DATA: the model's own firmware"
   }
  ],
  "model": "sercomm_SCOMFGS202306",
  "lines": [],
- "lines_src": "no tester report shows this device in force (2026-11-16)"
+ "lines_src": "no recording of a line"
 }

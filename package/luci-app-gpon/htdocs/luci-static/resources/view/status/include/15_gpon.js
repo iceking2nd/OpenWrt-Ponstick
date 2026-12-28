@@ -33,10 +33,10 @@ const IDS = [ 'pon.state', 'pon.prev_state', 'pon.los', 'optic.rx_nw', 'optic.tx
 	'soc.die1_c100', 'uni.link', 'uni.duplex', 'uni.rx_kbps', 'uni.tx_kbps',
 	/* the shared fibre's bars (ppw.fibreBar's ids) */
 	'pon.tree_us_mean_pm', 'pon.tree_us_max_pm', 'pon.tree_us_class', 'pon.us_grant_kbps', 'pon.tree_ds_pm', 'pon.tree_ds_max_pm',
-	'pon.own_ds_kbps', 'pon.mc_ds_kbps', 'pon.sweep_state' ];
+	'pon.own_ds_kbps', 'pon.mc_ds_kbps', 'pon.sweep_state', 'pon.ds_cap_kbps' ];
 const callClockSync = rpc.declare({ object: 'luci.gpon', method: 'clock_sync', params: [ 'epoch' ] });
-const RX_LO = -36, RX_HI = -5;          /* the light bar's domain, dBm (−36: the stick's own loss-of-signal level fits, #545) */
-const DETAILS_MS = 60000;
+const RX_LO = -36, RX_HI = -5;
+const DETAILS_MS = 60000, HELD_MS = 10000;    /* `status` is asked again: sooner while the PON line is held down */
 
 /* stock's router-oriented boxes, by the msgids luci-mod-status gives them (30_network.js, 40_dhcp.js). They are looked up through
  * an alias of _() on purpose: the strings belong to luci-mod-status's catalogue, and a copy in ours would be a second
@@ -111,11 +111,11 @@ const card = {
 			return { node: r, dot: dot, val: val, sub: sub };
 		};
 		this.rows = {
-			state: row('state', _('State')),
-			light: row('light', _('Light in')),
-			laser: row('laser', _('Laser out')),
+			state: row('state', _('PON PLOAM Status')),
+			light: row('light', _('RX Power')),
+			laser: row('laser', _('TX Power')),
 			temp: row('temp', _('Temperature')),
-			link: row('link', _('Link to the router')),
+			link: row('link', _('ETH Speed')),
 			traffic: row('traffic', _('Traffic'))
 		};
 		/* the light bar: the ITU window as coloured zones, a marker at the reading, the window's edges as ticks */
@@ -126,7 +126,7 @@ const card = {
 		this.zones = [ [ RX_LO, b.loErr, 'err' ], [ b.loErr, b.loWarn, 'warn' ], [ b.loWarn, b.hiErr, 'ok' ], [ b.hiErr, RX_HI, 'err' ] ];
 		this.zoneEls = this.zones.map(function(z) { return zone(z[0], z[1], 'transparent'); });
 		this.bar = E('div', { 'class': 'ppo-bar', 'title': _('Normal range for this receiver: −28 to −8 dBm (ITU-T class B+). Outside it the connection may fail.') + ' ' +
-			_('▼ marks the module\'s own levels, ▲ the router\'s.') }, [
+			_('▼ Module thresholds, ▲ Host SFP+ thresholds.') }, [
 			E('div', { 'class': 'ppo-trk' }, this.zoneEls), this.mk,
 			E('span', { 'class': 'ppo-tk', 'style': 'left:' + pos(b.loErr) }, [ '−28' ]),
 			E('span', { 'class': 'ppo-tk', 'style': 'left:' + pos(b.hiErr) }, [ '−8 dBm' ])
@@ -151,7 +151,7 @@ const card = {
 			E('div', { 'class': 'ppo-art' }, [ this.stick.node ]),
 			E('div', { 'class': 'ppo-vals' }, [ R.state.node, R.light.node, R.laser.node, R.temp.node, R.link.node, R.traffic.node, this.fibRow ]),
 			E('div', { 'class': 'ppo-foot' }, [
-				E('span', { 'class': 'ppo-brand' }, [ this.brand, '·', E('a', { 'href': L.url('admin/status/hood') }, [ _('Under the hood ›') ]) ]),
+				E('span', { 'class': 'ppo-brand' }, [ this.brand, '·', E('a', { 'href': L.url('admin/status/pon') }, [ _('PON Status ›') ]) ]),
 				this.hideBtn ]),
 			this.det ]) ]);
 		ppt.watch(function() { self.paint(); }, { global: true });
@@ -315,17 +315,23 @@ const card = {
 		const raw = S && S.saturn, pon = raw && raw.pon;
 		const epon = pon && pon.family === 'epon';
 		const R = this.rows, st = epon ? S.ploam_state : v['pon.state'];
+		const held = (this.status && this.status.settings_held) || null;            /* the settings file could not be used at the start */
+		const fs = (!held && this.status && this.status.failsafe_held) || null;    /* the delay before registering runs (or did, when status was read) */
+		const wait = fs ? Math.ceil(fs.left_s - (Date.now() - this.statusAt) / 1000) : 0;
+		const lineDown = !held && !fs && !!(this.status && this.status.line_down);   /* the owner's switch (gpon.onu.line) */
 		R.state.node.setAttribute('data-state', this.down ? 'down' : (typeof st === 'number' ? 'O' + st : 'unknown'));   /* W1286: the probes' key */
 		if (epon)
 			put(R.state, st === 5 ? 'ok' : 'warn', st === 5 ? _('Registered') : _('Not registered'), saturn.mode(S));
-		else put(R.state, H('pon.state'), (typeof st === 'number' ? ppm.stateShort(st) + ' · ' : '') + ppm.stateWord(st),
-			this.down ? _('No live data: the module\'s status service is not running. Restart the module if this persists.') : ppm.stateLabel(st));
+		else put(R.state, held ? 'err' : wait > 0 ? 'warn' : H('pon.state'), held ? (held.state === 'restart' ? _('Restart the module') : _('Settings file not usable'))
+			: wait > 0 ? _('Waiting, %d s left').format(wait)
+			: (typeof st === 'number' ? ppm.stateShort(st) + ' · ' : '') + ppm.stateWord(st, lineDown),
+			held ? (held.state === 'restart' ? _('to apply the corrected settings') : gpon.heldText(held)) : wait > 0 ? _('Delay before registering') : this.down ? _('No live data: the module\'s status service is not running. Restart the module if this persists.') : ppm.stateLabel(st));
 		/* light: the Connection page's words (lightQuality) */
 		const rx = v['optic.rx_nw'], rl = H('optic.rx_nw'), sd = ppm.side('optic.rx_nw', rx);
 		const word = rx === 0 || v['pon.los'] === 1 ? _('no light') : rl === 'ok' ? _('good') : rl === 'warn' ? _('weak but usable') :
 			rl === 'err' ? (sd === 'high' ? _('very strong') : _('too weak')) : '';
-		put(R.light, rl, rx === 0 || v['pon.los'] === 1 ? _('No light') : ppm.format('optic.rx_nw', rx));
-		R.light.node.querySelector('.ppo-l').textContent = _('Light in') + (word && rx !== 0 && v['pon.los'] !== 1 ? ' · ' + word : '');
+		put(R.light, rl, rx === 0 || v['pon.los'] === 1 ? _('No signal') : ppm.format('optic.rx_nw', rx));
+		R.light.node.querySelector('.ppo-l').textContent = _('RX Power') + (word && rx !== 0 && v['pon.los'] !== 1 ? ' · ' + word : '');
 		const d = ppm.dbm(rx);
 		if (d === null) this.mk.setAttribute('hidden', 'hidden');
 		else {
@@ -341,7 +347,7 @@ const card = {
 			this.bar.setAttribute('title', (isXpon
 				? _('The ITU-T N1/N2 window: the receiver works from −28 to −8 dBm.')
 				: _('The ITU-T class B+ window: the receiver works from −28 to −8 dBm.')) + ' ' +
-				_('▼ marks the module\'s own levels, ▲ the router\'s.'));
+				_('▼ Module thresholds, ▲ Host SFP+ thresholds.'));
 		}
 		const on = v['optic.tx_on'] !== null ? v['optic.tx_on'] === 1 : (typeof st === 'number' ? st >= 2 && st <= 6 : null);
 		const usSub = isNgpon2 ? _('1524 nm, upstream') : (isXpon ? _('1270 nm, upstream') : _('1310 nm, upstream'));
@@ -351,10 +357,10 @@ const card = {
 		put(R.temp, worst(hasDie1 ? [ H('optic.laser_c100'), H('soc.die_c100'), H('soc.die1_c100') ] : [ H('optic.laser_c100'), H('soc.die_c100') ]),
 			ppm.format('optic.laser_c100', v['optic.laser_c100']) + ' / ' + ppm.format('soc.die_c100', v['soc.die_c100']) +
 				(hasDie1 ? ' / ' + ppm.format('soc.die1_c100', v['soc.die1_c100']) : ''),
-			hasDie1 ? _('laser / CPU0 / CPU1') : _('laser / chip'));
+			hasDie1 ? _('Optic / CPU0 / CPU1') : _('Optic / CPU'));
 		const lk = v['uni.link'];
 		put(R.link, H('uni.link'), typeof lk === 'number' ? (lk >= 2 && v['uni.duplex'] !== null ? ppm.format('uni.link', lk) + ', ' + ppm.format('uni.duplex', v['uni.duplex'])
-			: ppm.format('uni.link', lk)) : '—', _('the module\'s electrical side'));
+			: ppm.format('uni.link', lk)) : '—', _('SFP+ Link Speed'));
 		const tr_ = E('span', {}, [ E('span', { 'class': 'ppo-ds' }, [ '↓ ' ]), ppm.format('uni.tx_kbps', v['uni.tx_kbps']), ' ',
 			E('span', { 'class': 'ppo-us' }, [ '↑ ' ]), ppm.format('uni.rx_kbps', v['uni.rx_kbps']) ]);
 		put(R.traffic, null, tr_, (this.P && this.P.latest('uni.tx_kbps') && this.P.latest('uni.tx_kbps').v !== null) ? _('live, from the port counters') :
@@ -383,7 +389,11 @@ const card = {
 					? _('OAM %s · RX %d / TX %d · LOID %s').format(oam.oam_state, oam.rx_frames, oam.tx_frames, oam.loid_auth)
 					: _('OAM status unavailable') ]));
 			}
-			if (S.platform !== 'saturn') this.det.appendChild(E('span', {}, [ _('Automatic Reboots') + ': ' + gpon.rebootText(S) ]));
+			if (held && held.state !== 'restart') this.det.appendChild(E('span', {}, [ E('a', { 'href': L.url('admin/gpon/config_onu') }, [ _('The PON line is held down: what to do') ]) ]));
+			const bs = gpon.bootSettings(S.boot_settings);
+			if (bs) this.det.appendChild(E('span', { 'data-boot-settings': S.boot_settings.state }, [
+				E('a', { 'href': L.url('admin/gpon/connection') }, [ bs.title ]) ]));
+			if (S.platform !== 'saturn') this.det.appendChild(E('span', {}, [ _('Reboot Status') + ': ' + gpon.rebootText(S) ]));
 			if (S.active_bank) this.det.appendChild(E('span', {}, [ _('Active Partition') + ': ' + (S.platform === 'saturn' ? saturn.bank(S.active_bank) : S.active_bank) ]));
 			if (S.platform !== 'saturn' && S.iop_version) this.det.appendChild(E('span', {}, [ _('IOP Version') + ': ' + S.iop_version ]));
 		}
@@ -407,23 +417,23 @@ return baseclass.extend({
 			card.clockOffered = true;
 			L.resolveDefault(callClockSync(Math.round(Date.now() / 1000)), null);
 		}
-		const needStatus = !card.status || (Date.now() - card.statusAt >= (card.status.platform === 'saturn' ? 10000 : DETAILS_MS));
-		return Promise.all([
-			P.latest('pon.state') ? null : P.tick(),
-			card.release(),
-			needStatus ? L.resolveDefault(gpon.callStatus(), null) : null
-		]).then(function(res) {
-			const st = res[2];
-			if (st) {
-				card.status = st;
-				card.statusAt = Date.now();
-				if (typeof ppm.setPonMode === 'function')
-					ppm.setPonMode(st.pon_mode || '');
-				if (card.stick && card.stick.platform) {
-					card.stick.platform(st.platform || '');
-					card.stick.ponMode(st.pon_mode || '');
+		return Promise.all([ P.latest('pon.state') ? null : P.tick(), card.release() ]).then(function() {
+			const interval = card.status && (card.status.settings_held || card.status.failsafe_held) ? HELD_MS
+				: (card.status && card.status.platform === 'saturn' ? 10000 : DETAILS_MS);
+			if (card.status && Date.now() - card.statusAt < interval)
+				return null;
+			return L.resolveDefault(gpon.callStatus(), null).then(function(st) {
+				if (st) {
+					card.status = st;
+					card.statusAt = Date.now();
+					if (typeof ppm.setPonMode === 'function')
+						ppm.setPonMode(st.pon_mode || '');
+					if (card.stick && card.stick.platform) {
+						card.stick.platform(st.platform || '');
+						card.stick.ponMode(st.pon_mode || '');
+					}
 				}
-			}
+			});
 		});
 	},
 

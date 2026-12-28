@@ -28,6 +28,7 @@
 
 struct omng_board_pin { const char *name, *pin, *restriction; };       /* an sfp_pins section the board adds */
 struct omng_board_goi { const char *section, *key, *value; };          /* a goi_defaults value of the board */
+struct omng_board_env { const char *name, *value; };                   /* a boot loader setting the board itself ships */
 struct omng_board_row {
 	const char *id, *name;
 	const char *release[2];              /*@ its U-Boot builds' release strings (W1435 Z45: T&W has two) */
@@ -60,6 +61,9 @@ struct omng_board_row {
 	 * _efficiency, _current_limit) beats goi_defaults' new-place one (dcdc_apd.*) in the loader's dcdc migration — what this
 	 * board's own firmware runs (T&W: its start makes the unit's file the CLI's only goi file) */
 	bool goi_dcdc_old_place;
+	bool env_a0;
+	const struct omng_board_env *stock_env;
+	u32 nstock_env;
 };
 
 /* the row of the boards the image treats as before (pins from sfp_pins alone, asc0_off "1", no goi values, the rewrite on) */
@@ -90,6 +94,8 @@ const struct omng_board_row *omng_board_get(omng_board_env_fn env_ver, const cha
 int omng_board_console(const struct omng_board_row *b, const char *v);
 bool omng_board_console_on(const struct omng_board_row *b, const char *v);
 u32 omng_board_asc0_mode(const struct omng_board_row *b, const char *v);
+
+bool omng_board_stock_env(const struct omng_board_row *b, const char *name, const char *v);
 
 /* PURE: the goi_defaults text a calibration reader uses on board b — def byte for byte, then (when b has goi values) ONE
  * appended block per section holding the board's values: the vendor loader reads goi_defaults' "section.key" with the later

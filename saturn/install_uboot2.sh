@@ -145,8 +145,8 @@ check_uimage_header() {
 	[ "$magic" = 27051956 ] || die "$file: bad uImage magic ($magic)"
 	load=$(hexdump -s 16 -n4 -e '4/1 "%02x"' "$file")
 	ep=$(hexdump -s 20 -n4 -e '4/1 "%02x"' "$file")
-	[ "$load" = 84000000 ] && [ "$ep" = 84000000 ] ||
-		die "$file: unexpected load/entry ($load/$ep, expected 84000000/84000000)"
+	[ "$load" = a4800000 ] && [ "$ep" = a4800000 ] ||
+		die "$file: unexpected load/entry ($load/$ep, expected a4800000/a4800000)"
 	typeinfo=$(hexdump -s 28 -n4 -e '4/1 "%02x"' "$file")
 	[ "$typeinfo" = 11050100 ] ||
 		die "$file: unexpected os/arch/type/comp ($typeinfo, expected 11050100 = u-boot/mips/standalone/none)"

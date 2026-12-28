@@ -25,9 +25,8 @@ static void take_note(const struct omcid_present_ent *e, u16 mask);   /*@ (W1440
 static bool shown_up(u16 id);                                 /*@ (W1443 BF, below: a shown queue's direction) */
 static void over_build(struct mib *mib);                      /*@ (W1443 SV, below: THE SHOWN VALUES) */
 static void over_rsp(const struct mib *mib, const struct me_class *k, const struct omci_msg *m, struct omci_rsp *r);
-static u16 unit_lay(u16 cls, u16 id, const struct me_class *k, u8 *img);   /*@ (W1446 ED1 (4), ED3: below) */
-static u32 g_unit_shown;                                      /*@ (W1446 ED1 (4): the unit's own values shown at this build) */
-static u32 g_nudef;                                           /*@ (W1446 ED3: the shown cards' defaults kept, below) */
+static u16 unit_lay(u16 cls, u16 id, const struct me_class *k, u8 *img);
+static u32 g_unit_shown;
 static u32 g_nov;
 
 void omcid_present_reset(void)
@@ -36,7 +35,6 @@ void omcid_present_reset(void)
 	g_n = 0;
 	g_nov = 0;                 /*@ (W1443 SV: the shown values and the OLT's writes go with the MIB) */
 	g_unit_shown = 0;
-	g_nudef = 0;
 	bound_reset();
 }
 
@@ -179,7 +177,7 @@ static bool image_build(struct mib *mib, const struct omcid_inst_row *r, u16 id,
 			gnamed |= omci_attr_bit(a->number);
 	}
 	named |= gnamed;
-	have = omcid_persona_image_of(omcid_persona_class_fact(r->cls), k, r->cls, id, named, e->me.data);
+	have = omcid_persona_image_of(omcid_persona_row_fact(r->cls), k, r->cls, id, named, e->me.data);
 	for (u16 v = 0; iv && v < iv->nvals; v++) {
 		const struct me_attr *a = attr_n(k, iv->vals[v].attr);
 		if (a && (named & omci_attr_bit(a->number)))
@@ -348,7 +346,8 @@ void omcid_present_take(struct mib *mib, struct omcid_present_ent *e, const stru
 		if ((mask & omci_attr_bit(a->number)) && !omcid_present_tbl(e, omci_attr_bit(a->number)))
 			memcpy(e->me.data + a->offset, stage + a->offset, a->size);
 	}
-	take_note(e, mask);   /*@ (W1440 S4c: no hardware behind it — "configured, not run as asked") */
+	e->wrote |= mask;
+	take_note(e, mask);
 }
 
 void omcid_present_render(const struct omcid_rb_ops *rb)
@@ -416,8 +415,7 @@ static void over_build(struct mib *mib)
 	const struct omcid_ident *uid;
 	for (u32 i = 0; i < nr; i++) {
 		const struct omcid_inst_row *r = omcid_persona_shown_row(i, NULL);
-		if (!r || r->parent || (!r->nidv && !r->ngdv) || r->cls == 262 || r->cls == 277 || r->cls == 278 ||
-		    !(omcid_persona_module_gives(r->cls) || omcid_shown_over_owned(r->cls)))   /*@ (W1444 S4: 264 on a line) */
+		if (!r || r->parent || (!r->nidv && !r->ngdv) || r->cls == 262 || r->cls == 277 || r->cls == 278)
 			continue;
 		for (u16 j = 0; j < r->nids; j++) {
 			u16 id = r->ids[j];
@@ -468,12 +466,8 @@ static const struct gk_ucell *unit_at(u16 cls, u16 inst, u8 attr)
 	return NULL;
 }
 
-/*@ W1446 ED3: a SHOWN card's bytes at an attribute before the unit's value was laid there — the model's default, which the pages show
- * beside the unit's value (omcid_present_unit_render); one per value laid, at most the option's items */
-static struct { u16 cls, inst; u8 attr, len; u8 b[20]; } g_udef[OMCID_UNIT_MAX];
-
 /* a SHOWN entry's image (no instance of the module's behind it): every unit value at (cls, id) whose attribute layout k holds at its
- * width, laid — the model's bytes there kept as its default first. The attributes laid */
+ * width, laid. The attributes laid */
 static u16 unit_lay(u16 cls, u16 id, const struct me_class *k, u8 *img)
 {
 	const struct omcid_ident *uid = omcid_ident_get();
@@ -483,112 +477,11 @@ static u16 unit_lay(u16 cls, u16 id, const struct me_class *k, u8 *img)
 		const struct me_attr *a = u->cls == cls && u->inst == id ? attr_n(k, u->attr) : NULL;
 		if (!a || a->size != u->len || (u32)a->offset + a->size > OMCID_ME_DATA_MAX || (m & omci_attr_bit(u->attr)))
 			continue;
-		if (g_nudef < OMCID_UNIT_MAX) {
-			g_udef[g_nudef].cls = cls;
-			g_udef[g_nudef].inst = id;
-			g_udef[g_nudef].attr = u->attr;
-			g_udef[g_nudef].len = u->len;
-			memcpy(g_udef[g_nudef++].b, img + a->offset, a->size);
-		}
 		memcpy(img + a->offset, u->b, a->size);
 		m |= omci_attr_bit(u->attr);
 		g_unit_shown++;
 	}
 	return m;
-}
-
-/*@ W1446 ED3: ONE READ for the editor's identity group (omcid_present.h; ubus `omcid unit_cells`) */
-static void hex_put(const struct omcid_rb_ops *rb, const char *k, const u8 *b, u32 n)
-{
-	char h[2u * 20u + 1u];
-	for (u32 i = 0; i < n && i < 20u; i++)
-		snprintf(h + 2u * i, 3, "%02x", b[i]);
-	h[2u * (n < 20u ? n : 20u)] = 0;
-	rb->str(rb->u, k, h);
-}
-
-static void cell_put(const struct omcid_rb_ops *rb, u16 cls, u16 inst, const struct me_attr *a, const char *from, const u8 *def)
-{
-	const struct gk_ucell *u = unit_at(cls, inst, a->number);
-	rb->table_open(rb->u, NULL);
-	rb->u32(rb->u, "class", cls);
-	rb->u32(rb->u, "instance", inst);
-	rb->u32(rb->u, "attr", a->number);
-	rb->u32(rb->u, "size", a->size);
-	rb->str(rb->u, "from", from);
-	hex_put(rb, "default", def, a->size);
-	if (u && u->len == a->size)
-		hex_put(rb, "unit", u->b, u->len);
-	else
-		rb->null(rb->u, "unit");
-	rb->table_close(rb->u);
-}
-
-void omcid_present_unit_render(struct omci_ctx *ctx, struct mib *mib, const struct omcid_rb_ops *rb)
-{
-	const struct omcid_ident *uid = omcid_ident_get();
-	static u8 data[OMCID_ME_DATA_MAX];
-	unsigned c, at, w;
-	u32 aside = 0;
-	rb->array_open(rb->u, "kinds");
-	for (u32 i = 0; gk_ucell_kind(i, &c, &at, &w); i++) {
-		rb->table_open(rb->u, NULL);
-		rb->u32(rb->u, "class", c);
-		rb->u32(rb->u, "attr", at);
-		rb->u32(rb->u, "size", w);
-		rb->table_close(rb->u);
-	}
-	rb->array_close(rb->u);
-	/* every card the model in force presents: the module's (its bytes through THE ACCESSOR — what a Get reads without the unit's
-	 * value), then the shown ones (their image, the model's bytes kept where a unit value was laid) — at each kind its layout holds
-	 * at the kind's width */
-	rb->array_open(rb->u, "cells");
-	for (u16 cls = 5; mib && cls <= 6; cls++) {
-		for (struct me *me = mib_me_next(mib, cls, NULL); me; me = mib_me_next(mib, cls, me)) {
-			(void)omcid_me_data_read(ctx, mib, me, data);
-			for (u32 i = 0; gk_ucell_kind(i, &c, &at, &w); i++) {
-				const struct me_attr *a = c == cls ? attr_n(me->cls, (u8)at) : NULL;
-				if (a && a->size == w && (u32)a->offset + a->size <= OMCID_ME_DATA_MAX)
-					cell_put(rb, cls, me->instance, a, "module", data + a->offset);
-			}
-		}
-		for (u32 j = 0; j < g_n; j++) {
-			const struct omcid_present_ent *e = ent(j);
-			if (e->kind != OMCID_PRESENT_SHOWN || e->me.class_id != cls)
-				continue;
-			for (u32 i = 0; gk_ucell_kind(i, &c, &at, &w); i++) {
-				const struct me_attr *a = c == cls ? attr_n(e->me.cls, (u8)at) : NULL;
-				const u8 *def;
-				if (!a || a->size != w || (u32)a->offset + a->size > OMCID_ME_DATA_MAX)
-					continue;
-				def = e->me.data + a->offset;
-				for (u32 k = 0; k < g_nudef; k++)
-					if (g_udef[k].cls == cls && g_udef[k].inst == e->me.instance && g_udef[k].attr == at)
-						def = g_udef[k].b;
-				cell_put(rb, cls, e->me.instance, a, "shown", def);
-			}
-		}
-	}
-	rb->array_close(rb->u);
-	/* the unit's values whose card the model in force does not present: their coordinates (set aside, counted) */
-	rb->array_open(rb->u, "set_aside");
-	for (u32 i = 0; uid && i < uid->unit_n; i++) {
-		const struct gk_ucell *u = &uid->unit[i];
-		const struct omcid_present_ent *e = omcid_present_find(u->cls, u->inst);
-		if ((mib && mib_me_find(mib, u->cls, u->inst)) || (e && e->kind == OMCID_PRESENT_SHOWN))
-			continue;
-		aside++;
-		rb->table_open(rb->u, NULL);
-		rb->u32(rb->u, "class", u->cls);
-		rb->u32(rb->u, "instance", u->inst);
-		rb->u32(rb->u, "attr", u->attr);
-		rb->table_close(rb->u);
-	}
-	rb->array_close(rb->u);
-	rb->u32(rb->u, "taken", uid ? uid->unit_n : 0u);
-	rb->u32(rb->u, "refused", uid ? uid->unit_refused : 0u);
-	rb->u32(rb->u, "shown", g_unit_shown);
-	rb->u32(rb->u, "set_aside_n", aside);
 }
 
 /* the bytes the OLT reads of attribute a (layout k) of entry o — get: in a Get answer, else in the upload — or NULL: the answer's
@@ -1039,6 +932,39 @@ int omcid_present_in_id(struct mib *mib, u16 cls, u16 shown, u16 *engine)
 	}
 	/* a presented class shows the OLT its entries alone: an engine instance at an id no entry shows is not the OLT's */
 	return mib && mib_me_find(mib, cls, shown) ? OMCID_PIN_INTERNAL : OMCID_PIN_PASS;
+}
+
+/* true = the engine backs the instance (cls, inst) as the OLT sees it: either the engine's own instance at that id, or the
+ * engine instance a BOUND entry runs. A SHOWN-only entry and an engine instance the seal made internal are not the OLT's */
+bool omcid_present_held(struct mib *mib, u16 cls, u16 inst)
+{
+	const struct omcid_present_ent *e;
+	u16 eng;
+	int pv;
+	if (!mib)
+		return false;
+	if ((e = omcid_present_find(cls, inst)) != NULL && e->kind == OMCID_PRESENT_SHOWN)
+		return false;
+	pv = omcid_present_in_id(mib, cls, inst, &eng);
+	if (pv == OMCID_PIN_MAPPED)
+		return mib_me_find(mib, cls, eng) != NULL;
+	if (pv == OMCID_PIN_INTERNAL)
+		return false;
+	return mib_me_find(mib, cls, inst) != NULL;
+}
+
+/* true = the OLT sees (cls, inst): a SHOWN entry, a BOUND entry's engine instance, or an engine instance it sees directly */
+bool omcid_present_olt_has(struct mib *mib, u16 cls, u16 inst)
+{
+	const struct omcid_present_ent *e = omcid_present_find(cls, inst);
+	return (e && e->kind == OMCID_PRESENT_SHOWN) || omcid_present_held(mib, cls, inst);
+}
+
+/* true = the OLT sees (cls, inst) through a SHOWN entry alone: nothing on the engine runs it */
+bool omcid_present_shown_only(u16 cls, u16 inst)
+{
+	const struct omcid_present_ent *e = omcid_present_find(cls, inst);
+	return e && e->kind == OMCID_PRESENT_SHOWN;
 }
 
 bool omcid_present_in_content(struct mib *mib, const struct me_class *k, const struct me *me, const struct omci_msg *em, u16 shown,

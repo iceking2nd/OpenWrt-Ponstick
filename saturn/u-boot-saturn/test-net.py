@@ -23,11 +23,11 @@ m.mem_map(0x3000000, 0x400000)
 m.mem_write(0x3000000, b'\x5a' * 0x400000)
 m.mem_map(0x1000000, 0x1800000)
 bl33 = case.startswith('bl33:')
-entry = 0x84000000 if bl33 else 0xa3100000
+entry = 0xa4800000 if bl33 else 0xa3100000
 if bl33:
-    m.mem_map(0x4000000, 0x45000)
-    m.mem_write(0x4000000, image)
-    image = image[128:]
+    m.mem_map(0x4800000, 0x60000)
+    m.mem_write(0x4800000, image)
+    image = image[256:]
     assert image == Path(sys.argv[1]).with_name('u-boot.bin').read_bytes()
 else:
     m.mem_write(0x3100000, image)

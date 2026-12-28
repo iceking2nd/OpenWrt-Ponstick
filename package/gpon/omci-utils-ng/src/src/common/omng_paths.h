@@ -19,6 +19,16 @@
 #define OMNG_SBIN "/usr/sbin/"                         /* administrator commands: omng's applets, omcid, the donor tools */
 #define OMNG_LIBEXEC "/usr/libexec/omci-ng/"          /* internal programs: run by procd, omcid, the monitor, rpcd only */
 
+/* the note in RAM that an upgrade stops the services next, or that a restart has: its time, whole seconds of /proc/uptime
+ * (omng_line.h omng_line_upgrade_near) */
+#define OMNG_UPGRADE_NOTE "/var/run/omci-ng/upgrade_begins"
+
+/* mod_onu's word to the OLT before a restart: "on" / "off", and "now" for at once (omng_line.h) */
+#define OMNG_GOODBYE_PARAM "/sys/module/mod_onu/parameters/dying_gasp"
+/* mod_onu's own switch of the PON line, "on" / "off" */
+#define OMNG_PON_LINE_PARAM "/sys/module/mod_onu/parameters/pon_line"
+/* the lock every job that writes the flash holds while it runs (flash_map, flash_test) */
+#define OMNG_FLASH_LOCK "/var/lock/omng_flash_test.lock"
 #define OMNG_BIN_CONFIG_ONU OMNG_SBIN "config_onu"
 #define OMNG_BIN_OMCI_TRACE OMNG_SBIN "omci_trace"
 #define OMNG_BIN_OMCID OMNG_SBIN "omcid"
@@ -26,16 +36,18 @@
 #define OMNG_BIN_OPTIC OMNG_SBIN "optic"
 #define OMNG_BIN_SFP_I2C OMNG_SBIN "sfp_i2c"
 #define OMNG_BIN_STICK_ID OMNG_SBIN "stick_id"
-#define OMNG_BIN_GPIO_SETUP OMNG_SBIN "gpio_setup.sh"   /* a donor tool (gpon-stack-config); only the sandbox builds run it */
-#define OMNG_BIN_MONITOR OMNG_LIBEXEC "monitor"         /*@ the GPON watchdog; it runs ITSELF for its env writes (--env-write, W1363) */
-#define OMNG_BIN_DEBUG OMNG_LIBEXEC "debug"             /* the donor's "one click" collector the monitor runs (gpon-stack-bin) */
-#define OMNG_BIN_OMCI_HOOK OMNG_LIBEXEC "omci_hook"
+#define OMNG_BIN_GPIO_SETUP OMNG_SBIN "gpio_setup.sh"
+#define OMNG_BIN_MONITOR OMNG_LIBEXEC "monitor"
+#define OMNG_BIN_DEBUG OMNG_LIBEXEC "debug"
 #define OMNG_BIN_OMCI_ASSIST "/usr/bin/omci_assist"  /* the Connection assistant (ucode, package omci-utils-ng-assist — optional) */
 #define OMNG_BIN_FW_PRINTENV OMNG_SBIN "fw_printenv"   /* uboot-envtools: the boot loader's settings, read */
 #define OMNG_BIN_UCODE "/usr/bin/ucode"
 /* the agent API's write verbs and THE trial mechanism, the journal (ucode, package omci-utils-ng-assist — optional): `omng
  * profile import` tries an imported profile through it */ /*@ W1189 §1.7 */
 #define OMNG_AGENT_PROG "/usr/share/omci-ng/agent/agent.uc"
+
+/* the shipped ONT models: the index personas.json, oem_tables/, mib_rows/ */
+#define OMNG_LIBRARY_DIR "/usr/share/omci-ng/"
 
 /* the owner's installed models: x_<name>.json, ONE file each (its template and rows inline)
  * + its.use record, at most four, written and removed only by `omng profile`; omcid's library loader reads them beside the

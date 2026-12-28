@@ -1,0 +1,147 @@
+Nokia XS-010S-Q (Cortina Saturn CA8271S) OpenWrt + U-Boot 2026.10 刷写与救砖说明
+================================================================================
+
+发布日期：2026-12-27
+适用机型：Nokia XS-010S-Q（CA8271S，128 MiB MX35LF1GE4AB SPI-NAND，6+40 MiB 双槽布局）
+
+--------------------------------------------------------------------------------
+一、压缩包文件清单
+--------------------------------------------------------------------------------
+1. openwrt-cortina-saturn-nokia_xs-010s-q-erofs-sysupgrade.bin
+   OpenWrt Linux 6.18 EROFS 固件（推荐日常使用，含最新 bootcount/Web 救砖联动、
+   i2c-tools 及 SFP+ X710 网卡兼容模式）
+2. openwrt-cortina-saturn-nokia_xs-010s-q-squashfs-sysupgrade.bin
+   OpenWrt Linux 6.18 SquashFS 固件（兼容旧版 SquashFS 环境过渡或备用）
+3. bl33.uimage
+   主线 U-Boot 2026.10 二级引导镜像（Saturn-BL33），特性：
+   - 原生双镜像 SPI-NAND 环境变量读写（mtd1 + mtd11）与 WDT 硬件重启
+   - upgrade_available / bootcount / bootlimit 自动 A/B 分区回滚
+   - 免 TTL 内置 DHCP Server + HTTP Web Failsafe 刷机界面（支持中英切换）
+4. install_uboot2.sh
+   在 OpenWrt 中安全安装、升级、启用或停用 mtd12（uboot2）二级引导及 13 分区 DTB
+5. saturn_upgrade.sh
+   原厂 Nokia 系统首次刷入 OpenWrt 的安装脚本（已内置 13 分区 DTB）
+6. saturn-squashfs-upgrade.sh
+   旧版仅支持 SquashFS 的 OpenWrt 升级迁移脚本（已内置 13 分区 DTB）
+7. SHA256SUMS
+   全部文件的 SHA-256 校验值（刷前请先在电脑端核对：sha256sum -c SHA256SUMS）
+
+安全声明：本包内所有脚本与 U-Boot 代码均硬编码写保护，绝不触碰 mtd0 (ssb 原厂
+BL2+原厂U-Boot)、mtd9/mtd10 (mfginfo1/2 校准与生产信息)、Userdata 及 BBT。
+
+--------------------------------------------------------------------------------
+二、场景 1：原厂 Nokia 系统首次刷入 OpenWrt
+--------------------------------------------------------------------------------
+仅适用于原厂双槽布局（ubi.mtd=rootfs0、root=/dev/mtdblock12、6M Kernel + 40M Rootfs）。
+首次操作建议先备份全部原厂分区并确保供电稳定。
+
+1. 将 saturn_upgrade.sh 与 openwrt-cortina-saturn-nokia_xs-010s-q-erofs-sysupgrade.bin
+   上传到棒子 /tmp/ 目录（需约 18 MiB 空闲空间）。
+2. 先执行预检（不写闪存）：
+
+   cd /tmp
+   IMG=openwrt-cortina-saturn-nokia_xs-010s-q-erofs-sysupgrade.bin
+   SUM=23ba577fac23fcb359e7aeb4541376c417df4c26f70154ad9c495bfc5d10339a
+   sh saturn_upgrade.sh --dry-run --sha256 "$SUM" "$IMG"
+
+3. 确认目标槽位无误后执行刷写（默认不改原厂 bootcmd；若具备恢复条件需自动切换，
+   可将 --no-activate 改为 --activate）：
+
+   sh saturn_upgrade.sh --no-activate --sha256 "$SUM" "$IMG"
+
+4. OpenWrt 首次启动默认管理 IP 为 192.168.1.1/24；若上级路由器也是 192.168.1.1，
+   请先直连电脑（设 192.168.1.2/24）登录修改猫棒管理 IP 后再接入主网。
+
+--------------------------------------------------------------------------------
+三、场景 2：已有 OpenWrt 升级固件
+--------------------------------------------------------------------------------
+- 已运行新版 OpenWrt（含 EROFS 支持）：
+  直接在 LuCI「系统 → 备份与升级」上传 *-erofs-sysupgrade.bin，或在 SSH 执行：
+
+    sysupgrade /tmp/openwrt-cortina-saturn-nokia_xs-010s-q-erofs-sysupgrade.bin
+
+  升级会自动写入非活动 A/B 槽位、回读校验、切换启动槽并布防 bootcount=0 /
+  upgrade_available=1。新系统正常开机后由 saturn-bootok 自动确认清零；若连续
+  3 次启动失败，新版 U-Boot 会自动回滚至原工作槽位。
+
+- 若旧版 OpenWrt 不支持 EROFS（早期纯 SquashFS 版）：
+  先使用 saturn-squashfs-upgrade.sh 或 sysupgrade 刷入本包的
+  *-squashfs-sysupgrade.bin，重启进入新内核后再升级到 *-erofs-sysupgrade.bin。
+
+--------------------------------------------------------------------------------
+四、场景 3：首次安装主线 U-Boot 2026.10（mtd12 双副本）
+--------------------------------------------------------------------------------
+在已运行的 OpenWrt 中，将 install_uboot2.sh 与 bl33.uimage 传到 /tmp/：
+
+1. 若 cat /proc/mtd 中还没有 mtd12 ("uboot2")，先更新 13 分区 DTB 并重启：
+
+   sh /tmp/install_uboot2.sh --update-dtb
+   reboot
+
+2. 重启后确认 cat /proc/mtd 已出现 mtd12 ("uboot2")，再次将 bl33.uimage 传到 /tmp/，
+   刷入主备双副本（0x7a00000 + 0x7b00000）并启用二级引导：
+
+   sh /tmp/install_uboot2.sh \
+     --sha256 82bb370c9dd6c1109aec772accd6a13fd019dd7a2aba3040eeae087ff3d96bcc \
+     /tmp/bl33.uimage --enable
+   reboot
+
+3. 如需停用二级 U-Boot 恢复原厂引导：
+
+   sh /tmp/install_uboot2.sh --disable
+
+--------------------------------------------------------------------------------
+五、场景 4：免 TTL U-Boot Web Failsafe 刷机与救砖
+--------------------------------------------------------------------------------
+1. 监听地址与 DHCP 规则：
+   - 自动读取 U-Boot 环境变量中的 ipaddr / netmask / gatewayip
+     （例如 ipaddr=192.168.11.33, gatewayip=192.168.11.1，支持经路由器跨网段访问）。
+   - 若未设置 ipaddr，则默认使用 192.168.1.1/24。
+   - 内置 DHCP Server，按当前子网自动分配 .100–.150（直连电脑网卡设自动获取即可，
+     无需手动配静态 IP）。
+
+2. 进入 Web Failsafe 的 4 种方式：
+   - 方式 A（推荐，OpenWrt 一键触发）：SSH 执行
+       saturn-slot web && reboot
+   - 方式 B（开机 3 秒救砖窗口）：上电待 XFI1 链路 Link Up 后 3 秒内，浏览器访问
+     http://<ipaddr>（直连 DHCP 拿地址后窗口会自动延长 10 秒）即可锁定进入。
+   - 方式 C（自动兜底）：当 Slot A 与 Slot B 均损坏或无法引导时自动常驻进入。
+   - 方式 D（串口手动）：在 Saturn-BL33> 提示符下输入 httpd。
+
+3. Web 页面功能（支持中/英文切换）：
+   - 刷写 OpenWrt 固件：选择 *-sysupgrade.bin，目标选「自动切换槽位」（或指定 A/B），
+     U-Boot 在 RAM 中完整校验 tar + CONTROL + SHA-256 后写入目标槽、逐块回读验证、
+     切换启动环境并自动重启。
+   - 更新 U-Boot 本身：直接拖入或选择 bl33.uimage（自动选中 U-Boot mtd12），校验
+     uImage 头与 CRC32 后同步写入主备双副本并重启。
+   - 手动切换 Slot A / Slot B 及看门狗硬件重启。
+
+--------------------------------------------------------------------------------
+六、场景 5：Intel X710（i40e）等万兆网卡直插兼容模式
+--------------------------------------------------------------------------------
+Nokia XS-010S-Q 出厂 A0h[0x24]=0x02（SFF-8024 定义为 100GBASE-SR4/25GBASE-SR）且
+接口为 SC（0x01），会导致 Intel X710（i40e）报 "unsupported SFP module type" 并
+关断 Rx/Tx。
+
+本版固件已内置安全可逆的「SFP+ 网卡兼容模式」：
+- Web 路径：LuCI → GPON/PON 配置 → SFP EEPROM →「SFP+ 网卡兼容模式」
+  1) 出厂默认（factory）：保持或一键无损还原原厂 256 字节 A0h。
+  2) 10GBASE-LR 兼容（10gbase_lr，推荐优先测试）：修改 0x02=0x07（LC）、
+     0x03=0x20（10GBASE-LR）、清零 0x24=0x00 并自动重算 CC_BASE。
+  3) Intel X710 官方模块伪装（intel_x710）：在 10GBASE-LR 兼容基础上额外写入
+     INTEL CORP / OUI 00:1b:21 / FTLX1471D3BCV-IT / 1310nm，适配未解锁厂商锁的 X710。
+- CLI 切换方式：
+    uci set sfp_eeprom.default.a0_compat='10gbase_lr'   # 或 'intel_x710' / 'factory'
+    uci commit sfp_eeprom
+    killall -HUP sfp_i2c
+- 保存后请重新插拔猫棒（或重启宿主机 SFP+ 口）让网卡重读 A0h；首次改写前会自动备份
+  原厂 256 字节 A0h 至 /etc/omci-ng/chip_a0.original，切回 factory 即可完整还原。
+
+--------------------------------------------------------------------------------
+七、常用维护命令速查
+--------------------------------------------------------------------------------
+- 查看当前启动槽位与下次启动槽位：cat /proc/cmdline; saturn-slot status
+- 手动切换槽位：saturn-slot A && reboot   （或 saturn-slot B && reboot）
+- 一键进 U-Boot Web 刷机页：saturn-slot web && reboot
+- 查看双镜像 U-Boot 环境变量：fw_printenv -c /lib/upgrade/saturn.env
+- 查看 SFP+ A0h 实时内容：sfp_i2c -r

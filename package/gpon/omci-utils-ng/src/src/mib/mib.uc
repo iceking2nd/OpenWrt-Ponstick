@@ -191,19 +191,18 @@ function api_dump(api, args) {
 	return { error: sprintf('omcid mib.dump: the MIB changed during the dump %d times in a row', API_RESTARTS + 1), changed: true };
 }
 
-// ONE dumped ME (STATUS_SCHEMA §26 mib.dump) + its page's class metadata -> the record the decoders read:
-// { cls, inst, name, attrs: { <n>: { name, size, type, props, data | rows | bad } }, api: true, upload, alarms } — the bytes as
-// byte strings, `raw` / `rows_hex` the hex they came as (the MIB viewer keeps them as they are); an attribute the metadata does not
-// describe, or whose value did not come, is `bad` (reported by the decoders like an unreadable text value). lean (the model's own
-// reads — TASKS #636, W824): without `raw` / `rows_hex`, which only the MIB viewer reads
-function me_from_dump(me, classes, lean) {
-	let cl = classes[me.class] ?? {}, meta = {};
-	for (let d in (cl.attrs ?? [])) meta[d.n] = d;
-	// (omcid's own `origin` stamp is not read: its one reader, the recipe executor's `policy`, went with TASKS #672 — the
-	// origin column comes from the template and the recording)
+// memo: the caller's, one object per dump: the class of the ME before this one and its attributes by number (a dump lists a
+// class's instances together, so one class is all it holds)
+function me_from_dump(me, classes, memo) {
+	let cl = classes[me.class] ?? {};
+	if (memo.cls !== me.class) {
+		memo.cls = me.class;
+		memo.meta = {};
+		for (let d in (cl.attrs ?? [])) memo.meta[d.n] = d;
+	}
 	let r = { cls: me.class, inst: me.inst, name: cl.name, attrs: {}, api: true, upload: me.upload, alarms: me.alarms };
 	for (let n, v in (me.attrs ?? {})) {
-		let d = meta[n], a = lean ? {} : { raw: v.raw, rows_hex: v.rows };
+		let d = memo.meta[n], a = { raw: v.raw, rows_hex: v.rows };
 		if (d) { a.name = d.name; a.size = d.size; a.type = d.fmt; a.props = d.props; }
 		if (!d || d.size == null) a.bad = sprintf('attribute %s: no class metadata in the dump', n);
 		else if (v.error != null) a.bad = v.error;
@@ -831,10 +830,11 @@ function write_doc(path, text) {
 	let tmp = path + '.tmp', f = fs.open(tmp, 'w', 0600);
 	if (!f) return false;
 	if (!fs.chmod(tmp, 0600)) { f.close(); fs.unlink(tmp); return false; }
-	let ok = f.write(text) != null && f.write('\n') != null;
-	f.close();
-	if (!ok) { fs.unlink(tmp); return false; }
-	return !!fs.rename(tmp, path);
+	// (the close is part of the write: what is still in the stream's buffer reaches the file system there)
+	let ok = f.write(text) == length(text) && f.write('\n') == 1;
+	ok = f.close() && ok;
+	if (!ok || !fs.rename(tmp, path)) { fs.unlink(tmp); return false; }
+	return true;
 }
 
 // the cache file's document SPLIT (doc_parts), or null
@@ -982,14 +982,7 @@ function build_locked(opts, m, ctx, k, sec, err, cache_path) {
 	let T = table(opts), tbl = {};
 	for (let c, v in T.classes) tbl[c] = v;
 	// one dumped ME -> its record (model.uc's adapter)
-	let rec_of = (r) => m.me_from_dump(json(r.dump), dclasses);
-	// r684 part MB2: WHOSE each class's layout is, as omcid's dump STATES it (STATUS_SCHEMA §26 mib.dump class `layout` /
-	// `added`) — never inferred here (until MB2 the later layout was taken from ONU2-G attribute 2, while omcid registers it
-	// where the IDENTITY states it too, omcid_fallback.c omcid_layout_stated). `layout` 2: omcid's second layout (me751.json
-	// "a4": ME 336's 12 attributes, TASKS #629); 0: a class of the identity's own — no row of omcid's table describes it, so it
-	// is neither judged (layout.table) nor missing (table.class): meg's headers are its layout (`hdr`); `added`: attributes the
-	// identity appended past omcid's last, the same. Only omcid's own rows are judged against omcid's table — a real difference
-	// there is still layout.table
+	let meta_memo = {}, rec_of = (r) => m.me_from_dump(json(r.dump), dclasses, meta_memo);
 	let own = {}, added = {};
 	for (let c, v in dclasses) {
 		let t = tbl[c];

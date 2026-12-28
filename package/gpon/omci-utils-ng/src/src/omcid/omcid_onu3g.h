@@ -22,6 +22,8 @@ enum { OMCID_ONU3G_UNKNOWN = 0, OMCID_ONU3G_OMCI = 1, OMCID_ONU3G_POWER = 2, OMC
 u8 omcid_onu3g_code(const struct omcid_onu3g_boot *b);
 /* the SYS tier's reader (NULL = none: the reason reads 0); setting it also forgets the cached code (tests) */
 void omcid_onu3g_boot_source(bool (*fn)(struct omci_ctx *ctx, struct omcid_onu3g_boot *b));
+/* the module re-registered in place of a restart the OLT asked for: the reason reads OMCID_ONU3G_OMCI from the next MIB build on */
+void omcid_onu3g_restarted(void);
 /* the SYS tier's reader itself (omcid_sys_boot.c) */
 bool omcid_sys_boot_facts(struct omci_ctx *ctx, struct omcid_onu3g_boot *b);
 /* the pure parsers it uses (tested on the host): the value of an `onu onurg 32 <addr>` reply; the last requester named in a

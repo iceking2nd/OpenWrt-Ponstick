@@ -205,7 +205,7 @@ enum gk_kind { GKF_UINT = 1, GKF_NUM, GKF_ENUM, GKF_FLAG, GKF_WORD, GKF_TEXT, GK
 	       GKF_OMCC, GKF_UVLAN, GKF_TVLAN, GKF_MGMT, GKF_IPV4, GKF_MAC, GKF_A0, GKF_BR, GKF_PERSONA, GKF_MCVLAN, GKF_PROW,
 	       GKF_HEX, GKF_PCELL, GKF_PPOLICY, GKF_UCELL, GKF_MCAST };
 enum gk_side { GKS_OLT = 1, GKS_ROUTER, GKS_MODULE };
-enum gk_judge { GKJ_LINE = 0, GKJ_CREDENTIAL, GKJ_ROUTER, GKJ_TV, GKJ_REBOOT };
+enum gk_judge { GKJ_LINE = 0, GKJ_CREDENTIAL, GKJ_ROUTER, GKJ_TV, GKJ_REBOOT, GKJ_HOST };
 
 struct gpon_key_bit {
 	unsigned bit;
@@ -308,6 +308,13 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("state omcid.mib.template names the file; doc:olt_asked refusals fall"),
 	  .risk = GK_T("re-registration (an attempt); a template whose ports or schedulers differ from what the OLT expects keeps services from"
 		  " being set up") },
+	{ .key = "gpon.onu.vendor_product_code", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
+	  .flags = GK_DECL | GK_LUCI | GK_OLT, .kind = GKF_NUM, .lo = 0u, .hi = 65535u, .side = GKS_OLT,
+	  .meaning = GK_T("Vendor product code reported in ONU2-G attribute 3 (ME 257.3, 0-65535 decimal or 0x hex); empty = preset or MIB template default"),
+	  .detail = GK_T("Sets the 16-bit Vendor product code reported to the OLT in ONU2-G (ME 257 attribute 3), accepting decimal (e.g. 463) or hexadecimal with 0x prefix (e.g. 0x01cf).\nLeave empty to follow the selected ONT preset or MIB template."),
+	  .when = GK_T("the OLT verifies ONU2-G attribute 3 against the operator's original ONT hardware code"),
+	  .verify = GK_T("omci MIB ME 257 attribute 3 reports the configured value"),
+	  .risk = GK_T("re-registration") },
 	{ .key = "gpon.onu.omcc_version", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
 	  .rescue = true, .stage = "registered", .label = GK_T("OMCC version"),
 	  .helps = GK_T("The OLT switches the module off again and again shortly after registering it."),
@@ -586,7 +593,7 @@ const struct gpon_key GPON_KEYS[] = {
 	  .report = "diagnostic",
 	  .meaning = GK_T("Fixed answers, one per item: CLASS.ACTION[.INSTANCE][/MASK]=RESULT answers the OLT's matching request (/MASK: that attribute mask only) with RESULT before anything else, nothing carried out (0 = done)") },
 	{ .key = "gpon.@profile.policy", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
-	  .kind = GKF_PPOLICY, .hi = 16u, .side = GKS_OLT,
+	  .kind = GKF_PPOLICY, .hi = 20u, .side = GKS_OLT,
 	  .report = "diagnostic",
 	  .meaning = GK_T("The answer policy and the settings that replace the model's, one per item: NAME=WORD, NAME a row of the answer policy (unknown_class, unsupported, card_identity, iop_mask, dying_gasp, …), each at most once, WORD one of its words or a number in its range") },
 	{ .key = "gpon.@profile.fact", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
@@ -644,13 +651,12 @@ const struct gpon_key GPON_KEYS[] = {
 		  "OMCI log (shown while the serial console is on)"),
 	  .verify = GK_T("doc:omcid log.target"),
 	  .risk = GK_T("1 sends the log to the console and none to the file: set 0 or remove the option to undo") },
-	/* the boot's recovery window: omcid.sh sleeps it before the boot's FIRST omcid only */
+	/* the boot's recovery window: the PON line held down after the boot's first omcid start (config_onu/co_hold.h) */
 	{ .key = "gpon.onu.failsafe_delay", .trigger = "change", .effect = "next_boot", .owner = "boot", .reader = "owrt:package/gpon/gpon-stack-config/files/etc/init.d/omcid.sh",
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_UINT, .hi = 3600u, .def = "|0", .side = GKS_MODULE,
-	  .meaning = GK_T("Seconds the boot waits before it starts omcid the first time (a recovery window)"),
-	  .detail = GK_T("A recovery window: during these seconds after boot the module stays off the operator's network, so this web page can be"
-		  " reached to undo a setting that made the OLT reject or disconnect the module.\n"
-		  "It applies from the next boot."),
+	  .meaning = GK_T("Seconds the PON line stays down after a start while the LAN, SSH and the web interface work (a recovery window; at least 5)"),
+	  .detail = GK_T("The module stays off the operator's network for this many seconds after boot. Use this time to undo a setting on"
+		  " this page that caused the OLT to reject or disconnect the module.\nApplies from the next boot."),
 	  .when = GK_T("a setting may make the OLT reject or disconnect the module, and a window to undo it at boot is wanted"),
 	  .verify = GK_T("get uci:gpon.onu.failsafe_delay; it applies from the next boot"),
 	  .risk = GK_T("the module stays off the operator's network for that long after every boot") },
@@ -802,6 +808,12 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("doc:sfp_i2c host_reads.a0 shows the router read A0h again; the router's own link speed"),
 	  .risk = GK_T("the router reads it only at its next read of the module (re-plug, or restart its SFP port); if it then does not link, "
 		  "restore the factory value") },
+	{ .key = "sfp_eeprom.default.a0_compat", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFPI2C,
+	  .flags = GK_DECL | GK_LUCI, .kind = GKF_ENUM, .arg = "factory|10gbase_lr|intel_x710", .def = "|factory", .side = GKS_ROUTER,
+	  .meaning = GK_T("Saturn SFP+ A0h host compatibility mode: factory, 10gbase_lr (LC + clear A0h[0x24] for X710/10G NICs), or intel_x710 (full Intel 10GBASE-LR spoof)"),
+	  .when = GK_T("a 10G NIC such as Intel X710 (i40e) refuses the PON module with unsupported SFP module type"),
+	  .verify = GK_T("re-plug the stick into the host NIC and check dmesg / ethtool link status"),
+	  .risk = GK_T("writes A0h bytes 0..95 on the transceiver EEPROM after backing up factory A0h to /etc/omci-ng/chip_a0.original; set back to factory to restore") },
 	/* the SDK's EEPROM write protection, put into (or lifted from) the driver at the same SIGHUP */ /*@ TASKS #624 (SFP-WP) */
 	{ .key = "sfp_eeprom.default.write_protect", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFPI2C,
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_ROUTER,
@@ -841,6 +853,20 @@ const struct gpon_key GPON_KEYS[] = {
 	  .risk = GK_T("re-registration (an attempt: omcid moves the LCT ME); a device netifd does not have cuts LuCI, SSH and this API "
 		  "on the LAN: use --heartbeat") },
 	/* ==== everything else (not in LuCI's declaration: the page's texts for these are its own) ==== */
+	/* the router's access to the EEPROM: mod_sfp_i2c must know it before it asks the router's bus at its start, so the EEPROM monitor
+	 * copies it into the U-Boot environment (sfp_i2c_mode, only when it differs) at its start and at the same SIGHUP (sfp_i2c.c
+	 * sfp_re_sync) */
+	{ .key = "sfp_eeprom.default.router_eeprom", .trigger = "change", .effect = "next_boot", .owner = "sfp_i2c", .reader = GK_SFPI2C,
+	  .flags = GK_DECL | GK_LUCI,
+	  .kind = GKF_ENUM, .arg = "full|off", .def = "|full", .side = GKS_ROUTER,
+	  .meaning = GK_T("The router's access to the module's EEPROM: full (or empty) = normal; off = the module never drives the router's I2C lines, and "
+		  "the router reads no identity and no live values from it"),
+	  .detail = GK_T("Every SFP module gives the router a small data page: maker, type, speed and live readings. The router reads it over"
+		  " an I2C bus.\nSome routers use the same bus for other parts of their own. If that bus locks up with the module fitted,"
+		  " \"Off\" keeps the module away from it. The internet service itself does not use this bus."),
+	  .when = GK_T("the router's I2C bus locks up with the module fitted (its log: lost arbitration, timeout waiting for bus ready; seen on UniFi)"),
+	  .verify = GK_T("doc:sfp_i2c router_eeprom: stored at once, now after the module's next start"),
+	  .risk = GK_T("with off the router may refuse the module or need the port's speed set by hand; a board's own EEPROM chip still answers it") },
 	/* the a0_* vendor fields above written into the board's OWN EEPROM chip, where that chip answers the router at A0h — only
 	 * with this switch; read by the EEPROM monitor at the same SIGHUP (sfp_daemon.c a0v_live -> sfp_chipw.c) and at every start
 	 * (an unfinished write is completed only while it is 1). The switch of ONU Configuration › Module EEPROM, shown only on a
@@ -1078,8 +1104,14 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("the OLT requests serial numbers but never assigns an ONU-ID (stuck in O3, no Assign_ONU-ID in events --kinds ploam_msg; assistant reg.power_stepping)"),
 	  .verify = GK_T("events --kinds ploam reaches O4 / O5"),
 	  .risk = GK_T("on an OLT that already receives the module it only slows registration") },
-	/*@ W1437 part SO: mod_onu's start_offset_mode (the upstream start offset in service, DEVIATIONS B64). ⭐ THE DEFAULT IS THE
-	 * .def BELOW (the owner decides: "|auto" or "|off"); the driver's own default is off (7.5.1), the knob writes this one */
+	{ .key = "gpon.onu.power_level", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .flags = GK_LUCI, .kind = GKF_ENUM, .arg = "olt|normal", .def = "|olt", .side = GKS_OLT,
+	  .meaning = GK_T("olt or empty (the default): the OLT's power-level requests (Upstream_Overhead power bits, "
+		  "Change_Power_Level) set the launch power, as in the original firmware; normal: not applied, the laser stays at "
+		  "full power (and no discovery power stepping)"),
+	  .detail = GK_T("The OLT can ask the module to transmit at a lower power. Switch this on to keep normal power. Off by"
+		  " default.")
+ },
 	{ .key = "gpon.onu.start_offset", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
 	  .rescue = true, .stage = "traffic", .label = GK_T("Upstream grant timing"),
 	  .helps = GK_T("The upload is far below the plan, and the line does not drop."),
@@ -1131,7 +1163,30 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("live pon.sweep_state reads 1 and pon.tree_ds_pm gets values; 2 = its safety check switched it off"),
 	  .risk = GK_T("the chip briefly accepts other homes' frames to count them (discarded at once, never read); its safety check "
 		  "switches it off by itself, and it stays off until the option is switched off and on again or the module restarts") },
-	/*@ W1154: mod_onu's host_shaper (the host netdev's path limit, DEVIATIONS B54); unset = no limit */
+	/* mod_onu's us_pause, the upstream pause (the chip's own PAUSE frames to the router while its packet memory
+	 * fills), and the router lane's flow word (omng_host_lane.h: the page that asks the router to accept them) — co_knobs.c
+	 * co_knob_us_pause, the boot's lan step and co_knob_host_link */
+	{ .key = "gpon.onu.us_pause", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .rescue = true, .stage = "router", .label = GK_T("Hold the router back when the upload queue fills"),
+	  .helps = GK_T("Uploads to far servers are much slower than to near ones."),
+	  .tech = GK_T("The module's upload queue is short. When the module's packet memory fills, it sends the router Ethernet PAUSE frames, so the router holds the packets instead of the module dropping them."),
+	  .flags = GK_LUCI, .judge = GKJ_HOST, .kind = GKF_ENUM, .arg = "auto|on|off", .def = "|auto", .side = GKS_ROUTER,
+	  .meaning = GK_T("auto or empty (the default): the chip sends the router PAUSE frames while more than 6,144 of its 18,432 "
+		  "packet-memory segments are in use (9,728 while the link to the router runs at 1 Gbit/s); on: the same; off: "
+		  "never. auto and on also ask for PAUSE in the link page (flow word 2: both pause bits offered, PAUSE sent when the "
+		  "router's page has the PAUSE bit, never obeyed; off: 4) and send it unasked on a link with no page"),
+	  .detail = GK_T("Automatic and On both hold the router back. This has an effect when the router accepts"
+		  " PAUSE frames (flow control) on the port the module is in. The module asks for that when the link is negotiated, and"
+		  " a router that offers it switches it on by itself. Where the router declines, or the link is not negotiated and the"
+		  " router ignores the frames, PAUSE reception has to be switched on at the router.\nChoose Off if the router's link becomes unstable."),
+	  .also = GK_T("the router lane's flow word (co_knobs.c co_knob_host_link): the link to the router goes down and up once") },
+	{ .key = "gpon.onu.line", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .flags = GK_LUCI, .kind = GKF_ENUM, .arg = "on|off", .def = "|on", .side = GKS_OLT,
+	  .meaning = GK_T("on or empty (the default): the module is on the PON line; off: the line is taken down as if the fibre were "
+		  "unplugged (PLOAM O0, no upstream, no service) and stays down, across restarts, until it is on again"),
+	  .detail = GK_T("The module leaves the PON as if the fibre were unplugged: the laser is off and there is no service until this"
+		  " switch is turned off.")
+ },
 	{ .key = "gpon.onu.host_shaper", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_OLT,
 	  .meaning = GK_T("1 = limit what the OLT sends the module's own IP host (its management VLAN, DHCP, TR-069) to host_shaper_rate / host_shaper_burst; empty or 0 = no limit"),
@@ -1596,13 +1651,14 @@ const struct gpon_key GPON_KEYS[] = {
 	{ .key = "gpon.onu.los_restore", .trigger = "change", .effect = "live", .owner = "monitor", .reader = GK_MON,
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_MODULE,
 	  .meaning = GK_T("1 = restore the default settings and reboot after 5 fibre losses within los_restore_window"),
-	  .detail = GK_T("After 5 losses of the fibre signal within the window below, once the signal has been back for 10 seconds,"
-		  " the module restores the default settings and reboots: the address returns to 192.168.1.10 (with the"
-		  " default netmask and gateway) and the root password is removed; the module keeps its MAC address. A new"
-		  " loss during those 10 seconds, or switching the fibre-loss check off, cancels it. Off by default."),
+	  .detail = GK_T("After 5 fibre signal losses within the window below, the signal must return for 10 seconds. The module then"
+		  " restores the defaults and reboots. Another loss during those 10 seconds or disabling the fibre-loss check"
+		  " cancels the restore. The module's address and netmask return to the defaults, and its gateway is removed. The"
+		  " root password is removed. The module keeps its MAC address. Off by default."),
 	  .when = GK_T("never for a test: an owner's switch for a module that must return to defaults after repeated fibre losses"),
 	  .verify = GK_T("get uci:gpon.onu.los_restore"),
-	  .risk = GK_T("the restore resets the U-Boot address variables (ipaddr, netmask, gateway) and removes the root password, then reboots;"
+	  .risk = GK_T("the restore resets the LCT address (network.lct and the U-Boot ipaddr, netmask, gatewayip: doc:monitor"
+		  " los.restore_address) and removes the root password, then reboots;"
 		  " kept after a trial, it can fire long after the trial ended") },
 	{ .key = "gpon.onu.los_restore_window", .trigger = "change", .effect = "live", .owner = "monitor", .reader = GK_MON,
 	  .flags = GK_LUCI, .kind = GKF_UINT, .lo = 10u, .hi = 86400u, .def = "|600", .side = GKS_MODULE,
@@ -1973,8 +2029,12 @@ unsigned gk_list_items(const char *value);
 #define GK_PERSONA_LIST_MAX 4992u      /* 192 x 26 */
 bool gk_persona_devices_set(const char *list);
 const char *gk_persona_devices(void);   /* the list kept (NULL = none known) */
+/* the former names of the library's devices, "OLD=NEW|…" (a device's `was`): a stored choice of OLD is the device NEW. gk_check takes OLD
+ * too; the forms and the texts name the present names alone. NULL = none */
+bool gk_persona_former_set(const char *list);
+const char *gk_persona_now(const char *name);   /* the present name of a former one; any other name itself */
 bool gk_persona_name_ok(const char *s);  /* a device name by the library's rule (omcid_library.c name_ok) */
-/* the answer of `omcid --library-names` (one line per name: "d DEVICE") -> the list above. NULL, or a line of another shape, or a
+/* the answer of `omcid --library-names` (one line per name: "d DEVICE", and "w OLD NEW" per former name) -> the lists above. NULL, or a line of another shape, or a
  * name the rule refuses, or a list that does not fit: the list set to NULL (none known), false */
 #define GK_LIBRARY_NAMES_MAX 8192u     /* the most bytes that answer holds: (2 + 24 + 1) x (196 devices + 64 stacks) = 7020 */
 bool gk_library_names_set(const char *text);

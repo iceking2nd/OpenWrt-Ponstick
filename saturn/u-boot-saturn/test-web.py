@@ -133,15 +133,15 @@ def run_test(which):
     bl33 = (here / 'out/bl33/bl33.unsigned.bin').read_bytes()
     uimg = (here / 'out/bl33/bl33.uimage').read_bytes()
     sysupg_tar, exp_kb, exp_root = make_compact_sysupgrade()
-    image = bl33[128:]
+    image = bl33[256:]
 
     m = Uc(UC_ARCH_MIPS, UC_MODE_MIPS32 | UC_MODE_LITTLE_ENDIAN)
     m.mem_map(0x3000000, 0x400000)
     m.mem_write(0x3000000, b'\x5a' * 0x400000)  # dirty RAM
     m.mem_map(0x1000000, 0x1800000)
     m.mem_map(0x2800000, 0x500000)
-    m.mem_map(0x4000000, 0x60000)
-    m.mem_write(0x4000000, bl33)
+    m.mem_map(0x4800000, 0x60000)
+    m.mem_write(0x4800000, bl33)
     m.mem_map(QSPI, 4096)
     m.mem_map(UART, 4096)
     m.mem_map(NE, 0x10000)
@@ -417,7 +417,7 @@ def run_test(which):
     if which == '1':
         m.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, engine_cb, begin=NE, end=NE + 65535)
         # Run 1: DHCP + ARP + ICMP + GET / + POST /upload (bl33.uimage -> mtd12 dual copy) + WDT reset
-        m.emu_start(0x84000000, 0, timeout=120000000)
+        m.emu_start(0xa4800000, 0, timeout=120000000)
         assert wdt_reset['fired'], f"WDT reset did not fire! output:\n{output.decode('latin1','replace')[-1000:]}"
         assert state['results'] == {'garp': True, 'dhcp_offer': True, 'dhcp_ack': True, 'arp': True, 'icmp': True, 'http_get': True, 'http_uboot2': True}
         print('Web Failsafe test 1 (default 192.168.1.1 + GARP + DHCP + ARP + ICMP + GET / + bl33.uimage mtd12 dual flash + WDT reset) PASSED!')
@@ -503,7 +503,7 @@ def run_test(which):
             wr2(NE + 0xa11c, v)
 
     m2.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, engine2, begin=NE, end=NE + 65535)
-    m2.emu_start(0x84000000, 0, timeout=120000000)
+    m2.emu_start(0xa4800000, 0, timeout=120000000)
 
     assert wdt_reset['fired'] and state['results'].get('garp2') and state['results'].get('http_sysupg')
     assert bytes(flash[0x3500000]) == exp_kb

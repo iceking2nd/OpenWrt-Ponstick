@@ -1,11 +1,15 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "omcid_vlan.h"
 #include "omcid_qos.h"
+#include "omcid_uni.h"      /* the VEIP / xDSL maps (ev_port_leads) */
+#include "omcid_mcast.h"    /* ... and the multicast GEM IW TP's */
 #include "omcid_equip.h"
 #include "omcid_kb_ids.h"   /* the OLT vendor ids, generated from src/kb/kb.json */
+#include "omcid_ubusapi.h"  /* whose write an update carries (the OLT's or the module's) */
 #include "omcid_rows.h"     /* each table's rows grown under the memory floor */
 #include "omcid_overlay.h"  /* the overlay's rows */
 #include "omcid_place.h"
+#include "omcid_present.h"  /* the ports the model shows beyond the module's own */
 #include "omcid_persona.h"  /* the persona's ME 171 TPID default */
 #include "base/base.h"
 #include <stdio.h>
@@ -63,17 +67,22 @@ static const struct me_attr evcd_attrs[] = {
 #define EV_D_PTR   24
 #define EV_D_DSCP  26
 #define EV_TBL_BIT 0x0400u   /* attribute 6 */
+#define EV_TPID_BITS 0x3000u /* attributes 3 and 4 */
 
 struct ev_row { u8 data[16]; u32 idx; u8 def;
 		u8 ours, has_olt; u8 olt[16]; };   /* an overlay row, over the OLT's olt[] */
 struct ev_inst {
 	bool used;
 	u16 me_id;
+	bool own_alone;               /* its downstream set holds the owner's rules alone (omcid_place_owner_ds_alone) */
 	u8 ds_mode;                   /* the last DS mode a shutdown needs (stock reads me->data[7]) */
 	u32 n, ndef;
 	struct ev_row *r;             /* n rows in list order (= rmem.p; NULL while empty) */
 	struct omcid_rows rmem;
 	bool sink;                    /* associated with a persona's SINK (omcid_persona.h): stored, nothing driven */
+	bool away;                    /* on a bridge port that leads nowhere here (ev_port_leads): its rows kept, nothing driven */
+	u16 tpid;                     /* the TPID attributes (EV_TPID_BITS) somebody WROTE: the others hold the model's default, which is
+	                               * read and never run (omcid_ev_tpid_run) */
 	u32 nown, ndrop;
 	u8 own[OMCID_EV_OWN_MAX][16];
 	u16 drop[OMCID_INTENT_TR_MAX];   /* the operator VLANs the owner turned off (tvlan x:V) ev_program last cut */
@@ -351,7 +360,7 @@ static int ev_program_to(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, e
 	u32 key = omci_ext_vlan_key(171, in->me_id), us_i = 0, ds_i = 0, nown, nv = 0, ndrop;
 	u8 own[OMCID_EV_OWN_MAX][16];
 	u16 vids[OMCID_EV_OWN_MAX + OMCID_INTENT_TR_MAX], drop[OMCID_INTENT_TR_MAX];
-	bool iop4_discard = false;
+	bool iop4_discard = false, alone = owners && ctx && omcid_place_owner_ds_alone(ctx->mib, in->me_id);
 	int rc;
 #define order(k) ev_at_idx(in, (k))
 	nown = owners ? ev_owner_rows(ctx, in, own, vids, &nv) : 0;
@@ -367,6 +376,7 @@ static int ev_program_to(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, e
 		memcpy(in->own, own, sizeof in->own);
 		in->ndrop = ndrop;
 		memcpy(in->drop, drop, ndrop * sizeof drop[0]);
+		in->own_alone = alone && ds_mode != 1;
 	}
 
 	for (u32 d = 0; d < ndrop; d++)
@@ -415,8 +425,8 @@ static int ev_program_to(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, e
 					return -13;   /* "Can't set US ExtVLAN action" */
 				us_i++;
 			}
-			if (!ds[EVA_VALID])
-				continue;
+			if (!ds[EVA_VALID] || (alone && !mine))
+				continue;   /* (the OLT asked for no downstream handling: its own rows program none) */
 			if (!mine && ev_ds_keys(ds, vids, nv))
 				continue;   /* an owned operator VID reaches the router in the owner's form only */
 			if (vendor == EV_COMM && ds[EVA_DEF] && iop4_discard)
@@ -434,12 +444,21 @@ static int ev_program_to(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, e
 				return -13;   /* "Can't set DS ExtVLAN action" */
 			ds_i++;
 		}
+	for (u32 i = 0; alone && ds_mode != 1 && i < ARRAY_LEN(ev_defaults); i++) {   /* every other frame passes, as mode 1 says */
+		u32 f[EVF_NUM];
+		u8 ds[EVA_SIZE], us[EVA_SIZE];
+		ev_filter(ev_defaults[i], f);
+		if (omci_api_ext_vlan_filter2action(ctx, ds_mode, f, ds, us) != 0 || (ds[EVA_VALID] && ev_emit(ctx, rec, key, 1, ds_i++, ds) != 0))
+			return -13;
+	}
 	return 0;
 #undef order
 }
 
 static int ev_program(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, enum ev_vendor vendor)
 {
+	if (in->away)
+		return 0;
 	return ev_program_to(ctx, in, ds_mode, vendor, NULL, true);
 }
 
@@ -587,23 +606,110 @@ static int ev_entry_set(struct omci_ctx *ctx, struct ev_inst *in, const u8 *row,
 	return ev_program(ctx, in, ds_mode, vendor);
 }
 
+/* does bridge port `port` lead to a point this module has: is its TP in the map its
+ * type uses (a VEIP the module lacks: placed at its only one, omcid_place_veip_fallback)? A port row whose TP was never set reads
+ * type 0, pointer 0 — LAN port 0, the router's. Taken at its word, a VLAN table the OLT attaches to the
+ * bridge port of a UNI the module lacks took the router port's place for its table (one per LAN port and direction, the last
+ * one written): the router's services lost the OLT's own VLAN handling whenever the other UNI's table came after it. Such a
+ * table is kept as the OLT's — answered done, read back, deleted by the OLT — and nothing is driven for it */
+static bool ev_port_leads(struct omci_ctx *ctx, struct mib *mib, u16 port)
+{
+	const struct me *bp = mib ? mib_me_find(mib, 47, port) : NULL;
+	u16 tp, v;
+	u32 x;
+	if (!bp)
+		return false;  /* (the OLT deleted the port under its table) */
+	tp = (u16)get_be16(bp->data + 4);
+	switch (bp->data[3]) {
+	case 1:
+		return omci_map_index_get(ctx, OMCI_MAP_PPTPETHUNI, tp, &x) == OMCI_API_SUCCESS;
+	case 3:
+		return omci_map_index_get(ctx, OMCI_MAP_DOT1PMAPPER, tp, &x) == OMCI_API_SUCCESS;
+	case 4: case 0xff:
+		return true;
+	case 5:
+		return omci_map_index_get(ctx, OMCI_MAP_GEMITP_GPIX, tp, &x) == OMCI_API_SUCCESS;
+	case 6:
+		return omci_mcast_map22_get(tp, &x) == 0;
+	case 7:
+		return omcid_uni_map_index_get(OMCID_UNI_MAP_XDSL, tp, &x) == OMCI_API_SUCCESS;
+	case 11:
+		return omcid_uni_map_index_get(OMCID_UNI_MAP_VEIP, tp, &x) == OMCI_API_SUCCESS ||
+		       (!mib_me_find(mib, 329, tp) && omcid_place_veip_fallback(mib, 0xffffu, tp, &v));
+	default:
+		return false;  /* a TP type no part of the module drives */
+	}
+}
+
+static bool shown_port(struct mib *mib, u16 cls, u16 inst)
+{
+	return mib && (cls == 11 || cls == 329) && !mib_me_find(mib, cls, inst) && omcid_present_find(cls, inst) != NULL;
+}
+
+/* ... and a ME 171's association: a bridge port's by the port, a VEIP the module lacks by the fallback (evcd_ptr) — which goes
+ * to the table that names the module's only VEIP itself once the OLT makes one, whichever came first */
+static bool evcd_leads(struct omci_ctx *ctx, struct mib *mib, u16 self, u8 assoc, u16 ptr)
+{
+	u16 v;
+	if (assoc == 0)
+		return ev_port_leads(ctx, mib, ptr);
+	if (assoc == 2)
+		return !shown_port(mib, 11, ptr);
+	return assoc != 10 || !mib || mib_me_find(mib, 329, ptr) || omcid_place_veip_fallback(mib, self, ptr, &v);
+}
+
+/* ME 171 `me_id` leaves the point it is realised at (its rows kept): the place is another table's now */
+static void ev_leave(struct omci_ctx *ctx, struct ev_inst *in)
+{
+	if (!in->away)
+		(void)omci_api_ext_vlan_cfg_data_destroy(ctx, in->me_id);   /* (nothing is there at its Create) */
+	in->away = true;
+}
+void omcid_ev_leave(struct omci_ctx *ctx, u16 me_id)
+{
+	struct ev_inst *in = ev_inst(me_id);
+	if (in && !in->sink)
+		ev_leave(ctx, in);
+}
+
 static u16 evcd_ptr(struct mib *mib, const struct me *me, const u8 *nd);
 static const u16 ev_target[11] = { 47, 130, 11, 134, 98, 266, 281, 162, 91, 286, 329 };
+
+/* does the module RUN the TPID an ME 171 holds at attribute 3 or 4? Only one written there: a new table holds what the stock ONT
+ * holds in one (the class entry's default: a T&W ONT's 0x8a88) for the OLT to read, and the hardware runs an unset TPID's 0x8100 */
+bool omcid_ev_tpid_run(u16 me_id, u8 attr)
+{
+	const struct ev_inst *in = ev_inst(me_id);
+	return !in || (in->tpid & omci_attr_bit(attr)) != 0;
+}
 
 static int evcd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
 {
 	struct ev_inst *in = ev_inst(me->instance);
+	bool back = false;
 	if (!in)
 		return -4;
+	in->tpid |= mask & EV_TPID_BITS;
 	if (nd[EV_D_ASSOC] <= 10 && omcid_persona_sink(ev_target[nd[EV_D_ASSOC]])) {
 		in->sink = true;
 		in->ds_mode = nd[EV_D_DS];
 		return 0;
 	}
-	if (mask & (u16)~EV_TBL_BIT) {
-		if (omci_api_ext_vlan_cfg_data_update(ctx, nd[EV_D_ASSOC], me->instance, evcd_ptr(mib, me, nd), get_be16(nd + EV_D_IN),
-						      get_be16(nd + EV_D_OUT), nd + EV_D_DSCP, nd[EV_D_DS]) != 0)
+	if (!evcd_leads(ctx, mib, me->instance, nd[EV_D_ASSOC], (u16)get_be16(nd + EV_D_PTR))) {
+		ev_leave(ctx, in);
+	} else {
+		back = in->away;
+		in->away = false;
+	}
+	if (!in->away && (back || (mask & (u16)~EV_TBL_BIT))) {
+		if (omci_api_ext_vlan_cfg_data_update(ctx, nd[EV_D_ASSOC], me->instance, evcd_ptr(mib, me, nd),
+						      omcid_ev_tpid_run(me->instance, 3) ? get_be16(nd + EV_D_IN) : 0,
+						      omcid_ev_tpid_run(me->instance, 4) ? get_be16(nd + EV_D_OUT) : 0,
+						      nd + EV_D_DSCP, nd[EV_D_DS]) != 0) {
+			if (back)
+				ev_leave(ctx, in);   /* still where it was: nothing driven */
 			return -13;   /* "DRV ERR(%d) Can't update Managed Entity" */
+		}
 	}
 	in->ds_mode = nd[EV_D_DS];
 	if (in->n == 0)
@@ -614,7 +720,30 @@ static int evcd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 		}
 	if (mask & EV_TBL_BIT)
 		return ev_entry_set(ctx, in, nd + EV_D_ROW, nd[EV_D_DS], 0);
-	return 0;
+	return back ? ev_program(ctx, in, in->ds_mode, ev_vendor_now(ctx)) : 0;
+}
+
+/* a table whose place came or went since it was written — the OLT moved, deleted or made the bridge port it is on, or the GEM port
+ * behind that one; the VEIP it reached by the fallback has a table of its own, or no longer: its association runs again */
+void omcid_ev_ports_sync(struct omci_ctx *ctx, struct mib *mib)
+{
+	struct me *me;
+	for (me = mib_me_next(mib, 171, NULL); me; me = mib_me_next(mib, 171, me)) {
+		const struct ev_inst *in = ev_inst(me->instance);
+		u32 lan, key;
+		if (in && in->away && me->data[EV_D_ASSOC] == 10 && omcid_uni_map_index_get(OMCID_UNI_MAP_VEIP, evcd_ptr(mib, me, me->data), &lan) == 0 &&
+		    omcid_ev_lan_held(lan, &key))
+			continue;   /* (another table of the OLT's has that VEIP) */
+		if (in && !in->sink && in->away == evcd_leads(ctx, mib, me->instance, me->data[EV_D_ASSOC], (u16)get_be16(me->data + EV_D_PTR)))
+			(void)omcid_me_update(ctx, mib, me, NULL, 0x8200u);
+	}
+	for (me = mib_me_next(mib, 78, NULL); me; me = mib_me_next(mib, 78, me)) {
+		u32 key = omci_ext_vlan_key(78, me->instance), x;
+		bool on = omci_api_ext_vlan_idx_lookup(key, 0, &x) == 0 || omci_api_ext_vlan_idx_lookup(key, 1, &x) == 0;
+		if (me->data[4] == 3 && (me->data[0] || me->data[3]) &&
+		    on != ev_port_leads(ctx, mib, (u16)get_be16(me->data + 5)))
+			(void)omcid_me_update(ctx, mib, me, NULL, 0x1800u);
+	}
 }
 
 static enum omci_result evcd_validate(struct mib *mib, const struct me *me, const u8 *d, u16 *exec)
@@ -624,7 +753,8 @@ static enum omci_result evcd_validate(struct mib *mib, const struct me *me, cons
 	range_check(exec, 1, d[EV_D_ASSOC], 10);
 	range_check(exec, 5, d[EV_D_DS], 8);
 	if (d[EV_D_ASSOC] > 10 || !mib_me_find(mib, target[d[EV_D_ASSOC]], get_be16(d + EV_D_PTR))) {
-		if (!(d[EV_D_ASSOC] == 10 && omcid_place_veip_fallback(mib, me->instance, get_be16(d + EV_D_PTR), &veip)))
+		if (!(d[EV_D_ASSOC] == 10 && omcid_place_veip_fallback(mib, me->instance, get_be16(d + EV_D_PTR), &veip)) &&
+		    !(d[EV_D_ASSOC] <= 10 && shown_port(mib, target[d[EV_D_ASSOC]], get_be16(d + EV_D_PTR))))
 			*exec |= 0x8200u;
 	}
 	return OMCI_MR_OK;
@@ -667,7 +797,7 @@ static int evcd_teardown(struct omci_ctx *ctx, struct ev_inst *in)
 		memset(in, 0, sizeof *in);
 		return 0;
 	}
-	for (u32 k = 0; k < in->n; k++)
+	for (u32 k = 0; k < in->n && !in->away; k++)
 		(void)omci_api_ext_vlan_tag_oper_table_entry_remove(ctx, me_id, in->r[k].idx, in->ds_mode);
 	ev_rows_free(in);
 	memset(in, 0, sizeof *in);
@@ -699,7 +829,7 @@ static enum omci_result evcd_create(struct omci_ctx *ctx, struct mib *mib, struc
 	memset(in, 0, sizeof *in);
 	in->used = true;
 	in->me_id = me->instance;
-	rc = evcd_update(ctx, mib, me, me->data, (u16)(0xff00u & ~EV_TBL_BIT));
+	rc = evcd_update(ctx, mib, me, me->data, (u16)(0xff00u & ~(EV_TBL_BIT | EV_TPID_BITS)));   /* (no Create carries a TPID) */
 	if (rc == 0 && omcid_iop_isset(ctx, 0x20u) && omci_api_sce_common_ip_handling(ctx, 1) != 0)
 		rc = -13;
 	if (rc != 0) {
@@ -751,7 +881,7 @@ static int vtfd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 		return -14;
 	memset(tci, 0, sizeof tci);
 	memcpy(tci, nd, (u32)count * 2u);
-	if (omci_olt_vendor_is(ctx, KB_VENDOR_ALCL)) {
+	if (omci_olt_vendor_is(ctx, KB_VENDOR_ALCL) && !omcid_place_joined(mib, me->instance)) {   /* (a joined port: its own VLANs alone) */
 		struct me *bp = mib_me_find(mib, 47, me->instance);
 		const struct me_attr *at = bp ? omci_tbl_attr(bp->cls, 3) : NULL;
 		u8 tp;
@@ -772,6 +902,11 @@ static int vtfd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 			}
 		}
 	}
+	/* the module's own list taken back from a port whose OLT list is empty (a joined broadcast port,
+	 * omcid_place.c join_port) takes its filter off the chip: the call below answers 0 entries with nothing done, as the vendor's program — which is
+	 * how an OLT's own write of an empty list stays (its meaning for the frames is not settled: G.988 against the chip's "off") */
+	if (count == 0 && mib->origin == OMCID_ORIGIN_POLICY)
+		return omci_api_vlan_tagging_filter_data_destroy(ctx, me->instance) != 0 ? -13 : 0;
 	if (omci_api_vlan_tagging_filter_data_update(ctx, me->instance, tci, count, nd[24],
 						     omcid_omcc_bit()) != 0)
 		return -13;
@@ -924,6 +1059,31 @@ out:
 	return rc;
 }
 
+/*@ HN8145X6N's ME 78 rules (lib/omci_module/libomci_l2_shell.so OMCI_ME_VlanTagCreate @0x22c7c,
+ * OMCI_ME_VlanTagGetPrototype @0x22154, OMCI_ME_VlanTagAddVlanEntry @0x22ba4): the operation mode attributes are not range
+ * checked (mode 15 reaches OMCI_ME_VlanTagCfgNativeVlan); only association types 0, 4 and 10 are checked and programmed, the
+ * others are stored and answered done; a type 0 association at a PPTP UNI the OLT sees as shown-only has no hardware behind
+ * it, and modes this module's ext-VLAN driver has no operation for (native VLAN 15, others) are kept in the entity alone */
+static bool vtocd_any_mode(void) { return omcid_persona_quirk(OMCID_PQ_VLAN_TAG_ANY_MODE); }
+
+static bool vtocd_drive(struct mib *mib, const struct me *me, const u8 *nd)
+{
+	u8 t = nd[4];
+	if (!vtocd_any_mode())
+		return true;
+	if ((nd[0] == 0 && nd[3] == 0) || nd[0] > 2 || nd[3] > 2)
+		return false;
+	if (t == 0)
+		return mib_me_find(mib, 11, me->instance) != NULL;   /* class 134 fallback and shown-only UNIs: nothing driven */
+	if (t == 4)
+		return mib_me_find(mib, 98, get_be16(nd + 5)) != NULL;
+	if (t == 10) {
+		u16 ptr = get_be16(nd + 5);
+		return mib_me_find(mib, 11, ptr) != NULL && ptr == me->instance;
+	}
+	return false;   /* the image programs no association type other than 0, 4, 10 */
+}
+
 static int vtocd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
 {
 	u8 rows[M78_ROWS][16];
@@ -931,11 +1091,17 @@ static int vtocd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, co
 	u32 n = 0, lan = 0, ndrop = 0;
 	int rc;
 	bool want = omcid_place_me78_rows(mib, me->instance, rows, M78_ROWS, &n, &lan, drop, &ndrop) && (n || ndrop);
+	bool drive = vtocd_drive(mib, me, nd);
 	(void)mask;
 	m78_unmerge(ctx, me->instance);
-	rc = omci_api_vlan_tagging_operation_conf_data_update(ctx, me->instance, nd[0], get_be16(nd + 1), nd[3], nd[4],
-							      get_be16(nd + 5));
-	if (rc == 0 && want)
+	if ((nd[4] == 3 && !ev_port_leads(ctx, mib, (u16)get_be16(nd + 5))) ||
+	    ((nd[4] == 10 || nd[4] == 11) && shown_port(mib, nd[4] == 10 ? 11 : 329, (u16)get_be16(nd + 5)))) {
+		(void)omci_api_vlan_tagging_operation_conf_data_destroy(ctx, me->instance);
+		return 0;
+	}
+	rc = drive ? omci_api_vlan_tagging_operation_conf_data_update(ctx, me->instance, nd[0], get_be16(nd + 1), nd[3],
+								      nd[4], get_be16(nd + 5)) : 0;
+	if (rc == 0 && want && drive)
 		(void)m78_merge(ctx, me->instance, nd[0], get_be16(nd + 1), nd[3], (const u8 (*)[16])rows, n, drop, ndrop, lan);
 	return rc != 0 ? -13 : 0;
 }
@@ -944,11 +1110,24 @@ static enum omci_result vtocd_validate(struct mib *mib, const struct me *me, con
 {
 	static const u16 target[11] = { 134, 130, 47, 98, 266, 281, 162, 91, 286, 11, 329 };
 	u8 t = d[4];
-	(void)me;
+	if (vtocd_any_mode()) {
+		if (t == 0) {
+			if (!omcid_present_olt_has(mib, 11, me->instance) &&
+			    !omcid_present_olt_has(mib, 134, me->instance))
+				*exec |= 0x1800u;
+		} else if (t == 4) {
+			if (!omcid_present_olt_has(mib, 98, get_be16(d + 5)))
+				*exec |= 0x1800u;
+		} else if (t == 10) {
+			if (!omcid_present_olt_has(mib, 11, get_be16(d + 5)))
+				*exec |= 0x1800u;
+		}
+		return OMCI_MR_OK;
+	}
 	range_check(exec, 1, d[0], 2);
 	range_check(exec, 3, d[3], 1);
 	range_check(exec, 4, t, 11);
-	if (t >= 1 && t <= 10 && !mib_me_find(mib, target[t - 1], get_be16(d + 5)))
+	if (t >= 1 && t <= 10 && !mib_me_find(mib, target[t - 1], get_be16(d + 5)) && !shown_port(mib, target[t - 1], get_be16(d + 5)))
 		*exec |= 0x1800u;
 	return OMCI_MR_OK;
 }
@@ -1054,7 +1233,8 @@ void omcid_ev_owner_sync(struct omci_ctx *ctx, u16 inst)
 		return;
 	n = ev_owner_rows(ctx, in, own, vids, &nv);
 	ndrop = ctx && ctx->mib ? omcid_place_owner_drops(ctx->mib, inst, drop, OMCID_INTENT_TR_MAX) : 0;
-	if (n == in->nown && !memcmp(own, in->own, n * 16u) && ndrop == in->ndrop && !memcmp(drop, in->drop, ndrop * sizeof drop[0]))
+	/* (the owner's downstream rules wait for the ME's mode to be on: placed before it, the rows alone programmed none) */
+	if (in->own_alone == (in->ds_mode != 1 && omcid_place_owner_ds_alone(ctx ? ctx->mib : NULL, inst)) && n == in->nown && !memcmp(own, in->own, n * 16u) && ndrop == in->ndrop && !memcmp(drop, in->drop, ndrop * sizeof drop[0]))
 		return;
 	(void)ev_program(ctx, in, in->ds_mode, ev_vendor_now(ctx));
 }

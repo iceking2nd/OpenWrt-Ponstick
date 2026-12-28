@@ -4,10 +4,10 @@
  "label": "Huawei MA5671A (its own firmware)",
  "engine": {
   "family": "lantiq",
-  "src": "DATA: Huawei's MA5671A firmware runs the Lantiq OMCI daemon v7.5.1 (W1081 §2, omcid md5 846f202e)"
+  "src": "DATA: the model's own firmware"
  },
  "identity": {
-  "src": "DATA: Huawei MA5671A official firmware: etc/mibs/data_1g_8q.ini:15,18 (ONU-G, ONU2-G) + omcid @334008 (ME 7) — the identity preset W681 read (src/presets/gen_labels.py from_w681), moved here: this device IS that box",
+  "src": "DATA: the model's own firmware",
   "256.1": {
    "text": "HWTC"
   },
@@ -16,144 +16,414 @@
   },
   "256.4": {
    "v": 2,
-   "src": "DATA (W1327 §4.1, the same rootfs): etc/mibs/data_1g_8q.ini:15 `256 0 HWTC CC4.A … 2` — the module template's option too"
+   "src": "DATA: the model's own firmware"
   },
   "257.1": {
    "text": "MA5671A-G1"
   },
   "257.2": {
    "v": 160,
-   "src": "DATA (W1327 §4.1, re-read from Huawei's S201 rootfs, firmware_stash/falcon/huawei_ma5671a_official/ma5671a-root-mtd5.img): etc/mibs/data_1g_8q.ini:18 `257 0 MA5671A-G1 … 0xa0` — the module's own OMCC version too"
+   "src": "DATA: the model's own firmware"
   },
   "257.3": {
    "v": 204,
-   "src": "DATA: the firmware's own MIB text /etc/mibs/data_1g_8q.ini (build V8R017C00S201; line 23 of its annotated copy huawei_s201_data_1g_8q.annotated.ini): the 257 0 line's attribute 3; the text this model ships holds the filler there (text_by_rule), so the cell carries it"
+   "src": "DATA: the model's own firmware"
   },
   "7.0.1": {
    "text": "V8R017C00S201"
   },
   "7.0.2": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.0.3": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.0.4": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.1": {
    "per_unit": "the other slot's own release (units were seen with several). Nothing is presented from the model, so image 1 presents image 0's version",
-   "src": "W1300 §3.1: units seen with S201 / S209 and S202B / none; W1327 §4.1; the resolver's rule: omcid_profile.h R3"
+   "src": "the model's own firmware"
   },
   "7.1.2": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.3": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   },
   "7.1.4": {
    "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
-   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+   "src": "the model's own firmware, and a recording of a line"
   }
  },
  "service_point": {
   "class": 11,
-  "src": "DATA (W1327, W1364): Huawei's MA5671A firmware (S201) builds its MIB from etc/mibs/data_1g_8q.ini (etc/config/omci mib_file), whose only UNI is the PPTP Ethernet UNI 11 0x0101 — no VEIP (329): the router sits behind the PPTP. This model's text (persona/ma5671a_own.ini, that file with the module's queue values) holds the same one UNI line"
+  "src": "DATA: the model's own firmware"
  },
  "mib": {
-  "file": "ma5671a_own.ini",
+  "configuration": {
+   "mib_file": {
+    "v": "/etc/mibs/data_1g_8q.ini",
+    "kind": "operator",
+    "src": "the model's own firmware"
+   },
+   "uni": {
+    "v": "one PPTP Ethernet UNI, 0x0101 (the text's line 55)",
+    "kind": "module",
+    "src": "the model's own firmware"
+   },
+   "lct_visibility": {
+    "v": "the PPTP visible (the vendor daemon's visibility check answers non-zero)",
+    "kind": "assumed",
+    "src": "the model's own firmware"
+   },
+   "template_loader": {
+    "v": "the vendor's",
+    "kind": "assumed",
+    "src": "the model's own firmware"
+   }
+  },
+  "builds": [
+   "V8R017C00S201"
+  ],
+  "evidence": "provisional",
+  "src": "DATA: the model's own firmware",
   "classes": [
    {
-    "class": 290,
-    "ids": "parent",
-    "parents": [
-     {
-      "class": 11
-     }
+    "class": 256,
+    "ids": [
+     0
     ],
     "values": {
-     "1": "00",
-     "2": "03",
-     "3": "00",
-     "4": "00",
      "5": "00",
      "6": "00",
      "7": "00",
-     "8": "0000",
-     "9": "0000",
-     "10": "0000",
-     "11": "00",
-     "12": "00"
+     "8": "00"
     },
-    "routine": "ME 11 me_init (class record +0x600 = 0x4222a9; S209 0x422a12)",
-    "address": "0x422352",
-    "rule": "one beside each ME 11 instance, its id, after the ME 11's own initialisation succeeded (li a2,255 + addiu a2,35); no image: ME 290's me_init 0x427dbc (= stock2 0x4279bc) builds the default — attribute 2 (Action register) = 3, the rest 0; created with the ME 11's flag word",
-    "src": "DATA: W1364 §3.2 (S201 omcid 846f202e, MIPS16; S209 the same) — port_scoping/a4_specs/W1364_data/huawei_s201_code_instances.ini"
+    "per_unit": {
+     "3": "the unit's GPON serial"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
-    "class": 370,
-    "ids": "parent",
-    "parents": [
-     {
-      "class": 11
-     }
+    "class": 257,
+    "ids": [
+     0
+    ],
+    "values": {
+     "4": "01",
+     "5": "01",
+     "6": "0040",
+     "7": "40",
+     "8": "01",
+     "9": "0040",
+     "11": "007f",
+     "12": "00",
+     "13": "0018",
+     "14": "0030"
+    },
+    "per_unit": {
+     "10": "the time since the start"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 336,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "03",
+     "2": "00",
+     "3": "0000",
+     "4": "0000",
+     "5": "00000000",
+     "6": "00000000",
+     "7": "0000"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 158,
+    "ids": [
+     0
     ],
     "values": {
      "1": "00",
-     "2": "00",
-     "3": "0000000000000000",
-     "4": "00",
-     "5": "00"
+     "2": "20202020202020202020202020202020202020202020202020"
     },
-    "routine": "ME 11 me_init (class record +0x600 = 0x4222a9; S209 0x422a2c)",
-    "address": "0x42236c",
-    "rule": "one beside each ME 11 instance, its id (li a2,255 + addiu a2,115); no image: the generic me_init 0x42c640 (= stock2 0x42ade0) memsets it to 0; created with the ME 11's flag word",
-    "src": "DATA: W1364 §3.2 (S201 omcid 846f202e, MIPS16; S209 the same) — port_scoping/a4_specs/W1364_data/huawei_s201_code_instances.ini"
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
-    "class": 65437,
-    "ids": "parent",
-    "parents": [
-     {
-      "class": 158
-     }
+    "class": 131,
+    "ids": [
+     0
     ],
     "values": {
-     "1": "02",
-     "2": "02",
-     "3": "00",
-     "4": "00"
+     "1": "20202020",
+     "2": "2020202020202020202020202020202020202020",
+     "3": "2020202020202020202020202020"
     },
-    "routine": "ME 158 me_init (class record +0x600 = 0x4212f5; S209 0x421a1e)",
-    "address": "0x42136e",
-    "rule": "beside ME 158 instance 0 only (another instance returns -12, 0x421334 beqz s1), id 0 (li a2,65437; the instance = ME 158's own); image = the 4 bytes at 0x4730c0: 02 02 00 00 (capacity 2, mode 2); created with ME 158's flag word",
-    "src": "DATA: W1364 §3.2 (S201 omcid 846f202e, MIPS16; S209 the same) — port_scoping/a4_specs/W1364_data/huawei_s201_code_instances.ini"
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
-    "class": 262,
+    "class": 5,
     "ids": [
-     32768,
-     32769,
-     32770,
-     32771,
-     32772,
-     32773,
-     32774,
-     32775
+     384,
+     65281
+    ],
+    "values": {
+     "3": "00",
+     "4": "2020202020202020202020202020202020202020",
+     "5": "2020202020202020202020202020202020202020",
+     "6": "00",
+     "7": "00",
+     "8": "00",
+     "9": "00"
+    },
+    "values_by_id": {
+     "384": {
+      "1": "f9",
+      "2": "f9"
+     },
+     "65281": {
+      "1": "2f",
+      "2": "2f"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 6,
+    "ids": [
+     384,
+     65281
     ],
     "values": {
      "2": "01",
-     "3": "02"
+     "4": "2020202020202020202020202020",
+     "5": "48575443",
+     "6": "00",
+     "7": "01",
+     "8": "00",
+     "9": "2020202020202020202020202020202020202020",
+     "10": "00",
+     "11": "00",
+     "12": "00",
+     "13": "00",
+     "14": "00000000"
+    },
+    "values_by_id": {
+     "384": {
+      "1": "f9"
+     },
+     "65281": {
+      "1": "2f"
+     }
+    },
+    "per_unit": {
+     "3": "the unit's GPON serial"
     },
     "evidence": "provisional",
-    "routine": "the firmware's template (etc/mibs/data_1g_8q.ini): its lines of the class",
-    "address": "the annotated text huawei_s201_data_1g_8q.annotated.ini",
-    "rule": "every line of the class, every attribute token it gives, read on omcid's layout (attribute 1, the Alloc-ID, not taken) — the OLT is shown these, the module runs the text's (the module's own lines)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 263,
+    "ids": [
+     32769
+    ],
+    "values": {
+     "1": "01",
+     "2": "001f",
+     "3": "0030",
+     "4": "00",
+     "5": "00",
+     "6": "05",
+     "7": "09",
+     "8": "00",
+     "9": "00",
+     "11": "ff",
+     "12": "ff",
+     "15": "81",
+     "16": "81"
+    },
+    "per_unit": {
+     "10": "the received optical level",
+     "13": "the measured response time",
+     "14": "the transmitted optical level"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 278,
+    "ids": [
+     65347,
+     65346,
+     65280,
+     65281,
+     65282,
+     65283,
+     65284,
+     65285,
+     65286,
+     65287
+    ],
+    "values": {
+     "4": "00"
+    },
+    "values_by_id": {
+     "65347": {
+      "1": "0000",
+      "2": "0000",
+      "3": "01"
+     },
+     "65346": {
+      "1": "0000",
+      "2": "ff43",
+      "3": "01"
+     },
+     "65280": {
+      "1": "8000",
+      "2": "0000",
+      "3": "02"
+     },
+     "65281": {
+      "1": "8001",
+      "2": "0000",
+      "3": "02"
+     },
+     "65282": {
+      "1": "8002",
+      "2": "0000",
+      "3": "02"
+     },
+     "65283": {
+      "1": "8003",
+      "2": "0000",
+      "3": "02"
+     },
+     "65284": {
+      "1": "8004",
+      "2": "0000",
+      "3": "02"
+     },
+     "65285": {
+      "1": "8005",
+      "2": "0000",
+      "3": "02"
+     },
+     "65286": {
+      "1": "8006",
+      "2": "0000",
+      "3": "02"
+     },
+     "65287": {
+      "1": "8007",
+      "2": "0000",
+      "3": "02"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 11,
+    "ids": [
+     257
+    ],
+    "values": {
+     "1": "00",
+     "3": "00",
+     "4": "00",
+     "5": "00",
+     "7": "00",
+     "8": "07d0",
+     "9": "00",
+     "10": "ffff",
+     "11": "00",
+     "12": "00",
+     "13": "00",
+     "14": "00",
+     "15": "00"
+    },
+    "per_unit": {
+     "2": "the type sensed at the port",
+     "6": "the port's operational state"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 264,
+    "ids": [
+     257
+    ],
+    "values": {
+     "1": "0000",
+     "2": "00",
+     "3": "00",
+     "4": "0000"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 277,
@@ -680,493 +950,345 @@
      }
     },
     "evidence": "provisional",
-    "routine": "the firmware's template (etc/mibs/data_1g_8q.ini): its lines of the class",
-    "address": "the annotated text huawei_s201_data_1g_8q.annotated.ini",
-    "rule": "every line of the class, every attribute token it gives, read on omcid's layout — the OLT is shown these, the module runs the text's (the module's own lines)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
-    "class": 278,
+    "class": 262,
     "ids": [
-     65280,
-     65281,
-     65282,
-     65283,
-     65284,
-     65285,
-     65286,
-     65287,
-     65346,
-     65347
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
     ],
     "values": {
+     "2": "01",
+     "3": "02"
+    },
+    "per_unit": {
+     "1": "the alloc-id the OLT assigns"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 133,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "0000",
+     "2": "1c20",
+     "3": "0000",
+     "4": "0258",
+     "5": "0000",
+     "6": "0000",
+     "7": "0000",
+     "8": "0000",
+     "9": "0000",
+     "10": "0000"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 297,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00",
+     "2": "00000000000000000000000000000000",
+     "3": "00000000000000000000000000000000",
+     "4": "00000000000000000000000000000000",
+     "5": "00000000000000000000000000000000",
+     "6": "00000000000000000000000000000000",
+     "7": "00000000000000000000000000000000",
+     "8": "00000000000000000000000000000000",
+     "9": "00000000000000000000000000000000"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 160,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 134,
+    "ids": [
+     0
+    ],
+    "per_unit": {
+     "2": "the unit's own MAC address",
+     "9": "the management host's address settings in use",
+     "10": "the management host's address settings in use",
+     "11": "the management host's address settings in use",
+     "12": "the management host's address settings in use",
+     "13": "the management host's address settings in use",
+     "14": "the management host's name in use",
+     "15": "the management host's name in use"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65530,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "43544300",
      "4": "00"
     },
+    "per_unit": {
+     "2": "the unit's LOID",
+     "3": "the unit's LOID password"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 347,
+    "ids": [
+     1
+    ],
+    "per_unit": {
+     "2": "the unit's own MAC address",
+     "4": "the link-local address of the unit's MAC",
+     "12": "the unit's DHCP identifier"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 350,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00",
+     "2": "00",
+     "3": "00",
+     "4": "00",
+     "5": "0000",
+     "6": "00000000",
+     "7": "00",
+     "8": "00000000",
+     "9": "00000000",
+     "10": "0000",
+     "11": "0000",
+     "12": "00",
+     "13": "0000",
+     "14": "01080108",
+     "15": "000000000000"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 353,
+    "ids": [
+     2
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 376,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 373,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00",
+     "2": "00",
+     "3": "00",
+     "4": "00",
+     "5": "00",
+     "6": "00",
+     "7": "00",
+     "8": "00",
+     "9": "0000",
+     "10": "0000",
+     "11": "0000",
+     "12": "0000",
+     "13": "00",
+     "14": "03"
+    },
+    "evidence": "provisional",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 65427,
+    "ids": [
+     370,
+     376,
+     65437,
+     350
+    ],
     "values_by_id": {
-     "65280": {
+     "370": {
+      "1": "5800",
+      "2": "00430063610000000000000000000000"
+     },
+     "376": {
       "1": "8000",
-      "2": "0000",
-      "3": "02"
+      "2": "71000000000000000000000000000000"
      },
-     "65281": {
-      "1": "8001",
-      "2": "0000",
-      "3": "02"
+     "65437": {
+      "1": "f000",
+      "2": "41434141000000000000000000000000"
      },
-     "65282": {
-      "1": "8002",
-      "2": "0000",
-      "3": "02"
-     },
-     "65283": {
-      "1": "8003",
-      "2": "0000",
-      "3": "02"
-     },
-     "65284": {
-      "1": "8004",
-      "2": "0000",
-      "3": "02"
-     },
-     "65285": {
-      "1": "8005",
-      "2": "0000",
-      "3": "02"
-     },
-     "65286": {
-      "1": "8006",
-      "2": "0000",
-      "3": "02"
-     },
-     "65287": {
-      "1": "8007",
-      "2": "0000",
-      "3": "02"
-     },
-     "65346": {
-      "1": "0000",
-      "2": "ff43",
-      "3": "01"
-     },
-     "65347": {
-      "1": "0000",
-      "2": "0000",
-      "3": "01"
+     "350": {
+      "1": "0186",
+      "2": "00000000000000434300000000515300"
      }
     },
     "evidence": "provisional",
-    "routine": "the firmware's template (etc/mibs/data_1g_8q.ini): its lines of the class",
-    "address": "the annotated text huawei_s201_data_1g_8q.annotated.ini",
-    "rule": "every line of the class, every attribute token it gives, read on omcid's layout — the OLT is shown these, the module runs the text's (the module's own lines)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
-    "class": 263,
+    "class": 65456,
     "ids": [
-     32769
+     0
     ],
     "values": {
-     "2": "001f"
+     "1": "ffff"
     },
     "evidence": "provisional",
-    "routine": "the omcid's ANI-G get handlers (2: the handler 0x410db5 answers 0x001f, the text 0x0008)",
-    "address": "the annotated text huawei_s201_data_1g_8q.annotated.ini (its ANI-G line)",
-    "rule": "a get handler that answers a constant answers it at a Get and at the upload (mib_me_copy runs every getter) whatever the firmware's template (etc/mibs/data_1g_8q.ini) holds: the OLT is shown the constant, the module runs the text's line (W1444 T5)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
+   },
+   {
+    "class": 290,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 11
+     }
+    ],
+    "values": {
+     "1": "00",
+     "2": "03",
+     "7": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
+   },
+   {
+    "class": 370,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 11
+     }
+    ],
+    "values": {
+     "1": "00",
+     "2": "00",
+     "3": "0000000000000000",
+     "4": "00",
+     "5": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
+   },
+   {
+    "class": 65437,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 158
+     }
+    ],
+    "values": {
+     "1": "02",
+     "2": "02",
+     "3": "00",
+     "4": "00"
+    },
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    }
   ],
   "not_created": [
    {
     "class": 308,
-    "when": "never: the class is registered (S201 record 0x489530) and no line of the text and none of the 13 mib_me_create sites of omcid makes it (W1364 §3.2, §4.1)",
-    "address": "0x489530"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
+   },
+   {
+    "class": 53,
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
+   },
+   {
+    "class": 329,
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    }
-  ],
-  "configuration": {
-   "mib_file": {
-    "v": "/etc/mibs/data_1g_8q.ini",
-    "kind": "operator",
-    "src": "etc/init.d/omcid.sh:48-53 takes `fw_printenv mib_file` (the U-Boot env) when that file exists, else uci omci.default.mib_file = /etc/mibs/data_1g_8q.ini (etc/config/omci:2); the one dumped unit env (ma_wdy) holds no mib_file — another template is another model (W1364 R7)"
-   },
-   "uni": {
-    "v": "one PPTP Ethernet UNI, 0x0101 (the text's line 55)",
-    "kind": "module",
-    "src": "ME 290 and ME 370 are made beside each ME 11 the MIB holds (W1364 §3.2); the module's UNI is the module's (W1334 §5.3 3b: engine-owned)"
-   },
-   "lct_visibility": {
-    "v": "the PPTP visible (0x4432cc answers non-zero)",
-    "kind": "assumed",
-    "src": "the ME 11 init sets its flag word's bit 0 (NO_UPLOAD) when 0x4432cc returns 0 (0x4222e0-0x4222f2, stock2's LCT rule); 290 / 370 take that word: with one UNI the PPTP is visible and so are they (INFERENCE, W1364 R5)"
-   },
-   "template_loader": {
-    "v": "stock2's",
-    "kind": "assumed",
-    "src": "Huawei's line wrapper and mib_me_create match stock2's by bytes; the parser's rules used are stock2's decoded ones, not re-decoded (W1364 R1)"
-   }
-  },
-  "builds": [
-   "V8R017C00S201"
-  ],
-  "evidence": "provisional",
-  "src": "DATA: W1364 (Huawei's own MA5671A S201: omcid 846f202e, etc/mibs/data_1g_8q.ini md5 b2de58f3) — the row document written by W1384 from W1364_data/; `file` = Huawei's text with the module's queue values (W1334 §5.3 3b L2), written by port_scoping/scripts/lantiq_omcid_mib.py beside this document (the evidence's file_to_make)"
+  ]
+ },
+ "tables": {
+  "document": "huawei_ma5671a_V8R017C00S201",
+  "src": "DATA: the model's own firmware"
  },
  "unsupported": "refuse",
- "unsupported_src": "DATA: W1081 §2 (above); the household's recordings before W1066 show the same refusals (Create 292 4, Create 334 1, Set 281 3)",
+ "unsupported_src": "DATA: a recording of a line",
  "dying_gasp": false,
- "dying_gasp_src": "DATA: W967 Q1/Q2 — the module's own driver (mod_onu 7.5.1, the oracle) builds no Dying_Gasp and every leave path (line off, O7, rmmod, reboot) just stops upstream; Huawei's MA5671A firmware runs that stack (W1081: SFP_7.5.3, stack 7.5.1.0). INFERENCE: its userland sends none either (not read)",
+ "dying_gasp_src": "DATA: the model's own firmware",
  "policy": {
   "get_undefined": "1"
  },
- "policy_src": "DATA (TASKS #686, W1289 §1): Huawei's official MA5671A omcid (md5 846f202e) carries stock2's Get pre-check and answer code instruction for instruction, the call targets shifted by 0x1860 (its 0x42ae90-0x42af13 = stock2's 0x429630-0x4296b3, its 0x42b3f6-0x42b448 = stock2's 0x429b96-0x429be8): a requested attribute in the class's invalid mask (record+1624: absent, or outside the OMCC version) answers 1 with every mask 0; stock2 executed on omci-utils-ng/tools/omcid_exec_diff/hand_w1289_undef.txt answers ONU-G attribute 16 and ONU2-G attributes 15 / 16 so",
- "classes": [
-  {
-   "class": 347,
-   "name": "IPv6 host config data",
-   "evidence": "model",
-   "src": "DATA: Huawei's MA5671A official omcid class record for ME 347 (W1081 ex/huawei_ma5671a_official/medesc.json) ends at attribute 14, as stock2's (src/omcid/me_desc/omcid751_me.json); G.988's attribute 15 (Relay agent options) is not in it - not uploaded (TASKS #736, W1163)",
-   "absent": [
-    15
-   ]
-  },
-  {
-   "class": 350,
-   "name": "hwprivatedata3",
-   "evidence": "model",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "data 1",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 2,
-     "name": "data 2",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 3,
-     "name": "data 3",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 4,
-     "name": "data 4",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 5,
-     "name": "data 5",
-     "size": 2,
-     "access": "R"
-    },
-    {
-     "n": 6,
-     "name": "data 6",
-     "size": 4,
-     "access": "R"
-    },
-    {
-     "n": 7,
-     "name": "data 7",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 8,
-     "name": "data 8",
-     "size": 4,
-     "access": "RW"
-    },
-    {
-     "n": 9,
-     "name": "data 9",
-     "size": 4,
-     "access": "RW"
-    },
-    {
-     "n": 10,
-     "name": "data 10",
-     "size": 2,
-     "access": "R"
-    },
-    {
-     "n": 11,
-     "name": "data 11",
-     "size": 2,
-     "access": "R"
-    },
-    {
-     "n": 12,
-     "name": "data 12",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 13,
-     "name": "data 13",
-     "size": 2,
-     "access": "R"
-    },
-    {
-     "n": 14,
-     "name": "data 14",
-     "size": 4,
-     "access": "R"
-    },
-    {
-     "n": 15,
-     "name": "data 15",
-     "size": 6,
-     "access": "RW"
-    }
-   ],
-   "src": "DATA: the class record 0x487320 of this model's own firmware — Huawei's MA5671A official omcid (build V8R017C00S201, omcid 73b78414) — read slot by slot by port_scoping/scripts/lantiq_omcid_mib.py (the record layout medesc.py reads): its attributes' names, sizes and access as the property words state them"
-  },
-  {
-   "class": 353,
-   "name": "xml file image",
-   "evidence": "model",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "Version",
-     "size": 14,
-     "access": "R"
-    },
-    {
-     "n": 2,
-     "name": "Is committed",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 3,
-     "name": "Is active",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 4,
-     "name": "Is valid",
-     "size": 1,
-     "access": "R"
-    }
-   ],
-   "src": "DATA: the class record 0x488848 of this model's own firmware — Huawei's MA5671A official omcid (build V8R017C00S201, omcid 73b78414) — read slot by slot by port_scoping/scripts/lantiq_omcid_mib.py (the record layout medesc.py reads): its attributes' names, sizes and access as the property words state them"
-  },
-  {
-   "class": 370,
-   "name": "omci hw configuration and",
-   "evidence": "model",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "data 1",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 2,
-     "name": "data 2",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 3,
-     "name": "data 3",
-     "size": 8,
-     "access": "R"
-    },
-    {
-     "n": 4,
-     "name": "Auto detection config",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 5,
-     "name": "Configuration ind",
-     "size": 1,
-     "access": "R"
-    }
-   ],
-   "src": "DATA: the class record 0x488080 of this model's own firmware — Huawei's MA5671A official omcid (build V8R017C00S201, omcid 73b78414) — read slot by slot by port_scoping/scripts/lantiq_omcid_mib.py (the record layout medesc.py reads): its attributes' names, sizes and access as the property words state them"
-  },
-  {
-   "class": 373,
-   "name": "hwprivatedata",
-   "evidence": "model",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "data 1",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 2,
-     "name": "data 2",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 3,
-     "name": "data 3",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 4,
-     "name": "data 4",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 5,
-     "name": "data 5",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 6,
-     "name": "data 6",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 7,
-     "name": "data 7",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 8,
-     "name": "data 8",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 9,
-     "name": "data 9",
-     "size": 2,
-     "access": "R"
-    },
-    {
-     "n": 10,
-     "name": "data 10",
-     "size": 2,
-     "access": "R"
-    },
-    {
-     "n": 11,
-     "name": "data 11",
-     "size": 2,
-     "access": "R"
-    },
-    {
-     "n": 12,
-     "name": "data 12",
-     "size": 2,
-     "access": "R"
-    },
-    {
-     "n": 13,
-     "name": "data 13",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 14,
-     "name": "data 14",
-     "size": 1,
-     "access": "R"
-    }
-   ],
-   "src": "DATA: the class record 0x486610 of this model's own firmware — Huawei's MA5671A official omcid (build V8R017C00S201, omcid 73b78414) — read slot by slot by port_scoping/scripts/lantiq_omcid_mib.py (the record layout medesc.py reads): its attributes' names, sizes and access as the property words state them"
-  },
-  {
-   "class": 376,
-   "name": "xml table data",
-   "evidence": "model",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "Buffer table",
-     "size": 1,
-     "access": "R",
-     "table": true
-    }
-   ],
-   "src": "DATA: the class record 0x4879f0 of this model's own firmware — Huawei's MA5671A official omcid (build V8R017C00S201, omcid 73b78414) — read slot by slot by port_scoping/scripts/lantiq_omcid_mib.py (the record layout medesc.py reads): its attributes' names, sizes and access as the property words state them"
-  },
-  {
-   "class": 65427,
-   "name": "hwprivatedata2",
-   "evidence": "model",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "data 1",
-     "size": 2,
-     "access": "R"
-    },
-    {
-     "n": 2,
-     "name": "data 2",
-     "size": 16,
-     "access": "R"
-    }
-   ],
-   "src": "DATA: the class record 0x486c70 of this model's own firmware — Huawei's MA5671A official omcid (build V8R017C00S201, omcid 73b78414) — read slot by slot by port_scoping/scripts/lantiq_omcid_mib.py (the record layout medesc.py reads): its attributes' names, sizes and access as the property words state them"
-  },
-  {
-   "class": 65437,
-   "name": "transparent channel data",
-   "evidence": "model",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "capacity",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 2,
-     "name": "mode",
-     "size": 1,
-     "access": "RW"
-    },
-    {
-     "n": 3,
-     "name": "Flag for Transparent Chan",
-     "size": 1,
-     "access": "R"
-    },
-    {
-     "n": 4,
-     "name": "Echo flag",
-     "size": 1,
-     "access": "R"
-    }
-   ],
-   "src": "DATA: the class record 0x488eb0 of this model's own firmware — Huawei's MA5671A official omcid (build V8R017C00S201, omcid 73b78414) — read slot by slot by port_scoping/scripts/lantiq_omcid_mib.py (the record layout medesc.py reads): its attributes' names, sizes and access as the property words state them"
-  },
-  {
-   "class": 65456,
-   "name": "OpticHwExtendInfo",
-   "evidence": "model",
-   "attrs": [
-    {
-     "n": 1,
-     "name": "OpticHwExtendInfo",
-     "size": 2,
-     "access": "RW"
-    }
-   ],
-   "src": "DATA: the class record 0x485fa8 of this model's own firmware — Huawei's MA5671A official omcid (build V8R017C00S201, omcid 73b78414) — read slot by slot by port_scoping/scripts/lantiq_omcid_mib.py (the record layout medesc.py reads): its attributes' names, sizes and access as the property words state them"
-  }
- ],
+ "policy_src": "DATA: the model's own firmware",
  "ext_lengths": {
   "v": [
    {
@@ -1261,6 +1383,6 @@
    }
   ],
   "evidence": "model",
-  "src": "DATA (TASKS #745, W1164): stock2's shipped omcid (the line of Huawei's MA5671A firmware, W1081 §2) executed under omcid_exec_diff on hw_issue119's 253 extended requests and on an extended feed of every answer path: a refusal its msg_handle makes itself - no class 4, no action 2, no instance 5, an existing instance 7 (the result-only answer, @0x4097f8) - is the result alone (Create 2 / 4, Set 4 / 5, Get 4 / 5, Get current data 2, Get next 2, Delete 5, Commit 5, Set table 5: 1 byte); a Create 3 whatever its handler's result (0 / 1 / 3); a Set 5 (0 / 9: result and both masks); a Get 7 + values; Get all alarms, MIB upload 2; Start / End download 3 / 2 (omcid_me_swimage.c put_rsp: stock2 @0x4237d8 / @0x42345c); Download section 2 (@0x42376a); MIB reset, Synchronize time, Commit, Test, Set table 1 (the Test's 1 is OMCID-FIX(test ext len): stock2 writes none). A Set or a Get answered 1 has no single length in stock2 - 1 byte when its content is shorter than 2 bytes (@0x42a1ea, @0x42a5bc), 5 / 7 when the values cannot be read (@0x429f1c) - so no row names it: omcid's builder (stock2's) keeps it"
+  "src": "DATA: the model's own firmware"
  }
 }

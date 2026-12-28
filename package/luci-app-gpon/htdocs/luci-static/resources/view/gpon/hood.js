@@ -58,10 +58,10 @@ const LATCH_REPORTED = [ 'alarm.gem_lof', 'alarm.gem_stv', 'alarm.ploam_tx_buffe
 /* the ingress queues by role — the 4.5.0 names, found consistent with 7.5.1's per-queue init values (PE_INSIGHT_498.md §3.1: INFERENCE) */
 const IQ_ROLE = [ _('LAN 0'), _('LAN 1'), _('LAN 2'), _('LAN 3'), _('processor, upstream'), _('GEM unicast'), _('GEM multicast'), 'OMCI', _('processor, downstream') ];
 const ALARM_WORD = {
-	signal_degrade: _('Signal degraded'), signal_fail: _('Signal failed'), tx_p0_intraburst: _('Light between bursts'), rogue_ont_p0: _('Rogue ONU'),
-	temperature_yellow: _('Laser temperature warning'), temperature_red: _('Laser temperature alarm'), bias_overload: _('Bias current overload'),
-	tx_current_high: _('Laser current high'), tx_current_low: _('Laser current low'), rx_power_high: _('Light in too strong'), rx_power_low: _('Light in too weak'),
-	loss_of_signal: _('Loss of signal'), tx_fault: _('Transmitter fault'), tx_disable_pin: _('TX_DISABLE pin')
+	signal_degrade: _('Signal Degrade (SD)'), signal_fail: _('Signal Fail (SF)'), tx_p0_intraburst: _('Inter-burst Optical Emission'), rogue_ont_p0: _('Rogue ONU'),
+	temperature_yellow: _('Laser Temperature Warning'), temperature_red: _('Laser Temperature Alarm'), bias_overload: _('Bias Current Overload'),
+	tx_current_high: _('TX Bias High'), tx_current_low: _('TX Bias Low'), rx_power_high: _('Optical RX High'), rx_power_low: _('Optical RX Low'),
+	loss_of_signal: _('Loss of Signal (LOS)'), tx_fault: _('TX Fault'), tx_disable_pin: _('TX_DISABLE Asserted')
 };
 const callUbootState = rpc.declare({ object: 'luci.gpon', method: 'uboot_state' });
 const callUbootInspect = rpc.declare({ object: 'luci.gpon', method: 'uboot_inspect' });   /* #531 (W636): read-only, on demand */
@@ -678,21 +678,25 @@ return view.extend({
 				'gtc.hec_uncorr_ps', 'gtc.drop_ps', 'psm.state' ]
 			: [ 'pon.state', 'pon.us_grant_kbps', 'pon.us_alloc_ps', 'gtc.eqd', 'gtc.fec_corr_ps', 'gtc.fec_uncorr_ps', 'gtc.bip_ps', 'gtc.hec_corr_ps',
 				'gtc.hec_uncorr_ps', 'gtc.drop_ps', 'psm.state' ];
+		const gponBody = [
+			this.stepBox,
+			ppw.stateStrip({ live: P, id: 'pon.state', window: '24h' }).node
+		];
+		if (!this.isPrx)
+			gponBody.push(ppg.box(_('Shared PON Utilization'), [ ppw.fibre({ live: P }).node ]));
+		gponBody.push(
+			ppg.box(_('This line, as the module measures it'), [ this.lineKv ]),
+			this.tiles(gponTiles),
+			ppg.box(_('GTC alarms'), [ this.alBox ]),
+			E('div', { 'class': 'ppg-grid' }, [
+				ppg.box(_('What happened'), [ this.tlBox ]),
+				ppg.box(_('Registration'), [ this.gponKv ])
+			]),
+			ppg.box(_('T-CONTs and GEM ports'), [ this.tcBox ])
+		);
 		return ppg.section({ id: 'gpon', icon: 'globe', title: this.ponLabel(), rt: gponRt,
 			lead: _('How the module registers with the OLT: from O1 (looking for the signal) to O5 (in service), and how clean the line is.'),
-			body: [
-				this.stepBox,
-				ppw.stateStrip({ live: P, id: 'pon.state', window: '24h' }).node,
-				ppg.box(_('The fibre you share with other homes'), [ ppw.fibre({ live: P }).node ]),
-				ppg.box(_('This line, as the module measures it'), [ this.lineKv ]),
-				this.tiles(gponTiles),
-				ppg.box(_('GTC alarms'), [ this.alBox ]),
-				E('div', { 'class': 'ppg-grid' }, [
-					ppg.box(_('What happened'), [ this.tlBox ]),
-					ppg.box(_('Registration'), [ this.gponKv ])
-				]),
-				ppg.box(_('T-CONTs and GEM ports'), [ this.tcBox ])
-			] });
+			body: gponBody });
 	},
 
 	paintStepper: function() {
@@ -781,23 +785,23 @@ return view.extend({
 		const lane = [ !num(le) ? null : (le > 0) ? _('Code errors: %s').format(ppm.format('lane.rx_err_ps', le)) : _('No code errors'),
 			(num(la) && num(ld)) ? _('Short losses ridden through: %d · drops: %d').format(la, ld) : null ].filter(function(x) { return x; }).join(' · ') || null;
 		ppt.content(this.lineKv, ppg.kv([
-			[ _('Downstream encryption'), enc, _('Whether the OLT encrypts what it sends to this home. Every home on the fibre receives the same light, so only encryption keeps another home\'s equipment from reading it. The operator decides; TV sent to every home and the management channel are not counted.') ],
-			[ _('Upstream grants'), grants, _('How many turns to transmit the OLT gives this module each second, and how many the module could not use. Refused turns during an upload mean the upload is held back by the timing between the module and the OLT.') ],
-			[ _('Errors on the fibre'), fec, _('Downstream bit errors the error correction repaired, and blocks it could not repair. Repaired errors are normal on a long or weak line; lost blocks are lost data: clean the connector and check the fibre.') ],
-			[ _('Link to the router'), lane, _('The electrical connection between the module and the router\'s cage: code errors, losses of sync the module rode through, and losses that took the port down. Trouble here is the cage, its contacts or the router, not the fibre.') ]
+			[ _('Downstream encryption'), enc, _('Indicates whether the OLT encrypts downstream unicast GEM ports (AES) for this ONU. Multicast IPTV and OMCI management channels are excluded.') ],
+			[ _('Upstream grants'), grants, _('Upstream T-CONT grant allocations per second from the OLT and any refused grants.') ],
+			[ _('Errors on the fibre'), fec, _('Downstream FEC-corrected bit errors and uncorrectable codewords. Uncorrectable blocks indicate optical loss or connector issues.') ],
+			[ _('Link Status'), lane, _('Electrical SerDes link between the module and host SFP+ cage: code errors, transient sync losses, and link-down events.') ]
 		]));
 		ppt.content(this.gponKv, ppg.kv([
-			[ _('ONU-ID'), onuId !== null ? String(onuId) : null, _('The number the operator gave this module when it registered.') ],
+			[ _('ONU-ID'), onuId !== null ? String(onuId) : null, _('ONU-ID assigned by the OLT upon registration.') ],
 			[ _('Most upstream granted'), (gp && typeof gp.v === 'number') ? ppm.format('pon.us_grant_kbps', gp.v) : null,
-				_('The highest upstream rate the OLT has granted this module since start-up (over one second). Run a speed test to see the subscription\'s upload rate.') ],
-			[ _('Equalisation delay'), ppm.format('gtc.eqd', this.v('gtc.eqd')), _('The equalisation delay the OLT assigned, so every ONU\'s bursts arrive on time.') ],
+				_('Peak upstream bandwidth granted by the OLT since boot (1-second average).') ],
+			[ _('Equalisation delay'), ppm.format('gtc.eqd', this.v('gtc.eqd')), _('Equalization delay (EqD) assigned by the OLT for upstream TDMA burst alignment.') ],
 			[ _('Downstream FEC'), dsFec != null ? (dsFec ? _('On') : _('Off')) : null,
-				_('Forward error correction on the downstream — the operator\'s OLT decides whether to use it.') ],
+				_('Downstream Forward Error Correction (FEC) state controlled by the OLT.') ],
 			[ _('Upstream FEC'), usFec != null ? (usFec ? _('On') : _('Off')) : null,
-				_('Forward error correction on the upstream — the operator\'s OLT decides whether to use it.') ],
+				_('Upstream Forward Error Correction (FEC) state controlled by the OLT.') ],
 			[ _('Response time'), rt != null ? String(rt) : null,
-				_('The ONU response time the operator\'s OLT measured for this module (a raw GTC value).') ],
-			[ _('Operator equipment'), olt, _('What the operator\'s OLT says it is (OMCI).') ],
+				_('ONU response time measured by the OLT (raw GTC value).') ],
+			[ _('Operator equipment'), olt, _('OLT vendor, equipment ID, and version reported via OMCI.') ],
 			[ _('Power saving state'), ppm.format('psm.state', this.v('psm.state')) ]
 		]));
 	},
@@ -889,16 +893,16 @@ return view.extend({
 				: _('The BOSA: a photodiode for the light coming down at 1490 nm and a laser sending up at 1310 nm, on the same fibre.'));
 		const topRow = this.isPrx
 			? E('div', { 'class': 'pph-opt-prx' }, [
-				ppg.box(_('Light in'), [ this.lightIn().node, this.lightLeg, this.lightLevels ]),
+				ppg.box(_('Optical RX Power'), [ this.lightIn().node, this.lightLeg, this.lightLevels ]),
 				ppg.box(_('Temperatures'), [ E('div', { 'class': 'ppw-gauges' }, [
-					ppw.gauge({ live: P, id: 'optic.laser_c100', min: 0, max: 10000, size: 150, title: _('Laser temperature') }).node,
-					ppw.gauge({ live: P, id: 'soc.die_c100', min: 0, max: 12000, size: 150, title: _('CPU0 temperature'),
-						desc: _('Temperature of the first SoC thermal zone (PRX300 CPU0).') }).node,
-					ppw.gauge({ live: P, id: 'soc.die1_c100', min: 0, max: 12000, size: 150, title: _('CPU1 temperature') }).node
+					ppw.gauge({ live: P, id: 'optic.laser_c100', min: 0, max: 10000, size: 150, title: _('Transceiver Temperature') }).node,
+					ppw.gauge({ live: P, id: 'soc.die_c100', min: 0, max: 12000, size: 150, title: _('CPU0 Temperature'),
+						desc: _('SoC thermal zone 0 (PRX300 CPU0).') }).node,
+					ppw.gauge({ live: P, id: 'soc.die1_c100', min: 0, max: 12000, size: 150, title: _('CPU1 Temperature') }).node
 				]) ])
 			])
 			: E('div', { 'class': 'ppg-grid' }, [
-				ppg.box(_('Light in'), [ this.lightIn().node, this.lightLeg, this.lightLevels ]),
+				ppg.box(_('Optical RX Power'), [ this.lightIn().node, this.lightLeg, this.lightLevels ]),
 				ppg.box(_('Laser temperature'), [ ppw.gauge({ live: P, id: 'optic.laser_c100', min: 0, max: 10000, size: 160 }).node ]),
 				ppg.box(_('Chip temperature'), [ ppw.gauge({ live: P, id: 'soc.die_c100', min: 0, max: 12000, size: 160 }).node ])
 			]);
@@ -983,10 +987,10 @@ return view.extend({
 		this.sfpBox = E('div', {}, [ E('p', { 'class': 'ppg-empty' }, [ _('Reading the EEPROM record…') ]) ]);
 		return ppg.section({ id: 'sfp', icon: 'router', title: _('SFP host'), rt: [ 'uni.link', 'optic.vcc_mv' ],
 			lead: this.isSaturn
-				? _('The module\'s electrical side: the Port 6 SFP+ XFI / HSGMII / SGMII lane to the router, and the hardware SFF-8472 EEPROM (i2c-0 0x50 / 0x51).')
+				? _('Host SFP+ electrical interface (Port 6 XFI / HSGMII / SGMII) and hardware SFF-8472 EEPROM (i2c-0 0x50 / 0x51).')
 				: (this.isPrx
-					? _('The module\'s electrical side: the 10GBASE-R / USXGMII SerDes lane to the router, and the hardware SFF-8472 SFP+ EEPROM (0x50 / 0x51).')
-					: _('The module\'s electrical side: the SGMII lane to the router, and the SFP EEPROM the router reads to learn what it holds.')),
+					? _('Host SFP+ electrical interface (10GBASE-R / USXGMII SerDes) and SFF-8472 EEPROM (0x50 / 0x51).')
+					: _('Host SFP electrical interface (SGMII SerDes) and SFF-8472 EEPROM.')),
 			body: [
 				this.tiles([ 'uni.link', 'uni.duplex', 'optic.vcc_mv' ]),
 				this.sfpBox
@@ -1041,23 +1045,28 @@ return view.extend({
 		/* W1451 EE: the module's own chip answers A0h (eeprom_addr[0] 0xFF: the emulated bank is off and was never loaded) — its
 		 * identity is what stick_id read from the chip (vendor and part number only, TASKS #783), never the emulated `identity` */
 		const byChip = Array.isArray(d.eeprom_addr) && d.eeprom_addr[0] === 0xFF;
+		/* A0h LISTENING (0x80 | its address): the census of the router's bus did not decide, and the router has not read since —
+		 * the emulated identity below is only what the module answers if nothing else does */
+		const listening = Array.isArray(d.eeprom_addr) && !byChip && (d.eeprom_addr[0] & 0x80) !== 0;
 		const sid = this.sid || {}, chip = sid.eeprom || {}, cu = sid.user_set || {};
 		const noDdm = byChip && typeof chip.chip_diag === 'number' && ((chip.chip_diag & 0x40) === 0 || chip.chip_sff8472 === 0);
 		const cmds = (d.host_commands || []).slice(0, 8);
 		const boxes = [
-			ppg.box(_('What the router reads (DDM)'), [ ddm, E('p', { 'class': 'ppg-note' }, [ noDdm
-				? _('The module\'s EEPROM chip tells the router it has no live readings, so the router does not read these.')
-				: _('The router\'s numbers are refreshed every 5 s; the module\'s every second.') ]) ]),
-			ppg.box(_('Status bits the router sees'), [ ppg.kv([
+			ppg.box(_('Host-Visible DDM Telemetry'), [ ddm, E('p', { 'class': 'ppg-note' }, [ noDdm
+				? _('Hardware EEPROM reports no DDM support; host does not poll live readings.')
+				: _('Host DDM cache refreshes every 5 s; internal sensors refresh every 1 s.') ]) ]),
+			ppg.box(_('Host-Visible Status Flags'), [ ppg.kv([
 				[ 'RX_LOS', yesNo(a.rx_los) ], [ 'TX_FAULT', yesNo(a.tx_fault) ], [ 'TX_DISABLE', yesNo(a.tx_disable_state) ], [ _('Data not ready'), yesNo(a.data_not_ready) ],
 				[ _('Alarm flags'), typeof d.alarm_flags === 'number' ? '0x' + d.alarm_flags.toString(16) : null ],
 				[ _('Warning flags'), typeof d.warning_flags === 'number' ? '0x' + d.warning_flags.toString(16) : null ]
 			]) ]),
-			byChip ? ppg.box(_('What the EEPROM says it is'), [ ppg.kv([
+			byChip ? ppg.box(_('Hardware EEPROM Identity'), [ ppg.kv([
 				[ _('Vendor'), String(cu.chip_vendor || '').trim() || null ], [ _('Part number'), String(cu.chip_pn || '').trim() || null ]
-			]), E('p', { 'class': 'ppg-note' }, [ (chip.chip_valid === false) ? _('The module\'s own EEPROM chip answers the router, but it holds no identity a router can use.')
-				: _('Read from the module\'s own EEPROM chip, which answers the router.') ]) ])
-			: ppg.box(_('What the EEPROM says it is'), [ ppg.kv([
+			]), E('p', { 'class': 'ppg-note' }, [ (chip.chip_valid === false) ? _('Physical hardware EEPROM responds to the host, but contains no valid identity.')
+				: _('Read from the physical hardware EEPROM exposed to the host.') ]) ])
+			: ppg.box(listening ? E('span', {}, [ _('Identity reported by the EEPROM'), ' ', gpon.tipBadge(
+				_('Host has not read A0h yet. If a physical hardware EEPROM is present on the bus, the host will read it instead of the emulated bank.')) ])
+				: _('Identity reported by the EEPROM'), [ ppg.kv([
 				[ _('Vendor'), id.vendor || null ], [ _('Part number'), id.part_number || null ], [ _('Revision', 'hardware revision'), id.revision || null ],
 				[ _('Serial number'), id.vendor_sn || null ], [ _('Date code'), id.date_code || null ]
 			]) ])
@@ -1439,7 +1448,7 @@ return view.extend({
 			const v = hs.filter(function(x) { return x.slot === s; })[0] || hs[s] || {};   /* the verdict: see above */
 			const tags = [];
 			if (st.running_slot === s) tags.push(tag(_('running'), 'ok'));
-			if (String(env.committed_image) === String(s)) tags.push(tag(_('boots next')));
+			if (p.committed) tags.push(tag(_('boots next')));
 			tags.push(env['image' + s + '_is_valid'] === '1' ? tag(_('marked valid')) : tag(_('marked invalid'), 'warn'));
 			return E('div', { 'class': 'pph-slot' }, [ E('h4', {}, [ 'image' + s ].concat(tags)), ppg.kv([
 				[ _('Holds'), f.present ? gpon.slotKindText(v.kind) : _('not found') ],
@@ -1488,7 +1497,8 @@ return view.extend({
 			[ _('Built'), b.built || null ],
 			[ _('Board'), [ u.board, u.build ].filter(function(x) { return x; }).join(' · ') || null ],
 			[ _('Size'), typeof u.used_bytes === 'number' && typeof u.dev_bytes === 'number' ? _('%s used of %s').format(mib(u.used_bytes), mib(u.dev_bytes)) : null ],
-			[ _('Known build'), known || (this.isSaturn ? _('Saturn SPI-NAND') : (this.isPrx ? _('PRX126 SPI-NAND') : _('unrecognised'))), _('Recognised by the fingerprint of its bytes.') ],
+			[ _('Known build'), known === true ? _('yes') : known || (this.isSaturn ? _('Saturn SPI-NAND') : (this.isPrx ? _('PRX126 SPI-NAND') : (known === false ? _('not in the list') : _('unknown')))),
+				_('Recognised by the fingerprint of its bytes. A boot loader that is not in the list works as well: it started this module.') ],
 			[ 'MD5', used ? E('code', { 'class': 'pph-code-i' }, [ short(used.md5) ]) : null, _('Of the bytes U-Boot uses (the rest of the partition is empty).') ],
 			[ 'SHA-256', used ? E('code', { 'class': 'pph-code-i' }, [ short(used.sha256) ]) : null ],
 			[ _('Compiler'), u.compiler || null ],
@@ -1656,7 +1666,7 @@ return view.extend({
 	secIdentity: function(info, st) {
 		this.info = info;
 		return ppg.section({ id: 'identity', icon: 'key', title: _('Identity', 'stick identity'),
-			lead: _('Who this module says it is. The values come from this unit\'s U-Boot environment.'),
+			lead: _('Module identity and runtime diagnostics read from U-Boot environment and system state.'),
 			body: [
 				E('div', { 'class': 'ppg-grid' }, [
 					ppg.box(_('Module Identity'), [ ppg.kv([
@@ -1673,7 +1683,7 @@ return view.extend({
 						[ _('OLT Vendor'), gpon.oltText(info), _('Vendor of the OLT, detected from the OMCI traffic (HWTC = Huawei, ALCL = Nokia/Alcatel-Lucent, ZTEG = ZTE). Empty until OMCI has started.') ],
 						[ _('VLANs in Use'), info.vlan_info, this.isSaturn ? _('Active VLAN rules programmed in Saturn L2FE / OMCI.') : (this.isPrx ? _('Active VLANs and bridges currently programmed in Linux / GSWIP switchdev.') : _('VLAN IDs currently programmed in the packet engine (GPE).')) ],
 						[ _('Last Reboot Cause'), rebootWords(info), _('Why the module last restarted, as U-Boot recorded it at this boot: power-on, the reset pin, the watchdog, the operator, or a restart by software (with the reason the monitor wrote down).') ],
-						[ _('Automatic Reboots'), gpon.rebootText(st), _('How many times in a row "Reboot When Not Registered" (Automatic Maintenance tab, off by default) had rebooted the module when this boot started. The monitor sets the stored count back to 0 once the ONU reaches O5. No other reboot or restart is counted here.') ]
+						[ _('Automatic Reboots'), gpon.rebootText(st), _('Consecutive reboots triggered by "Reboot When Not Registered" (Auto Maintenance tab, off by default). Resets to 0 once O5 is reached.') ]
 					]) ])
 				])
 			] });
@@ -1837,10 +1847,10 @@ return view.extend({
 			this.secMemory(), this.secSoftware(sw, rel, st), this.secIdentity(info, st) ];
 		this.root = E('div', { 'class': 'pph' }, [
 			E('div', { 'class': 'pph-hero' }, [
-				E('div', {}, [ E('h2', {}, [ _('Under the hood') ]), E('p', { 'class': 'cbi-map-descr' }, [ _('A live look inside this module: what every part is doing right now.') ]) ]),
+				E('div', {}, [ E('h2', {}, [ _('PON Status') ]), E('p', { 'class': 'cbi-map-descr' }, [ _('Real-time SoC, PON datapath, optical DDM, QoS, and hardware telemetry.') ]) ]),
 				this.pill.node
 			]),
-			E('div', { 'class': 'pph-stick' }, [ this.stick.node, E('p', { 'class': 'pph-hint' }, [ _('Click a part of the module to jump to its section.') ]) ]),
+			E('div', { 'class': 'pph-stick' }, [ this.stick.node, E('p', { 'class': 'pph-hint' }, [ _('Click a subsystem block to jump to its telemetry.') ]) ]),
 			this.bar.node
 		].concat(secs));
 		/* the reader folds the sections he does not follow (remembered per browser); a folded section's own reads stop — the

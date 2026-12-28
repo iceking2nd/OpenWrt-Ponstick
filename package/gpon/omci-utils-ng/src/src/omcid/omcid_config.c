@@ -224,8 +224,18 @@ bool omcid_cfg_label_picture(const struct omcid_profile *pr, const struct omcid_
 
 void omcid_cfg_label_lay(const struct omcid_profile *pr, u32 which, const u8 *b, u32 n, u8 *out)
 {
-	if (which < OMCID_PL__N)
-		omcid_ident_lay(b, n, OMCID_PL_LEN[which], omcid_cfg_label_space(pr, which), out);
+	const struct omcid_persona *d = pr ? pr->base : NULL;
+	const struct omcid_cell *x;
+	if (which >= OMCID_PL__N)
+		return;
+	omcid_ident_lay(b, n, OMCID_PL_LEN[which], omcid_cfg_label_space(pr, which), out);
+	/* the model's own equipment id, whoever states it: what the stock ONT sends behind the text goes with it */
+	if (which != OMCID_PL_EQUIP || !d || !d->equip_behind_len || !(x = omcid_persona_cell(d, 257, 0, 1)) || x->state != OMCID_CELL_VALUE)
+		return;
+	while (n && !b[n - 1])
+		n--;
+	if (n + d->equip_behind_len <= OMCID_PL_LEN[which] && !memcmp(x->bytes, b, n) && !x->bytes[n])
+		memcpy(out + n, d->equip_behind, d->equip_behind_len);
 }
 
 /* label `which`'s TEXT t laid at its coordinate (the identity in force's texts: ident_src, ident_resolve) */
@@ -556,6 +566,13 @@ void omcid_cfg_cell_loop(struct omcid_profile *pr, const struct omcid_cfg *c, u3
 				r->from = r->under_from;
 				r->cell = f->cell ? r->under : NULL;
 			}
+			/* a model whose ONT takes its vendor id from the serial: the first four letters of the serial in force, the model's
+			 * value though its cell states none (none to read: the module's own) */
+			if (r->from == OMCID_BY_MODULE && c && c->serial_prefix[0] && r->under && r->under->state == OMCID_CELL_PER_UNIT &&
+			    r->under->vendor_code) {
+				r->from = r->under_from;
+				strlcpy(pr->text[OMCID_PL_VENDOR], c->serial_prefix, sizeof pr->text[OMCID_PL_VENDOR]);
+			}
 			r->same = row_same(pr, f, r);
 			/* an identity text in force, in its option's grammar: the unit's (image 1 may take image 0's), else the model's
 			 * cell — a version that is an ME 7 picture's has none (omcid_me_swimage.c presents it) */
@@ -701,6 +718,13 @@ static void ident_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 	 * inits; vendor also ME 6 attr 5) */
 	id->vendor_src = ident_src(pr, OMCID_PL_VENDOR, t[OMCID_PL_VENDOR], c->vendor_id, id->vendor);
 	id->equip_src = ident_src(pr, OMCID_PL_EQUIP, t[OMCID_PL_EQUIP], c->equipment_id, id->equip);
+	/* a model that states its equipment id as not known, under a vendor id that is not the module's own: the field goes out
+	 * unset (zero bytes) until the owner types it — the module's own text beside another maker's code names a device of neither */
+	if (!t[OMCID_PL_EQUIP] && id->vendor_src == OMCID_ID_CONFIG && (x = omcid_persona_cell(d, 257, 0, 1)) &&
+	    x->state != OMCID_CELL_VALUE) {
+		memset(id->equip, 0, sizeof id->equip);
+		id->equip_src = OMCID_ID_CONFIG;
+	}
 	/* (equipment-id-space: the model's padding over the text in force — laid by ident_src) */
 	id->equip_pad = t[OMCID_PL_EQUIP] && omcid_cfg_label_space(pr, OMCID_PL_EQUIP);
 	/* ONU-G version: 7b.1 (the text in force) and onu-g-version-image(-space) */
@@ -754,6 +778,15 @@ static void ident_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 	 * the custom profile's, else the model's) */
 	if ((x = omcid_prof_cell_val(pr, omcid_prof_row("product_code"), &tmp)))   /* profile-mutant:product_code */
 		id->product = (int)omcid_cell_num(x);
+	if (c->vendor_product_code[0]) {
+		u32 vpc = 0;
+		const char *s = c->vendor_product_code;
+		int prc = (s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
+			? parse_u32_full(s + 2, 16, &vpc)
+			: parse_u32_full(s, 10, &vpc);
+		if (prc == 0 && vpc <= 65535u)
+			id->product = (int)vpc;
+	}
 	/*@ W1446 ED1 (4), TASKS #871: THE UNIT'S OWN CARD VALUES (gpon.onu.unit_cell) — item by item, as the resolver judges a custom
 	 * profile's cells: an item THE validator's grammar refuses, a coordinate named again and an item past the most are refused
 	 * (counted, never quoted: the values are the unit's own), the others kept */
@@ -912,6 +945,7 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	(void)uget(io, "gpon.onu.vendor_id", c->vendor_id, sizeof c->vendor_id);
 	(void)uget(io, "gpon.onu.equipment_id", c->equipment_id, sizeof c->equipment_id);
 	(void)uget(io, "gpon.onu.ont_version", c->ont_version, sizeof c->ont_version);
+	(void)uget(io, "gpon.onu.vendor_product_code", c->vendor_product_code, sizeof c->vendor_product_code);
 	(void)uget(io, "gpon.onu.omcc_version", omcc, sizeof omcc);
 	{
 		char psk[64] = "";
@@ -979,7 +1013,16 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	(void)uget(io, "gpon.onu.mcast_vlan", c->mcast_vlan, sizeof c->mcast_vlan);   /* user 2026-11-11: 19.07's mvlan */
 	(void)uget(io, "gpon.onu.igmp_version", c->igmp_version, sizeof c->igmp_version);
 	(void)uget(io, "gpon.onu.nto1_vlan", c->nto1_vlan, sizeof c->nto1_vlan);
-	c->intent_rc = omcid_svc_intent_parse(c->uvlan, c->tvlan, c->mgmt_vlan, &c->intent);
+	{
+		/* TR-069 off: the management VLAN is not terminated on the module — it
+		 * stays one of the OLT's services and is delivered to the router */
+		char tr069_en[8] = "";
+		const char *mgmt = c->mgmt_vlan;
+		(void)uget(io, "tr069.main.enabled", tr069_en, sizeof tr069_en);
+		if (!str_eq(tr069_en, "1"))
+			mgmt = "";
+		c->intent_rc = omcid_svc_intent_parse(c->uvlan, c->tvlan, mgmt, &c->intent);
+	}
 	if (c->mc_vlan[0]) {
 		if (omcid_svc_intent_parse_mc(c->mc_vlan, &c->intent) < 0)
 			c->intent_rc = -1;
@@ -1081,8 +1124,16 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	 * the base stays in force (until r680 it set a template device aside whole, answers included) */
 	/* a name THE validator refuses (a path, a text past the field) is no value: named, the automatic choice */ /*@ W1334 part O5c */
 	c->mib_bad = c->mib_uci[0] && gk_check("gpon.onu.mib_file", c->mib_uci, NULL, NULL, NULL, 0) != GK_OK;
-	named = c->mib_uci[0] && !c->mib_bad && !str_eq(c->mib_uci, "auto.ini");   /* profile-mutant:mib_named_refused */
-	/* THE SHAPE STEP KEEPS BOTH HALVES OF EVERY ROW (struct omcid_prof_shape; part O5a (3b)). The port type first: `keep` — his
+	named = c->mib_uci[0] && !c->mib_bad && !str_eq(c->mib_uci, "auto.ini");
+	/* a name with no file behind it costs the template only: what the OLT is told of the unit is not in that file. Told apart
+	 * here, before the build, because the build's fallback (omcid_cfg_resolve_fallback) cannot know which setting failed it and
+	 * drops them all, the identity included */
+	if (named && io->is_file) {
+		snprintf(c->tmpl, sizeof c->tmpl, "%s%s", OMCID_CFG_MIBS, c->mib_uci);
+		c->mib_gone = !io->is_file(io->user, c->tmpl);
+		named = !c->mib_gone;
+	}
+	/* THE SHAPE STEP KEEPS BOTH HALVES OF EVERY ROW (struct omcid_prof_shape). The port type first: `keep` — his
 	 * port type is the one of the base's own shape — is that row's comparison, made once, here */
 	{
 		u8 mfrom;   /* (the model's port type: ONE reader, omcid_prof_model_uni — the picker's service point is the same) */
@@ -1092,27 +1143,18 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	}
 	keep = pr->shape[OMCID_SH_UNI_TYPE].same != GK_CMP_DIFFERS;   /* profile-mutant:shape_owner_uni */
 	{
-		/* what the base gives under the owner's template (his port type counted): its own text, the module template it names,
-		 * else the module's automatic one for the port type — his word, else the base's (R3) */
+		/* what the base gives under the owner's template (his port type counted): the module template it names, else the module's automatic one for the port type — his word, else the base's (R3) */
 		const char *ut = shape_word("gpon.onu.uni_type", c->uni_type, uw) ? uw : d && d->uni_type ? d->uni_type : "";
 		bool veip = str_eq(ut, "veip");   /* (the row's own word: the loader keeps a model's so too, omcid_library.c opt_value) */
 		u8 tfrom;   /* (who gives the template in force: the row shape.template's in_force.from) */
-		u8 tk = d && d->mib && keep ? OMCID_SRC_PERSONA : d && d->module_mib && keep ? OMCID_SRC_UCI : OMCID_SRC_AUTO;   /* profile-mutant:shape_layers */
-		const char *tu = tk == OMCID_SRC_PERSONA ? d->mib_file : tk == OMCID_SRC_UCI ? d->module_mib :
-				 veip ? OMCID_CFG_AUTO_VEIP : OMCID_CFG_AUTO_PPTP;
-		shape_template(pr, c->mib_uci, named, tu, tk == OMCID_SRC_AUTO ? OMCID_BY_MODULE : OMCID_BY_MODEL);
+		bool own = d && d->module_mib && keep;
+		shape_template(pr, c->mib_uci, named, own ? d->module_mib : veip ? OMCID_CFG_AUTO_VEIP : OMCID_CFG_AUTO_PPTP,
+			       own ? OMCID_BY_MODEL : OMCID_BY_MODULE);
 		if (named) {
 			snprintf(c->tmpl, sizeof c->tmpl, "%s%s", OMCID_CFG_MIBS, c->mib_uci);
 			c->tmpl_src = OMCID_SRC_UCI;
 			tfrom = OMCID_BY_UNIT;
-		} else if (tk == OMCID_SRC_PERSONA) {
-			/* the base's own template (embedded, omcid_main.c tmpl_load): the OEM's layout — the owner's slot and IP hosts
-			 * (Phase 7b) the only transforms over it */
-			strlcpy(c->tmpl, omcid_persona_mib_word(d), sizeof c->tmpl);
-			c->tmpl_src = OMCID_SRC_PERSONA;
-			tfrom = OMCID_BY_MODEL;
-			pr->shape_device = true;
-		} else if (tk == OMCID_SRC_UCI) {   /* (the module template the base names) */
+		} else if (own) {   /* (the module template the base names) */
 			snprintf(c->tmpl, sizeof c->tmpl, "%s%s", OMCID_CFG_MIBS, d->module_mib);
 			c->tmpl_src = OMCID_SRC_PERSONA;
 			tfrom = OMCID_BY_MODEL;
@@ -1216,7 +1258,7 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 		 * (the shape_device) the text already holds its UNI where its stock ONT does, and a slot over it would move the text's
 		 * own ports (0x01PP) a second time */
 		const char *rw = NULL;
-		if (!named && !ms && d && d->inst && !pr->shape_device) {
+		if (!named && !ms && d && d->inst) {
 			const char *su = omcid_prof_shape_uni(d);   /* (the module template the base names: the port type it states) */
 			bool rv = c->tmpl_src == OMCID_SRC_AUTO ? vauto : su && str_eq(su, "veip");
 			int rs = omcid_persona_row_slot(pr, rv ? 329u : 11u);   /* profile-mutant:slot_row_class */
@@ -1442,19 +1484,10 @@ void omcid_cfg_log(const struct omcid_cfg *c, omcid_cfg_say_fn say, void *user)
 				 d->label);
 			say(user, l);
 		}
-		if (pr->shape_device) {
-			/*@ (W1153: chosen in the settings, the identity is not what named it) */
-			if (pr->base_by == OMCID_BASE_OWNER)
-				snprintf(l, sizeof l, "[omcid] Answering the OLT as a %s does (its MIB layout)", d->label);
-			else
-				snprintf(l, sizeof l, "[omcid] The identity is a %s: answering the OLT as that unit does", d->label);
-			say(user, l);
-		} else if (d) {
-			/*@ W1079 / W1189 (R4): the module's own MIB layout (or the template the owner named), the device's answers; W1334
-			 * §5.6 R4 (part O4a): a device's own layout set aside by the owner's port type is said so */
+		if (d) {
 			snprintf(l, sizeof l, "[omcid] The OLT gets the answers %s's firmware gives%s%s", d->label,
 				 pr->unsupported == OMCID_UNSUP_REFUSE ? " (a request this module cannot carry out is refused)" : "",
-				 (!d->mib && !d->module_mib) || c->tmpl_src == OMCID_SRC_PERSONA ? "" : c->tmpl_src == OMCID_SRC_UCI ?
+				 !d->module_mib || c->tmpl_src == OMCID_SRC_PERSONA ? "" : c->tmpl_src == OMCID_SRC_UCI ?
 				 "; the MIB layout is the template named in the settings, not the device's own" :
 				 "; the MIB layout is the module's own for the port type set in the settings, not the device's own");
 			say(user, l);
@@ -1479,6 +1512,11 @@ void omcid_cfg_log(const struct omcid_cfg *c, omcid_cfg_say_fn say, void *user)
 	if (c->mib_bad) {   /*@ W1334 part O5c */
 		snprintf(l, sizeof l, "[omcid] gpon.onu.mib_file is not the name of a file of /etc/mibs: not applied, the template is "
 			 "chosen automatically");
+		say(user, l);
+	}
+	if (c->mib_gone) {
+		snprintf(l, sizeof l, "[omcid] gpon.onu.mib_file names %s, and there is no such file in /etc/mibs: the template is chosen "
+			 "automatically, every other setting is applied", c->mib_uci);
 		say(user, l);
 	}
 	if (c->slot_bad) {
@@ -1642,7 +1680,8 @@ static void ident_render(const struct omcid_rb_ops *rb, const struct omcid_cfg *
 	rb->str(rb->u, "vendor_id", id->vendor_src == OMCID_ID_CONFIG && omcid_prof_from(p, "vendor_id") == OMCID_BY_MODEL ? "device" :
 		vsrc[id->vendor_src % 3u]);
 	rb->str(rb->u, "equipment_id", id->equip_pad ? (omcid_prof_from(p, "equipment_id") == OMCID_BY_MODEL ? "device_pad" : "uci_pad") :
-		id->equip_src == OMCID_ID_CONFIG && omcid_prof_from(p, "equipment_id") == OMCID_BY_MODEL ? "device" : vsrc[id->equip_src % 3u]);
+		id->equip_src != OMCID_ID_CONFIG ? vsrc[id->equip_src % 3u] : omcid_prof_from(p, "equipment_id") == OMCID_BY_MODEL ? "device" :
+		omcid_prof_from(p, "equipment_id") == OMCID_BY_MODULE ? "unset" : "uci");
 	rb->str(rb->u, "ont_version", !id->version_set ? "template" : omcid_prof_from(p, "ont_version") == OMCID_BY_MODEL ? "device" : "uci");
 	rb->str(rb->u, "tm_option", id->tm < 0 ? "template" : omcid_prof_from(p, "tm_option") == OMCID_BY_MODEL ? "device" : "uci");
 	rb->array_open(rb->u, "sw_version");
@@ -1818,6 +1857,16 @@ void omcid_cfg_render(const struct omcid_rb_ops *rb, const struct omcid_cfg *c, 
 		rb->table_close(rb->u);
 	}
 	rb->table_close(rb->u);
+	/* the OLT's Reboot commands since omcid started (omcid_restart.h) */
+	if (!st->or_n) {
+		rb->null(rb->u, "olt_restarts");
+	} else {
+		rb->table_open(rb->u, "olt_restarts");
+		rb->u32(rb->u, "count", st->or_n);
+		rb->u32(rb->u, "first_s", st->or_first_s);
+		rb->u32(rb->u, "last_s", st->or_last_s);
+		rb->table_close(rb->u);
+	}
 	if (!st->rl_have) {
 		rb->null(rb->u, "last_reload");
 	} else {

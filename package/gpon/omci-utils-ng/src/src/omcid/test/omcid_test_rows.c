@@ -1736,9 +1736,9 @@ static void t_persona_upload_plan(void)
 	       "persona upload plan: then every other uploaded ME, classes ascending, none the plan names — the same instances as "
 	       "today's walk (256 #0 and the companion 65410 #0 among them), the raw record the one addition");
 	k = mib_upload_next_ext(m, 0, ext, sizeof ext);
-	expect(k > 8u && get_be16(ext) == 65410 && get_be16(ext + 2) == 2 && get_be16(ext + 4) == 0x4000 && ext[6] == 0xab &&
-	       get_be16(ext + 8) == 2 && m->copy_num_ext >= 1,
-	       "persona upload plan: the extended upload's first record is the plan's first (65410 #2, 0x4000, abcd), then 2 #0");
+	expect(k > 10u && get_be16(ext) == 2 && get_be16(ext + 2) == 65410 && get_be16(ext + 4) == 2 && get_be16(ext + 6) == 0x4000 && ext[8] == 0xab &&
+	       get_be16(ext + 12) == 2 && m->copy_num_ext >= 1,
+	       "persona upload plan: the extended upload's first record is the plan's first (len=2, 65410 #2, 0x4000, abcd), then 2 #0");
 	if (!(e[0] && e[5] && order && unnamed && same))
 		SAY("  persona upload plan: %u entries, first %u #%u, order %d, unnamed %d, same set %d (%u / %u)\n",
 		    (unsigned)m->copy_num, m->copy_num ? (unsigned)mib_copy_at(m, 0)->class_id : 0u,

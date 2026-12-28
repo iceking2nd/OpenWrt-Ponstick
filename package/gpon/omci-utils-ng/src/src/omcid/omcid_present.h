@@ -48,8 +48,9 @@ struct omcid_present_ent {
 			       * a class the module never uploads); the upload reads this alone (omcid_mib.c shown_uploaded) */
 	u16  unknown;         /* the attributes of the image no source gave (zero: VALUE UNKNOWN) */
 	u16  unknown_bytes;   /* their bytes */
-	u16  run_cls, run_id; /*@ a QoS entity shown alone (W1440 S4c): its class, and the engine queue a pointer to it is carried
-			       * on (0 none); any other SHOWN entry: 0 */
+	u16  wrote;           /* the attributes the OLT wrote since the MIB was built: any other value is the model's, what the OLT reads and
+			       * nothing it asked for */
+	u16  run_cls, run_id;
 	struct me me;         /* class_id + instance = the id the OLT sees; cls = the layout; data = the image */
 };
 
@@ -90,9 +91,6 @@ void omcid_present_over_taken(const struct omci_msg *m, const struct omci_rsp *r
  * module | shown, default: hex (what the OLT reads with no unit value: a module card through THE ACCESSOR, a shown card its image),
  * unit: hex | null} — every card of class 5 / 6 the model in force presents, at each kind its layout holds at the kind's width;
  * set_aside[] {class, instance, attr} (a unit value whose card is not presented); taken, refused, shown, set_aside_n */
-struct omcid_rb_ops;
-void omcid_present_unit_render(struct omci_ctx *ctx, struct mib *mib, const struct omcid_rb_ops *rb);
-/* persona.json `presented[]` */ /*@ STATUS_SCHEMA.md §24.1 */
 struct omcid_rb_ops;
 void omcid_present_render(const struct omcid_rb_ops *rb);
 
@@ -159,6 +157,14 @@ void omcid_present_upload_seen(void);
 void omcid_present_marker_upload(const struct mib *mib, const struct me *me, u8 *data);
 void omcid_present_marker_out(struct mib *mib, const struct omci_msg *m, struct omci_rsp *r);
 int  omcid_present_in_id(struct mib *mib, u16 cls, u16 shown, u16 *engine);
+/*@ THE OLT'S VIEW OF AN INSTANCE (the class handlers' one test: a parent or association the OLT sees is one the model
+ * presents, not only an engine MIB instance): _held — the engine backs (cls, inst) as the OLT sees it (the engine's own
+ * instance there, or the engine instance a BOUND entry runs; a SHOWN-only entry and a sealed internal instance are not
+ * held); _olt_has — the OLT sees it (the held instance or a SHOWN entry); _shown_only — a SHOWN entry alone, nothing on the
+ * engine runs it (no driver behind it) */
+bool omcid_present_held(struct mib *mib, u16 cls, u16 inst);
+bool omcid_present_olt_has(struct mib *mib, u16 cls, u16 inst);
+bool omcid_present_shown_only(u16 cls, u16 inst);
 bool omcid_present_in_content(struct mib *mib, const struct me_class *k, const struct me *me, const struct omci_msg *em, u16 shown,
 			      u8 *buf, u32 cap);
 void omcid_present_out(struct mib *mib, const struct omci_msg *em, struct omci_rsp *r);

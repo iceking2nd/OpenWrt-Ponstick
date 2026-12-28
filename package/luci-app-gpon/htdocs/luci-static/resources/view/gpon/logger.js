@@ -12,6 +12,14 @@
 'require rpc';
 
 
+/* the AI agent and Monitoring cards: omci.agent page_keys (the ACL's write half) holds the text to paste with the agent's own
+ * login and the monitoring key; a login that may only read asks page, which holds neither (the cards then say who may see
+ * them) */
+const callAgentPageKeys = rpc.declare({ object: 'omci.agent', method: 'page_keys', params: [ 'address', 'last' ] });
+function agentPage() {
+	const call = (L.hasViewPermission() === true) ? callAgentPageKeys : gpon.callAgentPage;
+	return L.resolveDefault(call(window.location.hostname, 5), null);
+}
 /* the OMCI recording's downloads (moved from the Connection page: everything that leaves the module is downloaded here) */
 const callTrace = rpc.declare({ object: 'luci.gpon', method: 'trace_get', params: [ 'format', 'last', 'mask' ] });
 const callPcap = rpc.declare({ object: 'luci.gpon', method: 'trace_pcap' });
@@ -39,7 +47,8 @@ function injectLoggerStyle() {
 		'.gpl .gpl-cards > .gpl-card { flex:1 1 19em; min-width:0 }',
 		'.gpl .gpl-cards > .gpl-card:has(.gpl-mon) { flex-basis:100%; order:1 }',
 		'.gpl .gpl-card .cbi-section, .gpl .gpl-card .cbi-map { margin:0; padding:0; border:0; box-shadow:none; background:none }',
-		'.gpl .gpl-dl { display:flex; flex-wrap:wrap; gap:.5em; margin-top:.6em }',
+		'.gpl .gpl-dl { display:flex; flex-direction:column; gap:.45em; margin:.6em 0 .8em }',
+		'.gpl .gpl-dl > .btn { width:100%; justify-content:flex-start; text-align:left; white-space:nowrap; height:auto; line-height:1.35 }',
 		'.gpl .gpl-card .cbi-value { display:flex; align-items:center; justify-content:flex-start; gap:.6em; padding:.45em 0; margin:0; border:0 }',
 		'.gpl .gpl-card .cbi-value > * { flex:0 0 auto }',
 		'.gpl .gpl-card .gpa-switch label { display:none !important }',
@@ -82,31 +91,31 @@ function verdictText(st, now) {
 	const left = (st.ready_at_up >= 0) ? st.ready_at_up - now : null;
 	switch (st.state) {
 	case 'starting':
-		return [ '', _('Starting'), _('The first snapshot is being taken.') ];
+		return [ '', _('Starting'), _('Capturing initial snapshot.') ];
 	case 'baseline':
 		if (st.dark_since_up < 0)
-			return [ 'warn', _('Waiting for a PON reading'),
-				_('The ONU is neither dark (O1) nor lit yet, or the driver did not answer. The baseline clock starts at the first O1 reading.') ];
-		return [ 'warn', _('Recording the dark baseline'),
-			_('%s of the 5-minute fibre-dark baseline recorded. Keep the fibre unplugged until it is complete.').format(fmtDur(now - st.dark_since_up)) ];
+			return [ 'warn', _('Waiting for PON driver'),
+				_('Waiting for PON driver status (O1/O5). Baseline capture starts upon first O1 reading.') ];
+		return [ 'warn', _('Capturing dark baseline'),
+			_('%s / 5 min dark baseline recorded. Keep fibre disconnected until complete.').format(fmtDur(now - st.dark_since_up)) ];
 	case 'wait_fibre':
 		if (st.baseline_kept === 0)
-			return [ 'err', _('Baseline lost, waiting for fibre'),
-				_('The dark baseline was recorded, then deleted. Stop and start the logger with the fibre unplugged to record it again.') ];
-		return [ 'warn', _('Baseline complete, waiting for fibre'),
-			_('Dark baseline complete. Connect the fibre now. The capture finishes 20 minutes after first light if the ONU reaches O5, or 5 minutes after first light otherwise.') ];
+			return [ 'err', _('Baseline discarded'),
+				_('Dark baseline was purged. Restart logger with fibre disconnected to recapture.') ];
+		return [ 'warn', _('Baseline complete — connect fibre'),
+			_('Connect fibre now. Capture finishes 20 min after first light if O5 is reached, or 5 min otherwise.') ];
 	case 'ranging':
-		return [ 'warn', _('Fibre lit, not yet in O5'),
-			_('First light was detected %s ago. If the ONU does not reach O5, recording finishes in %s. If it reaches O5, recording finishes 20 minutes after first light.').format(fmtDur(now - st.light_up), fmtDur(left)) ];
+		return [ 'warn', _('Optical signal detected (pending O5)'),
+			_('First light detected %s ago. Finishes in %s if O5 is not reached (20 min total if O5 is reached).').format(fmtDur(now - st.light_up), fmtDur(left)) ];
 	case 'no_o5':
 		return [ 'ok', _('Ready (O5 not reached)'),
-			_('The ONU saw light but did not reach O5 within 5 minutes. Waiting longer adds nothing: download the report.') ];
+			_('Optical signal detected, but O5 not reached within 5 min. Report is ready for download.') ];
 	case 'o5_settling':
-		return [ 'warn', _('In service, collecting'),
-			_('O5 reached. The capture is ready in %s (20 minutes after first light).').format(fmtDur(left)) ];
+		return [ 'warn', _('Registered (O5) — collecting'),
+			_('Registered (O5). Capture completes in %s.').format(fmtDur(left)) ];
 	case 'ready':
 		return [ 'ok', _('Ready'),
-			_('O5 reached and 20 minutes have passed since first light. Download the report.') ];
+			_('Capture complete (20 min post-O5). Download the diagnostic report.') ];
 	}
 	return [ '', _('N/A'), '' ];
 }
@@ -115,7 +124,7 @@ return view.extend({
 	load: function() {
 		return Promise.all([
 			L.resolveDefault(gpon.callLoggerStatus(), {}),
-			L.resolveDefault(gpon.callAgentPage(window.location.hostname, 5), null),
+			agentPage(),
 			/* the OMCI log card's settings: Expert mode only (gpon.ui.expert; gpon loaded) — their help texts (gpon.keyText) read
 			 * only then */
 			gpon.loadMode().then(function(expert) { return expert === true ? gpon.loadKeyForms().then(function() { return true; }) : expert; })
@@ -290,7 +299,7 @@ return view.extend({
 		const askAgent = agentNow === true || this.agentOpen || this.agentTick === 0;
 		return Promise.all([
 			L.resolveDefault(gpon.callLoggerStatus(), {}),
-			askAgent ? L.resolveDefault(gpon.callAgentPage(window.location.hostname, 5), null) : null
+			askAgent ? agentPage() : null
 		]).then(L.bind(function(res) {
 			const r = res[0], a = res[1];
 			this.data = r;
@@ -394,7 +403,14 @@ return view.extend({
 			if (!pk.exists)
 				throw new Error(_('there is no report archive yet'));
 			const st = (r && r.status) || {};
-			const tag = st.run_dir ? String(st.run_dir).replace(/^.*\//, '') : '';
+			let tag = st.run_dir ? String(st.run_dir).replace(/^.*\//, '') : '';
+			/* the run's tag is its start by the MODULE's clock (YYYYMMDDTHHMMSSZ-<id>); a clock time sync never set (a media
+			 * converter without NTP: the logger's clock_synced false) gives a wrong date, so the file is named by this
+			 * browser's clock, the run's id kept. INDEX.txt's clock_synced=no says the same inside the report */
+			if (st.clock_synced === false) {
+				const id = (tag.match(/-([0-9a-f]+)$/) || [])[1];
+				tag = new Date().toISOString().replace(/[-:]/g, '').replace(/\.[0-9]+Z$/, 'Z') + (id ? '-' + id : '');
+			}
 			return fs.read_direct('/tmp/pon_report.tgz', 'blob').then(function(blob) {
 				const url = URL.createObjectURL(blob);
 				const a = E('a', { 'href': url, 'download': tag ? 'pon_report_' + tag + '.tgz' : 'pon_report.tgz', 'style': 'display:none' });
@@ -468,11 +484,11 @@ return view.extend({
 		};
 		return E('section', { 'class': 'gpa-card gpa-s-info gpl-card' }, [
 			E('div', { 'class': 'gpa-card-head' }, [ gpon.icon('download', 22), E('h3', { 'class': 'gpa-card-title' }, [ _('OMCI log') ]) ]),
-			E('p', {}, [ _('The OMCI messages between the operator and the module, as the module recorded them. The files "for sharing" leave out the serial number, the LOID and the passwords.') ]),
+			E('p', {}, [ _('Recorded OMCI frames between OLT and ONU. "Redacted" exports strip GPON SN, LOID, and passwords.') ]),
 			E('div', { 'class': 'gpl-dl' }, [
-				b(_('Recording (text, in full)'), ui.createHandlerFn(this, 'dlTrace', false)),
-				b(_('Recording for sharing (text)'), ui.createHandlerFn(this, 'dlTrace', true)),
-				b(_('Recording for Wireshark, for sharing (pcap)'), ui.createHandlerFn(this, 'dlPcap'))
+				b(_('OMCI Log — Full (TXT)'), ui.createHandlerFn(this, 'dlTrace', false)),
+				b(_('OMCI Log — Redacted (TXT)'), ui.createHandlerFn(this, 'dlTrace', true)),
+				b(_('Wireshark Capture — Redacted (PCAP)'), ui.createHandlerFn(this, 'dlPcap'))
 			]),
 			map || ''
 		]);
@@ -625,12 +641,19 @@ return view.extend({
 			kids.push(E('p', { 'class': 'gpl-muted' }, [ _('Off. Switch it on and press Save & Apply: the text for the agent then appears here.') ]));
 			return E('div', {}, kids);
 		}
-		const pre = E('pre', { 'class': 'gpl-prompt' }, [ a.prompt || '' ]);
-		kids.push(E('div', { 'class': 'gpl-row gpl-row-top' }, [ E('span', {}, [ _('Paste this into the AI agent:') ]), copyButton(a.prompt || '', pre) ]), pre);
+		/* the text holds the agent's own login, which can change the module: a login that may only read gets page's answer,
+		 * without it (keys false) */
+		const shown = a.keys !== false;
+		if (shown) {
+			const pre = E('pre', { 'class': 'gpl-prompt' }, [ a.prompt || '' ]);
+			kids.push(E('div', { 'class': 'gpl-row gpl-row-top' }, [ E('span', {}, [ _('Paste this into the AI agent:') ]), copyButton(a.prompt || '', pre) ]), pre);
+		}
+		else
+			kids.push(E('p', { 'class': 'gpl-muted' }, [ _('The text for the agent holds its login: it is shown only to a user who may change settings.') ]));
 		const lg = a.login || {};
 		if (lg.ready === true && lg.off_in_s != null)
-			kids.push(E('p', { 'class': 'gpl-muted', 'title': _('The password in the text above works only for this module\'s agent access, and stops working when access is switched off.') },
-				[ _('Switches itself off in %s if the agent stops using it.').format(fmtDur(+lg.off_in_s)) ]));
+			kids.push(E('p', shown ? { 'class': 'gpl-muted', 'title': _('The password in the text above works only for this module\'s agent access, and stops working when access is switched off.') }
+				: { 'class': 'gpl-muted' }, [ _('Switches itself off in %s if the agent stops using it.').format(fmtDur(+lg.off_in_s)) ]));
 		const op = a.open;
 		if (op && op.id) {
 			const ch = (op.changes || []).map(function(c) {
@@ -681,6 +704,8 @@ return view.extend({
 			return E('p', { 'class': 'gpl-muted' }, [ _('This module\'s agent API has no monitoring key.') ]);
 		if (!mo.enabled)
 			return E('p', { 'class': 'gpl-muted' }, [ _('Off. Switch it on and press Save & Apply: the key then appears here.') ]);
+		if (a.keys === false)
+			return E('p', { 'class': 'gpl-muted' }, [ _('The key is shown only to a user who may change settings.') ]);
 		if (!mo.ready || !mo.token)
 			return E('p', { 'class': 'gpl-muted' }, [ _('The key is being made: it appears here in a few seconds.') ]);
 		/* the two calls of `omng agent help monitor` with this module's values: log in (the key), then read */
@@ -779,13 +804,13 @@ return view.extend({
 			(r && r.installed) ? this.settings() : Promise.resolve(''),
 			(a && a.enabled != null) ? this.agentSettings() : Promise.resolve(''),
 			(a && a.monitor && a.monitor.enabled != null) ? this.monitorSettings() : Promise.resolve(''),
-			expert ? this.omciLogSettings() : Promise.resolve('')
+			(expert && uci.get('gpon', 'onu')) ? this.omciLogSettings() : Promise.resolve('')
 		]).then(L.bind(function(maps) {
 			if (!maps.some(Boolean))
 				this.handleSave = this.handleSaveApply = this.handleReset = null;
 			return E('div', { 'class': 'cbi-map gpl' }, [
-				E('h2', {}, [ _('PON Logger') ]),
-				E('div', { 'class': 'cbi-map-descr' }, [ _('Records what the GPON side does, so that a connection problem can be diagnosed afterwards.') ]),
+				E('h2', {}, [ _('Diagnostics & Logs') ]),
+				E('div', { 'class': 'cbi-map-descr' }, [ _('Capture PON, OMCI, and optical telemetry snapshots for troubleshooting.') ]),
 				E('p', { 'class': 'gpl-privacy' }, [
 					/* the default stated at the top — the details in the tooltip */
 					gpon.icon('shield', 18), ' ', E('strong', {}, [ _('All personal information is removed or anonymised by default.') ]), ' ',

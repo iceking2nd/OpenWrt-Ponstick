@@ -1843,6 +1843,8 @@ static int pkt_parse(const u8 *frame, u32 len)
 	}
 	if ((l3[0] & 0xf0u) == 0x40) {
 		u32 ihl4 = (l3[0] & 15u) * 4u, sum = 0, tot;
+		if (ihl4 < 20u)
+			return PK_BAD(OMCI_MCC_BAD_SHORT);
 		memcpy(pk.ip4, l3, 20);
 		pk.is4 = true;
 		for (u32 i = 0; i + 1 < ihl4; i += 2)
@@ -1867,9 +1869,9 @@ static int pkt_parse(const u8 *frame, u32 len)
 		plen = get_be16(pk.ip6 + 4);
 		nh = pk.ip6[6];
 		if (nh == 0) {                           /* hop-by-hop: a router alert 0 (MLD) points at the next header */
-			u32 xl = ((u32)pk.d[off + 1] + 1u) * 8u;   /*@ OMCID-FIX(mld ext header step): RFC 8200 length, no (u8) wrap */
-			if (off + xl > len)
-				return PK_BAD(OMCI_MCC_BAD_SHORT);   /* the header runs past the frame */
+			u32 xl = ((u32)pk.d[off + 1] + 1u) * 8u;
+			if (off + xl > len || xl > plen)
+				return PK_BAD(OMCI_MCC_BAD_SHORT);   /* the header runs past the frame or the IPv6 payload */
 			plen -= xl;
 			if (get_be32(pk.d + off + 2) == 0x05020000u && pk.d[off] == 58) {   /*@ OMCID-FIX(mld router alert next header) */
 				mo = off + xl;
@@ -1880,9 +1882,9 @@ static int pkt_parse(const u8 *frame, u32 len)
 		}
 		while (!mo && off < 40u + 114u) {        /* stock's bound: the header walk ends 154 B into the frame */
 			if (nh == 43 || nh == 60) {
-				u32 xl = ((u32)pk.d[off + 1] + 1u) * 8u;   /*@ OMCID-FIX(mld ext header step): never 0, so the walk advances */
-				if (off + xl > len)
-					return PK_BAD(OMCI_MCC_BAD_SHORT);   /* the header runs past the frame */
+				u32 xl = ((u32)pk.d[off + 1] + 1u) * 8u;
+				if (off + xl > len || xl > plen)
+					return PK_BAD(OMCI_MCC_BAD_SHORT);   /* the header runs past the frame or the IPv6 payload */
 				nh = pk.d[off];
 				plen -= xl;
 				off += xl;
@@ -1909,6 +1911,10 @@ static int pkt_parse(const u8 *frame, u32 len)
 		g_mcc_st.last_type = msg()[0];
 		return PK_BAD(OMCI_MCC_BAD_TYPE);        /* "packet info update failed" */
 	}
+	/* a message cut short: IGMP and the MLDv2 report have 8 bytes before anything optional, every other MLD message 24 (its
+	 * group the last 16) — the group would be read from past the message */
+	if (pk.plen < (pk.igmp || pk.type == PT_MLD_V2 ? 8u : 24u))
+		return PK_BAD(OMCI_MCC_BAD_SHORT);
 	if (!p_accept())
 		return PK_BAD(OMCI_MCC_BAD_DIRECTION);   /* "packet is not supported and will be dropped" */
 	return 0;
@@ -2477,21 +2483,31 @@ static int port_of(struct omci_ctx *ctx, u16 me_id, u8 *port)
 	return *port < OMCID_MCC_PORTS ? 0 : OMCI_API_NOT_FOUND;   /* "Bounds error (port_idx > MCC_PORT_MAX - 1)" -> -2 */
 }
 
-/*@ stock2 mcc_port_reset @0x42bb9e */
+static void port_forget(struct omci_ctx *ctx, u8 port)
+{
+	flw_cleanup(ctx, &mcc.port[port]);
+	rl_delete(&mcc.port[port]);
+	mcc.port[port].join = mcc.port[port].exce = 0;
+}
+
 int omci_mcc_port_reset(struct omci_ctx *ctx, u16 me_id)
 {
 	u8 port;
 	int rc = port_of(ctx, me_id, &port);
 	if (rc != 0)
 		return rc;
-	flw_cleanup(ctx, &mcc.port[port]);
-	rl_delete(&mcc.port[port]);
-	mcc.port[port].join = mcc.port[port].exce = 0;
+	port_forget(ctx, port);
 	return 0;
 }
 
-/*@ stock2 mcc_port_mc_flow_control @0x42eb3c (8.6.3 shape): a static (ME 310's SACL) or dynamic flow added / removed as one
- * client's record; a removal with the *any* client walks every client of the group */
+/* every port's groups, at a MIB teardown. A port's own reset (the shutdown's mcc_port_reset) goes through its ME 310 alone, so on a line whose OLT makes no subscriber a group the router joined before a MIB reset was
+ * still counted, and still held in the multicast table, under the MIB built after it. A port with no group: nothing is written */
+void omci_mcc_ports_forget(struct omci_ctx *ctx)
+{
+	for (u8 p = 0; p < OMCID_MCC_PORTS; p++)
+		port_forget(ctx, p);
+}
+
 static int flow_control(struct omci_ctx *ctx, u8 port, bool add, bool is_static, const struct omci_mcc_flow *fl)
 {
 	struct port *pt = &mcc.port[port];

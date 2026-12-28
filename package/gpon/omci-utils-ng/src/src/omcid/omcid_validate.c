@@ -135,6 +135,10 @@ static bool own_skips_default(u16 class_id)
 
 static enum omci_result vd_default_then_own(struct mib *mib, const struct me *me, const u8 *data, u16 *exec_mask)
 {
+	/* HN8145X6N's ME 78 (OMCI_ME_VlanTagCreate @0x22c7c) accepts every operation mode and association type: its stock2
+	 * range table (attrs 1 <= 2, 3 <= 1, 4 <= 11) does not apply there */
+	if (me && me->class_id == 78 && omcid_persona_quirk(OMCID_PQ_VLAN_TAG_ANY_MODE))
+		return me->cls && me->cls->validate ? me->cls->validate(mib, me, data, exec_mask) : OMCI_MR_OK;
 	(void)omcid_default_validate(mib, me, data, exec_mask);
 	return me->cls && me->cls->validate ? me->cls->validate(mib, me, data, exec_mask) : OMCI_MR_OK;
 }

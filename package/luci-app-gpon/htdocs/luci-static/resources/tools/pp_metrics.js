@@ -86,38 +86,40 @@ def('mem.cached_kb', { label: _('Cached files'), desc: _('Memory holding file co
 	unit: 'KiB', fmt: 'kib', kind: 'gauge', colour: 3, axis: 'kib', min: 0 });
 def('mem.shmem_kb', { label: _('Shared memory and tmpfs'), desc: _('Memory used by /tmp and shared memory (Shmem); Linux cannot reclaim it.'),
 	unit: 'KiB', fmt: 'kib', kind: 'gauge', colour: 7, axis: 'kib', min: 0 });
-def('net.conntrack', { label: _('Tracked connections'), desc: _('Connections the module\'s own firewall is tracking (its management traffic, not the router\'s).'),
+def('net.conntrack', { label: _('Tracked connections'), desc: _('Connections tracked by the module\'s local firewall (management traffic only).'),
 	kind: 'gauge', colour: 6, axis: 'count', min: 0 });
 def('pon.state', { label: _('PON state now'), desc: _('The activation state of the ONU (O1 to O7; O5 = in service).'),
 	fmt: 'ostate', kind: 'state', colour: 5, axis: 'ostate', min: 0, max: 7,
 	bands: { states: { 5: 'ok', 6: 'err', 7: 'err' }, other: 'warn' } });
 def('pon.prev_state', { label: _('Previous PON state'), desc: _('The state the ONU was in before the current one.'),
 	fmt: 'ostate', kind: 'state', colour: 4, axis: 'ostate', min: 0, max: 7 });
-def('pon.tree_us_pm', { label: _('Upstream allocated on the fibre (latest)'), desc: _('Share of upstream capacity allocated by the OLT to all modules on this fibre in the latest reading. Actual traffic may differ.'),
+def('pon.tree_us_pm', { label: _('Upstream allocated on the fibre (latest)'), desc: _('How far into the upstream frame the OLT\'s grants to all modules on this fibre reach, in the latest reading; gaps between grants and unused grants count.'),
 	unit: '%', scale: 10, dec: 1, kind: 'gauge', colour: 2, axis: 'pct', min: 0, max: 100 });
-def('pon.tree_us_max_pm', { label: _('Upstream allocated on the fibre (peak, 1 min)'), desc: _('Highest share of upstream capacity allocated by the OLT to all modules on this fibre in the last minute. Actual traffic may differ.'),
+def('pon.tree_us_max_pm', { label: _('Upstream allocated on the fibre (peak, 1 min)'), desc: _('The furthest the OLT\'s grants to all modules on this fibre reached into the upstream frame in the last minute; gaps between grants and unused grants count.'),
 	unit: '%', scale: 10, dec: 1, kind: 'gauge', colour: 3, axis: 'pct', min: 0, max: 100 });
 def('pon.tree_us_class', { label: _('Fibre load measurable'), desc: _('Whether the OLT\'s upstream allocation follows demand on this line, so the figure shows how busy the fibre is.'),
 	fmt: 'enum', enums: { 0: _('Not yet known'), 1: _('Yes'), 2: _('Not on this line: the OLT schedules the full upstream every second, busy or idle') },
 	kind: 'state', colour: 4, axis: 'bool', min: 0, max: 2 });
-def('pon.tree_us_mean_pm', { label: _('Fibre upstream allocated'), desc: _('Average share of upstream capacity allocated by the OLT to all modules on this fibre over short samples. Actual traffic may differ.'),
+def('pon.tree_us_mean_pm', { label: _('Fibre upstream allocated'), desc: _('How far into each upstream frame the OLT\'s grants to all modules on this fibre reach, averaged over short samples; gaps between grants and unused grants count.'),
 	unit: '%', scale: 10, dec: 1, kind: 'gauge', colour: 3, axis: 'pct', min: 0, max: 100 });
 def('pon.tree_ds_pm', { label: _('Fibre downstream in use'), desc: _('Share of the downstream that carries traffic for all modules on this fibre. Measured only while "Measure the whole fibre" is on.'),
 	unit: '%', scale: 10, dec: 1, kind: 'gauge', colour: 6, axis: 'pct', min: 0, max: 100 });
 def('pon.tree_ds_max_pm', { label: _('Fibre downstream in use (peak, 1 min)'), desc: _('The highest share of the downstream in use in the last minute.'),
 	unit: '%', scale: 10, dec: 1, kind: 'gauge', colour: 7, axis: 'pct', min: 0, max: 100 });
-def('pon.own_ds_kbps', { label: _('This module\'s downstream'), desc: _('What this module receives for itself, without the TV channels every home on the fibre receives.'),
+def('pon.own_ds_kbps', { label: _('Unicast downstream'), desc: _('Unicast downstream throughput for this ONU (excluding shared multicast IPTV).'),
 	unit: 'bit/s', scale: 0.001, fmt: 'bps', kind: 'rate', colour: 6, axis: 'bps', min: 0 });
-def('pon.mc_ds_kbps', { label: _('TV shared on the fibre'), desc: _('Multicast traffic every module on this fibre receives (TV channels).'),
+def('pon.mc_ds_kbps', { label: _('Multicast downstream (IPTV)'), desc: _('Shared PON multicast downstream throughput (IPTV streams).'),
 	unit: 'bit/s', scale: 0.001, fmt: 'bps', kind: 'rate', colour: 4, axis: 'bps', min: 0 });
 def('pon.sweep_state', { label: _('Whole-fibre measurement'), desc: _('Whether the module is measuring the downstream of the whole fibre.'),
 	fmt: 'enum', enums: { 0: _('Off'), 1: _('Measuring'), 2: _('Switched off by its safety check') },
 	kind: 'state', colour: 5, axis: 'bool', min: 0, max: 2 });
+def('pon.ds_cap_kbps', { label: _('Downstream capacity'), desc: _('The downstream capacity the shared fibre\'s shares are measured against. Error correction lowers it.'),
+	unit: 'bit/s', scale: 0.001, fmt: 'bps', kind: 'gauge', colour: 7, axis: 'bps', min: 0 });
 /* the module's own downstream data ports (the OMCI channel and the multicast TV port excluded) and how many of
  * them the OLT encrypts (AES, set per port by the OLT; the chip's Port-ID filter holds it). Counts only, read once a minute. */
-def('pon.ds_ports', { label: _('Downstream data ports'), desc: _('The ports the OLT set up to carry this home\'s own downstream data (TV excluded).'),
+def('pon.ds_ports', { label: _('Downstream data ports'), desc: _('Downstream unicast GEM data ports provisioned by the OLT (excluding OMCI and multicast).'),
 	kind: 'state', colour: 3, axis: 'count', min: 0 });
-def('pon.ds_ports_enc', { label: _('Encrypted data ports'), desc: _('How many of this home\'s downstream data ports the OLT encrypts.'),
+def('pon.ds_ports_enc', { label: _('Encrypted data ports'), desc: _('Number of downstream unicast GEM data ports with AES encryption enabled by the OLT.'),
 	kind: 'state', colour: 2, axis: 'count', min: 0 });
 def('live.sample_us', { label: _('Sampler cost per tick'), desc: _('Time the live sampler spent collecting one sample.'),
 	unit: 'µs', fmt: 'us', kind: 'gauge', colour: 3, axis: 'us', min: 0, bands: { up: true, warn: 20000, err: 100000 } });
@@ -148,8 +150,8 @@ const GTC_ALARMS = [
 	[ 'plen_warning', _('Payload length warning'), _('A downstream frame\'s payload-length field needed correcting.') ],
 	[ 'plen_error', _('Payload length error'), _('A downstream frame\'s payload-length field could not be read.') ],
 	[ 'loss_of_allocation', _('Bandwidth map alarm'), _('The chip flagged an event in the upstream bandwidth map the OLT sends.') ],
-	[ 'ploam_dis', _('Disabled by the operator'), _('The operator\'s OLT disabled this module (PLOAM: disable serial number).') ],
-	[ 'ploam_dact', _('Deactivated by the operator'), _('The OLT withdrew this module\'s ONU-ID (PLOAM: deactivate ONU-ID).') ],
+	[ 'ploam_dis', _('Disabled by OLT'), _('OLT disabled this ONU (PLOAM: Disable_Serial_Number).') ],
+	[ 'ploam_dact', _('Deactivated by OLT'), _('OLT withdrew this ONU\'s ONU-ID (PLOAM: Deactivate_ONU-ID).') ],
 	[ 'ploam_mis', _('Link mismatch'), _('The PLOAM layer reported a link mismatch.') ],
 	[ 'ploam_mem', _('PLOAM message error'), _('The module received a PLOAM message it could not use.') ],
 	[ 'ploam_suf', _('Start-up failure'), _('Registration with the OLT did not complete.') ]
@@ -196,7 +198,7 @@ def('soc.die1_c100', { label: _('CPU1 temperature'), desc: _('Temperature of the
 def('optic.vcc_mv', { label: _('Supply voltage'), desc: _('The 3.3 V supply the router gives the module.'),
 	unit: 'V', scale: 1000, dec: 2, kind: 'gauge', colour: 5, axis: 'volt',
 	bands: { window: true, loErr: 3.0, loWarn: 3.135, hiWarn: 3.465, hiErr: 3.6 } });
-def('uni.link', { label: _('Link to the router'), desc: _('The state of the module\'s electrical link to the router.'),
+def('uni.link', { label: _('Link Status'), desc: _('The state of the module\'s electrical link to the router.'),
 	fmt: 'enum', enums: { 0: _('Off'), 1: _('Link Down'), 2: '10M', 3: '100M', 4: '1000M', 5: '2500M', 6: '10G', 7: '5G' }, kind: 'state', colour: 5,
 	axis: 'link', min: 0, max: 5, bands: { states: { 0: 'warn', 1: 'err' }, other: 'ok' } });
 /* lanpsg link_status decoded (2/3/4/5 = 10/100/1000/2500; off / down = 0) — the speed the lane really runs at */
@@ -540,7 +542,10 @@ function stateLabel(v) {
 	return isNum(v) && OSTATE[v] ? OSTATE[v] : _('N/A');
 }
 
-function stateWord(v) {
+/* lineDown: the owner took the line down (gpon.onu.line off; luci.gpon status line_down) — O0 then says so */
+function stateWord(v, lineDown) {
+	if (lineDown && v === 0)
+		return _('Line taken down by its switch in ONU Configuration');
 	return isNum(v) && OWORD[v] ? OWORD[v] : _('No data');
 }
 

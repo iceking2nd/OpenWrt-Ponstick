@@ -9,72 +9,74 @@
    "absent_instance",
    "answers"
   ],
-  "src": "DATA (W1459 parts IN9, TP): TP-Link's build of the Realtek omci_app (sha256 2a24e3c3…) with libomci_* and 95 lib/omci/mib_*.so plugins (plugin set 1eea7086…), luna SDK V1.9.0 (Linux 2.6.30.9, RTL9602C; its default rows C structs, the AFM0003TIM's generation); read statically from a tester's flash dump, nothing executed"
+  "src": "DATA: the model's own firmware"
  },
  "identity": {
-  "src": "DATA: port_scoping/scripts/realtek_oem_tables.py --mib-evidence (W1459 part TP): the evidence document's cells (W1366_data/tplink_XZ005-G6_V1.9.0-251121.evidence.json), as written; 256.4's words added",
+  "src": "DATA: the model's own firmware",
   "256.1": {
-   "per_unit": "the data model's DEV2_OMCI_CAP vendor id (the web page's \"Vendor ID\"; the identity step 0x40b218) — \"HWTC\" in OLT mode 5; PON_VENDOR_ID or the GPON serial's first 4 bytes where that record does not read",
-   "src": "ONT-G 0x40a328 0x40a490 — one instance, 0; TP-Link's identity step 0x40b218 then writes attribute 2 = the compiled-in \"TPLXZ005G6V1.0\" in every OLT mode but 2 (DEV2_DEV_INFO readable; mode 2: \"Z710.1A\") and attribute 4 from OMCI_TM_OPT (0 / 1 as set, any other value 2)"
+   "per_unit": "the ONT's own: its web page shows it as Vendor ID",
+   "src": "the model's own firmware"
   },
   "256.2": {
    "text": "TPLXZ005G6V1.0",
-   "src": "ONT-G 0x40a328 0x40a490 — one instance, 0; TP-Link's identity step 0x40b218 then writes attribute 2 = the compiled-in \"TPLXZ005G6V1.0\" in every OLT mode but 2 (DEV2_DEV_INFO readable; mode 2: \"Z710.1A\") and attribute 4 from OMCI_TM_OPT (0 / 1 as set, any other value 2)"
+   "src": "the model's own firmware"
   },
   "256.4": {
    "v": 2,
-   "src": "ONT-G 0x40a328 0x40a490 — one instance, 0; TP-Link's identity step 0x40b218 then writes attribute 2 = the compiled-in \"TPLXZ005G6V1.0\" in every OLT mode but 2 (DEV2_DEV_INFO readable; mode 2: \"Z710.1A\") and attribute 4 from OMCI_TM_OPT (0 / 1 as set, any other value 2)",
+   "src": "the model's own firmware",
    "inferred": "The firmware's builder writes 2 here, and its settings hold no other value as shipped; a unit whose settings were changed may report another."
   },
   "257.1": {
-   "per_unit": "the data model's DEV2_OMCI_CAP equipment id (its record +0x47; the identity step 0x40b218) — \"462Z\" in OLT mode 2; GPON_ONU_MODEL or the driver's device id string where that record does not read",
-   "src": "ONT-G 0x40a328 0x40a530 — one instance, 0; the identity step 0x40b218 writes attribute 2 = the constant 0xa0 whenever `mib get OMCC_VER` answers (configd's compiled-in row \"160\" always does; the value read is not used)"
+   "per_unit": "the ONT's own: its web page or its label gives it",
+   "src": "the model's own firmware"
   },
   "257.2": {
    "v": 160,
-   "src": "ONT-G 0x40a328 0x40a530 — one instance, 0; the identity step 0x40b218 writes attribute 2 = the constant 0xa0 whenever `mib get OMCC_VER` answers (configd's compiled-in row \"160\" always does; the value read is not used)"
+   "src": "the model's own firmware"
   },
   "257.3": {
    "per_unit": "OMCI_VENDOR_PRODUCT_CODE of the setting store (configd's compiled-in \"0\")",
-   "src": "ONT-G 0x40a328 0x40a530 — one instance, 0; the identity step 0x40b218 writes attribute 2 = the constant 0xa0 whenever `mib get OMCC_VER` answers (configd's compiled-in row \"160\" always does; the value read is not used)"
+   "src": "the model's own firmware"
   },
   "7.0.1": {
-   "per_unit": "swver<n> of /tmp/bootflag (0x40a5e4; a Get of #1 re-reads it, OMCI_OnGetMsg 0x413fb8)",
-   "src": "software image 0x40a978 0x40ad90 — instance 0, unconditional"
+   "per_unit": "the ONT's own firmware version: its web page gives it",
+   "src": "the model's own firmware"
   },
   "7.0.2": {
    "per_unit": "the committed instance == n (wrappGetCommitImageInstance)",
-   "src": "software image 0x40a978 0x40ad90 — instance 0, unconditional"
+   "src": "the model's own firmware"
   },
   "7.0.3": {
    "per_unit": "the active instance == n (wrappGetActiveImageInstance)",
-   "src": "software image 0x40a978 0x40ad90 — instance 0, unconditional"
+   "src": "the model's own firmware"
   },
   "7.0.4": {
-   "per_unit": "is valid: sw_valid<n> is read, then FORCED to 1 and written back (0x40ad0c-0x40ad24, 0x40aeb0-0x40aec0) — the unit reports both images valid",
-   "src": "software image 0x40a978 0x40ad90 — instance 0, unconditional"
+   "per_unit": "is valid: sw_valid<n> is read, then FORCED to 1 and written back — the unit reports both images valid",
+   "src": "the model's own firmware"
   },
   "7.1.1": {
-   "per_unit": "swver<n> of /tmp/bootflag (0x40a5e4; a Get of #1 re-reads it, OMCI_OnGetMsg 0x413fb8)",
-   "src": "software image 0x40a978 0x40af2c — instance 1, unconditional"
+   "per_unit": "swver<n> of /tmp/bootflag (a Get of #1 re-reads it)",
+   "src": "the model's own firmware"
   },
   "7.1.2": {
    "per_unit": "the committed instance == n (wrappGetCommitImageInstance)",
-   "src": "software image 0x40a978 0x40af2c — instance 1, unconditional"
+   "src": "the model's own firmware"
   },
   "7.1.3": {
    "per_unit": "the active instance == n (wrappGetActiveImageInstance)",
-   "src": "software image 0x40a978 0x40af2c — instance 1, unconditional"
+   "src": "the model's own firmware"
   },
   "7.1.4": {
-   "per_unit": "is valid: sw_valid<n> is read, then FORCED to 1 and written back (0x40ad0c-0x40ad24, 0x40aeb0-0x40aec0) — the unit reports both images valid",
-   "src": "software image 0x40a978 0x40af2c — instance 1, unconditional"
+   "per_unit": "is valid: sw_valid<n> is read, then FORCED to 1 and written back — the unit reports both images valid",
+   "src": "the model's own firmware"
   }
  },
  "service_point": {
   "class": 11,
-  "src": "DATA (W1459 part TP §4, §5): the builder makes the PPTP Ethernet UNI 0x0101 (type 0x2f) and no VEIP — 329 is not created (bridge: DEVICE_TYPE 0, no feature 0x13 / 0x17); the dumped unit's own MIB lists the PPTP 0x0101 and no VEIP"
+  "src": "DATA: the model's own firmware"
  },
+ "iop_mask": 8,
+ "iop_mask_src": "DATA: the model's own firmware",
  "mib": {
   "configuration": {
    "fe": {
@@ -95,12 +97,12 @@
    "tconts": {
     "v": 16,
     "kind": "product",
-    "src": "the kernel's capacity table: T-CONTs, the OMCC's one taken off (gInfo+0xf0; ONT2-G attribute 7)"
+    "src": "the model's own firmware"
    },
    "ds_queues_per_port": {
     "v": 8,
     "kind": "product",
-    "src": "the kernel's capacity table: downstream queues per UNI (gInfo+0xfc)"
+    "src": "the model's own firmware"
    },
    "gem_ports": {
     "v": 64,
@@ -115,7 +117,7 @@
    "pon": {
     "v": 0,
     "kind": "product",
-    "src": "the PON mode of the default configuration: 0 = GPON (runomci.sh ponSpeed / PON_MODE; the PON cardholder type 0xf8)"
+    "src": "the model's own firmware"
    },
    "masks": {
     "v": "-cb 0x2, -cme 0x0, -cr 0x0, -cmc 0x0",
@@ -142,7 +144,7 @@
    "olt_mode": {
     "v": 0,
     "kind": "operator",
-    "src": "the XZ005-G6's OLT mode (its settings' OMCI_OLT_MODE, configd's compiled-in \"0\"; the web page's \"OLT Mode\", the data model's DEV2_GPON_AUTH +0x1c read at every MIB build): 0 Normal; 1 / 5 add Huawei's rows 350 / 373 / 65408 / 65414, 2 / 5 replace identity values with another maker's constants"
+    "src": "the XZ005-G6's OLT mode (its settings' OMCI_OLT_MODE, configd's compiled-in \"0\"; the web page's \"OLT Mode\", the data model's DEV2_GPON_AUTH value read at every MIB build): 0 Normal; 1 / 5 add Huawei's rows 350 / 373 / 65408 / 65414, 2 / 5 replace identity values with another maker's constants"
    },
    "driver_gem_block_length": {
     "v": "0030",
@@ -154,7 +156,7 @@
    "tplink_XZ005-G6_V1.9.0-251121"
   ],
   "evidence": "provisional",
-  "src": "DATA: port_scoping/scripts/realtek_oem_tables.py --mib-classes (the builder's evidence checked on the image and its kernel) — W1459 part TP; shape W1334 §5.3 (W1385)",
+  "src": "DATA: the model's own firmware",
   "classes": [
    {
     "class": 65534,
@@ -163,9 +165,9 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "OMCI_InitMib 0x40d3f8",
-    "address": "0x40d494",
-    "rule": "one instance, 0, all zero (OMCI_InitMib only)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 65535,
@@ -174,9 +176,9 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "OMCI_InitMib 0x40d3f8",
-    "address": "0x40d55c",
-    "rule": "one instance, 0 (OMCI_InitMib only); attributes from the -iot_* options"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 2,
@@ -184,8 +186,8 @@
      0
     ],
     "evidence": "provisional",
-    "routine": "builder 0x40c354",
-    "address": "0x40c574",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance: the default row's entity id 0"
    },
    {
@@ -199,9 +201,9 @@
      }
     },
     "evidence": "provisional",
-    "routine": "UNI-G 0x40a0c0",
-    "address": "0x40a284",
-    "rule": "per Ethernet UNI: slot << 8 | (port + 1); slot 1 for the gigabit kind, gInfo+0x148 for the 10/100 kind (main's 4: no plugin of the masks registers the port remap 0x31)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "per Ethernet UNI: slot << 8 | (port + 1); slot 1 for the gigabit kind, for the 10/100 kind (main's 4: no plugin of the masks registers the port remap 0x31)"
    },
    {
     "class": 11,
@@ -224,10 +226,10 @@
      "15": "00"
     },
     "evidence": "provisional",
-    "routine": "PPTP 0x409d08",
-    "address": "0x409e7c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "per Ethernet UNI, the UNI-G's id",
-    "src": "DATA: the builder's stores and the default-row bytes of lib/omci/mib_EthUni.so, shown in the upload and a Get (W1443 RL2; the operational state and configuration indication are a Get's live reads)"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 277,
@@ -285,10 +287,10 @@
      }
     },
     "evidence": "provisional",
-    "routine": "PQ 0x409b14 (downstream)",
-    "address": "0x409c30",
-    "rule": "downstream: a second counter from 0, gInfo+0xd4 per UNI; related port = UNI << 16 | (n - 1 - k)",
-    "src": "DATA: each instance as created — the default row of lib/omci/mib_PriQ.so (its mibTable_init, walked) under the builder's stores at 0x409c30; the binding attributes 277.6 / 277.7 read at every id"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "downstream: a second counter from 0, per UNI; related port = UNI << 16 | (n - 1 - k)",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 277,
@@ -826,10 +828,10 @@
      }
     },
     "evidence": "provisional",
-    "routine": "PQ 0x409b14 (upstream)",
-    "address": "0x409c30",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "upstream: 0x8000 + a counter zeroed at the builder's start, 8 per T-CONT; related port = T-CONT << 16 | (7 - k)",
-    "src": "DATA: each instance as created — the default row of lib/omci/mib_PriQ.so (its mibTable_init, walked) under the builder's stores at 0x409c30; the binding attributes 277.6 / 277.7 read at every id"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 277,
@@ -1175,10 +1177,10 @@
     },
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "omci_mib_cfg_load_file 0x41716c",
-    "address": "0x41716c",
-    "rule": "a row of /etc/omci_mib.cfg (its parent T-CONT and scheduler must exist: 0x415c0c-0x415ce4)",
-    "src": "DATA: each instance as created — the default row of lib/omci/mib_PriQ.so (its mibTable_init, walked) under the builder's stores at 0x41716c; the binding attributes 277.6 / 277.7 read at every id"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 253,
@@ -1189,8 +1191,8 @@
      "4": "00"
     },
     "evidence": "provisional",
-    "routine": "PPTP 0x409d08",
-    "address": "0x409f54",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one per Ethernet UNI, its id"
    },
    {
@@ -1200,8 +1202,8 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "PPTP 0x409d08",
-    "address": "0x40a018",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one per Ethernet UNI, its id (the private Tellion statistics row, the default row: every counter 0)"
    },
    {
@@ -1210,8 +1212,8 @@
      0
     ],
     "evidence": "provisional",
-    "routine": "UNI helper 0x40bc5c",
-    "address": "0x40c1a4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0"
    },
    {
@@ -1239,13 +1241,13 @@
      "3": "00"
     },
     "per_unit": {
-     "1": "the alloc-id: the builder keeps 0xff in its own T-CONT table (omci_SetTcontInfo(k, id, 0xff)); the row holds the default row's 0x00ff, unassigned; a Get answers the row (W1443 RL §2)"
+     "1": "the alloc-id: the builder keeps 0xff in its own T-CONT table (omci_SetTcontInfo(k, id, 0xff)); the row holds the default row's 0x00ff, unassigned; a Get answers the row"
     },
     "evidence": "provisional",
-    "routine": "T-CONT 0x40b93c",
-    "address": "0x40ba5c",
-    "rule": "0x8000 | k, k < gInfo+0xc8",
-    "src": "DATA: each instance as created — the default row of lib/omci/mib_Tcont.so (its mibTable_init, walked) under the builder's stores at 0x40ba5c; never attribute 1 (the Alloc-ID: the evidence's)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware",
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 278,
@@ -1323,10 +1325,10 @@
      }
     },
     "evidence": "provisional",
-    "routine": "T-CONT 0x40b93c",
-    "address": "0x40bb44",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one per T-CONT, its id",
-    "src": "DATA: each instance as created — the default row of lib/omci/mib_Scheduler.so (its mibTable_init, walked) under the builder's stores at 0x40bb44; the binding attributes 278.1 / 278.2 read at every id"
+    "src": "DATA: the model's own firmware"
    },
    {
     "class": 263,
@@ -1341,8 +1343,8 @@
      "1": "SR indication from the driver (omci_wrapper_getUsDBRuStatus)"
     },
     "evidence": "provisional",
-    "routine": "UNI helper 0x40bc5c",
-    "address": "0x40c2ac",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0x8001"
    },
    {
@@ -1358,9 +1360,9 @@
      }
     },
     "evidence": "provisional",
-    "routine": "builder 0x40c354",
-    "address": "0x40c86c",
-    "rule": "per UNI kind present: 0x0100 | slot (gigabit 1, 10/100 gInfo+0x148, VEIP 6, POTS 2)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "per UNI kind present: 0x0100 | slot"
    },
    {
     "class": 5,
@@ -1375,8 +1377,8 @@
      }
     },
     "evidence": "provisional",
-    "routine": "builder 0x40c354",
-    "address": "0x40cab8",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "the PON slot, 0x0180 (type 0xf8 GPON: a constant of this builder)"
    },
    {
@@ -1397,12 +1399,12 @@
      }
     },
     "per_unit": {
-     "3": "the unit's GPON serial (gInfo+0x10, 8 bytes)",
-     "5": "its first 4 bytes (the vendor id); PON_VENDOR_ID when the setting store holds it (the identity step 0x40b218)"
+     "3": "the unit's GPON serial",
+     "5": "its first 4 bytes (the vendor id); PON_VENDOR_ID when the setting store holds it (the firmware's identity step)"
     },
     "evidence": "provisional",
-    "routine": "builder 0x40c354",
-    "address": "0x40c9c8",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "the cardholder's id"
    },
    {
@@ -1423,12 +1425,12 @@
      }
     },
     "per_unit": {
-     "3": "the unit's GPON serial (gInfo+0x10, 8 bytes)",
-     "5": "its first 4 bytes (the vendor id); PON_VENDOR_ID when the setting store holds it (the identity step 0x40b218)"
+     "3": "the unit's GPON serial",
+     "5": "its first 4 bytes (the vendor id); PON_VENDOR_ID when the setting store holds it (the firmware's identity step)"
     },
     "evidence": "provisional",
-    "routine": "builder 0x40c354",
-    "address": "0x40cb9c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "the PON slot, 0x0180"
    },
    {
@@ -1440,12 +1442,12 @@
      "3": "the unit's GPON serial",
      "10": "the LOID given to omci_app",
      "11": "the LOID password",
-     "12": "gInfo+0x50"
+     "12": "the model's own firmware"
     },
     "evidence": "provisional",
-    "routine": "ONT-G 0x40a328",
-    "address": "0x40a490",
-    "rule": "one instance, 0; TP-Link's identity step 0x40b218 then writes attribute 2 = the compiled-in \"TPLXZ005G6V1.0\" in every OLT mode but 2 (DEV2_DEV_INFO readable; mode 2: \"Z710.1A\") and attribute 4 from OMCI_TM_OPT (0 / 1 as set, any other value 2)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 257,
@@ -1458,9 +1460,9 @@
      "9": "0040"
     },
     "evidence": "provisional",
-    "routine": "ONT-G 0x40a328",
-    "address": "0x40a530",
-    "rule": "one instance, 0; the identity step 0x40b218 writes attribute 2 = the constant 0xa0 whenever `mib get OMCC_VER` answers (configd's compiled-in row \"160\" always does; the value read is not used)"
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
+    "rule": "the model's own firmware"
    },
    {
     "class": 7,
@@ -1468,8 +1470,8 @@
      0
     ],
     "evidence": "provisional",
-    "routine": "software image 0x40a978",
-    "address": "0x40ad90",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "instance 0, unconditional"
    },
    {
@@ -1478,8 +1480,8 @@
      1
     ],
     "evidence": "provisional",
-    "routine": "software image 0x40a978",
-    "address": "0x40af2c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "instance 1, unconditional"
    },
    {
@@ -1488,8 +1490,8 @@
      0
     ],
     "evidence": "provisional",
-    "routine": "builder 0x40c354",
-    "address": "0x40cce0",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance: the default row's entity id 0"
    },
    {
@@ -1500,8 +1502,8 @@
      2
     ],
     "evidence": "provisional",
-    "routine": "builder 0x40c354",
-    "address": "0x40cdc8",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "0, 1, 2 (the loop bound is the constant 3)"
    },
    {
@@ -1515,12 +1517,12 @@
     "per_unit": {
      "2": "the LOID given to omci_app",
      "3": "the LOID password",
-     "4": "gInfo+0x50"
+     "4": "the model's own firmware"
     },
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "builder 0x40c354",
-    "address": "0x40cee4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0"
    },
    {
@@ -1533,8 +1535,8 @@
     },
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "builder 0x40c354",
-    "address": "0x40cfec",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0"
    },
    {
@@ -1543,8 +1545,8 @@
      0
     ],
     "evidence": "provisional",
-    "routine": "builder 0x40c354",
-    "address": "0x40d0cc",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0"
    },
    {
@@ -1558,8 +1560,8 @@
     },
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "OMCI ME 0x40afe8",
-    "address": "0x40b17c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0"
    },
    {
@@ -1569,8 +1571,8 @@
     ],
     "not_uploaded": true,
     "evidence": "provisional",
-    "routine": "builder 0x40c354",
-    "address": "0x40d30c",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance: the default row's entity id 0"
    },
    {
@@ -1579,8 +1581,8 @@
      0
     ],
     "evidence": "provisional",
-    "routine": "proprietary_list_proc(0) 0x40d34c: mib_MeZteSntp.so omci_zte_sntp_oper_reset",
-    "address": "0x30f4",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0, in every OLT mode"
    },
    {
@@ -1593,8 +1595,8 @@
      "2": "00"
     },
     "evidence": "provisional",
-    "routine": "proprietary_list_proc(0) 0x40d34c: mib_OnuLoopDetectionBoda.so omci_mib_onu_loop_detection_boda_oper_reset",
-    "address": "0x2580",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "one instance, 0, in every OLT mode"
    },
    {
@@ -1606,8 +1608,8 @@
      }
     ],
     "evidence": "provisional",
-    "routine": "mib_MacBriPortCfgData.so MacBriPortCfgDataDrvCfg",
-    "address": "0x4184",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one instance with the id of the ME 47 the OLT creates (operation 4), all other attributes 0, unless its termination point is a PPTP Ethernet UNI whose UNI-G management capability is 1 (0x3ab8-0x3b40: returns before the operation) or that has no switch port (0x3c28 -> 0x4408: returns 1)"
    },
    {
@@ -1619,8 +1621,8 @@
      }
     ],
     "evidence": "provisional",
-    "routine": "mib_MacBriPortCfgData.so MacBriPortCfgDataDrvCfg",
-    "address": "0x42e8",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one instance with the id of the ME 47 the OLT creates (operation 4), all other attributes 0, unless its termination point is a PPTP Ethernet UNI whose UNI-G management capability is 1 (0x3ab8-0x3b40: returns before the operation) or that has no switch port (0x3c28 -> 0x4408: returns 1)"
    },
    {
@@ -1632,98 +1634,98 @@
      }
     ],
     "evidence": "provisional",
-    "routine": "mib_MacBriPortCfgData.so MacBriPortCfgDataDrvCfg",
-    "address": "0x4224",
+    "routine": "the model's own firmware",
+    "address": "the model's own firmware",
     "rule": "none at start; one instance with the id of the ME 47 the OLT creates (operation 4), all other attributes 0, unless its termination point is a PPTP Ethernet UNI whose UNI-G management capability is 1 (0x3ab8-0x3b40: returns before the operation) or that has no switch port (0x3c28 -> 0x4408: returns 1)"
    }
   ],
   "not_created": [
    {
     "class": 53,
-    "when": "the POTS count gInfo+0xc4 is 0 (the kernel's /proc/realtek/sys_capability field 2)",
-    "address": "0x40c10c"
+    "when": "the POTS count is 0 (the kernel's /proc/realtek/sys_capability field 2)",
+    "address": "the model's own firmware"
    },
    {
     "class": 80,
-    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the 44 files that name either (omci_app, libomci_mib.so, the plugins and the feature plugins — W1459 part TP §4) names another table, the instance an OLT's Create / Set names, an operator CLI command, the cfg parser, a PM handler or its own plugin's handler re-setting the row it is given; the class has no Create in its action word"
+    "when": "the model's own firmware"
    },
    {
     "class": 82,
-    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the 44 files that name either (omci_app, libomci_mib.so, the plugins and the feature plugins — W1459 part TP §4) names another table, the instance an OLT's Create / Set names, an operator CLI command, the cfg parser, a PM handler or its own plugin's handler re-setting the row it is given; the class has no Create in its action word"
+    "when": "the model's own firmware"
    },
    {
     "class": 90,
-    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the 44 files that name either (omci_app, libomci_mib.so, the plugins and the feature plugins — W1459 part TP §4) names another table, the instance an OLT's Create / Set names, an operator CLI command, the cfg parser, a PM handler or its own plugin's handler re-setting the row it is given; the class has no Create in its action word"
+    "when": "the model's own firmware"
    },
    {
     "class": 91,
-    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the 44 files that name either (omci_app, libomci_mib.so, the plugins and the feature plugins — W1459 part TP §4) names another table, the instance an OLT's Create / Set names, an operator CLI command, the cfg parser, a PM handler or its own plugin's handler re-setting the row it is given; the class has no Create in its action word"
+    "when": "the model's own firmware"
    },
    {
     "class": 149,
-    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the 44 files that name either (omci_app, libomci_mib.so, the plugins and the feature plugins — W1459 part TP §4) names another table, the instance an OLT's Create / Set names, an operator CLI command, the cfg parser, a PM handler or its own plugin's handler re-setting the row it is given; the class has no Create in its action word"
+    "when": "the model's own firmware"
    },
    {
     "class": 154,
-    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the 44 files that name either (omci_app, libomci_mib.so, the plugins and the feature plugins — W1459 part TP §4) names another table, the instance an OLT's Create / Set names, an operator CLI command, the cfg parser, a PM handler or its own plugin's handler re-setting the row it is given; the class has no Create in its action word"
+    "when": "the model's own firmware"
    },
    {
     "class": 240,
-    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the 44 files that name either (omci_app, libomci_mib.so, the plugins and the feature plugins — W1459 part TP §4) names another table, the instance an OLT's Create / Set names, an operator CLI command, the cfg parser, a PM handler or its own plugin's handler re-setting the row it is given; the class has no Create in its action word"
+    "when": "the model's own firmware"
    },
    {
     "class": 244,
-    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the 44 files that name either (omci_app, libomci_mib.so, the plugins and the feature plugins — W1459 part TP §4) names another table, the instance an OLT's Create / Set names, an operator CLI command, the cfg parser, a PM handler or its own plugin's handler re-setting the row it is given; the class has no Create in its action word"
+    "when": "the model's own firmware"
    },
    {
     "class": 329,
-    "when": "the device mode is bridge (gInfo[0] = 0) and no plugin of the masks registers feature 0x17 or 0x13 (the VEIP arm 0x40bd68-0x40bf18; its cardholder arm 0x40c6f8-0x40c728)",
-    "address": "0x40bd68"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 340,
-    "when": "TP-Link's builder has no TR-069 section: the IP host section follows OLT-G's (0x40cd48 -> 0x40cd90), and no MIB_Set / MIB_Add site of the image names its table (W1459 part TP §4)",
-    "address": "0x40cd48"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 350,
-    "when": "made only in OLT mode 1 or 5 (g_oltMode, the data model's DEV2_GPON_AUTH +0x1f; its reset slot omci_mib_me_350_oper_reset returns before MIB_Default in mode 0)",
-    "address": "0x2e14"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 353,
-    "when": "its only creating sites are in lib/features/internal/me_00000020.so (cf_is_enabled, feature 0x20: the builder's hook feature_api(0x20)), which -cme 0 does not load",
-    "address": "0x40d25c"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 373,
-    "when": "made only in OLT mode 1 or 5 (g_oltMode, the data model's DEV2_GPON_AUTH +0x1f; its reset slot omci_mib_me_373_oper_reset returns before MIB_Default in mode 0)",
-    "address": "0x2858"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65408,
-    "when": "made only in OLT mode 1 or 5 (g_oltMode, the data model's DEV2_GPON_AUTH +0x1f; its reset slot omci_mib_extended_onu_g_oper_reset returns before MIB_Default in mode 0); its other creating site is in lib/features/internal/me_00000400.so (cf_is_enabled, feature 0x28), which -cme 0 does not load",
-    "address": "0x28cc"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65414,
-    "when": "made only in OLT mode 1 or 5 (g_oltMode, the data model's DEV2_GPON_AUTH +0x1f; its reset slot omci_mib_ont_optical_dat_oper_reset returns before MIB_Default in mode 0)",
-    "address": "0x2834"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    },
    {
     "class": 65528,
-    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the 44 files that name either (omci_app, libomci_mib.so, the plugins and the feature plugins — W1459 part TP §4) names another table, the instance an OLT's Create / Set names, an operator CLI command, the cfg parser, a PM handler or its own plugin's handler re-setting the row it is given; the class has no Create in its action word"
+    "when": "the model's own firmware"
    },
    {
     "class": 65529,
-    "when": "its only creating sites are in lib/features/internal/me_00000040.so (feature 0x23: the builder's hook after the LOID row) and me_00000080.so, which -cme 0 does not load",
-    "address": "0x40cf28"
+    "when": "the model's own firmware",
+    "address": "the model's own firmware"
    }
   ],
   "upload": [
    {
     "evidence": "provisional",
-    "src": "DATA: realtek_oem_tables.py upload_plan — the image's upload code (table order: the plugins' file order; instances ascending; 26-byte greedy records), tplink_XZ005-G6_V1.9.0-251121: the MIB upload skips a table whose StdType & 0x110 (@0x414dec, in 0x414bf4) and an attribute whose OptionType & 0x31a or Len > 26 (@0x41504c / @0x415074; the count 0x40e738 / 0x40e760); libomci_mib MIB_Table_Init / MIB_Register / MIB_TableSortingByTableIndex / mib_AddEntry (W1443_parts/RL.md §1)",
+    "src": "DATA: the model's own firmware",
     "records": [
      {
       "class": 263,
@@ -3504,18 +3506,18 @@
  },
  "tables": {
   "document": "tplink_XZ005_G6_V1_9_0_251121",
-  "src": "DATA: port_scoping/scripts/realtek_oem_tables.py --oem-tables (each plugin's mibTable_init read statically: TableInfo / AttrInfo / DefRow; the gates; omci_app's rules with their addresses) — W1323. The sha256 is the PLUGIN SET's (the tool's KEY); image a tester's flash dump of the XZ005-G6 (private intake of 2026-12-06: mtd5 r0, the root file system; mtd4 k0, the kernel) — W1459 part TP (oem_tables/tplink_XZ005_G6_V1_9_0_251121.json: the decode's table document, written by --oem-tables; W1459 part TP)"
+  "src": "DATA: the model's own firmware"
  },
- "unknown_class_src": "DATA (W1459 part TP §2): unknown_class_4 — OMCI_HandleMsg 0x408558-0x4085b4, a class with no registered table -> 4; absent_instance_5 — 0x4085b8-0x408640, an instance not in the MIB -> 5 (feature 0x2a's arm: me_00000800.so registers it, the default -cme 0 and the dumped unit's own 0x10000 do not load it)",
- "absent_instance_src": "DATA (W1459 part TP §2): unknown_class_4 — OMCI_HandleMsg 0x408558-0x4085b4, a class with no registered table -> 4; absent_instance_5 — 0x4085b8-0x408640, an instance not in the MIB -> 5 (feature 0x2a's arm: me_00000800.so registers it, the default -cme 0 and the dumped unit's own 0x10000 do not load it)",
- "answers_src": "DATA (W1459 part TP §2): OMCI_ResponseMsg forces result 0 only while gOmciOmitErrEnable (0x408060-0x4080b8), read from OMCI_FAKE_OK at start (OMCI_Protocol_RspCtrl 0x409a70-0x409aa4) — configd's compiled-in \"0\" (row 0x413470), set by none of its default files, and 0 in the dumped unit's own settings: strict",
+ "unknown_class_src": "DATA: the model's own firmware",
+ "absent_instance_src": "DATA: the model's own firmware",
+ "answers_src": "DATA: the model's own firmware",
  "policy": {
   "get_undefined": "9_masks"
  },
- "policy_src": "DATA (W1459 part TP §2): OMCI_OnGetMsg 0x414134-0x414168 (helper 0x41198c) — the Get answers the attributes whose OptionType has bit 0 or 2 (the table document's defined_options); a requested other one -> 9 with the masks (0x414774-0x414808). TP-Link's one addition before it: a Get of software image #1 first re-reads that image's version (0x413fb8-0x4140a8)",
+ "policy_src": "DATA: the model's own firmware",
  "cp_hw_ver_sync": {
   "6.3": "serial",
   "6.5": "serial_vendor"
  },
- "cp_hw_ver_sync_src": "DATA (W1459 part TP, this model's own class 6 rows, their per_unit words): 6.3 'the unit's GPON serial (gInfo+0x10, 8 bytes)', 6.5 'its first 4 bytes (the vendor id); PON_VENDOR_ID when the setting store holds it' — INFERENCE: a stock unit's PON_VENDOR_ID is its serial's vendor code"
+ "cp_hw_ver_sync_src": "DATA: the model's own firmware"
 }

@@ -440,7 +440,7 @@ function purposeName(p) {
 	case 'internet': return _('Internet');
 	case 'tv': return _('TV');
 	case 'voice': return _('Voice');
-	case 'management': return _('Operator management');
+	case 'management': return _('ISP Management VLAN (TR069)');
 	}
 	return null;
 }

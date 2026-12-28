@@ -26,6 +26,8 @@
 #define PRX300_XGPON_CRED_CMD_ID	0x2055u
 #define PRX300_GPON_CRED_CMD_ID		0x2056u
 #define PRX300_FEC_COUNTERS_CMD_ID	0x2081u
+#define PRX300_PLOAM_DS_COUNTERS_CMD_ID	0x2085u
+#define PRX300_PLOAM_US_COUNTERS_CMD_ID	0x2086u
 
 struct prx300_ddm {
 	s32 temp_c100;		/* temperature in 0.01 degC */
@@ -84,6 +86,52 @@ struct prx300_fec_counters {
 int prx300_fec_counters_get(struct prx300_fec_counters *fc);
 void prx300_fec_decode(const u8 *rep, struct prx300_fec_counters *fc);   /* a 0x2081 reply (56 B at least) */
 
+/* PON FW PLOAM message counters: 0x2085 = 21 downstream counters (big-endian u32, 84 B at least),
+ * 0x2086 = 8 upstream counters (big-endian u32, 32 B at least). The firmware's debug names are preserved
+ * in the enum comments; these are the counters the OLT's PLOAM handling leaves behind. */
+enum prx300_ploam_ds_counter {
+	PRX300_PLOAM_DS_BURST_PROFILE,
+	PRX300_PLOAM_DS_ASSIGN_ONU_ID,
+	PRX300_PLOAM_DS_RANGING_TIME,
+	PRX300_PLOAM_DS_DEACTIVATE_ONU_ID,
+	PRX300_PLOAM_DS_DISABLE_SERIAL_NUMBER,
+	PRX300_PLOAM_DS_REQUEST_REGISTRATION,
+	PRX300_PLOAM_DS_ASSIGN_ALLOC_ID,
+	PRX300_PLOAM_DS_KEY_CONTROL,
+	PRX300_PLOAM_DS_SLEEP_ALLOW,
+	PRX300_PLOAM_DS_CALIBRATION_REQUEST,
+	PRX300_PLOAM_DS_ADJUST_TX_WAVELENGTH,
+	PRX300_PLOAM_DS_TUNING_CONTROL,
+	PRX300_PLOAM_DS_SYSTEM_PROFILE,
+	PRX300_PLOAM_DS_CHANNEL_PROFILE,
+	PRX300_PLOAM_DS_PROTECTION_CONTROL,
+	PRX300_PLOAM_DS_POWER_LEVEL,
+	PRX300_PLOAM_DS_POWER_CONS_INQUIRE,
+	PRX300_PLOAM_DS_RATE_CONTROL,
+	PRX300_PLOAM_DS_REBOOT_ONU,
+	PRX300_PLOAM_DS_UNKNOWN,
+	PRX300_PLOAM_DS_MIC_ERRORS,
+	PRX300_PLOAM_DS__N
+};
+enum prx300_ploam_us_counter {
+	PRX300_PLOAM_US_SERIAL_NUMBER,
+	PRX300_PLOAM_US_REGISTRATION,
+	PRX300_PLOAM_US_KEY_REPORT,
+	PRX300_PLOAM_US_ACKNOWLEDGE,
+	PRX300_PLOAM_US_SLEEP_REQUEST,
+	PRX300_PLOAM_US_TUNING_RESPONSE,
+	PRX300_PLOAM_US_POWER_CONSUMPTION,
+	PRX300_PLOAM_US_RATE_RESPONSE,
+	PRX300_PLOAM_US__N
+};
+struct prx300_ploam_counters {
+	u32 ds[PRX300_PLOAM_DS__N];   /* DS PLOAM messages received */
+	u32 us[PRX300_PLOAM_US__N];   /* US PLOAM messages sent */
+};
+int prx300_ploam_counters_get(struct prx300_ploam_counters *c);
+void prx300_ploam_counters_decode(const u8 *ds, u32 ds_len, const u8 *us, u32 us_len,
+				  struct prx300_ploam_counters *c);
+
 /* OMCI performance monitoring (prx300.c, "PM counters"): the counters omcid's PM ioctls read (omcid_pm.h), kept here from the
  * PRX126's running totals — GSWIP RMON per CTP (the UNI: logical port 4, sub-interface group 0; a GEM port: logical port 2,
  * sub-interface group = its slot) and the FEC counters above — with Falcon's current and previous 15-min intervals. */
@@ -117,15 +165,14 @@ void prx300_pm_tick(void);           /* omcid's 1-s PM tick: prx300_pm_step on a
  * ONU_EVENT_15MIN_INTERVAL_END): every counter sampled, its interval up to now becomes the previous one */
 void prx300_pm_interval_end(void);
 
-/* The IP host's MAC on a PRX300 whose IP host device (PRX300_MGMT_IFNAME) does not exist — no management VLAN —
- * (omcid_sys_uni.c): the one the stock MaxLinear firmware as 8311
- * builds it reports in ME 134 / 347 — 8311 lib/8311.sh get_8311_base_mac and lib/pon.sh pon_mac_get host: 10:B3:6F and the
- * last six characters of the SFP serial number (A0h bytes 68..79, its NUL bytes and trailing newlines dropped as the shell's
- * $(dd ...) drops them) when, whitespace removed, they are three hex pairs, else the first six hex digits of the serial's
- * SHA-256 (8311's filterhex fallback; a serial ending in one or two hex pairs makes 8311 a malformed address, this one too);
- * the IP host's is that base + 1 (8311_iphost_mac in the boot loader's environment, unset there, is not read). */
+/* Unified PRX300 management / OMCI IP Host (ME 134 / 347) MAC resolution:
+ * 1. gpon.onu.mgmt_mac
+ * 2. network.mgmt.macaddr / pon_mgmt / host_dev / host device macaddr
+ * 3. Cloned LCT/LAN MAC (eth0_0_1_lct / br-lan / lct / lan) if different from U-Boot ethaddr
+ * 4. U-Boot ethaddr + 1 (falling back to SFP EEPROM serial derivation only if ethaddr is absent). */
+void prx300_mgmt_mac(u8 mac[6]);
 void prx300_iphost_mac_from_serial(const u8 *serial, u32 n, u8 mac[6]);
-int prx300_iphost_mac(u8 mac[6]);   /* from the module's SFP EEPROM: 0, or < 0 when it cannot be read */
+int prx300_iphost_mac(u8 mac[6]);
 
 /* Query PON firmware version string via PONFW_FW_VERSION_CMD_ID. */
 int prx300_fw_version_get(char *out, u32 cap);

@@ -17,7 +17,9 @@ if [[ -z ${CROSS_COMPILE:-} ]]; then
 	[[ ${#compilers[@]} == 1 && -x ${compilers[0]} ]] || { echo 'Set CROSS_COMPILE' >&2; exit 1; }
 	export CROSS_COMPILE=${compilers[0]%gcc}
 fi
-export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-1704672000}
+if [[ -n ${SOURCE_DATE_EPOCH:-} ]]; then
+	export SOURCE_DATE_EPOCH
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 tar -xjf "$src" -C "$work" --strip-components=1
@@ -59,18 +61,18 @@ if [[ $mode == bl33 ]]; then
 	grep -qx CONFIG_ENV_REDUNDANT=y .config
 	grep -qx CONFIG_CMD_SAVEENV=y .config
 	size=$(stat -c %s u-boot.bin)
-	(( size > 0 && size % 4 == 0 && size + 128 + 64 <= 0x60000 ))
+	(( size > 0 && size % 4 == 0 && size + 256 + 64 <= 0x60000 ))
 	"${CROSS_COMPILE}gcc" -EL -mabi=32 -march=mips32 -mno-abicalls -fno-pic \
 		-Iarch/mips/include -DIMAGE_SIZE="$size" -c "$base/bl33.S" -o bl33.o
 	"${CROSS_COMPILE}objcopy" -O binary -j .bl33 bl33.o bl33.unsigned.bin
-	test "$(stat -c %s bl33.unsigned.bin)" -eq "$((size + 128))"
+	test "$(stat -c %s bl33.unsigned.bin)" -eq "$((size + 256))"
 	mkimage=${MKIMAGE:-$STAGING_DIR/host/bin/mkimage}
 	[[ -x $mkimage ]] || mkimage=$(command -v mkimage)
 	"$mkimage" -A mips -O u-boot -T standalone -C none \
-		-a 0x84000000 -e 0x84000000 \
+		-a 0xa4800000 -e 0xa4800000 \
 		-n "Saturn Open-Source U-Boot" \
 		-d bl33.unsigned.bin bl33.uimage
-	test "$(stat -c %s bl33.uimage)" -eq "$((size + 128 + 64))"
+	test "$(stat -c %s bl33.uimage)" -eq "$((size + 256 + 64))"
 	mkdir -p "$base/out/bl33"
 	cp u-boot u-boot.bin .config bl33.unsigned.bin bl33.uimage "$base/out/bl33/"
 	cd "$base/out/bl33"

@@ -53,9 +53,6 @@ enum { OMIO_START_FIRST = 0,         /* the boot's first omcid (no status docume
        OMIO_START_NO_MEM,
        OMIO_START_MARKER_STUCK };    /* a crash marker that cannot be consumed: the line left alone (logged) */
 int omio_start_cycle(bool *crashed);
-/*@ TASKS #688: the last cycle's Dying_Gasp (enum omng_line_dg; the off half is omng_line_leave, a re-registration: always 0,
- * "off" — W1107); 0 when no cycle ran */
-u8 omio_start_dg(void);
 
 /*@ TASKS #632 N1.0 (OUR omcid's ubus API, DESIGN_N1_UBUS_API §2.4 / §2.2 / §3.2).
  * omio_inproc_tap_on / omio_inproc_tap — the "omcid.omci" event stream: DEFINED BY OMCID (src/omcid/omcid_ubusapi.c); the

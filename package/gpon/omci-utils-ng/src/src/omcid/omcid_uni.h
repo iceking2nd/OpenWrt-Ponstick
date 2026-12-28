@@ -171,12 +171,14 @@ int omci_api_pptp_ethernet_uni_update(struct omci_ctx *ctx, u16 me_id, u8 expect
  * port; before, the next configuration carries it. 0 or the request's error */
 #define OMCID_OUTER_TAG_BYTES 4u
 int omci_api_lan_frame_extra_set(struct omci_ctx *ctx, u32 lan, u32 extra);
-int omci_api_pptp_ethernet_uni_enabled(struct omci_ctx *ctx, u16 me_id);                /*@ @0x43f25c */
-int omci_api_pptp_ethernet_uni_disabled(struct omci_ctx *ctx, u16 me_id);               /*@ @0x43f1a8 */
-int omci_api_uni_host_link_keep(struct omci_ctx *ctx);   /* LAN_PORT_ENABLE of the host link's port at exit */ /*@ TASKS #620 */
-int omci_api_pptp_ethernet_uni_oper_state_get(struct omci_ctx *ctx, u16 me_id, u8 *oper);       /*@ @0x43f6b4 */
-int omci_api_pptp_ethernet_uni_sensed_type_get(struct omci_ctx *ctx, u16 me_id, u8 *sensed);    /*@ @0x43f7ac */
-                 /*@ @0x4434f0 */
+int omci_api_pptp_ethernet_uni_enabled(struct omci_ctx *ctx, u16 me_id);
+int omci_api_pptp_ethernet_uni_disabled(struct omci_ctx *ctx, u16 me_id);
+/* the router's port follows the lock of the port the OLT's services are on (omcid_me_uni.c): after a compile, and after an OLT's Set
+ * of a port the model shows */
+void omcid_uni_lane_follow(struct omci_ctx *ctx, struct mib *mib);
+int omci_api_uni_host_link_keep(struct omci_ctx *ctx);   /* LAN_PORT_ENABLE of the host link's port at exit */
+int omci_api_pptp_ethernet_uni_oper_state_get(struct omci_ctx *ctx, u16 me_id, u8 *oper);
+int omci_api_pptp_ethernet_uni_sensed_type_get(struct omci_ctx *ctx, u16 me_id, u8 *sensed);
 /* VEIP (329) */
 int omci_api_veip_create(struct omci_ctx *ctx, u16 me_id);                              /*@ @0x43fa50 */
 int omci_api_veip_destroy(struct omci_ctx *ctx, u16 me_id);                             /*@ @0x43fabc */

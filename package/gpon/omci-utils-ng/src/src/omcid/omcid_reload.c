@@ -7,6 +7,7 @@
 #include "omcid_mcc.h"         /* omci_mcc_reinit: the multicast core's start-up step of a new process */
 #include "omcid_swimage.h"     /* OMCID_SWDL_* */
 #include "../common/omng_ident.h"
+#include "../common/gpon_keys.h"   /* THE option validator (gk_check) */
 #include "../config_onu/co_pure.h"
 #include "../common/omng_line.h"   /* omng_line_leave, the one leave of the line (step 3) */
 #include "str/str.h"
@@ -175,20 +176,42 @@ static void ident_plan(struct omcid_rl_plan *p, const struct omcid_cfg *a, const
 		omcid_rl_add(p, "unit_cell");
 }
 
-static bool tmpl_moved(const struct omcid_cfg *a, const struct omcid_opts *ao, const struct omcid_cfg *b,
-		       const struct omcid_opts *bo)
-{
-	const struct omcid_persona *x = a->prof.base, *y = b->prof.base;
-	if (!sdiff(ao->mib_path, bo->mib_path))
-		return false;
-	return !(a->prof.shape_device && b->prof.shape_device && x && y && x->mib && y->mib &&
-		 x->mib_len == y->mib_len && !memcmp(x->mib, y->mib, x->mib_len) && ao->mib_path && bo->mib_path &&
-		 str_eq(ao->mib_path, a->tmpl) && str_eq(bo->mib_path, b->tmpl));
-}
 
 u32 omcid_rl_swdl_mode(const struct omcid_cfg *c)
 {
 	return str_eq(c->olt_fw_download, "refuse") ? OMCID_SWDL_REFUSE : OMCID_SWDL_PRETEND;
+}
+
+/* the plain options THE validator refuses, as at the start: no value (what runs is the model's, or the module's own). A new such
+ * text is named with the validator's words, never quoted; the same text again is not */
+static void refuse_plain(struct omcid_rl_plan *p, const struct omcid_cfg *a, const struct omcid_cfg *b)
+{
+	static const struct { const char *uci; struct ikey k; } K[] = {
+		{ "gpon.onu.vendor_id", IK("vendor_id", vendor_id) },
+		{ "gpon.onu.equipment_id", IK("equipment_id", equipment_id) },
+		{ "gpon.onu.ont_version", IK("ont_version", ont_version) },
+		{ "gpon.onu.omcid_version", IK("omcid_version", omcid_version) },
+		{ "gpon.onu.omcid_version2", IK("omcid_version2", omcid_version2) },
+		{ "gpon.onu.uni_type", IK("uni_type", uni_type) },
+		{ "gpon.onu.veip_layout", IK("veip_layout", veip_layout) },
+		{ "gpon.onu.mib_file", IK("mib_file", mib_uci) },
+		{ "gpon.onu.pon_slot", IK("pon_slot", pon_slot) },
+		{ "gpon.onu.ip_hosts", IK("ip_hosts", ip_hosts) },
+	};
+	for (u32 i = 0; b->from_uci && i < ARRAY_LEN(K); i++) {
+		const char *t = (const char *)b + K[i].k.off;
+		char w[sizeof p->ref[0].why];
+		if (t[0] && sdiff((const char *)a + K[i].k.off, t) && gk_check(K[i].uci, t, NULL, NULL, NULL, 0) != GK_OK) {
+			gk_refused_words(K[i].uci, w, sizeof w);
+			omcid_rl_refuse(p, K[i].k.name, w);
+		}
+	}
+	if (b->id.unit_refused && b->id.unit_refused != a->id.unit_refused) {
+		char w[sizeof p->ref[0].why];
+		snprintf(w, sizeof w, "%u of its items %s refused: the other items apply", (unsigned)b->id.unit_refused,
+			 b->id.unit_refused == 1u ? "is" : "are");
+		omcid_rl_refuse(p, "unit_cell", w);
+	}
 }
 
 void omcid_rl_plan(struct omcid_rl_plan *p, const struct omcid_cfg *a, const struct omcid_opts *ao,
@@ -202,7 +225,7 @@ void omcid_rl_plan(struct omcid_rl_plan *p, const struct omcid_cfg *a, const str
 	/* the MIB template and its structural transforms (omcid.sh Phase 1 / 7b.2 decisions, omcid_config.c): by EFFECT — a
 	 * key whose change moves nothing (uni_type under an explicit mib_file) re-registers nothing */
 	{
-		bool tmpl = tmpl_moved(a, ao, b, bo), prx = xa->prx126 != xb->prx126, slot = xa->slot != xb->slot;
+		bool tmpl = sdiff(ao->mib_path, bo->mib_path), prx = xa->prx126 != xb->prx126, slot = xa->slot != xb->slot;
 		u32 n0 = p->n;
 		if (tmpl) {
 			if (sdiff(a->mib_uci, b->mib_uci))
@@ -304,6 +327,9 @@ void omcid_rl_plan(struct omcid_rl_plan *p, const struct omcid_cfg *a, const str
 		snprintf(why, sizeof why, "it is not an OMCC version omcid knows: ignored, as if empty (" CO_OMCC_STOCK_ELSE ")");
 		omcid_rl_refuse(p, "omcc_version", why);
 	}
+	if (b->mib_gone && (!a->mib_gone || sdiff(a->mib_uci, b->mib_uci)))
+		omcid_rl_refuse(p, "mib_file", OMCID_MIB_GONE_WHY);
+	refuse_plain(p, a, b);
 	if (a->prof.omcc_run != b->prof.omcc_run)
 		omcid_rl_add(p, (a->omcc_src == OMCID_SRC_LINE || b->omcc_src == OMCID_SRC_LINE) ? "omcc_learned" : "omcc_version");
 	if (ao->iop_mask != bo->iop_mask) {   /* (R3: the base's mask, where the custom profile's item gives none) */
@@ -582,11 +608,10 @@ void omcid_rereg_run(struct omci_ctx *ctx, struct omcid_cred *cred, const struct
 	if (ops && ops->teardown)
 		ops->teardown(ops->user);
 	if (r->line == 1) {
-		const struct omng_line_ops lo = { rr_line_ioctl, NULL, ctx };
+		const struct omng_line_ops lo = { rr_line_ioctl, ctx };
 		struct omng_line_res lr;
-		(void)omng_line_leave(&lo, OMNG_LINE_REREGISTER, false, &lr);
+		(void)omng_line_leave(&lo, &lr);
 		toff = rr_now(ops);           /* the line went off: step 6's gap counts from here */
-		r->dg = lr.dg;
 		r->down = lr.line_asked && lr.line_off;
 		if (!r->down)
 			r->up = line_get(ctx) == 1;   /* never switched off: whatever it reads is what it is */

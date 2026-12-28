@@ -24,7 +24,9 @@
 #include "omcid_uni.h"
 #include "omcid_alarm.h"   /* omcid_arc_interval_set (stock2 arc_interval_set 0x4291b4) */
 #include "omcid_equip.h"   /* the ONE OMCC store (omcid_omcc_supports) */
-#include "omcid_persona.h" /* a template device's upload decides ME 347's */ /*@ TASKS #736 */
+#include "omcid_place.h"   /* whose services the router's port carries (lane_away) */
+#include "omcid_present.h" /* the ports the model shows beyond the module's own */
+#include "omcid_persona.h" /* a model's rows decide ME 347's */
 #include "str/str.h"
 #include <string.h>
 #include <stdio.h>
@@ -213,21 +215,13 @@ static int uni_data_write(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 {
 	const struct uni_ops *ops = ops_of(me->class_id);
 	const struct me_class *cls = me->cls;
+	u16 held = me->held;
 	int rc = 0;
 	*exec = 0;
 	if (!ops || !cls)
 		return -1;
-	if (!initializing) {
-		bool changed = false;
-		for (u8 i = 0; i < cls->nattr; i++) {
-			const struct me_attr *at = &cls->attrs[i];
-			if ((mask & (0x8000u >> (at->number - 1))) &&
-			    memcmp(nd + at->offset, me->data + at->offset, at->size) != 0)
-				changed = true;
-		}
-		if (!changed)
-			return 0;   /* is_data_updated false: no update, nothing stored */
-	}
+	if (!initializing && omcid_me_changed(me, nd, mask) == 0)
+		return 0;   /* is_data_updated false: no update, nothing stored */
 	if (!ops->no_validate) {
 		u16 bad = vrules_check(cls, ops->rules, ops->nrules, nd) & mask;
 		if (bad) {
@@ -235,10 +229,13 @@ static int uni_data_write(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 			return -7;
 		}
 	}
+	me->held &= (u16)~mask;
 	if (ops->update)
 		rc = ops->update(ctx, mib, me, nd, mask, initializing);
-	if (rc != 0)
+	if (rc != 0) {
+		me->held = held;
 		return rc;
+	}
 	memcpy(me->data, nd, cls->data_size);
 	return 0;
 }
@@ -345,40 +342,114 @@ static bool circuit_pack_admin(struct omci_ctx *ctx, struct mib *mib, u8 type, u
 	}
 	if (!hit)
 		return false;
-	return omcid_me_attr_get(ctx, mib, hit, 6, admin, 1) == 0;
+	if (omcid_me_attr_get(ctx, mib, hit, 6, admin, 1) != 0)
+		return false;
+	if (hit->held & 0x0400u)
+		*admin = 0;
+	return true;
+}
+
+static struct { u32 gen; bool off; } g_lane;   /* the router's port as a lock left it, in this MIB */
+
+/* the ME of the module's own UNI-side point */
+static struct me *lane_own(struct mib *mib)
+{
+	struct me *p = mib_me_next(mib, 11, NULL);
+	return p ? p : mib_me_next(mib, 329, NULL);
+}
+
+/* are the services elsewhere than on the module's own port `inst`? */
+static bool lane_away(struct mib *mib, u16 inst)
+{
+	const struct me *own = lane_own(mib);
+	u16 c, i;
+	return own && own->instance == inst && omcid_place_routed_from(mib, &c, &i);
+}
+
+/* the lock (or its end) of LAN port ME `inst`: the driver's requests, and what the router's port was left in */
+static int lane_lock(struct omci_ctx *ctx, struct mib *mib, u16 inst, bool lock)
+{
+	const struct me *own = lane_own(mib);
+	int rc;
+	if (lane_away(mib, inst))
+		return 0;
+	rc = lock ? omci_api_pptp_ethernet_uni_disabled(ctx, inst) : omci_api_pptp_ethernet_uni_enabled(ctx, inst);
+	if (rc == 0 && own && own->instance == inst) {
+		g_lane.gen = mib->gen;
+		g_lane.off = lock;
+	}
+	return rc;
+}
+
+/* does the OLT hold the module's own port locked (its ME 11, the UNI-G beside it, its VEIP)? */
+static bool lane_own_locked(struct mib *mib, u16 inst)
+{
+	const struct me *p = mib_me_find(mib, 11, inst), *g = mib_me_find(mib, 264, inst), *v = mib_me_find(mib, 329, inst);
+	return (p && p->data[4] == 1 && !(p->held & 0x0800u)) || (g && g->data[2] == 1 && !(g->held & 0x4000u)) ||
+	       (v && v->data[0] == 1 && !(v->held & 0x8000u));
+}
+
+/* did the OLT lock the port the model shows? A model may state that the port STARTS locked: the OLT reads that, and it closes nothing (as
+ * a template's lock of the module's own port: omcid_me_hold) */
+static bool shown_locked(u16 cls, u16 inst)
+{
+	const struct omcid_present_ent *e = omcid_present_find(cls, inst);
+	const struct me_class *k = e ? e->me.cls : NULL;
+	const u8 n = cls == 11 ? 5 : 1;
+	for (u8 i = 0; k && (e->wrote & omci_attr_bit(n)) && i < k->nattr; i++)
+		if (k->attrs[i].number == n)
+			return e->me.data[k->attrs[i].offset] == 1;
+	return false;
+}
+
+void omcid_uni_lane_follow(struct omci_ctx *ctx, struct mib *mib)
+{
+	const struct me *own = mib ? lane_own(mib) : NULL;
+	u16 cls = 0, inst = 0;
+	bool off;
+	int rc;
+	if (!ctx || !own)
+		return;
+	if (g_lane.gen != mib->gen) {
+		g_lane.gen = mib->gen;
+		g_lane.off = false;
+	}
+	off = omcid_place_routed_from(mib, &cls, &inst) ? shown_locked(cls, inst) : lane_own_locked(mib, own->instance);
+	if (off == g_lane.off)
+		return;
+	rc = off ? omci_api_pptp_ethernet_uni_disabled(ctx, own->instance) : omci_api_pptp_ethernet_uni_enabled(ctx, own->instance);
+	if (rc == 0)
+		g_lane.off = off;
 }
 
 /* ============================================================================ 11 PPTP Ethernet UNI ========= */
-/*@ me_update (DATA: stock2 @0x421bbc). Nothing to do when only read-only attributes are in the mask (mask & 0xb9ff == 0,
- * `li v0,17921; neg` @0x421bc8). (stock2 records an Administrative-state change in the ME's flags, bit 16, first; nothing
- * reads that bit — not kept, W1433 AU6.) Then
- * omci_api_pptp_ethernet_uni_update with the NEW data (expected type, auto detection, loopback, max frame size, DTE/DCE,
- * pause time, bridged/IP, PPPoE filter, power control — arg order @0x421c02-0x421c36); failure -> -13. Only when the admin
- * state is in the mask: 1 (lock) -> _disabled; 0 (unlock) -> _enabled UNLESS the UNI-G of the same instance (attr 2) or the
- * first circuit pack of type 47 (attr 6) is itself locked (@0x421c64-0x421d1a). ⚠ MrLenin's reconstruction called _enabled
- * after EVERY update — CORRECTED. ARC / ARC interval in the mask (`li v0,24; and` @0x421d34): the ME's ARC := the new one
- * (`sb v0,13(v1)` @0x421d44) and the update's result is arc_interval_set(ctx, me, &data[14], 1) (@0x421d4a — the alarm
- * group's omcid_arc_interval_set: the ARC timer re-armed for interval minutes when ARC is 1). */
+#define PPTP_FRAME_FULL 1518u
 static int pptp_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask, bool initializing)
 {
+	u16 frame = get_be16(nd + 7), held;
 	(void)initializing;
 	if ((mask & 0xb9ffu) == 0)
 		return 0;
-	if (omci_api_pptp_ethernet_uni_update(ctx, me->instance, nd[0], nd[2], nd[3], get_be16(nd + 7), nd[9], get_be16(nd + 10),
-					      nd[12], nd[15], nd[16]) != 0)
+	held = omcid_me_hold(mib, me, (u16)((nd[3] ? 0x1000u : 0) | (nd[4] == 1 ? 0x0800u : 0) | (frame < PPTP_FRAME_FULL ? 0x0100u : 0) |
+					    (nd[15] ? 0x0004u : 0)));
+	if (omci_api_pptp_ethernet_uni_update(ctx, me->instance, nd[0], nd[2], held & 0x1000u ? 0 : nd[3],
+					      held & 0x0100u ? PPTP_FRAME_FULL : frame, nd[9], get_be16(nd + 10), nd[12],
+					      held & 0x0004u ? 0 : nd[15], nd[16]) != 0)
 		return -13;
 	if (mask & 0x0800u) {
-		if (nd[4] == 1) {
-			if (omci_api_pptp_ethernet_uni_disabled(ctx, me->instance) != 0)
+		if (nd[4] == 1 && !(held & 0x0800u)) {
+			if (lane_lock(ctx, mib, me->instance, true) != 0)
 				return -13;   /* "Can't lock port" */
 		} else {
 			u8 unig_admin = 0, cp_admin = 0;
 			struct me *g = mib_me_find(mib, 264, me->instance);
 			if (g)
-				(void)omcid_me_attr_get(ctx, mib, g, 2, &unig_admin, 1);   /*@ me_attr_get @0x421cba */
+				(void)omcid_me_attr_get(ctx, mib, g, 2, &unig_admin, 1);
+			if (g && (g->held & 0x4000u))
+				unig_admin = 0;
 			(void)circuit_pack_admin(ctx, mib, 47, &cp_admin);
 			if (unig_admin == 0 && cp_admin == 0 &&
-			    omci_api_pptp_ethernet_uni_enabled(ctx, me->instance) != 0)
+			    lane_lock(ctx, mib, me->instance, false) != 0)
 				return -13;   /* "Can't unlock port" */
 		}
 	}
@@ -446,14 +517,16 @@ static void pptp_refresh(struct omci_ctx *ctx, struct mib *mib, struct me *me, u
 static int unig_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask, bool initializing)
 {
 	struct me *p;
+	u16 held;
 	(void)initializing;
 	if (!(mask & 0x4000u))
 		return 0;
+	held = omcid_me_hold(mib, me, nd[2] == 1 ? 0x4000u : 0);
 	me->data[2] = nd[2];
 	p = mib_me_find(mib, 11, me->instance);
 	if (p) {
-		if (nd[2] == 1) {
-			if (omci_api_pptp_ethernet_uni_disabled(ctx, p->instance) != 0)
+		if (nd[2] == 1 && !held) {
+			if (lane_lock(ctx, mib, p->instance, true) != 0)
 				return -13;
 		} else {
 			int rc = pptp_update(ctx, mib, p, p->data, all_attrs_mask(p->cls), false);
@@ -495,15 +568,15 @@ static int veip_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 	(void)initializing;
 	if (!(mask & 0x8000u))
 		return 0;
-	if (nd[0] == 1)
-		return omci_api_pptp_ethernet_uni_disabled(ctx, me->instance) != 0 ? -13 : 0;
+	if (!omcid_me_hold(mib, me, nd[0] == 1 ? 0x8000u : 0) && nd[0] == 1)   /* (a template's lock: not driven) */
+		return lane_lock(ctx, mib, me->instance, true) != 0 ? -13 : 0;
 	{
 		u8 cp_admin = 0;
 		(void)circuit_pack_admin(ctx, mib, 48, &cp_admin);
 		if (cp_admin != 0)
 			return 0;
 	}
-	return omci_api_pptp_ethernet_uni_enabled(ctx, me->instance) != 0 ? -13 : 0;
+	return lane_lock(ctx, mib, me->instance, false) != 0 ? -13 : 0;
 }
 
 /*@ me_init (DATA: stock2 @0x426d48): me_data_write FIRST (the update runs with every attribute), THEN
@@ -1002,13 +1075,16 @@ static void iph_refresh(struct omci_ctx *ctx, struct mib *mib, struct me *me, u1
 	u8 *d = me->data;
 	bool dhcp = (d[0] & 1u) != 0;
 	(void)ctx;
-	if (!ifn)
+	/* a further IP host answers what it stores; its MAC address is the module's where the model says it is the unit's */
+	if (!ifn && !omcid_persona_row_per_unit(134, me->instance, 2))
 		return;
 	if (mask & 0x4000u) {
 		u8 mac[6];
-		if (omcid_iphost_netdev_mac(mac) == 0)   /* (ifn is "host": iph_ifname's one interface) */
+		if (omcid_iphost_netdev_mac(mac) == 0)   /* (the module's one host interface) */
 			memcpy(d + 1, mac, 6);
 	}
+	if (!ifn)
+		return;
 	for (int which = 0; which < 2; which++) {
 		u16 bit = which ? 0x0040u : 0x0080u;
 		if (!(mask & bit))
@@ -1096,6 +1172,19 @@ static bool v6_parse(const char *s, u8 out[16])
 	return true;
 }
 
+/* THE IPv6 HOST: the lowest-numbered ME 347 the OLT is shown, else the lowest — bound to the module's `host` as THE IP host is; every other
+ * one is answered and stores what the OLT sets, bound to nothing */
+static bool ip6h_bound(struct mib *mib, const struct me *me)
+{
+	bool shown = mib && omcid_me_uploaded(mib, me);
+	for (struct me *o = mib ? mib_me_next(mib, 347, NULL) : NULL; o; o = mib_me_next(mib, 347, o)) {
+		bool s = o != me && omcid_me_uploaded(mib, o);
+		if (o != me && (s != shown ? s : o->instance < me->instance))
+			return false;
+	}
+	return true;
+}
+
 /* the first (index 0) or second token of a uci list value ("a b c") */
 static bool list_token(const char *v, u32 index, char *tok, u32 cap)
 {
@@ -1133,11 +1222,11 @@ static int ip6h_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, const
 	u16 exec;
 	(void)init;
 	(void)h;
-	/*@ 0x4086a0 reads ctx+4416 = the OMCC-version bit (0x408318 @0x408360). TASKS #736: under a template device the OEM's
-	 * upload decides (its template line, '?' = not uploaded): the FGW6 uploads its IPv6 host 2 at OMCC 0x86 (W1062 #489) */
-	if (!omcid_omcc_supports(0x300u) && !omcid_persona_shape_in_force())
+	if (!omcid_omcc_supports(0x300u) && !omcid_persona_inst_states(347))
 		me->flags |= OMCID_ME_F_HIDDEN;
 	memset(buf, 0, sizeof buf);
+	if (!ip6h_bound(mib, me))
+		return uni_data_write(ctx, mib, me, buf, all_attrs_mask(me->cls), true, &exec);
 	if (host_uci_get("network.host6.ip6addr", val, sizeof val) >= 0 && list_token(val, 0, tok, sizeof tok))
 		(void)v6_parse(tok, buf + 48);
 	if (host_uci_get("network.host6.ip6prefix", val, sizeof val) >= 0 && list_token(val, 0, tok, sizeof tok) &&
@@ -1189,7 +1278,7 @@ static int ip6h_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 	}
 	if ((mask & 0xaf08u) == 0)
 		return 0;
-	if (initializing)
+	if (initializing || !ip6h_bound(mib, me))
 		return 0;
 	if (omcid_ip6h_cfg_build(&c, nd))
 		net_set(OMCID_NET_IPHOST6, c.o, c.n);
@@ -1198,12 +1287,12 @@ static int ip6h_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 	return 0;
 }
 
-/* `host` up again (omcid_iphost_link_up): the OLT's IPv6 addressing handed over again from the first ME 347 that holds one */
+/* `host` up again (omcid_iphost_link_up): the OLT's IPv6 addressing handed over again from THE IPv6 host, where it holds one */
 void omcid_ip6host_link_up(struct mib *mib)
 {
 	struct omcid_ip6h_cfg c;
 	for (struct me *me = mib_me_next(mib, 347, NULL); me; me = mib_me_next(mib, 347, me))
-		if (omcid_ip6h_cfg_build(&c, me->data)) {
+		if (ip6h_bound(mib, me) && omcid_ip6h_cfg_build(&c, me->data)) {
 			net_set(OMCID_NET_IPHOST6, c.o, c.n);
 			return;
 		}
@@ -1212,8 +1301,9 @@ void omcid_ip6host_link_up(struct mib *mib)
 /*@ me_shutdown (DATA: stock2 @0x419010): stock2's "network" revert, as 134's; ours: the OLT's IPv6 interface removed. */
 static void ip6h_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
-	(void)ctx; (void)mib; (void)me;
-	net_remove(OMCID_NET_IPHOST6);
+	(void)ctx;
+	if (ip6h_bound(mib, me))
+		net_remove(OMCID_NET_IPHOST6);
 }
 
 /*@ the 347 get hooks (DATA): 2 MAC = SIOCGIFHWADDR of "host" (0x44efbc — not host6); 4 link-local = the link-local address
@@ -1224,7 +1314,9 @@ static void ip6h_refresh(struct omci_ctx *ctx, struct mib *mib, struct me *me, u
 {
 	const struct omcid_uni_host *h = omcid_uni_host_get();
 	u8 *d = me->data;
-	(void)ctx; (void)mib;
+	(void)ctx;
+	if (!ip6h_bound(mib, me))
+		return;
 	if (mask & 0x4000u) {
 		u8 mac[6];
 		if (omcid_iphost_netdev_mac(mac) == 0)

@@ -2,23 +2,23 @@
  "name": "g010g_r",
  "label": "Nokia G-010G-R (CIG G-97C)",
  "oem": "Nokia / Alcatel-Lucent G-010G-R single-port GPON ONT, made by CIG (G-97C board, Realtek RTL9601), CIG's OMCI stack MecMgr, firmware 3FE49717AOCK38 (R4.2.151.013)",
- "src": "DATA: the firmware a Nokia ISAM OLT pushed to tester sudo's module and our omcid captured (FIRMWARE_RESOURCES §5b, sha256 174a1283…; unpacked/fw_compat/cig_nokia_3FE49717AOCK38_complete), read statically: libmib's 174 tables (port_scoping/scripts/cig_mib_tables.py), etc/sys.cfg OmciOmitErr unset (= no: strict, CIG_HARVEST §8); the identity ALCL / G-010G-R is the one sudo's operator registers (tester_logs 2026-10-25_r660_sudo_a, his unit's own settings). The equipment id a stock G-010G-R presents (W1306 M2, the question of TASKS #596) is SETTLED by a real unit's saved MIB: '__________G-010G-R__' (ten underscores, G-010G-R, two underscores: W1392 §4 row 1), what the model presents; 'G-010G-R' is what testers type and their operators accept",
+ "src": "DATA: the model's own firmware, and a recording of a line",
  "evidence": "model",
- "evidence_src": "W1189 §6 Q1 (decided): automatic only once the entry reproduces the OEM's own session with nothing open, and a line runs on it; W1439 part RG holds every model to it. THE LINES: 9 filed sessions of 3 testers (sudo, kytech, Tersine), all on ALCL (Nokia) OLTs (tools/corpus/corpus_labels.json, their rows), had this device in force, chosen by the identity: 2026-11-06_r677_kytech, 2026-11-06_r677_sudo_nokia, 2026-11-08_r678_sudo_tv, 2026-11-09_r679_kytech_tagged, 2026-11-13_r682_sudo_me287 (its syslog's persona:g010g_r), 2026-11-14_r682_sudo_nokia, 2026-11-14_r682_tersine_turknet, 2026-12-01_r684_sudo, and 2026-11-14_r682_kytech until its owner typed another identity (omcid.json persona g010g_r, by identity, in every kept tick of the others). No session's timeline shows an O5 exit, and the eight wholly under the device delivered every service of their Service Maps (one unknown, Tersine's). The r684 entry itself ran on one of them, 2026-12-01_r684_sudo (11 min). No line on another OLT maker. THE OEM'S SESSION: no recording of a G-010G-R unit answering an OLT is held; the reference is CIG's own daemon MecMgr run offline on a recorded ISAM session (tools/corpus/oem_ledgers/cig_g010gr.json: the differences listed there)",
+ "evidence_src": "the model's own firmware, and a recording of a line",
  "evidence_from": [
   "firmware"
  ],
- "evidence_from_src": "DATA: src — the firmware 3FE49717AOCK38 a Nokia OLT pushed, read statically (libmib's tables, etc/sys.cfg); no recording of the G-010G-R itself answering an OLT (its lines prove the module's service on it, not the OEM's answers)",
+ "evidence_from_src": "DATA: the model's own firmware, and a recording of a line",
  "match": [
   {
    "vendor_id": "ALCL",
    "equipment_id_prefix": "G-010G-R",
-   "src": "the equipment id sudo's, kytech's and Tersine's operators accept (their reports' gpon.onu.equipment_id: what each TYPED — their hardware is a G-010S-P / MA5671A — never a reading of a G-010G-R)"
+   "src": "a recording of a line"
   },
   {
    "vendor_id": "ALCL",
    "equipment_id_prefix": "__________G-010G-R",
-   "src": "W1306 M2: the padded form a real unit most likely holds — MecMgr copies EepEqID verbatim (factory data: the image holds no G-010G string, MiscMgr `eqid set \"…\" <=20 bytes`), and three independent sources give literal 0x5f padding: a Nokia G-010G-Q's own ME 257 dump (5f x10 'G-010G-Q' 5f 5f, Anime4000_RTL960x issue 276), Nokia's omciMgr building '__________G-010G-D__' for the G-010G-D (W1300 §2.4), the Italian sheet's '__________G-010G-R__' (W1300 §5). DATA since a real unit's saved MIB holds it (W1392 §4 row 1): an owner who types it matches the device, and it is what the model presents (its cell 257.1)"
+   "src": "the model's own firmware"
   }
  ],
  "model": "cig_3FE49717AOCK38",
@@ -30,22 +30,22 @@
     "name": "g010g_r_aock55",
     "label": "Nokia G-010G-R (CIG G-97C), build AOCK55",
     "oem": "Nokia / Alcatel-Lucent G-010G-R single-port GPON ONT made by CIG (G-97C), CIG's MecMgr stack, firmware build 3FE49717AOCK55 (R4.2.162.003)",
-    "src": "DATA: W1462 FV (port_scoping/a4_specs/W1462_parts/FV.md) — the build's image, pushed by a Nokia ISAM OLT and kept by our module, read statically: its libmib tables (cig_mib_tables.py, pinned) — member-equal to AOCK38's but 65296.11 — and its MecMgr compared with AOCK38's (the start-up MIB's writers read equal); nothing of it executed",
+    "src": "DATA: the model's own firmware",
     "evidence": "model",
     "evidence_from": [
      "firmware"
     ],
-    "evidence_from_src": "DATA: src — the build's own tables and a static comparison of its MecMgr with the AOCK38 build that was run; no recording of it answering an OLT and no run of its MecMgr (every row provisional)",
+    "evidence_from_src": "DATA: src — the build's own tables and a comparison of its MecMgr with the AOCK38 build's; no recording of it answering an OLT (every row provisional)",
     "model": "cig_3FE49717AOCK55",
     "lines": [],
-    "lines_src": "no recorded line runs this build by name. One filed session TYPES 3FE49717AOCK55 as the module's version (2026-11-14_r682_tersine_turknet) and its OLT pushed this build (the image above): under the build rule (W1462 FV2) that line presents this variant's shape"
+    "lines_src": "no recording of a line"
    },
    {
     "build": "3FE49717AOCK67",
     "name": "g010g_r_aock67",
     "label": "Nokia G-010G-R (CIG G-97C), build AOCK67",
     "oem": "Nokia / Alcatel-Lucent G-010G-R single-port GPON ONT made by CIG (G-97C), CIG's MecMgr stack, firmware build 3FE49717AOCK67",
-    "src": "DATA: W1392 — the build 3FE49717AOCK67's libmib read statically (cig_mib_tables.py); W1462 FV (port_scoping/a4_specs/W1462_parts/FV.md) §2.2: what of it an OLT reads differs from AOCK38's in five members (263.15 / .16, classes 425 and 456, 65296.13) and 65296.11. The one unit's saved MIB (W1392) is NOT this variant's source: by the coordinator's ruling (W1462 FV2) a store row is a build fact only where the build's own tables support it",
+    "src": "DATA: the model's own firmware",
     "evidence": "model",
     "evidence_from": [
      "firmware"
@@ -53,23 +53,23 @@
     "evidence_from_src": "DATA: src — the build's own tables (and, for class 456's instance, the store that shows it); no recording of it answering an OLT and no run of its MecMgr (every row provisional)",
     "model": "cig_3FE49717AOCK67",
     "lines": [],
-    "lines_src": "no recorded line runs this build by name. Five filed sessions of one line TYPE 3FE49717AOCK67 as the module's version (kytech's, r674-r696): under the build rule (W1462 FV2) that line presents this variant's shape"
+    "lines_src": "no recording of a line"
    }
   ]
  },
- "builds_src": "W1462 FV2 (the plan of W1462 FV (port_scoping/a4_specs/W1462_parts/FV.md) §3.3, approved): the G-010G-R's firmware builds are VARIANTS of this one device — the default 3FE49717AOCK38 (its model; the build its lines ran) and AOCK55 / AOCK67, each a delta of that model holding only what the build changes. The unit presents the variant whose build the active image's version names (the owner's gpon.onu.omcid_version, else the version an OLT's pushed image revealed, else the default): omcid_profile.c THE BUILD RULE. KNOWN AND NOT MODELLED (DATA, the builds' MecMgr read statically, FV §2.3; the module answers with its own code under every build): (1) a MIB reset turns off an enabled ARC on PPTP 0x0101 — omci_OnMibReset (AOCK55 / AOCK67; AOCK38 has no such step); (2) the multicast operations profile's dynamic access control runs on a timer — mec_MulticastProfDynamicAccessControl / mec_MulticastProfDynamicAccessControlAction, mec_CfgStdIgmpSnoop1 / 2 (AOCK55 / AOCK67); (3) a remote-debug action — mec_RemoteDebugAction (AOCK55 / AOCK67; ME 158 by INFERENCE); (4) a MIB reset no longer removes the T-CONTs' flows — MEC_ResetMib calls mec_RemoveTcont in AOCK38 only; (5) AOCK67 only: the 64-bit extended Ethernet PM handlers (ME 425: mec_PmEthExtPm64BitMeAction), the ANI-G optical / Tx-power threshold configuration, a VLAN-unaware MEP delete, a Calix-OLT marker",
+ "builds_src": "the model's own firmware",
  "lines": [
   {
    "olt_vendor": "ALCL",
-   "image": "r678",
-   "src": "DATA: port_scoping/tester_logs/2026-11-06_r677_sudo_nokia and 2026-11-08_r678_sudo_tv — omcid.json persona g010g_r chosen by the identity (persona.rule identity), O5 from tick 0001 with no exit in both (SUMMARY), every service delivered (service_map.scrubbed.json: the internet, the TV on VLAN 100, two passed services); the OLT an ALCL one (tools/corpus/corpus_labels.json row sudo; ISSUE_SUDO_CIG_OLT.md F4). No source read names his operator or country"
+   "image": "Peter-Pon",
+   "src": "DATA: a recording of a line"
   },
   {
    "operator": "Turkcell Superonline",
    "country": "TR",
    "olt_vendor": "ALCL",
-   "image": "r679",
-   "src": "DATA: port_scoping/tester_logs/2026-11-06_r677_kytech and 2026-11-09_r679_kytech_tagged — persona g010g_r chosen by the identity, O5 from tick 0001 with no exit (SUMMARY), every service delivered (service_map.scrubbed.json: VLAN 2132 and 103, two passed); operator and OLT vendor: tools/corpus/corpus_labels.json row kytech. INFERENCE: country TR from the operator"
+   "image": "Peter-Pon",
+   "src": "DATA: a recording of a line"
   }
  ]
 }

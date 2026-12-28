@@ -200,12 +200,15 @@ enum omci_result dp_set(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 	}
 	if (result == OMCI_MR_OK) {
 		u8 old[OMCID_ME_DATA_MAX];
+		u16 held = me->held;
 		memcpy(old, me->data, sizeof old);
 		memcpy(me->data, stage, sizeof stage);   /* the old-style update reads me->data */
+		me->held &= (u16)~mask;                  /* (what the OLT writes is driven: omcid_me_hold) */
 		if (me->cls->update && me->cls->update(ctx, mib, me) != OMCI_MR_OK) {
 			/*@ stock2's Set core: update rc != 0 -> result 3 with the WHOLE Set mask as the execution mask (`li v0,3` /
 			 * `sh s1` @0x42a03a-0x42a03e) and the MIB unchanged (the commit @0x42a04a follows success only) */
 			memcpy(me->data, old, sizeof old);
+			me->held = held;
 			dp_set_rsp(rsp, OMCI_MR_PARAM_ERR, mask);
 			return OMCI_MR_PARAM_ERR;
 		}

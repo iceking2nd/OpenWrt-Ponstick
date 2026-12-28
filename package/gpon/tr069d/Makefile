@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=tr069d
 PKG_VERSION:=1.0
-PKG_RELEASE:=1
+PKG_RELEASE:=3
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
@@ -47,6 +47,7 @@ define Package/tr069d/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/tr069d $(1)/usr/sbin/tr069d
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/vlan-probe $(1)/usr/sbin/vlan-probe
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/h248-sipd $(1)/usr/sbin/h248-sipd
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/voip-reg $(1)/usr/sbin/voip-reg
 	$(INSTALL_BIN) ./files/tr069-ctl $(1)/usr/sbin/tr069-ctl
 	$(INSTALL_BIN) ./files/pon-alert $(1)/usr/sbin/pon-alert
 	$(INSTALL_BIN) ./files/tr069d.init $(1)/etc/init.d/tr069d
