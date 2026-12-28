@@ -131,7 +131,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
+            bc build-essential bzip2 clang flex bison g++ gawk gcc-multilib g++-multilib \
             gettext git libncurses-dev libssl-dev python3-dev python3-setuptools \
             rsync swig unzip zlib1g-dev file wget zstd libzstd-dev libelf-dev \
             subversion time
@@ -187,6 +187,16 @@ jobs:
         run: |
           make -j"$(nproc)" || make -j1 V=s
 
+      - name: Build mainline U-Boot 2026.10 (PRX126)
+        if: steps.meta.outputs.subtarget == 'prx300'
+        run: |
+          mkdir -p dl
+          if [ ! -f dl/u-boot-2026.10.tar.bz2 ]; then
+            wget -q -O dl/u-boot-2026.10.tar.bz2 https://ftp.denx.de/pub/u-boot/u-boot-2026.10.tar.bz2
+          fi
+          JOBS="$(nproc)" prx300/u-boot-prx300/build.sh
+          python3 prx300/u-boot-prx300/test-prx300.py
+
       - name: Collect firmware artifacts
         run: |
           mkdir -p release-out
@@ -194,11 +204,15 @@ jobs:
           cp -v "$TARGET_DIR"/*sysupgrade.bin release-out/ 2>/dev/null || true
           cp -v "$TARGET_DIR"/*fullimage.img release-out/ 2>/dev/null || true
           cp -v "$TARGET_DIR"/*initramfs*.bin release-out/ 2>/dev/null || true
-          cp -v "$TARGET_DIR"/sha256sums release-out/ 2>/dev/null || true
           if [ "${{ steps.meta.outputs.subtarget }}" = "prx300" ]; then
             cp -v prx126/prx126_upgrade.sh release-out/ 2>/dev/null || true
             cp -v prx126/prx126_upgrade.txt release-out/ 2>/dev/null || true
+            cp -v prx126/prx126_uboot_guide.txt release-out/ 2>/dev/null || true
+            cp -v prx300/install_uboot_prx126.sh release-out/ 2>/dev/null || true
+            cp -v prx300/u-boot-prx300/out/u-boot-prx300.uimg release-out/ 2>/dev/null || true
           fi
+          (cd release-out && sha256sum * > sha256sums)
+          cat release-out/sha256sums
           ls -lh release-out/
 
       - name: Upload build artifacts
@@ -233,18 +247,20 @@ jobs:
 
             ---
 
-            ### 简体中文 — 升级与首次刷机说明（PRX126）
+            ### 简体中文 — 升级、首次刷机与主线 U-Boot 2026.10 说明（PRX126）
 
             - **已运行本固件（OpenWrt-Ponstick）**：直接在 LuCI **系统 › 备份与更新** 上传 `*-erofs-sysupgrade.bin`，或通过 SSH 执行 `sysupgrade /tmp/<镜像>.bin`（自动写入非活动 A/B 分区并开启试启动回滚保护）。
             - **从 8311 / 原厂固件首次刷入**：请下载附件中的 **`prx126_upgrade.sh`** 与 **`prx126_upgrade.txt`**（含中英双语详细步骤），上传脚本与 `*-erofs-sysupgrade.bin` 到 `/tmp`，先执行 `sh /tmp/prx126_upgrade.sh --dry-run /tmp/<镜像>.bin` 预检，再执行 `sh /tmp/prx126_upgrade.sh /tmp/<镜像>.bin` 写入非活动分区并 MD5 校验后切换启动。
+            - **主线 U-Boot 2026.10（内置 DHCP + Web Failsafe + A/B 自动回滚）**：请下载 **`u-boot-prx300.uimg`**、**`install_uboot_prx126.sh`** 与 **`prx126_uboot_guide.txt`**。**严禁直接将他人 `mtd0` 刷入本机**；脚本与 Web 界面均自动保留本机前 62 KiB 原厂 SPL（含 DDR 校准）。首次安装执行 `sh /tmp/install_uboot_prx126.sh /tmp/u-boot-prx300.uimg`，后续更新可直接通过 `prx-slot web && reboot` 在 Web Failsafe 界面免 TTL 刷入。
             - **U-Boot TFTP 整包刷写 / 救砖**：下载 `*-erofs-fullimage.img`，参考 `prx126_upgrade.txt` 在 U-Boot 下执行 `run update_fullimage`。
 
             ---
 
-            ### English — Upgrade & First-Time Flash Guide (PRX126)
+            ### English — Upgrade, First-Time Flash & Mainline U-Boot 2026.10 Guide (PRX126)
 
             - **Already running this firmware (OpenWrt-Ponstick)**: Upload `*-erofs-sysupgrade.bin` in LuCI (**System › Backup / Flash Firmware**) or run `sysupgrade /tmp/<image>.bin` over SSH (writes to the inactive A/B bank with trial-boot rollback protection).
             - **First-time migration from 8311 / stock firmware**: Download **`prx126_upgrade.sh`** and **`prx126_upgrade.txt`** (bilingual CN/EN guide) from the assets below, upload the script and `*-erofs-sysupgrade.bin` to `/tmp`, run `sh /tmp/prx126_upgrade.sh --dry-run /tmp/<image>.bin` to verify, then run `sh /tmp/prx126_upgrade.sh /tmp/<image>.bin` to flash the inactive bank with MD5 verification and trial-boot switch.
+            - **Mainline U-Boot 2026.10 (Built-in DHCP + Web Failsafe + A/B Rollback)**: Download **`u-boot-prx300.uimg`**, **`install_uboot_prx126.sh`**, and **`prx126_uboot_guide.txt`**. **Never flash another stick's `mtd0` dump**; both the script and Web Failsafe preserve your stick's original 62 KiB SPL (DDR calibration). Run `sh /tmp/install_uboot_prx126.sh /tmp/u-boot-prx300.uimg` for first-time installation; future updates are UART-free via `prx-slot web && reboot`.
             - **U-Boot TFTP full-image flash / recovery**: Download `*-erofs-fullimage.img` and follow `prx126_upgrade.txt` (`run update_fullimage`).
           files: release-out/*
 
@@ -262,17 +278,19 @@ jobs:
 
             ---
 
-            ### 简体中文 — 升级与首次刷机说明（PRX126）
+            ### 简体中文 — 升级、首次刷机与主线 U-Boot 2026.10 说明（PRX126）
 
             - **已运行本固件（OpenWrt-Ponstick）**：直接在 LuCI **系统 › 备份与更新** 上传 `*-erofs-sysupgrade.bin`，或通过 SSH 执行 `sysupgrade /tmp/<镜像>.bin`（自动写入非活动 A/B 分区并开启试启动回滚保护）。
             - **从 8311 / 原厂固件首次刷入**：请下载附件中的 **`prx126_upgrade.sh`** 与 **`prx126_upgrade.txt`**（含中英双语详细步骤），上传脚本与 `*-erofs-sysupgrade.bin` 到 `/tmp`，先执行 `sh /tmp/prx126_upgrade.sh --dry-run /tmp/<镜像>.bin` 预检，再执行 `sh /tmp/prx126_upgrade.sh /tmp/<镜像>.bin` 写入非活动分区并 MD5 校验后切换启动。
+            - **主线 U-Boot 2026.10（内置 DHCP + Web Failsafe + A/B 自动回滚）**：请下载 **`u-boot-prx300.uimg`**、**`install_uboot_prx126.sh`** 与 **`prx126_uboot_guide.txt`**。**严禁直接将他人 `mtd0` 刷入本机**；脚本与 Web 界面均自动保留本机前 62 KiB 原厂 SPL（含 DDR 校准）。首次安装执行 `sh /tmp/install_uboot_prx126.sh /tmp/u-boot-prx300.uimg`，后续更新可直接通过 `prx-slot web && reboot` 在 Web Failsafe 界面免 TTL 刷入。
             - **U-Boot TFTP 整包刷写 / 救砖**：下载 `*-erofs-fullimage.img`，参考 `prx126_upgrade.txt` 在 U-Boot 下执行 `run update_fullimage`。
 
             ---
 
-            ### English — Upgrade & First-Time Flash Guide (PRX126)
+            ### English — Upgrade, First-Time Flash & Mainline U-Boot 2026.10 Guide (PRX126)
 
             - **Already running this firmware (OpenWrt-Ponstick)**: Upload `*-erofs-sysupgrade.bin` in LuCI (**System › Backup / Flash Firmware**) or run `sysupgrade /tmp/<image>.bin` over SSH (writes to the inactive A/B bank with trial-boot rollback protection).
             - **First-time migration from 8311 / stock firmware**: Download **`prx126_upgrade.sh`** and **`prx126_upgrade.txt`** (bilingual CN/EN guide) from the assets below, upload the script and `*-erofs-sysupgrade.bin` to `/tmp`, run `sh /tmp/prx126_upgrade.sh --dry-run /tmp/<image>.bin` to verify, then run `sh /tmp/prx126_upgrade.sh /tmp/<image>.bin` to flash the inactive bank with MD5 verification and trial-boot switch.
+            - **Mainline U-Boot 2026.10 (Built-in DHCP + Web Failsafe + A/B Rollback)**: Download **`u-boot-prx300.uimg`**, **`install_uboot_prx126.sh`**, and **`prx126_uboot_guide.txt`**. **Never flash another stick's `mtd0` dump**; both the script and Web Failsafe preserve your stick's original 62 KiB SPL (DDR calibration). Run `sh /tmp/install_uboot_prx126.sh /tmp/u-boot-prx300.uimg` for first-time installation; future updates are UART-free via `prx-slot web && reboot`.
             - **U-Boot TFTP full-image flash / recovery**: Download `*-erofs-fullimage.img` and follow `prx126_upgrade.txt` (`run update_fullimage`).
           files: release-out/*

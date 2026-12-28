@@ -1,0 +1,269 @@
+================================================================================
+  PRX126 主线 U-Boot 2026.10 刷写、Web Failsafe 救砖与使用指南
+  PRX126 Mainline U-Boot 2026.10 Flash, Web Failsafe & Recovery Guide
+================================================================================
+
+[ 简体中文 ]  请往下阅读第一部分（简体中文）
+[ English  ]  Scroll down for Part 2 (English)
+
+
+================================================================================
+  第一部分：简体中文说明
+================================================================================
+
+适用设备：
+  - 基于 MaxLinear PRX126 的 XGS-PON / XG-PON SFP+ 光猫棒（128 MiB SPI-NAND，
+    1 MiB `mtd0` uboot + `mtd1`/`mtd2` 双环境 + `system_sw` UBI A/B 双槽）。
+
+附件清单：
+  - `u-boot-prx300.uimg`       : 主线 U-Boot 2026.10 LZMA uImage（仅含偏移
+                                 `0xf800` 起的 U-Boot 主体，不含 SPL）
+  - `install_uboot_prx126.sh`  : 保留本机 62 KiB 原厂 SPL 的安全合成与刷写脚本
+  - `prx126_uboot_guide.txt`   : 本说明文档
+  - `sha256sums`               : 全部发布文件的 SHA-256 校验值
+
+核心特性：
+  1. 原生读写原厂双镜像 SPI-NAND 环境变量（`mtd1 ubootconfigA` + `mtd2 ubootconfigB`），
+     与 OpenWrt `fw_printenv` / `fw_setenv` 及 8311/原厂环境 100% 互通。
+  2. 支持 `upgrade_available` + `bootcount` / `bootlimit`（默认 3 次）自动 A/B
+     分区回滚保护，OpenWrt 正常启动后由 `prx_bank_commit` 自动确认并清零计数。
+  3. 免 TTL 内置 DHCP Server + HTTP Web Failsafe 刷机界面（支持中/英文切换），
+     可刷写 `*-erofs-sysupgrade.bin`、`*-erofs-fullimage.img` 以及安全自更新
+     `u-boot-prx300.uimg`。
+  4. 启动信息对齐原厂硬件状态显示（interAptiv、CPU/DDR 频率、NAND JEDEC ID、
+     Reset cause 及 LAN XPCS 模式）。
+
+--------------------------------------------------------------------------------
+⚠ 重要安全声明（刷前必读）
+--------------------------------------------------------------------------------
+1. PRX126 的 `mtd0`（1 MiB）前 62 KiB（`0x0000..0xf7ff`）为原厂 SPL，内含每根
+   猫棒独立的 DDR 校准与时序参数。
+   - 严禁将其他猫棒的 `mtd0` 备份直接刷入本机！
+   - 严禁把 `u-boot-prx300.uimg` 直接从 `0x0` 写入 `mtd0`！
+2. 本方案的所有脚本及 U-Boot Web 刷写代码均**强制保留本机 `mtd0` 前 62 KiB
+   原厂 SPL**，仅替换 `0xf800` 起的 U-Boot 2026.10 主体，并硬编码写保护
+   `gphyfirmware`、`calibration`、`res` 分区。
+3. 首次刷写前，务必将本机原厂 `/dev/mtd0` 完整备份并下载保存到电脑！
+
+--------------------------------------------------------------------------------
+一、首次安装主线 U-Boot 2026.10（保留本机 62 KiB SPL）
+--------------------------------------------------------------------------------
+步骤 1：校验文件并上传到猫棒 `/tmp`
+  先在电脑核对 `sha256sums` 中 `u-boot-prx300.uimg` 的 SHA-256，再上传
+  （OpenSSH 9+ 请加 `-O`）：
+
+  scp -O install_uboot_prx126.sh u-boot-prx300.uimg root@<棒子IP>:/tmp/
+
+步骤 2：在猫棒 SSH 中运行安装脚本
+
+  ssh root@<棒子IP>
+  sh /tmp/install_uboot_prx126.sh /tmp/u-boot-prx300.uimg
+
+  脚本会自动：
+    - 校验 `u-boot-prx300.uimg` 头信息（Magic `27051956`、Load/Entry `0xa0400000`、
+      MIPS LZMA firmware）
+    - 备份本机 `/dev/mtd0` → `/tmp/prx126_mtd0_backup.bin`
+    - 提取本机前 62 KiB SPL + 拼接 `u-boot-prx300.uimg` 并按 NAND 2048 B 页对齐
+
+  随后按当前系统的 `/dev/mtd0` 权限，会出现以下两种情况之一：
+
+  ▶ 情况 A（OpenWrt-Ponstick 默认，内核 DTS 将 `mtd0` 设为只读保护）：
+    脚本会将合成好的专属镜像保存在 `/tmp/prx126_new_mtd0.bin` 并退出。
+    1) 将原厂备份和合成镜像都拉回电脑保存：
+
+       scp -O root@<棒子IP>:/tmp/prx126_mtd0_backup.bin ./
+       scp -O root@<棒子IP>:/tmp/prx126_new_mtd0.bin ./
+
+    2) 将 `prx126_new_mtd0.bin` 放到电脑 TFTP 根目录，接串口（115200 8N1），
+       重启并中断进入原厂 `PRX300 #` 命令行，确认 `ipaddr` / `serverip` 同网段后执行：
+
+       tftpboot 0x82000000 prx126_new_mtd0.bin
+       nand erase 0 0x100000
+       nand write 0x82000000 0 ${filesize}
+       reset
+
+       注意：确认 `tftpboot` 传输成功（约 236 KiB）且无错误后再执行 `nand erase` /
+       `nand write`！
+
+  ▶ 情况 B（当前系统 `/dev/mtd0` 可写，如部分 8311/原厂或解锁内核）：
+    先在另一窗口将 `/tmp/prx126_mtd0_backup.bin` 下载到电脑留底，确认提示输入 `y`
+    后，脚本会自动写入 `mtd0` 并做逐字节回读比对，看到 `SUCCESS: mtd0 flashed and
+    byte-for-byte verified` 后执行 `reboot`。
+
+  ▶ 离线合成（如电脑上已有本机 `prx126_mtd0_backup.bin`）：
+
+    sh install_uboot_prx126.sh --combine prx126_mtd0_backup.bin u-boot-prx300.uimg prx126_new_mtd0.bin
+
+--------------------------------------------------------------------------------
+二、后续免 TTL 更新 U-Boot 2026.10（推荐）
+--------------------------------------------------------------------------------
+一旦刷入主线 U-Boot 2026.10，以后升级 U-Boot **不再需要串口或 TFTP**：
+  1. 在 OpenWrt SSH 执行一键进入 Web Failsafe：
+       prx-slot web && reboot
+  2. 浏览器打开 `http://<ipaddr>/`（直连电脑网卡设自动获取 DHCP 即可）。
+  3. 拖入或选择新版 `u-boot-prx300.uimg`（页面会自动切换目标为 **U-Boot (mtd0)**）。
+  4. 点击「上传并校验刷写」，U-Boot 会自动读出并保留本机前 62 KiB SPL、校验
+     uImage CRC32、刷入并逐字节回读核对后自动重启。
+
+--------------------------------------------------------------------------------
+三、免 TTL Web Failsafe 刷写固件与救砖
+--------------------------------------------------------------------------------
+1. 监听 IP 与内置 DHCP：
+   - 自动读取 U-Boot 环境变量中的 `ipaddr` / `netmask` / `gatewayip`（支持跨网段
+     经路由器访问）；若未配置则默认使用 `192.168.1.1/24`。
+   - 内置轻量 DHCP Server，自动分配当前网段 `.100–.150`，直连电脑设为自动获取
+     IP 即可访问，无需手动配静态地址。
+
+2. 进入 Web Failsafe 的 4 种方式：
+   - 方式 A（推荐，OpenWrt 一键触发）：
+       prx-slot web && reboot
+   - 方式 B（开机 3 秒救砖窗口）：上电 LAN 链路 Up 后 3 秒内，浏览器访问
+     `http://<ipaddr>/`（收到直连 DHCP 请求时窗口自动延长至 10 秒）即可锁定进入。
+   - 方式 C（自动兜底）：当 Bank A 与 Bank B 均损坏无法启动时自动常驻进入。
+   - 方式 D（串口手动）：在 `PRX126>` 提示符下输入 `prxboot web`。
+
+3. 支持的固件格式：
+   - `*-erofs-sysupgrade.bin`：推荐，选择「自动切换槽位」（或指定 Bank A / B），
+     写入非活动 UBI 槽并自动设置试启动回滚保护。
+   - `*-erofs-fullimage.img`：整包刷写目标槽位。
+   - `u-boot-prx300.uimg`：安全保留本机 62 KiB SPL 更新 `mtd0`。
+
+--------------------------------------------------------------------------------
+四、常用命令速查与恢复原厂 U-Boot
+--------------------------------------------------------------------------------
+OpenWrt 侧（`prx-slot`）：
+  prx-slot status            # 查看当前运行槽、commit_bank、bootcount、Web IP
+  prx-slot set A             # 永久切换到 Bank A（reboot 后生效；可换成 B）
+  prx-slot web && reboot     # 一键重启进入 U-Boot Web Failsafe
+  prx-slot reset-bootcount   # 手动清零 upgrade_available 与 bootcount
+
+U-Boot 串口侧（`PRX126>`）：
+  prxboot info               # 查看双槽状态、UBI 卷与网络参数
+  prxboot auto               # 执行默认 A/B 自动引导（含失败自动切槽）
+  prxboot A / prxboot B      # 手动指定从 Bank A 或 Bank B 启动
+  prxboot web                # 启动 HTTP Web Failsafe
+
+恢复原厂 U-Boot：
+  - 方式 A（U-Boot Web 界面）：进入 Web Failsafe，选择目标 **U-Boot (mtd0)**，
+    直接上传本机备份的 `prx126_mtd0_backup.bin`（会自动校验 SPL 魔数与 uImage）。
+  - 方式 B（串口 TFTP）：
+      tftpboot 0x82000000 prx126_mtd0_backup.bin
+      nand erase 0 0x100000
+      nand write 0x82000000 0 ${filesize}
+      reset
+
+
+================================================================================
+  Part 2: English Guide
+================================================================================
+
+Supported Hardware:
+  - MaxLinear PRX126 XGS-PON / XG-PON SFP+ sticks (128 MiB SPI-NAND, 1 MiB
+    `mtd0` uboot + dual `mtd1`/`mtd2` env + `system_sw` UBI A/B banks).
+
+Release Assets:
+  - `u-boot-prx300.uimg`       : Mainline U-Boot 2026.10 LZMA uImage (payload
+                                 at `mtd0 + 0xf800` only; does NOT include SPL)
+  - `install_uboot_prx126.sh`  : SPL-preserving safe combiner & installer script
+  - `prx126_uboot_guide.txt`   : This guide
+  - `sha256sums`               : SHA-256 checksums for all release assets
+
+Key Features:
+  1. Native redundant SPI-NAND environment (`mtd1 ubootconfigA` + `mtd2
+     ubootconfigB`), 100% compatible with Linux `fw_printenv`/`fw_setenv` and
+     stock/8311 environment variables.
+  2. Automatic A/B bootcount rollback (`upgrade_available`, `bootcount`,
+     `bootlimit=3`), cleared automatically by `prx_bank_commit` on healthy boot.
+  3. UART-free built-in DHCP server + HTTP Web Failsafe UI (CN/EN toggle)
+     supporting `*-erofs-sysupgrade.bin`, `*-erofs-fullimage.img`, and
+     SPL-preserving `u-boot-prx300.uimg` self-updates.
+  4. Hardware-accurate boot banner (`interAptiv`, CPU/DDR clocks, NAND JEDEC ID,
+     Reset cause, and LAN XPCS link mode).
+
+--------------------------------------------------------------------------------
+WARNING — READ BEFORE FLASHING
+--------------------------------------------------------------------------------
+1. The first 62 KiB (`0x0000..0xf7ff`) of `mtd0` holds the vendor SPL with
+   board-specific DDR calibration/timings for THAT individual stick.
+   - NEVER flash an `mtd0` dump taken from a different stick!
+   - NEVER write `u-boot-prx300.uimg` directly to offset `0x0`!
+2. Both `install_uboot_prx126.sh` and the U-Boot Web Failsafe updater ALWAYS
+   preserve this stick's own first 62 KiB SPL and strictly protect
+   `gphyfirmware`, `calibration`, and `res` as read-only.
+3. Always copy `/tmp/prx126_mtd0_backup.bin` off the stick to your PC before
+   flashing for the first time.
+
+--------------------------------------------------------------------------------
+1. First-Time Installation (Preserving Your 62 KiB SPL)
+--------------------------------------------------------------------------------
+Step 1: Verify `u-boot-prx300.uimg` against `sha256sums`, then upload to `/tmp`
+  (use `scp -O` on OpenSSH 9+):
+
+  scp -O install_uboot_prx126.sh u-boot-prx300.uimg root@<STICK_IP>:/tmp/
+
+Step 2: Run the installer script over SSH:
+
+  ssh root@<STICK_IP>
+  sh /tmp/install_uboot_prx126.sh /tmp/u-boot-prx300.uimg
+
+  The script validates `u-boot-prx300.uimg`, backs up `/dev/mtd0` to
+  `/tmp/prx126_mtd0_backup.bin`, and combines your stick's 62 KiB SPL +
+  `u-boot-prx300.uimg` (NAND 2048 B page-aligned).
+
+  - Case A (OpenWrt-Ponstick default, `/dev/mtd0` is read-only in Linux DTS):
+    The script saves the combined image to `/tmp/prx126_new_mtd0.bin`.
+    1) Copy both files to your PC:
+         scp -O root@<STICK_IP>:/tmp/prx126_mtd0_backup.bin ./
+         scp -O root@<STICK_IP>:/tmp/prx126_new_mtd0.bin ./
+    2) Place `prx126_new_mtd0.bin` in your TFTP root, connect UART (115200 8N1),
+       interrupt stock `PRX300 #`, and run:
+         tftpboot 0x82000000 prx126_new_mtd0.bin
+         nand erase 0 0x100000
+         nand write 0x82000000 0 ${filesize}
+         reset
+       (Verify `tftpboot` succeeded before running `nand erase` / `nand write`!)
+
+  - Case B (`/dev/mtd0` is writable on your current firmware):
+    Download `/tmp/prx126_mtd0_backup.bin` to your PC first, then confirm `y`.
+    The script flashes `mtd0` and verifies every byte on readback before you
+    `reboot`.
+
+  - Offline combine on your PC (if you already have your stick's `mtd0` dump):
+      sh install_uboot_prx126.sh --combine prx126_mtd0_backup.bin u-boot-prx300.uimg prx126_new_mtd0.bin
+
+--------------------------------------------------------------------------------
+2. Future UART-Free U-Boot Upgrades
+--------------------------------------------------------------------------------
+Once U-Boot 2026.10 is installed, future U-Boot upgrades need NO UART / TFTP:
+  1. In OpenWrt SSH: `prx-slot web && reboot`
+  2. Open `http://<ipaddr>/` in your browser (DHCP is built-in).
+  3. Select/drop the new `u-boot-prx300.uimg` (auto-selects **U-Boot (mtd0)**)
+     and click **Upload, Verify & Flash**. Your 62 KiB SPL is preserved
+     automatically and every byte is readback-verified before reboot.
+
+--------------------------------------------------------------------------------
+3. UART-Free Web Failsafe Firmware Flash & Recovery
+--------------------------------------------------------------------------------
+- Network: Uses `ipaddr`/`netmask`/`gatewayip` from U-Boot env (defaults to
+  `192.168.1.1/24`) with a built-in DHCP server (`.100-.150`).
+- Four ways to enter:
+  1) OpenWrt one-shot trigger: `prx-slot web && reboot`
+  2) Power-on 3 s window (extends by 10 s on DHCP request): browse `http://<ipaddr>/`
+  3) Automatic fallback if both Bank A and Bank B fail to boot
+  4) UART prompt: `prxboot web`
+
+--------------------------------------------------------------------------------
+4. Quick Commands & Restoring Stock U-Boot
+--------------------------------------------------------------------------------
+OpenWrt CLI (`prx-slot`):
+  prx-slot status            # Show running bank, env, bootcount, Web IP
+  prx-slot set A|B           # Commit active boot bank (effective after reboot)
+  prx-slot web && reboot     # Enter U-Boot Web Failsafe on next boot
+  prx-slot reset-bootcount   # Clear upgrade_available and bootcount
+
+U-Boot UART CLI (`PRX126>`):
+  prxboot info | auto | A | B | web
+
+Restore Stock U-Boot:
+  Upload your stick's `prx126_mtd0_backup.bin` in Web Failsafe (**U-Boot (mtd0)**),
+  or flash via TFTP (`tftpboot 0x82000000 prx126_mtd0_backup.bin && nand erase 0 0x100000 && nand write 0x82000000 0 ${filesize} && reset`).
