@@ -1159,6 +1159,16 @@ int mac_init(void *pdev)
 #ifdef __KERNEL__
 	/* Filter pause frames from XGMAC */
 	xgmac_pause_frame_filtering(pdev, 1);
+
+	/*
+	 * Forward undersized good packets (< 64B) on MAC_2 (PON WAN) so short
+	 * extended OMCI (0x0B) frames encapsulated in 0x88b7 Ethernet (e.g.
+	 * 16B extended Get/Get Current Data -> 41B wire / 59B with tags) reach
+	 * GSWIP Port 2 (which already sets SDMA_PRIO_USIGN=1). Keep FEF=0 so
+	 * errored frames are still dropped by MTL.
+	 */
+	if (pdata->mac_idx == MAC_2)
+		xgmac_forward_fup_fep_pkt(pdev, 1, 0);
 #endif
 	fifo_init(pdev);
 
