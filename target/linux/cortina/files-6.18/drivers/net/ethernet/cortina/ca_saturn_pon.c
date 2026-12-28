@@ -117,15 +117,9 @@ void saturn_psds_burst_enable(struct saturn_pon *p, bool enable)
  *                    rewrite to 0x002a whenever attr_mask <= 0x05dc!)
  *   DATA1 (0x9028) = cos[2:0] | ldpid[8:3] | lspid[14:9] | fe_bypass[15]
  */
-int saturn_pdc_map_set(struct saturn_pon *p, u8 idx, u8 ldpid, u8 lspid,
-			u8 cos, bool fe_bypass)
+int saturn_pdc_map_set_raw(struct saturn_pon *p, u8 idx, u32 d0, u32 d1)
 {
-	u32 d0 = 0;
-	u32 d1;
 	int i;
-
-	d1 = (cos & 0x7U) | ((ldpid & 0x3fU) << 3) | ((lspid & 0x3fU) << 9) |
-	     (fe_bypass ? BIT(15) : 0);
 
 	pon_wr(p, PDC_MAP_MEM_DATA0, d0);
 	pon_wr(p, PDC_MAP_MEM_DATA1, d1);
@@ -133,6 +127,16 @@ int saturn_pdc_map_set(struct saturn_pon *p, u8 idx, u8 ldpid, u8 lspid,
 	for (i = 0; i < 1000 && (pon_rd(p, PDC_MAP_MEM_ACCESS) & BIT(31)); i++)
 		udelay(1);
 	return i == 1000 ? -ETIMEDOUT : 0;
+}
+
+int saturn_pdc_map_set(struct saturn_pon *p, u8 idx, u8 ldpid, u8 lspid,
+			u8 cos, bool fe_bypass)
+{
+	u32 d1;
+
+	d1 = (cos & 0x7U) | ((ldpid & 0x3fU) << 3) | ((lspid & 0x3fU) << 9) |
+	     (fe_bypass ? BIT(15) : 0);
+	return saturn_pdc_map_set_raw(p, idx, 0, d1);
 }
 
 static void saturn_puc_pvtbl_set(struct saturn_pon *p, u8 port, u8 voq_base)
@@ -174,13 +178,29 @@ static void saturn_pdc_puc_init(struct saturn_pon *p, enum saturn_pon_mode mode)
 	 * Default PDC mapping:
 	 *  - GPON/XG-PON/XGS-PON: GEM index 0 (OMCI) -> CPU0 (0x10, cos=0, fe_bypass=1);
 	 *    GEM 1..127 -> L3FE pass-through -> L2FE (lspid=0x18, ldpid=6, fe_bypass=0).
-	 *  - EPON: LLID 0..31 -> L3FE pass-through -> L2FE (lspid=0x18, ldpid=6, fe_bypass=0).
+	 *  - EPON: LLID index 0 -> L3FE/L2FE path (ldpid=6, lspid=0x18, fe_bypass=0);
+	 *    the L3FE slow-protocol rule punts OAM frames to /dev/saturn_omci and
+	 *    other frames are bridged to port 6, while upstream frames use the PUC
+	 *    LLID0 queue (ldpid 0x20). Other LLIDs follow aal_pdc_init (mode 2):
+	 *    DATA0 = 4 + (idx & 0x3f) << 4, DATA1 = lspid << 9 where lspid = 0x20 + j
+	 *    for j < 32 and 0x20 for j >= 32 (idx and idx + 64 mirror each other).
 	 */
 	for (i = 0; i < 128; i++) {
-		if (!is_epon && i == 0)
+		if (!is_epon && i == 0) {
 			saturn_pdc_map_set(p, i, 0x10, 7, 0, true);
-		else
+		} else if (is_epon) {
+			u32 lidx = (u32)i & 0x3fU;
+			u32 d0 = 4U + (lidx << 4);
+			u32 d1 = (lidx < 32) ? ((lidx + 0x20U) << 9) : 0x00004000U;
+
+			if (lidx == 0) {
+				d0 = 0;
+				d1 = (6U << 3) | (0x18U << 9);
+			}
+			saturn_pdc_map_set_raw(p, i, d0, d1);
+		} else {
 			saturn_pdc_map_set(p, i, 6, 0x18, 0, false);
+		}
 	}
 
 	/* PUC initialization (verified from aal_puc_init & aal_puc_gpon_init) */
@@ -472,6 +492,7 @@ static int saturn_pon_set_mode(struct saturn_pon *p, enum saturn_pon_mode mode)
 	const struct saturn_pon_ops *ops;
 	int ret;
 
+	cancel_delayed_work_sync(&p->epon_reg_work);
 	mutex_lock(&p->lock);
 
 	ca_saturn_eth_wan_path(p->ndev, 0, 0, 0);
@@ -729,7 +750,9 @@ static ssize_t saturn_omci_write(struct file *filp, const char __user *ubuf,
 	};
 	struct saturn_pon *p = g_saturn_pon;
 	bool is_gpon_omci;
+	bool is_epon;
 	u8 *kbuf;
+	const u8 *frame;
 	u32 tx_len;
 	int ret;
 
@@ -742,7 +765,9 @@ static ssize_t saturn_omci_write(struct file *filp, const char __user *ubuf,
 	if (saturn_channel_stale(p, filp) || p->mode == SATURN_PON_MODE_OFF)
 		return -EPIPE;
 	is_gpon_omci = (p->mode >= SATURN_PON_MODE_GPON);
-	tx_len = is_gpon_omci ? (u32)count + 16U : (u32)count;
+	is_epon = (p->mode >= SATURN_PON_MODE_EPON_1G &&
+		   p->mode <= SATURN_PON_MODE_EPON_BI10G);
+	tx_len = (is_gpon_omci || is_epon) ? (u32)count + 16U : (u32)count;
 	kbuf = kmalloc(tx_len, GFP_KERNEL);
 	if (!kbuf)
 		return -ENOMEM;
@@ -755,18 +780,30 @@ static ssize_t saturn_omci_write(struct file *filp, const char __user *ubuf,
 		}
 		if (p->ops && p->ops->sign_omci_tx)
 			p->ops->sign_omci_tx(p, kbuf + 16, (u32)count);
+		frame = kbuf + 16;
+	} else if (is_epon) {
+		/* Vendor aal_pdc_init(mode 2) sets epon_16b_hdr_tx = 1: EPON OAM
+		 * frames use the same 16-byte PUC US control header as GPON OMCI.
+		 */
+		memcpy(kbuf, omci_tx_hdr, 16);
+		if (copy_from_user(kbuf + 16, ubuf, count)) {
+			kfree(kbuf);
+			return -EFAULT;
+		}
+		frame = kbuf + 16;
 	} else {
 		if (copy_from_user(kbuf, ubuf, count)) {
 			kfree(kbuf);
 			return -EFAULT;
 		}
+		frame = kbuf;
 	}
 
-	if (!is_gpon_omci) {
+	if (is_epon) {
 		p->ops->refresh_state(p);
 		if (p->llid_reg_mask != 1 ||
-		    !saturn_oam_frame(kbuf, count) ||
-		    !ether_addr_equal(kbuf + ETH_ALEN, p->mac_addr)) {
+		    !saturn_oam_frame(frame, count) ||
+		    !ether_addr_equal(frame + ETH_ALEN, p->mac_addr)) {
 			kfree_sensitive(kbuf);
 			return -ENOLINK;
 		}
@@ -1255,7 +1292,9 @@ static ssize_t bridge_enable_store(struct device *dev, struct device_attribute *
 	mutex_lock(&p->lock);
 	p->bridge_enabled = en;
 	if (p->ndev)
-		ca_saturn_eth_set_pon_bridge(p->ndev, en);
+		ca_saturn_eth_set_pon_bridge(p->ndev, en,
+					     p->mode >= SATURN_PON_MODE_EPON_1G &&
+					     p->mode <= SATURN_PON_MODE_EPON_BI10G);
 	mutex_unlock(&p->lock);
 	return count;
 }
@@ -1575,6 +1614,7 @@ int ca_saturn_pon_probe(struct platform_device *pdev, struct net_device *ndev)
 	spin_lock_init(&p->rx_lock);
 	INIT_KFIFO(p->rx_fifo);
 	init_waitqueue_head(&p->rx_wait);
+	INIT_DELAYED_WORK(&p->epon_reg_work, saturn_epon_reg_work);
 
 	/* Ensure global PON IRQ gate is masked until a mode is activated */
 	pon_glb_wr(p, GLB_PON_INTE, 0);
