@@ -178,8 +178,10 @@ static void saturn_pdc_puc_init(struct saturn_pon *p, enum saturn_pon_mode mode)
 	 * Default PDC mapping:
 	 *  - GPON/XG-PON/XGS-PON: GEM index 0 (OMCI) -> CPU0 (0x10, cos=0, fe_bypass=1);
 	 *    GEM 1..127 -> L3FE pass-through -> L2FE (lspid=0x18, ldpid=6, fe_bypass=0).
-	 *  - EPON: LLID index 0 -> CPU0 (ldpid=0x10, lspid=7, fe_bypass=1) so OAM
-	 *    frames reach /dev/saturn_omci; other LLIDs follow aal_pdc_init (mode 2):
+	 *  - EPON: LLID index 0 -> L3FE/L2FE path (ldpid=6, lspid=0x18, fe_bypass=0);
+	 *    the L3FE slow-protocol rule punts OAM frames to /dev/saturn_omci and
+	 *    other frames are bridged to port 6, while upstream frames use the PUC
+	 *    LLID0 queue (ldpid 0x20). Other LLIDs follow aal_pdc_init (mode 2):
 	 *    DATA0 = 4 + (idx & 0x3f) << 4, DATA1 = lspid << 9 where lspid = 0x20 + j
 	 *    for j < 32 and 0x20 for j >= 32 (idx and idx + 64 mirror each other).
 	 */
@@ -193,7 +195,7 @@ static void saturn_pdc_puc_init(struct saturn_pon *p, enum saturn_pon_mode mode)
 
 			if (lidx == 0) {
 				d0 = 0;
-				d1 = (0x10U << 3) | (7U << 9) | BIT(15);
+				d1 = (6U << 3) | (0x18U << 9);
 			}
 			saturn_pdc_map_set_raw(p, i, d0, d1);
 		} else {
@@ -1290,7 +1292,9 @@ static ssize_t bridge_enable_store(struct device *dev, struct device_attribute *
 	mutex_lock(&p->lock);
 	p->bridge_enabled = en;
 	if (p->ndev)
-		ca_saturn_eth_set_pon_bridge(p->ndev, en);
+		ca_saturn_eth_set_pon_bridge(p->ndev, en,
+					     p->mode >= SATURN_PON_MODE_EPON_1G &&
+					     p->mode <= SATURN_PON_MODE_EPON_BI10G);
 	mutex_unlock(&p->lock);
 	return count;
 }

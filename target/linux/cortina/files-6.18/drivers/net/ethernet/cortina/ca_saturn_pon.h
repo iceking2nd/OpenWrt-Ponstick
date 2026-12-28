@@ -227,7 +227,7 @@ ssize_t ca_saturn_eth_ingress_status(struct net_device *ndev, char *buf);
 int ca_saturn_eth_hl_test(struct net_device *ndev, enum saturn_hl_test mode);
 ssize_t ca_saturn_eth_l3fe_status(struct net_device *ndev, char *buf);
 void ca_saturn_eth_wan_path(struct net_device *ndev, u8 gem, u8 tc, u16 vid);
-void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable);
+void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable, bool epon);
 int ca_saturn_eth_wan_cls(struct net_device *ndev, u16 vid);
 void ca_saturn_eth_clear_svc_rules(struct net_device *ndev, bool keep_wan);
 int ca_saturn_eth_set_svc_rule(struct net_device *ndev, u8 slot, u8 gem_idx,

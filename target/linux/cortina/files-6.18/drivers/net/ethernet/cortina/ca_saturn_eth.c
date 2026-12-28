@@ -63,6 +63,12 @@
 #define L2FE_CLS_FIB_DATA(n)	(0x1b84 + ((n) * 4))
 #define L2FE_CLS_EGR_FIB_ACCESS	0x1b98
 #define L2FE_CLS_EGR_FIB_DATA(n) (0x1b9c + ((n) * 4))
+#define L2FE_SPECPKT_ETHTYPE_ACCESS	0x1304
+#define L2FE_SPECPKT_ETHTYPE_DATA	0x1308
+#define L2FE_SPECPKT_ETHTYPE_SLOTS	32
+
+#define SATURN_EPON_ARP_ETHERTYPE	0x0806U
+#define SATURN_EPON_ARP_CLS_SLOT	0
 
 /* L2TM Egress Scheduler offsets (within SATURN_NE_BASE) */
 #define L2TM_ES_PORT_EN		0x2300	/* bit 31: global en, bits 15:0: port en */
@@ -228,6 +234,7 @@ struct ca_saturn_priv {
 	bool link_up;
 	enum ca_xfi_mode xfi_mode;
 	bool hw_inited;
+	bool epon_arp_cls;
 	unsigned int down_ticks;
 };
 
@@ -1984,22 +1991,178 @@ static int saturn_wan_register(struct ca_saturn_priv *priv)
 	return ret;
 }
 
-void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable)
+/*
+ * Enable the L3FE/L2FE special-packet path used by 10G-EPON OAM.
+ * PDC LLID0 frames (ldpid=6, lspid=0x18, fe_bypass=0) go through L3FE, where
+ * slow-protocol OAM frames match this rule and are punted to CPU0; all other
+ * frames continue to L2FE and its bridge defaults.
+ */
+static void ca_saturn_init_epon_spcl(struct ca_saturn_priv *priv)
+{
+	int i;
+
+	/* aal_l3_specpkt_init + __special_packet_pon_init (epon_16b_hdr = 0) */
+	ne_wr(priv, 0x3244, 0x0000fff1U);
+	ne_wr(priv, 0x3218, 0x07399d26U);
+	ne_wr(priv, 0x321c, 0x0000007fU);
+	ne_wr(priv, 0x3298, 0x840013c4U);
+	ne_wr(priv, 0x329c, 0x840113c4U);
+	ne_wr(priv, 0x3230, 0x00aa8800U);
+	ne_wr(priv, 0x3234, 0x00005800U);
+	ne_wr(priv, 0x323c, 0xfffffa19U);
+	ne_wr(priv, 0x3240, 0x00000000U);
+	ne_wr(priv, 0x3244, 0x8902fff1U);
+	ne_wr(priv, 0x3218, 0x07399f26U);
+
+	/* L3 specpkt ctrl table entry 0x0a = 0x0a1c0004 */
+	ne_wr(priv, 0x33c0, BIT(31) | 0x0aU);
+	for (i = 0; i < 1000 && (ne_rd(priv, 0x33c0) & BIT(31)); i++)
+		udelay(1);
+	ne_wr(priv, 0x33c4, 0x0a1c0004U);
+	ne_wr(priv, 0x33c0, BIT(31) | BIT(30) | 0x0aU);
+	for (i = 0; i < 1000 && (ne_rd(priv, 0x33c0) & BIT(31)); i++)
+		udelay(1);
+
+	/* aal_l2_specpkt_init: clear bit 17 in 0x11cc */
+	ne_wr(priv, 0x11cc, ne_rd(priv, 0x11cc) & ~BIT(17));
+	ne_wr(priv, 0x1184, 0x25000000U);
+	ne_wr(priv, 0x1188, 0x00000013U);
+	ne_wr(priv, 0x118c, 0x0000fff0U);
+	ne_wr(priv, 0x1190, 0x25000001U);
+	ne_wr(priv, 0x1194, 0x00000013U);
+	ne_wr(priv, 0x1198, 0x0000fff1U);
+	/* L2 specpkt profile table entry 0x4c = 0x68000001 */
+	l2fe_tbl_wr(priv, 0x130c, 0x1310, 0x4c, 0x68000001U);
+}
+
+/*
+ * Find or allocate an L2 special-packet EtherType encode slot. The L2R CLS
+ * key cannot carry a raw 16-bit EtherType; it stores a 5-bit index into the
+ * 32-entry EtherType encode table at 0x1304/0x1308 instead.
+ */
+static int ca_saturn_epon_ethtype_get(struct ca_saturn_priv *priv, u16 ethertype)
+{
+	u32 v;
+	int i, slot = -1;
+
+	for (i = 0; i < L2FE_SPECPKT_ETHTYPE_SLOTS; i++) {
+		int w;
+
+		ne_wr(priv, L2FE_SPECPKT_ETHTYPE_ACCESS, BIT(31) | (u32)i);
+		for (w = 0; w < 1000 &&
+			    (ne_rd(priv, L2FE_SPECPKT_ETHTYPE_ACCESS) & BIT(31)); w++)
+			udelay(1);
+		if (w == 1000)
+			return -ETIMEDOUT;
+		v = ne_rd(priv, L2FE_SPECPKT_ETHTYPE_DATA);
+		if (((v >> 5) & 0xffffU) == ethertype)
+			return (int)(v & 0x1fU);
+		if (((v >> 5) & 0xffffU) == 0 && slot < 0)
+			slot = i;
+	}
+	if (slot < 0)
+		return -ENOSPC;
+
+	ne_wr(priv, L2FE_SPECPKT_ETHTYPE_DATA,
+	       ((u32)ethertype << 5) | (u32)slot);
+	ne_wr(priv, L2FE_SPECPKT_ETHTYPE_ACCESS,
+	       BIT(31) | BIT(30) | (u32)slot);
+	for (i = 0; i < 1000 &&
+		    (ne_rd(priv, L2FE_SPECPKT_ETHTYPE_ACCESS) & BIT(31)); i++)
+		udelay(1);
+	return i == 1000 ? -ETIMEDOUT : slot;
+}
+
+static void ca_saturn_cls_clear_entry(struct ca_saturn_priv *priv, u8 idx);
+
+/*
+ * Redirect untagged ARP frames from Port 6 (LAN) to CPU0 so the Linux stack
+ * can answer ARP for eth0 while the PLE default path keeps forwarding other
+ * LAN traffic to the PON.
+ */
+static int ca_saturn_epon_arp_cls_add(struct ca_saturn_priv *priv)
+{
+	u32 k[13] = { 0 };
+	u32 f[5] = { 0 };
+	int code, i;
+
+	code = ca_saturn_epon_ethtype_get(priv, SATURN_EPON_ARP_ETHERTYPE);
+	if (code < 0)
+		return code;
+
+	/* FIB slot 0: dpid=CPU0, permit/permit_vld, dpid_pri */
+	f[1] = ((u32)(SATURN_LDPID_CPU0 >> 2) & 0xfU);
+	f[2] = BIT(29) | (((u32)SATURN_LDPID_CPU0 & 0x3U) << 30) |
+	       BIT(14) | BIT(13) | BIT(12) | (3U << 10);
+
+	/*
+	 * L2R 1st key: precedence=2, ethernet_type_vld=1, field control bits
+	 * for an untagged EtherType-only match, encoded EtherType slot in
+	 * k[7] bits[16:12], and the standard enabled key status.
+	 */
+	k[5] = 2U << 29;
+	k[6] = (3U << 10) | (3U << 8) | (3U << 6) | (3U << 3) | BIT(1);
+	k[7] = ((u32)code & 0x1fU) << 12;
+	k[11] = BIT(31) | (1U << 28);
+	k[12] = BIT(1);
+
+	for (i = 0; i < 5; i++)
+		ne_wr(priv, L2FE_CLS_FIB_DATA(i), f[i]);
+	ne_wr(priv, L2FE_CLS_FIB_ACCESS,
+	       BIT(31) | BIT(30) | SATURN_EPON_ARP_CLS_SLOT);
+	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_FIB_ACCESS) & BIT(31)); i++)
+		udelay(1);
+	if (i == 1000)
+		return -ETIMEDOUT;
+
+	for (i = 0; i < 13; i++)
+		ne_wr(priv, L2FE_CLS_KEY_DATA(i), k[i]);
+	ne_wr(priv, L2FE_CLS_KEY_ACCESS,
+	       BIT(31) | BIT(30) | SATURN_EPON_ARP_CLS_SLOT);
+	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_KEY_ACCESS) & BIT(31)); i++)
+		udelay(1);
+	return i == 1000 ? -ETIMEDOUT : 0;
+}
+
+void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable, bool epon)
 {
 	static const u8 ds_ports[] = { 7, 24, 25 };
 	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	u32 ilpb_d1 = (enable && epon) ? 0xa0a40c7bU : 0xe0a40c7bU;
+	u32 us_ple = (enable && epon) ? 0x00001840U : 0x00000021U;
 	int i, p;
 
 	if (!priv->hw_inited)
 		return;
+
+	if (enable && epon) {
+		ca_saturn_init_epon_spcl(priv);
+		if (!priv->epon_arp_cls) {
+			int ret = ca_saturn_epon_arp_cls_add(priv);
+
+			if (ret) {
+				netdev_warn(ndev, "L2FE EPON ARP trap setup failed (%d)\n",
+					    ret);
+			} else {
+				priv->epon_arp_cls = true;
+				netdev_info(ndev, "L2FE EPON ARP trap to CPU0 enabled\n");
+			}
+		}
+	} else if (priv->epon_arp_cls) {
+		ca_saturn_cls_clear_entry(priv, SATURN_EPON_ARP_CLS_SLOT);
+		priv->epon_arp_cls = false;
+	}
 
 	/* Enable L2FE ELPB for Port 7 (PON) matching Port 6 */
 	l2fe_tbl_wr(priv, L2FE_ELPB_ACCESS, L2FE_ELPB_DATA, 7, 0x001c0187U);
 
 	/*
 	 * Configure L2FE ILPB[7, 24, 25] (PON & L3FE WAN->L2FE ingress) with
-	 * cls_start=32, cls_length=24 (isolated from Port 6 entries 0..23) and
-	 * PLE default-forward -> Port 6 (XFI1) when bridge is enabled.
+	 * cls_start=32, cls_length=24 (isolated from Port 6 entries 0..23).
+	 * For EPON, clear bit 30 of DATA1 to disable source-MAC learning on
+	 * the PON ingress ports so unknown-unicast upstream frames keep using
+	 * the PLE default forward instead of being switched back to the PON
+	 * ingress port by a learned AC MAC entry.
 	 */
 	for (p = 0; p < ARRAY_SIZE(ds_ports); p++) {
 		u8 port = ds_ports[p];
@@ -2007,7 +2170,7 @@ void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable)
 		ne_wr(priv, L2FE_ILPB_DATA4, 0x00000000U);
 		ne_wr(priv, L2FE_ILPB_DATA3, 0x00008001U);
 		ne_wr(priv, L2FE_ILPB_DATA2, 0xc60088a8U);
-		ne_wr(priv, L2FE_ILPB_DATA1, 0xe0a40c7bU);
+		ne_wr(priv, L2FE_ILPB_DATA1, ilpb_d1);
 		ne_wr(priv, L2FE_ILPB_DATA0, 0xe0800308U);
 		ne_wr(priv, L2FE_ILPB_ACCESS, 0xc0000000U | port);
 		for (i = 0; i < 1000 && (ne_rd(priv, L2FE_ILPB_ACCESS) & BIT(31)); i++)
@@ -2015,11 +2178,19 @@ void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable)
 
 		for (i = 0; i < 4; i++)
 			l2fe_tbl_wr(priv, 0x154c, 0x1550, ((u32)port << 2) | i,
-				    enable ? 0x00000006U : 0x00000000U);
+				    enable ? 0x0000180cU : 0x00000000U);
 	}
 
-	netdev_info(ndev, "L2FE Port 7 (PON) <-> Port 6 (XFI1) bridge %s\n",
-		    enable ? "ENABLED" : "DISABLED");
+	/*
+	 * Port 6 unknown traffic: EPON bridge forwards upstream to the PUC
+	 * (ldpid 0x20, EPON LLID0), otherwise keep routing to CPU0.
+	 */
+	for (i = 0; i < 4; i++)
+		l2fe_tbl_wr(priv, 0x154c, 0x1550, (SATURN_PORT_XFI1 << 2) | i,
+			    us_ple);
+
+	netdev_info(ndev, "L2FE Port 7 (PON) <-> Port 6 (XFI1) bridge %s (%s)\n",
+		    enable ? "ENABLED" : "DISABLED", epon ? "EPON" : "GPON");
 }
 
 /*
@@ -2121,6 +2292,7 @@ void ca_saturn_eth_clear_svc_rules(struct net_device *ndev, bool keep_wan)
 			continue;
 		ca_saturn_cls_clear_entry(priv, i);
 	}
+	priv->epon_arp_cls = false;
 }
 
 int ca_saturn_eth_set_svc_rule(struct net_device *ndev, u8 slot, u8 gem_idx,

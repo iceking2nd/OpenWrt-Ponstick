@@ -86,9 +86,12 @@ static void epon_pdc_map_llid(struct saturn_pon *p, u8 idx)
 	u32 d0, d1;
 
 	if (j == 0) {
-		/* LLID 0: CPU0 direct (ldpid=0x10, lspid=7, fe_bypass=1) */
+		/* LLID 0: L3FE/L2FE path (ldpid=6, lspid=0x18, fe_bypass=0);
+		 * L3FE special-packet detection punts OAM to CPU0 while data
+		 * frames continue to L2FE.
+		 */
 		d0 = 0;
-		d1 = (0x10U << 3) | (7U << 9) | BIT(15);
+		d1 = (6U << 3) | (0x18U << 9);
 	} else {
 		/* aal_pdc_init (mode 2) LLID entry mapping */
 		d0 = 4U + (j << 4);
