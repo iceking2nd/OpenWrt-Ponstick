@@ -21,6 +21,7 @@
 #define PRX300_GTC_STATUS_CMD_ID	0x2023u
 #define PRX300_PLOAM_STATE_CMD_ID	0x2024u
 #define PRX300_OMCI_IK_CMD_ID		0x2027u
+#define PRX300_BURST_PROFILE_CMD_ID	0x202du
 #define PRX300_GTC_CFG_CMD_ID		0x2040u
 #define PRX300_OMCI_CFG_CMD_ID		0x204bu
 #define PRX300_XGPON_CRED_CMD_ID	0x2055u
@@ -216,6 +217,18 @@ int prx300_cred_hw_read(u8 sn[8], u8 reg_id[36], u8 *mode_out);
 /* Create/delete a pon_eth RTNL "gem" netdevice on pon0 and bring it UP. */
 int prx300_gem_netdev_add(const char *ifname, u8 gem_idx, u16 gem_id);
 int prx300_gem_netdev_del(const char *ifname);
+
+/* Query current active PON mode (PRX300_PON_MODE_*). */
+u8 prx300_pon_mode_get(void);
+
+/* Query the 8-byte PON-TAG from the PON FW burst profile (0x202d, rep[24..31]). */
+int prx300_pon_tag_get(u8 pon_tag[8]);
+
+/* Query the 8-byte TC-layer Serial Number currently active in PON FW (0x2055, rep[0..7]). */
+int prx300_xgpon_sn_get(u8 sn[8]);
+
+/* Install a newly derived 16-byte OMCI_IK after ME 332 mutual authentication. */
+void prx300_omci_ik_set_msk(const u8 omci_ik[16]);
 
 /* Open/close non-blocking AF_PACKET OMCI socket on gem-omci (or eventfd fallback). */
 int prx300_omci_sock_open(bool *is_packet_sock);

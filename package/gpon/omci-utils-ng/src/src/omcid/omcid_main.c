@@ -82,6 +82,7 @@
 #include "omcid_library.h"           /* the persona library, read at every configuration load */
 #include "omcid_profile.h"           /* the profile in force (omcid_profile_set), its export, the library document */
 #include "omcid_olt.h"               /* the kept OLT, its modes, the change of OLT */
+#include "omcid_sec.h"               /* ME 332 MSK -> OMCI_IK commit hook */
 #include "omcid_soe.h"
 #include "base/base.h"
 #include "str/str.h"
@@ -806,6 +807,31 @@ static int notify_tx(struct omci_ctx *ctx, const u8 *frame, u32 len)
 	else
 		omcid_api_ev_notify(frame, len);   /*@ TASKS #632 N1.0: notify.alarm / notify.avc */
 	return t;
+}
+
+static void sec_msk_commit_cb(struct omci_ctx *ctx, const u8 msk[16], const u8 sn[8])
+{
+	u8 pon_tag[8], tc_sn[8], new_ik[16];
+	int rc;
+
+	(void)ctx;
+	if (!prx300_is_active() || prx300_pon_mode_get() == PRX300_PON_MODE_GPON)
+		return;
+
+	rc = prx300_pon_tag_get(pon_tag);
+	if (rc != 0) {
+		say("[omcid] ME 332: failed to read PON-TAG from PON FW (%d); keeping default OMCI_IK", rc);
+		return;
+	}
+	if (prx300_xgpon_sn_get(tc_sn) != 0)
+		memcpy(tc_sn, sn, 8u);
+
+	omcid_sec_derive_omci_ik(msk, tc_sn, pon_tag, new_ik);
+	prx300_omci_ik_set_msk(new_ik);
+	memset(new_ik, 0, sizeof new_ik);
+	say("[omcid] ME 332: transitioned OMCI_IK to MSK-derived key (pon_tag=%02x%02x%02x%02x%02x%02x%02x%02x)",
+	    pon_tag[0], pon_tag[1], pon_tag[2], pon_tag[3],
+	    pon_tag[4], pon_tag[5], pon_tag[6], pon_tag[7]);
 }
 
 static int pm_notify_tx(struct omci_ctx *ctx, const u8 *frame, u32 len, void *user)
@@ -2410,6 +2436,8 @@ int main(int argc, char **argv)
 	omcid_onu3g_boot_source(omcid_sys_boot_facts);   /* ME 441's latest restart reason (a persona capability) */ /*@ W1303 */
                /* the table copies' 60-s timeout */
 	omcid_notify_hook_set(notify_tx);         /* alarms / AVCs / TCAs */
+	if (prx300_is_active())
+		omcid_sec_msk_hook_set(sec_msk_commit_cb);
 	omcid_pm_set_notify(pm_notify_tx, NULL, false);
 	omcid_pm_set_iphost_source(omcid_pm_iphost_proc, &pm_iphost_files);   /* ME 135 (/proc/net/snmp, /proc/net/netstat) */
 	if (prx300_is_active()) {   /* PRX300: the PM rules of the module's own stack, MaxLinear's omcid (omcid_pm.h OMCID_PM_*) */
