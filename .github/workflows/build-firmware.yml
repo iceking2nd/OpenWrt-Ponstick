@@ -1,25 +1,38 @@
-name: Build OpenWrt Firmware
+name: Build OpenWrt Firmware (Saturn)
 
 on:
   push:
     branches:
-      - lantiq
-      - prx300
+      - saturn
+    tags:
+      - 'v*-saturn'
     paths-ignore:
       - 'README.md'
       - 'README.zh-CN.md'
       - 'LOCAL_CUSTOMIZATIONS.md'
+      - 'CHANGELOG.md'
       - 'docs/**'
   workflow_dispatch:
     inputs:
+      channel:
+        description: 'Release channel (beta = rolling pre-release, release = versioned stable release)'
+        type: choice
+        default: beta
+        options:
+          - beta
+          - release
+      version:
+        description: 'Release version (for release channel only, e.g. 2026.12.28; empty = UTC date)'
+        type: string
+        default: ''
       publish_release:
         description: 'Publish firmware to GitHub Releases'
         type: boolean
         default: true
 
 concurrency:
-  group: build-${{ github.ref_name }}
-  cancel-in-progress: true
+  group: build-${{ github.ref_name }}-${{ inputs.channel || (github.ref_type == 'tag' && 'release' || 'beta') }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' && inputs.channel != 'release' }}
 
 permissions:
   contents: write
@@ -44,20 +57,71 @@ jobs:
 
       - name: Prepare metadata
         id: meta
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
-          echo "short_sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.ref_name }}" = "prx300" ]; then
-            echo "subtarget=prx300" >> "$GITHUB_OUTPUT"
+          DATE_COMPACT="$(date -u +%Y%m%d)"
+          DATE_DOT="$(date -u +%Y.%m.%d)"
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          TARGET_BRANCH="saturn"
+
+          if [ "$REF_TYPE" = "tag" ]; then
+            case "$REF_NAME" in
+              *-saturn) ;;
+              *)
+                echo "Unsupported release tag '$REF_NAME' (expected v<version>-saturn)" >&2
+                exit 1
+                ;;
+            esac
+            CHANNEL="release"
+            TAG_NAME="$REF_NAME"
+            VERSION="${REF_NAME#v}"
+            VERSION="${VERSION%-saturn}"
           else
-            echo "subtarget=falcon" >> "$GITHUB_OUTPUT"
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              CHANNEL="${INPUT_CHANNEL:-beta}"
+            else
+              CHANNEL="beta"
+            fi
+
+            if [ "$CHANNEL" = "release" ]; then
+              RAW_VER="${INPUT_VERSION#v}"
+              VERSION="${RAW_VER:-$DATE_DOT}"
+              if ! echo "$VERSION" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z._-]*$'; then
+                echo "Invalid release version: '$VERSION'" >&2
+                exit 1
+              fi
+              TAG_NAME="v${VERSION}-saturn"
+              if git rev-parse -q --verify "refs/tags/${TAG_NAME}" >/dev/null; then
+                echo "Release tag '${TAG_NAME}' already exists; specify a new version (e.g. ${VERSION}-r2)." >&2
+                exit 1
+              fi
+            else
+              VERSION="${DATE_COMPACT}-${SHORT_SHA}"
+              TAG_NAME="beta-saturn"
+            fi
           fi
+
+          {
+            echo "date=${DATE_COMPACT}"
+            echo "short_sha=${SHORT_SHA}"
+            echo "target_branch=${TARGET_BRANCH}"
+            echo "channel=${CHANNEL}"
+            echo "version=${VERSION}"
+            echo "tag_name=${TAG_NAME}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "channel=${CHANNEL} target_branch=${TARGET_BRANCH} tag_name=${TAG_NAME} version=${VERSION}"
 
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
+            bc build-essential bzip2 clang flex bison g++ gawk gcc-multilib g++-multilib \
             gettext git libncurses-dev libssl-dev python3-dev python3-setuptools \
             rsync swig unzip zlib1g-dev file wget zstd libzstd-dev libelf-dev \
             subversion time
@@ -66,9 +130,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: dl
-          key: openwrt-dl-${{ github.ref_name }}-${{ hashFiles('config.seed', 'feeds.conf.default') }}
+          key: openwrt-dl-saturn-${{ hashFiles('config.seed', 'feeds.conf.default') }}
           restore-keys: |
-            openwrt-dl-${{ github.ref_name }}-
+            openwrt-dl-saturn-
             openwrt-dl-
 
       - name: Update and install feeds
@@ -90,51 +154,101 @@ jobs:
         run: |
           make -j"$(nproc)" || make -j1 V=s
 
-      - name: Collect firmware artifacts
+      - name: Build mainline U-Boot 2026.10 BL33 (Saturn)
+        run: |
+          mkdir -p dl
+          if [ ! -f dl/u-boot-2026.10.tar.bz2 ]; then
+            wget -q -O dl/u-boot-2026.10.tar.bz2 https://ftp.denx.de/pub/u-boot/u-boot-2026.10.tar.bz2
+          fi
+          JOBS="$(nproc)" saturn/u-boot-saturn/build.sh bl33
+
+      - name: Collect firmware and U-Boot artifacts
         run: |
           mkdir -p release-out
-          TARGET_DIR="bin/targets/lantiq/${{ steps.meta.outputs.subtarget }}"
-          cp -v "$TARGET_DIR"/*sysupgrade.bin release-out/ 2>/dev/null || true
-          cp -v "$TARGET_DIR"/*fullimage.img release-out/ 2>/dev/null || true
-          cp -v "$TARGET_DIR"/*initramfs*.bin release-out/ 2>/dev/null || true
-          cp -v "$TARGET_DIR"/sha256sums release-out/ 2>/dev/null || true
-          if [ "${{ steps.meta.outputs.subtarget }}" = "prx300" ]; then
-            cp -v prx126/prx126_upgrade.sh release-out/ 2>/dev/null || true
-            cp -v prx126/prx126_upgrade.txt release-out/ 2>/dev/null || true
-          fi
+          TARGET_DIR="bin/targets/cortina/saturn-glibc"
+          cp -v "$TARGET_DIR"/*-erofs-sysupgrade.bin release-out/ 2>/dev/null || true
+          cp -v "$TARGET_DIR"/*-squashfs-sysupgrade.bin release-out/ 2>/dev/null || true
+          cp -v saturn/u-boot-saturn/out/bl33/bl33.uimage release-out/ 2>/dev/null || true
+          cp -v saturn/install_uboot2.sh release-out/ 2>/dev/null || true
+          cp -v saturn/saturn_upgrade.sh release-out/ 2>/dev/null || true
+          cp -v target/linux/cortina/scripts/saturn-squashfs-upgrade.sh release-out/ 2>/dev/null || true
+          cp -v saturn/FLASH_GUIDE.txt release-out/ 2>/dev/null || true
+          (cd release-out && sha256sum * > sha256sums)
+          cat release-out/sha256sums
           ls -lh release-out/
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: openwrt-${{ github.ref_name }}-${{ steps.meta.outputs.date }}-${{ steps.meta.outputs.short_sha }}
+          name: openwrt-${{ steps.meta.outputs.channel }}-saturn-${{ steps.meta.outputs.date }}-${{ steps.meta.outputs.short_sha }}
           path: release-out/*
           retention-days: 30
 
-      - name: Publish GitHub Release
-        if: github.event_name == 'push' || inputs.publish_release
+      - name: Move rolling beta tag
+        if: steps.meta.outputs.channel == 'beta' && (github.event_name == 'push' || inputs.publish_release)
+        env:
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+        run: |
+          git tag -f "$TAG_NAME" HEAD
+          git push -f origin "refs/tags/${TAG_NAME}"
+
+      - name: Publish Beta Release
+        if: steps.meta.outputs.channel == 'beta' && (github.event_name == 'push' || inputs.publish_release)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest-${{ github.ref_name }}
-          name: OpenWrt-Ponstick (${{ github.ref_name }}) - ${{ steps.meta.outputs.date }}
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          name: "[Beta] OpenWrt-Ponstick (saturn) - ${{ steps.meta.outputs.date }}"
           prerelease: true
           make_latest: false
           body: |
-            Automated build for branch `${{ github.ref_name }}` (`${{ github.sha }}`), built on ${{ steps.meta.outputs.date }} (UTC).
+            > **Beta / 测试版（滚动构建）**：每次推送到 `saturn` 自动覆盖更新，可能包含未验证改动或 Bug；稳定使用请下载正式版 Release（`v*-saturn`）。
+            >
+            > **Beta / Rolling Pre-release**: Automatically updated on every push to `saturn` and may contain untested changes or bugs. For production use, download a versioned Release (`v*-saturn`).
+
+            Branch: `saturn` | Commit: `${{ github.sha }}` | Built: `${{ steps.meta.outputs.date }}` (UTC)
 
             ---
 
-            ### 简体中文 — 升级与首次刷机说明（PRX126）
+            ### 简体中文 — Nokia XS-010S-Q 固件与主线 U-Boot 2026.10 刷写说明
 
-            - **已运行本固件（OpenWrt-Ponstick）**：直接在 LuCI **系统 › 备份与更新** 上传 `*-erofs-sysupgrade.bin`，或通过 SSH 执行 `sysupgrade /tmp/<镜像>.bin`（自动写入非活动 A/B 分区并开启试启动回滚保护）。
-            - **从 8311 / 原厂固件首次刷入**：请下载附件中的 **`prx126_upgrade.sh`** 与 **`prx126_upgrade.txt`**（含中英双语详细步骤），上传脚本与 `*-erofs-sysupgrade.bin` 到 `/tmp`，先执行 `sh /tmp/prx126_upgrade.sh --dry-run /tmp/<镜像>.bin` 预检，再执行 `sh /tmp/prx126_upgrade.sh /tmp/<镜像>.bin` 写入非活动分区并 MD5 校验后切换启动。
-            - **U-Boot TFTP 整包刷写 / 救砖**：下载 `*-erofs-fullimage.img`，参考 `prx126_upgrade.txt` 在 U-Boot 下执行 `run update_fullimage`。
+            - **已运行本固件（OpenWrt-Ponstick 6.18）**：在 LuCI **系统 › 备份与更新** 上传 `*-erofs-sysupgrade.bin`，或 SSH 执行 `sysupgrade /tmp/<镜像>.bin`（默认启用 HTTPS 与自动跳转；早期纯 SquashFS 版本请先刷 `*-squashfs-sysupgrade.bin` 过渡）。
+            - **原厂 Nokia 系统首次刷入**：下载 **`saturn_upgrade.sh`**、**`*-erofs-sysupgrade.bin`** 与 **`FLASH_GUIDE.txt`**（中英双语详细指南），先 `--dry-run` 预检再刷写非活动槽。
+            - **主线 U-Boot 2026.10（`bl33.uimage`，mtd12 双副本 + 内置 DHCP + Web Failsafe + A/B 自动回滚）**：下载 **`bl33.uimage`** 与 **`install_uboot2.sh`**，先执行 `sh /tmp/install_uboot2.sh --update-dtb && reboot`，再刷写启用；不触碰 `mtd0`（原厂 `ssb`）与 `mfginfo`。完整步骤见 **`FLASH_GUIDE.txt`**。
 
             ---
 
-            ### English — Upgrade & First-Time Flash Guide (PRX126)
+            ### English — Nokia XS-010S-Q Firmware & Mainline U-Boot 2026.10 Guide
 
-            - **Already running this firmware (OpenWrt-Ponstick)**: Upload `*-erofs-sysupgrade.bin` in LuCI (**System › Backup / Flash Firmware**) or run `sysupgrade /tmp/<image>.bin` over SSH (writes to the inactive A/B bank with trial-boot rollback protection).
-            - **First-time migration from 8311 / stock firmware**: Download **`prx126_upgrade.sh`** and **`prx126_upgrade.txt`** (bilingual CN/EN guide) from the assets below, upload the script and `*-erofs-sysupgrade.bin` to `/tmp`, run `sh /tmp/prx126_upgrade.sh --dry-run /tmp/<image>.bin` to verify, then run `sh /tmp/prx126_upgrade.sh /tmp/<image>.bin` to flash the inactive bank with MD5 verification and trial-boot switch.
-            - **U-Boot TFTP full-image flash / recovery**: Download `*-erofs-fullimage.img` and follow `prx126_upgrade.txt` (`run update_fullimage`).
+            - **Already running OpenWrt-Ponstick 6.18**: Upload `*-erofs-sysupgrade.bin` in LuCI (**System › Backup / Flash Firmware**) or run `sysupgrade /tmp/<image>.bin` over SSH (HTTPS enabled by default with HTTP redirect; migrate legacy SquashFS-only installs via `*-squashfs-sysupgrade.bin` first).
+            - **First-time install from stock Nokia firmware**: Download **`saturn_upgrade.sh`**, **`*-erofs-sysupgrade.bin`**, and **`FLASH_GUIDE.txt`** (bilingual CN/EN guide), dry-run first, then flash the inactive slot.
+            - **Mainline U-Boot 2026.10 (`bl33.uimage`, mtd12 dual-copy + built-in DHCP + Web Failsafe + A/B rollback)**: Download **`bl33.uimage`** and **`install_uboot2.sh`**; run `sh /tmp/install_uboot2.sh --update-dtb && reboot`, then install & enable. Never touches `mtd0` (stock `ssb`) or `mfginfo`. See **`FLASH_GUIDE.txt`** for full instructions.
+          files: release-out/*
+
+      - name: Publish Stable Release
+        if: steps.meta.outputs.channel == 'release' && (github.event_name == 'push' || inputs.publish_release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          target_commitish: ${{ github.sha }}
+          name: "OpenWrt-Ponstick (saturn) v${{ steps.meta.outputs.version }}"
+          prerelease: false
+          make_latest: true
+          body: |
+            Stable release `v${{ steps.meta.outputs.version }}` for `saturn` (`${{ github.sha }}`), built on `${{ steps.meta.outputs.date }}` (UTC).
+
+            ---
+
+            ### 简体中文 — Nokia XS-010S-Q 固件与主线 U-Boot 2026.10 刷写说明
+
+            - **已运行本固件（OpenWrt-Ponstick 6.18）**：在 LuCI **系统 › 备份与更新** 上传 `*-erofs-sysupgrade.bin`，或 SSH 执行 `sysupgrade /tmp/<镜像>.bin`（默认启用 HTTPS 与自动跳转；早期纯 SquashFS 版本请先刷 `*-squashfs-sysupgrade.bin` 过渡）。
+            - **原厂 Nokia 系统首次刷入**：下载 **`saturn_upgrade.sh`**、**`*-erofs-sysupgrade.bin`** 与 **`FLASH_GUIDE.txt`**（中英双语详细指南），先 `--dry-run` 预检再刷写非活动槽。
+            - **主线 U-Boot 2026.10（`bl33.uimage`，mtd12 双副本 + 内置 DHCP + Web Failsafe + A/B 自动回滚）**：下载 **`bl33.uimage`** 与 **`install_uboot2.sh`**，先执行 `sh /tmp/install_uboot2.sh --update-dtb && reboot`，再刷写启用；不触碰 `mtd0`（原厂 `ssb`）与 `mfginfo`。完整步骤见 **`FLASH_GUIDE.txt`**。
+
+            ---
+
+            ### English — Nokia XS-010S-Q Firmware & Mainline U-Boot 2026.10 Guide
+
+            - **Already running OpenWrt-Ponstick 6.18**: Upload `*-erofs-sysupgrade.bin` in LuCI (**System › Backup / Flash Firmware**) or run `sysupgrade /tmp/<image>.bin` over SSH (HTTPS enabled by default with HTTP redirect; migrate legacy SquashFS-only installs via `*-squashfs-sysupgrade.bin` first).
+            - **First-time install from stock Nokia firmware**: Download **`saturn_upgrade.sh`**, **`*-erofs-sysupgrade.bin`**, and **`FLASH_GUIDE.txt`** (bilingual CN/EN guide), dry-run first, then flash the inactive slot.
+            - **Mainline U-Boot 2026.10 (`bl33.uimage`, mtd12 dual-copy + built-in DHCP + Web Failsafe + A/B rollback)**: Download **`bl33.uimage`** and **`install_uboot2.sh`**; run `sh /tmp/install_uboot2.sh --update-dtb && reboot`, then install & enable. Never touches `mtd0` (stock `ssb`) or `mfginfo`. See **`FLASH_GUIDE.txt`** for full instructions.
           files: release-out/*
