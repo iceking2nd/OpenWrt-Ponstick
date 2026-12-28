@@ -13,6 +13,26 @@ get_env() {
 	fw_printenv -n "$1" 2>/dev/null || true
 }
 
+valid_ipv4() {
+	case "$1" in
+		*.*.*.*) ;;
+		*) return 1 ;;
+	esac
+	_ifs=$IFS
+	IFS=.
+	set -- $1
+	IFS=$_ifs
+	[ "$#" -eq 4 ] || return 1
+	for _octet in "$@"; do
+		case "$_octet" in
+			""|*[!0-9]*|0?*) return 1 ;;
+		esac
+		[ "${#_octet}" -le 3 ] || return 1
+		[ "$_octet" -le 255 ] || return 1
+	done
+	return 0
+}
+
 case "$cmd" in
 	status)
 		rb=$(running_bank)
@@ -33,6 +53,25 @@ case "$cmd" in
 			"$bank" "$bank" "$bank" "$bank" "$bank" "$bank" | fw_setenv -s -
 		echo "Switched and committed active boot bank -> Bank $bank (takes effect after reboot)."
 		;;
+	setip)
+		ip="${2:-}"
+		netmask="${3:-255.255.255.0}"
+		gateway="${4:-$ip}"
+		if [ "$#" -lt 2 ] || [ "$#" -gt 4 ] || ! valid_ipv4 "$ip"; then
+			echo "Usage: $0 setip <ip> [netmask] [gateway]" >&2
+			exit 2
+		fi
+		if ! valid_ipv4 "$netmask"; then
+			echo "Invalid netmask: $netmask" >&2
+			exit 2
+		fi
+		if ! valid_ipv4 "$gateway"; then
+			echo "Invalid gateway: $gateway" >&2
+			exit 2
+		fi
+		printf 'ipaddr %s\nnetmask %s\ngatewayip %s\n' "$ip" "$netmask" "$gateway" | fw_setenv -s -
+		echo "Updated U-Boot Web IP -> $ip / $netmask (gw $gateway) (takes effect on next U-Boot boot)."
+		;;
 	web)
 		ip=$(get_env ipaddr)
 		[ -n "$ip" ] || ip="192.168.1.1"
@@ -45,7 +84,7 @@ case "$cmd" in
 		echo "Cleared upgrade_available and bootcount."
 		;;
 	*)
-		echo "Usage: $0 [status | set <A|B> | web | reset-bootcount]" >&2
+		echo "Usage: $0 [status | set <A|B> | setip <ip> [netmask] [gateway] | web | reset-bootcount]" >&2
 		exit 2
 		;;
 esac

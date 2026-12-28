@@ -1464,7 +1464,6 @@ static int pon_mbox_probe(struct platform_device *pdev)
 		dev_info(dev, "PON laser TX muted at boot (tx-disable asserted until optic cfg)\n");
 
 	reset_control_deassert(priv->rst_wanss);
-	reset_control_deassert(priv->rst_ponip);
 	if (priv->rst_serdes)
 		reset_control_assert(priv->rst_serdes);
 
@@ -1482,11 +1481,28 @@ static int pon_mbox_probe(struct platform_device *pdev)
 			return ret;
 	}
 
-	/* Ensure PON APP / CGU 0x140 bit 0 refclk mux is enabled BEFORE
-	 * reading MBOX_REG_ISR / MBOX_REG_MAGIC so probe never depends on
-	 * bootloader CGU state (e.g. after U-Boot XPCS/network bringup). */
-	prx300_serdes_basic_init(priv);
-	prx300_ref_clk_sel(priv);
+	/*
+	 * U-Boot 2026.10's host XPCS init (run on every boot during its Web
+	 * Failsafe window) clears CGU IF_CLK bit 0 (PON IP reference clock
+	 * enable). Restore that bit before probing the PON IP; the full
+	 * prx300_ref_clk_sel() below also clears IF_CLK bits 4/5, so it must
+	 * stay after the magic check.
+	 */
+	if (priv->cgu)
+		regmap_update_bits(priv->cgu, 0x140, 1, 1);
+
+	/*
+	 * Pulse the PON IP reset after its reference clock is running: if the
+	 * reference clock was gated during boot (or on a warm reboot), the PON
+	 * IP boot ROM can be left in a stale state where MAGIC reads back 0/1
+	 * instead of 0x004f4e07. Assert+deassert returns it to boot mode.
+	 */
+	if (priv->rst_ponip) {
+		reset_control_assert(priv->rst_ponip);
+		usleep_range(200, 400);
+		reset_control_deassert(priv->rst_ponip);
+		usleep_range(1000, 2000);
+	}
 
 	/* Wait for PON ROM boot mode valid */
 	for (i = 0; i < 20; i++) {
@@ -1530,6 +1546,9 @@ static int pon_mbox_probe(struct platform_device *pdev)
 		if (ret)
 			return ret;
 	}
+
+	prx300_serdes_basic_init(priv);
+	prx300_ref_clk_sel(priv);
 
 	g_pon_mbox = priv;
 

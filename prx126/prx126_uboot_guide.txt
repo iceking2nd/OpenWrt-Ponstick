@@ -110,7 +110,9 @@
 --------------------------------------------------------------------------------
 1. 监听 IP 与内置 DHCP：
    - 自动读取 U-Boot 环境变量中的 `ipaddr` / `netmask` / `gatewayip`（支持跨网段
-     经路由器访问）；若未配置则默认使用 `192.168.1.1/24`。
+     经路由器访问）；若未配置则默认使用 `192.168.1.1/24`。可在 OpenWrt 中执行
+     `prx-slot setip <ip> [netmask] [gateway]` 设置（掩码默认 `255.255.255.0`，
+     网关默认同 IP）。
    - 内置轻量 DHCP Server，自动分配当前网段 `.100–.150`，直连电脑设为自动获取
      IP 即可访问，无需手动配静态地址。
 
@@ -136,6 +138,7 @@ OpenWrt 侧（`prx-slot`）：
   prx-slot set A             # 永久切换到 Bank A（reboot 后生效；可换成 B）
   prx-slot web && reboot     # 一键重启进入 U-Boot Web Failsafe
   prx-slot reset-bootcount   # 手动清零 upgrade_available 与 bootcount
+  prx-slot setip <ip> [掩码] [网关]  # 设置 U-Boot 的 ipaddr / netmask / gatewayip
 
 U-Boot 串口侧（`PRX126>`）：
   prxboot info               # 查看双槽状态、UBI 卷与网络参数
@@ -245,7 +248,9 @@ Once U-Boot 2026.10 is installed, future U-Boot upgrades need NO UART / TFTP:
 3. UART-Free Web Failsafe Firmware Flash & Recovery
 --------------------------------------------------------------------------------
 - Network: Uses `ipaddr`/`netmask`/`gatewayip` from U-Boot env (defaults to
-  `192.168.1.1/24`) with a built-in DHCP server (`.100-.150`).
+  `192.168.1.1/24`) with a built-in DHCP server (`.100-.150`). Set them from
+  OpenWrt with `prx-slot setip <ip> [netmask] [gateway]` (netmask defaults to
+  `255.255.255.0`, gateway defaults to the IP).
 - Four ways to enter:
   1) OpenWrt one-shot trigger: `prx-slot web && reboot`
   2) Power-on 3 s window (extends by 10 s on DHCP request): browse `http://<ipaddr>/`
@@ -260,6 +265,7 @@ OpenWrt CLI (`prx-slot`):
   prx-slot set A|B           # Commit active boot bank (effective after reboot)
   prx-slot web && reboot     # Enter U-Boot Web Failsafe on next boot
   prx-slot reset-bootcount   # Clear upgrade_available and bootcount
+  prx-slot setip <ip> [netmask] [gateway]  # Set U-Boot ipaddr / netmask / gatewayip
 
 U-Boot UART CLI (`PRX126>`):
   prxboot info | auto | A | B | web
