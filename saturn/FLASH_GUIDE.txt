@@ -33,7 +33,10 @@
    原厂 Nokia 系统首次刷入 OpenWrt 的安装脚本（已内置 13 分区 DTB）
 6. `saturn-squashfs-upgrade.sh`
    旧版仅支持 SquashFS 的 OpenWrt 升级迁移脚本（已内置 13 分区 DTB）
-7. `sha256sums`
+7. `nokia_saturn_passwd.py`
+   Nokia 原厂 `ONTUSER` 密码（HMAC-MD5 / HMAC-SHA256）及原厂 U-Boot 中断密码
+   离线算号工具（需电脑 Python 3，用法：`python3 nokia_saturn_passwd.py <12位SN>`）
+8. `sha256sums`
    全部文件的 SHA-256 校验值（刷前请先在电脑核对：`sha256sum -c sha256sums`）
 
 安全声明：本仓库所有脚本与 U-Boot 代码均硬编码写保护，绝不触碰 `mtd0`（`ssb` 原厂
@@ -45,6 +48,16 @@ BL2 + 原厂 U-Boot）、`mtd9`/`mtd10`（`mfginfo1`/`2` 校准与生产信息�
 --------------------------------------------------------------------------------
 仅适用于原厂双槽布局（`ubi.mtd=rootfs0`、`root=/dev/mtdblock12`、6M Kernel +
 40M Rootfs）。首次操作建议先备份全部原厂分区并确保供电稳定。
+
+0. 获取原厂 `ONTUSER` 完整 Shell 与原厂 U-Boot 中断密码：
+   在电脑执行（将 `ALCLxxxxxxxx` 替换为机身标签上的 12 位 GPON SN）：
+
+   python3 nokia_saturn_passwd.py ALCLxxxxxxxx
+
+   使用算出的 `ONTUSER` 密码（XS-010S-Q 通常为 HMAC-MD5；新版 BOCK28+ 为
+   HMAC-SHA256）在原厂串口或 Telnet 登录后，依次输入 `enable` → `login` →
+   `ONTUSER` → 密码 → `system` → `shell` 即可进入 Linux root shell；
+   串口如需中断原厂 U-Boot，可输入同时算出的 `U-Boot (<SN>-ont)` 密码。
 
 1. 将 `saturn_upgrade.sh` 与 `openwrt-cortina-saturn-nokia_xs-010s-q-erofs-sysupgrade.bin`
    上传到棒子 `/tmp/` 目录（需约 18 MiB 空闲空间）。
@@ -155,6 +168,8 @@ Release Assets:
   - `install_uboot2.sh`          : Safe installer for `mtd12` (`uboot2`) + 13-part DTB
   - `saturn_upgrade.sh`          : First-time stock Nokia -> OpenWrt installer
   - `saturn-squashfs-upgrade.sh` : Legacy SquashFS -> EROFS migration script
+  - `nokia_saturn_passwd.py`     : Offline Nokia `ONTUSER` (HMAC-MD5 / HMAC-SHA256)
+                                   and stock U-Boot password calculator
   - `sha256sums`                 : SHA-256 checksums (`sha256sum -c sha256sums`)
 
 Safety Note: All scripts and U-Boot code strictly protect `mtd0` (stock `ssb`),
@@ -163,6 +178,11 @@ Safety Note: All scripts and U-Boot code strictly protect `mtd0` (stock `ssb`),
 --------------------------------------------------------------------------------
 1. First-Time Install from Stock Nokia Firmware
 --------------------------------------------------------------------------------
+To obtain the stock `ONTUSER` full-shell password and stock U-Boot interrupt
+password from your stick's 12-char GPON S/N, run on your PC:
+
+  python3 nokia_saturn_passwd.py ALCLxxxxxxxx
+
 Upload `saturn_upgrade.sh` and `*-erofs-sysupgrade.bin` to `/tmp`, verify the
 checksum from `sha256sums`, dry-run first, then flash the inactive slot:
 

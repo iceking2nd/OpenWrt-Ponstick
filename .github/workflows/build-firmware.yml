@@ -171,6 +171,7 @@ jobs:
           cp -v saturn/u-boot-saturn/out/bl33/bl33.uimage release-out/ 2>/dev/null || true
           cp -v saturn/install_uboot2.sh release-out/ 2>/dev/null || true
           cp -v saturn/saturn_upgrade.sh release-out/ 2>/dev/null || true
+          cp -v saturn/nokia_saturn_passwd.py release-out/ 2>/dev/null || true
           cp -v target/linux/cortina/scripts/saturn-squashfs-upgrade.sh release-out/ 2>/dev/null || true
           cp -v saturn/FLASH_GUIDE.txt release-out/ 2>/dev/null || true
           (cd release-out && sha256sum * > sha256sums)
@@ -212,7 +213,7 @@ jobs:
             ### 简体中文 — Nokia XS-010S-Q 固件与主线 U-Boot 2026.10 刷写说明
 
             - **已运行本固件（OpenWrt-Ponstick 6.18）**：在 LuCI **系统 › 备份与更新** 上传 `*-erofs-sysupgrade.bin`，或 SSH 执行 `sysupgrade /tmp/<镜像>.bin`（默认启用 HTTPS 与自动跳转；早期纯 SquashFS 版本请先刷 `*-squashfs-sysupgrade.bin` 过渡）。
-            - **原厂 Nokia 系统首次刷入**：下载 **`saturn_upgrade.sh`**、**`*-erofs-sysupgrade.bin`** 与 **`FLASH_GUIDE.txt`**（中英双语详细指南），先 `--dry-run` 预检再刷写非活动槽。
+            - **原厂 Nokia 系统首次刷入**：下载 **`nokia_saturn_passwd.py`**（计算原厂 `ONTUSER` 及 U-Boot 中断密码）、**`saturn_upgrade.sh`**、**`*-erofs-sysupgrade.bin`** 与 **`FLASH_GUIDE.txt`**（中英双语详细指南），先 `--dry-run` 预检再刷写非活动槽。
             - **主线 U-Boot 2026.10（`bl33.uimage`，mtd12 双副本 + 内置 DHCP + Web Failsafe + A/B 自动回滚）**：下载 **`bl33.uimage`** 与 **`install_uboot2.sh`**，先执行 `sh /tmp/install_uboot2.sh --update-dtb && reboot`，再刷写启用；不触碰 `mtd0`（原厂 `ssb`）与 `mfginfo`。完整步骤见 **`FLASH_GUIDE.txt`**。
 
             ---
@@ -220,7 +221,7 @@ jobs:
             ### English — Nokia XS-010S-Q Firmware & Mainline U-Boot 2026.10 Guide
 
             - **Already running OpenWrt-Ponstick 6.18**: Upload `*-erofs-sysupgrade.bin` in LuCI (**System › Backup / Flash Firmware**) or run `sysupgrade /tmp/<image>.bin` over SSH (HTTPS enabled by default with HTTP redirect; migrate legacy SquashFS-only installs via `*-squashfs-sysupgrade.bin` first).
-            - **First-time install from stock Nokia firmware**: Download **`saturn_upgrade.sh`**, **`*-erofs-sysupgrade.bin`**, and **`FLASH_GUIDE.txt`** (bilingual CN/EN guide), dry-run first, then flash the inactive slot.
+            - **First-time install from stock Nokia firmware**: Download **`nokia_saturn_passwd.py`** (stock `ONTUSER` & U-Boot password calculator), **`saturn_upgrade.sh`**, **`*-erofs-sysupgrade.bin`**, and **`FLASH_GUIDE.txt`** (bilingual CN/EN guide), dry-run first, then flash the inactive slot.
             - **Mainline U-Boot 2026.10 (`bl33.uimage`, mtd12 dual-copy + built-in DHCP + Web Failsafe + A/B rollback)**: Download **`bl33.uimage`** and **`install_uboot2.sh`**; run `sh /tmp/install_uboot2.sh --update-dtb && reboot`, then install & enable. Never touches `mtd0` (stock `ssb`) or `mfginfo`. See **`FLASH_GUIDE.txt`** for full instructions.
           files: release-out/*
 
@@ -241,7 +242,7 @@ jobs:
             ### 简体中文 — Nokia XS-010S-Q 固件与主线 U-Boot 2026.10 刷写说明
 
             - **已运行本固件（OpenWrt-Ponstick 6.18）**：在 LuCI **系统 › 备份与更新** 上传 `*-erofs-sysupgrade.bin`，或 SSH 执行 `sysupgrade /tmp/<镜像>.bin`（默认启用 HTTPS 与自动跳转；早期纯 SquashFS 版本请先刷 `*-squashfs-sysupgrade.bin` 过渡）。
-            - **原厂 Nokia 系统首次刷入**：下载 **`saturn_upgrade.sh`**、**`*-erofs-sysupgrade.bin`** 与 **`FLASH_GUIDE.txt`**（中英双语详细指南），先 `--dry-run` 预检再刷写非活动槽。
+            - **原厂 Nokia 系统首次刷入**：下载 **`nokia_saturn_passwd.py`**（计算原厂 `ONTUSER` 及 U-Boot 中断密码）、**`saturn_upgrade.sh`**、**`*-erofs-sysupgrade.bin`** 与 **`FLASH_GUIDE.txt`**（中英双语详细指南），先 `--dry-run` 预检再刷写非活动槽。
             - **主线 U-Boot 2026.10（`bl33.uimage`，mtd12 双副本 + 内置 DHCP + Web Failsafe + A/B 自动回滚）**：下载 **`bl33.uimage`** 与 **`install_uboot2.sh`**，先执行 `sh /tmp/install_uboot2.sh --update-dtb && reboot`，再刷写启用；不触碰 `mtd0`（原厂 `ssb`）与 `mfginfo`。完整步骤见 **`FLASH_GUIDE.txt`**。
 
             ---
@@ -249,6 +250,6 @@ jobs:
             ### English — Nokia XS-010S-Q Firmware & Mainline U-Boot 2026.10 Guide
 
             - **Already running OpenWrt-Ponstick 6.18**: Upload `*-erofs-sysupgrade.bin` in LuCI (**System › Backup / Flash Firmware**) or run `sysupgrade /tmp/<image>.bin` over SSH (HTTPS enabled by default with HTTP redirect; migrate legacy SquashFS-only installs via `*-squashfs-sysupgrade.bin` first).
-            - **First-time install from stock Nokia firmware**: Download **`saturn_upgrade.sh`**, **`*-erofs-sysupgrade.bin`**, and **`FLASH_GUIDE.txt`** (bilingual CN/EN guide), dry-run first, then flash the inactive slot.
+            - **First-time install from stock Nokia firmware**: Download **`nokia_saturn_passwd.py`** (stock `ONTUSER` & U-Boot password calculator), **`saturn_upgrade.sh`**, **`*-erofs-sysupgrade.bin`**, and **`FLASH_GUIDE.txt`** (bilingual CN/EN guide), dry-run first, then flash the inactive slot.
             - **Mainline U-Boot 2026.10 (`bl33.uimage`, mtd12 dual-copy + built-in DHCP + Web Failsafe + A/B rollback)**: Download **`bl33.uimage`** and **`install_uboot2.sh`**; run `sh /tmp/install_uboot2.sh --update-dtb && reboot`, then install & enable. Never touches `mtd0` (stock `ssb`) or `mfginfo`. See **`FLASH_GUIDE.txt`** for full instructions.
           files: release-out/*
