@@ -21,11 +21,12 @@ boot() {
 	esac
 
 	commit_bank=$(fw_printenv -n commit_bank 2>/dev/null)
-	if [ "$commit_bank" != "$cur_bank" ]; then
-		fw_setenv "img_valid${cur_bank}" true 2>/dev/null || true
-		fw_setenv commit_bank "$cur_bank" 2>/dev/null || return 0
-		fw_setenv commit_bank "$cur_bank" 2>/dev/null || return 0
-		logger -t prx_bank_commit "Confirmed healthy boot on bank ${cur_bank} (commit_bank: ${commit_bank:-unset} -> ${cur_bank})"
+	upg=$(fw_printenv -n upgrade_available 2>/dev/null)
+	bc=$(fw_printenv -n bootcount 2>/dev/null)
+	if [ "$commit_bank" != "$cur_bank" ] || [ "$upg" = "1" ] || { [ -n "$bc" ] && [ "$bc" != "0" ]; }; then
+		printf 'img_valid%s true\ncommit_bank %s\nactive_bank %s\nimg_activate\nupgrade_available 0\nbootcount 0\n' \
+			"$cur_bank" "$cur_bank" "$cur_bank" | fw_setenv -s - 2>/dev/null || return 0
+		logger -t prx_bank_commit "Confirmed healthy boot on bank ${cur_bank} (commit_bank: ${commit_bank:-unset} -> ${cur_bank}, bootcount cleared)"
 	fi
 }
 

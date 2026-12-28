@@ -347,6 +347,8 @@ prx126_do_upgrade() {
 img_valid${target_bank} true
 commit_bank ${active_bank}
 img_activate ${target_bank}
+upgrade_available 1
+bootcount 0
 "
 		printf '%s' "$env_script" | fw_setenv -s - || return 1
 	fi

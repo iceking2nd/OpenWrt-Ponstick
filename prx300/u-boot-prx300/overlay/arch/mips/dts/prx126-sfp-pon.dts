@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-2.0+
+/dts-v1/;
+
+/ {
+	compatible = "maxlinear,prx126-sfp-pon", "intel,prx300";
+	model = "MaxLinear PRX126 SFP PON";
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	aliases {
+		serial0 = &asc0;
+		spi0 = &qspi;
+		ethernet0 = &eth0;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x20000000>;
+	};
+
+	asc0: serial {
+		compatible = "lantiq,asc";
+	};
+
+	eth0: prx300-eth {
+		compatible = "maxlinear,prx300-eth";
+	};
+
+	qspi: spi@b9300000 {
+		compatible = "intel,prx300-qspi", "cdns,qspi-nor";
+		reg = <0xb9300000 0x1000>, <0xd0000000 0x1000>;
+		cdns,fifo-depth = <128>;
+		cdns,fifo-width = <4>;
+		cdns,trigger-address = <0>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		flash@0 {
+			compatible = "spi-nand";
+			reg = <0>;
+			spi-max-frequency = <25000000>;
+			spi-tx-bus-width = <1>;
+			spi-rx-bus-width = <1>;
+			page-size = <256>;
+			block-size = <17>;
+			cdns,read-delay = <2>;
+			cdns,tshsl-ns = <200>;
+			cdns,tsd2d-ns = <255>;
+			cdns,tchsh-ns = <20>;
+			cdns,tslch-ns = <20>;
+
+			partitions {
+				compatible = "fixed-partitions";
+				#address-cells = <1>;
+				#size-cells = <1>;
+
+				partition@0 {
+					label = "uboot";
+					reg = <0x0 0x100000>;
+				};
+
+				partition@100000 {
+					label = "ubootconfigA";
+					reg = <0x100000 0x40000>;
+				};
+
+				partition@140000 {
+					label = "ubootconfigB";
+					reg = <0x140000 0x40000>;
+				};
+
+				partition@180000 {
+					label = "gphyfirmware";
+					reg = <0x180000 0x40000>;
+				};
+
+				partition@1c0000 {
+					label = "calibration";
+					reg = <0x1c0000 0x100000>;
+				};
+
+				partition@2c0000 {
+					label = "bootcore";
+					reg = <0x2c0000 0x1000000>;
+				};
+
+				partition@12c0000 {
+					label = "system_sw";
+					reg = <0x12c0000 0x6c00000>;
+				};
+
+				partition@7ec0000 {
+					label = "res";
+					reg = <0x7ec0000 0x140000>;
+				};
+			};
+		};
+	};
+};

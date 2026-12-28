@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0+
+# PRX126 A/B bank & U-Boot 2026.10 Web Failsafe control helper.
+set -eu
+
+cmd="${1:-status}"
+
+running_bank() {
+	sed -n 's/.*rootfsname=rootfs\([AB]\).*/\1/p' /proc/cmdline 2>/dev/null | head -n 1
+}
+
+get_env() {
+	fw_printenv -n "$1" 2>/dev/null || true
+}
+
+case "$cmd" in
+	status)
+		rb=$(running_bank)
+		echo "Running Bank      : ${rb:-unknown}"
+		echo "commit_bank       : $(get_env commit_bank)"
+		echo "active_bank       : $(get_env active_bank)"
+		echo "img_activate      : $(get_env img_activate)"
+		echo "upgrade_available : $(get_env upgrade_available)"
+		echo "bootcount / limit : $(get_env bootcount) / $(get_env bootlimit)"
+		echo "prx_web_once      : $(get_env prx_web_once)"
+		echo "lan1-xpcs-mode    : $(get_env lan1-xpcs-mode)"
+		echo "U-Boot Web IP     : $(get_env ipaddr) / $(get_env netmask) (gw $(get_env gatewayip))"
+		;;
+	set)
+		bank="${2:-}"
+		[ "$bank" = "A" ] || [ "$bank" = "B" ] || { echo "Usage: $0 set <A|B>" >&2; exit 2; }
+		printf 'active_bank %s\ncommit_bank %s\nimg_activate\nupgrade_available 0\nbootcount 0\nkernel_vol kernel%s\nrootfs_vol rootfs%s\nrootfsname rootfs%s\nbootcore_vol bootcore%s\n' \
+			"$bank" "$bank" "$bank" "$bank" "$bank" "$bank" | fw_setenv -s -
+		echo "Switched and committed active boot bank -> Bank $bank (takes effect after reboot)."
+		;;
+	web)
+		ip=$(get_env ipaddr)
+		[ -n "$ip" ] || ip="192.168.1.1"
+		fw_setenv prx_web_once 1
+		echo "Armed one-shot U-Boot Web Failsafe (prx_web_once=1)."
+		echo "Run 'reboot' and open http://${ip}/ (built-in DHCP server enabled)."
+		;;
+	reset-bootcount)
+		printf 'upgrade_available 0\nbootcount 0\nimg_activate\n' | fw_setenv -s -
+		echo "Cleared upgrade_available and bootcount."
+		;;
+	*)
+		echo "Usage: $0 [status | set <A|B> | web | reset-bootcount]" >&2
+		exit 2
+		;;
+esac
