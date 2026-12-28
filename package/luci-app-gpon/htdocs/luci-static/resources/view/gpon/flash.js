@@ -227,6 +227,8 @@ return view.extend({
 			self.stock = stock;
 			self.slotInfo = slot;
 			self.isPrx = !!(slot && (slot.current === 'bankA' || slot.current === 'bankB' || slot.other === 'bankA' || slot.other === 'bankB'));
+			/* stock view/system/flash.js assigns `o.onclick = this.handleFirstboot` without L.bind; bind it to the view instance */
+			self.handleFirstboot = L.bind(self.handleFirstboot, self);
 			/* LuCI's class bookkeeping (__id__, __base__, __name__: read-only, assigning one throws in strict mode) is not copied */
 			Object.getOwnPropertyNames(stock).forEach(function(k) {
 				if (k !== 'constructor' && k.indexOf('__') !== 0 && !OWN[k])
