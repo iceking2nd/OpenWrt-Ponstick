@@ -14,6 +14,7 @@
 #include <linux/spinlock.h>
 #include <linux/types.h>
 #include <linux/wait.h>
+#include <linux/workqueue.h>
 
 struct platform_device;
 struct net_device;
@@ -129,6 +130,7 @@ struct saturn_pon {
 	int pon_irq;
 	bool irq_enabled;
 	unsigned long irq_count;
+	struct delayed_work epon_reg_work;
 
 	enum saturn_pon_mode mode;
 	const struct saturn_pon_ops *ops;
@@ -196,6 +198,8 @@ static inline void pon_wr(struct saturn_pon *p, u32 off, u32 val)
 void saturn_psds_burst_enable(struct saturn_pon *p, bool enable);
 int saturn_pdc_map_set(struct saturn_pon *p, u8 idx, u8 ldpid, u8 lspid,
 			u8 cos, bool fe_bypass);
+int saturn_pdc_map_set_raw(struct saturn_pon *p, u8 idx, u32 d0, u32 d1);
+void saturn_epon_reg_work(struct work_struct *work);
 
 /* Mode backend ops */
 extern const struct saturn_pon_ops saturn_xgpon_ops;
