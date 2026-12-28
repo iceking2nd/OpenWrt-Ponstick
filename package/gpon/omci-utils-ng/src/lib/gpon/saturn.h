@@ -18,6 +18,7 @@ int  saturn_lan_status(bool *up, u32 *speed_mbps);
 int  saturn_omci_sock_open(bool *is_packet_sock);
 int  saturn_omci_send(int fd, bool is_packet_sock, const u8 *msg, u32 len);
 int  saturn_omci_recv(int fd, bool is_packet_sock, u8 *out, u32 cap, u32 *out_len);
+int  saturn_omci_ik_set_msk(const u8 msk[16]);
 int  saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size);
 void saturn_svc_sync(const struct prx300_svc_rule *rules, u32 nrules);
 

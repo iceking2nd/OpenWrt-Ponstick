@@ -50,6 +50,7 @@ static inline u32 prx300_next_seq(void)
 
 static int if_set_up(const char *ifname);
 static int if_set_down(const char *ifname);
+static void prx300_omci_ik_clear(void);
 
 bool prx300_is_active(void)
 {
@@ -315,6 +316,8 @@ int prx300_ploam_state_get(u32 *curr, u32 *prev, u32 *elapsed_ms)
 	/* PONFW 0x2024 reply: rep[1] (bytes 4..7) = current PLOAM state (O1=10..O7=70 or 0..7) */
 	u32 st = prx300_norm_ploam(rep[1] & 0xffu);
 	u32 prev_st = __atomic_exchange_n(&g_last_ploam_state, st, __ATOMIC_RELAXED);
+	if (st < 5u && prev_st >= 5u)
+		prx300_omci_ik_clear();
 	if (prev)
 		*prev = prev_st;
 	if (curr)
@@ -3156,8 +3159,107 @@ int prx300_gem_netdev_del(const char *ifname)
 static const u8 PRX300_OMCI_MAC_PON[6] = { 0x02, 0x50, 0xf1, 0x00, 0x00, 0x02 };
 static const u8 PRX300_OMCI_PROTO[5]   = { 0x00, 0x19, 0xa7, 0x00, 0x02 };
 
-static u8 g_omci_ik[16];
-static bool g_omci_ik_valid = false;
+static u8 g_omci_ik_fw[16];
+static bool g_omci_ik_fw_valid = false;
+static u8 g_omci_ik_msk[16];
+static bool g_omci_ik_msk_valid = false;
+static bool g_omci_ik_use_msk = false;
+static bool g_omci_ik_msk_verified = false;
+static u32 g_omci_ik_mismatch_logged = 0u;
+
+static void prx300_omci_ik_clear(void)
+{
+	memset(g_omci_ik_fw, 0, sizeof g_omci_ik_fw);
+	memset(g_omci_ik_msk, 0, sizeof g_omci_ik_msk);
+	g_omci_ik_fw_valid = false;
+	g_omci_ik_msk_valid = false;
+	g_omci_ik_use_msk = false;
+	g_omci_ik_msk_verified = false;
+	g_omci_ik_mismatch_logged = 0u;
+}
+
+u8 prx300_pon_mode_get(void)
+{
+	return g_prx300_mode;
+}
+
+int prx300_pon_tag_get(u8 pon_tag[8])
+{
+	static const u8 zero8[8] = { 0 };
+	u8 fallback[8];
+	bool have_any = false;
+	u8 rates[2];
+
+	if (!pon_tag)
+		return -EINVAL;
+
+	/* Prefer 10G US rate (1) on XGS-PON, 2.5G US rate (0) on XG-PON, then check the other. */
+	if (g_prx300_mode == PRX300_PON_MODE_XGSPON) {
+		rates[0] = 1u;
+		rates[1] = 0u;
+	} else {
+		rates[0] = 0u;
+		rates[1] = 1u;
+	}
+
+	for (u32 r = 0; r < 2u; r++) {
+		for (u8 idx = 0; idx < 4u; idx++) {
+			u8 req[4] = { 0u, 0u, 0u, (u8)((rates[r] << 2) | idx) };
+			u8 rep[36];
+			int n;
+
+			memset(rep, 0, sizeof rep);
+			n = prx300_mbox_send(PRX300_BURST_PROFILE_CMD_ID, PRX300_MBOX_D_READ,
+					     req, sizeof req, rep, sizeof rep);
+			if (n >= 32) {
+				if (!have_any) {
+					memcpy(fallback, rep + 24, 8u);
+					have_any = true;
+				}
+				if (memcmp(rep + 24, zero8, 8u) != 0) {
+					memcpy(pon_tag, rep + 24, 8u);
+					return 0;
+				}
+			}
+		}
+	}
+
+	if (have_any) {
+		memcpy(pon_tag, fallback, 8u);
+		return 0;
+	}
+	return -ENODATA;
+}
+
+int prx300_xgpon_sn_get(u8 sn[8])
+{
+	static const u8 zero8[8] = { 0 };
+	u8 rep[48];
+	int n;
+
+	if (!sn)
+		return -EINVAL;
+	memset(rep, 0, sizeof rep);
+	n = prx300_mbox_send(PRX300_XGPON_CRED_CMD_ID, PRX300_MBOX_D_READ,
+			     NULL, 0, rep, sizeof rep);
+	if (n >= 8 && memcmp(rep, zero8, 8u) != 0) {
+		memcpy(sn, rep, 8u);
+		return 0;
+	}
+	return -ENODATA;
+}
+
+void prx300_omci_ik_set_msk(const u8 omci_ik[16])
+{
+	if (!omci_ik || g_prx300_mode == PRX300_PON_MODE_GPON)
+		return;
+	memcpy(g_omci_ik_msk, omci_ik, 16u);
+	g_omci_ik_msk_valid = true;
+	g_omci_ik_use_msk = true;
+	g_omci_ik_msk_verified = false;
+	g_omci_ik_mismatch_logged = 0u;
+	syslog(LOG_NOTICE, "[prx300] omci_ik: activated me332-msk key for OMCI MIC");
+}
 static unsigned int g_omci_ifidx = 0u;
 
 static u8 prx300_read_uci_pon_mode(void)
@@ -3425,7 +3527,7 @@ static int prx300_pon_set_active(bool enable)
 	if (rc == 0) {
 		g_prx300_line_en = enable;
 		if (!enable)
-			g_omci_ik_valid = false;
+			prx300_omci_ik_clear();
 	}
 	return rc;
 }
@@ -3858,7 +3960,7 @@ void prx300_link_recovery_tick(u64 now_ms)
 	       cur, ddm.rx_nw, r3f81, (unsigned)((now_ms - o1_light_since_ms) / 1000u));
 	last_recover_ms = now_ms;
 	o1_light_since_ms = 0;
-	g_omci_ik_valid = false;
+	prx300_omci_ik_clear();
 	prx300_pon_bringup(g_prx300_mode, false);
 }
 
@@ -3874,7 +3976,7 @@ static void prx300_pon_init(void)
 	u8 want_mode = prx300_read_uci_pon_mode();
 
 	g_prx300_mode = want_mode;
-	g_omci_ik_valid = false;
+	prx300_omci_ik_clear();
 	prx300_load_uci_creds();
 
 	/* Clean up any stale dataplane interfaces from a previous omcid instance */
@@ -3919,8 +4021,8 @@ static bool prx300_omci_ik_refresh(void)
 	n = prx300_mbox_send(PRX300_OMCI_IK_CMD_ID, PRX300_MBOX_D_READ, NULL, 0, rep, sizeof rep);
 	/* Reply layout: rep[0..3] = valid flag (1 in O5), rep[4..19] = 16-byte OMCI_IK */
 	if (n >= 20 && get_be32(rep) != 0u) {
-		memcpy(g_omci_ik, rep + 4, 16u);
-		g_omci_ik_valid = true;
+		memcpy(g_omci_ik_fw, rep + 4, 16u);
+		g_omci_ik_fw_valid = true;
 		return true;
 	}
 	return false;
@@ -3990,11 +4092,13 @@ int prx300_omci_send(int fd, bool is_packet_sock, const u8 *msg, u32 len)
 	/* 4B trailing MIC (XGPON/XGSPON: AES-128-CMAC with dir=0x02; GPON: CRC-32) */
 	if (g_prx300_mode == PRX300_PON_MODE_GPON) {
 		prx300_omci_crc32(msg, len, mic);
+	} else if (g_omci_ik_use_msk && g_omci_ik_msk_valid) {
+		prx300_omci_cmac_mic(g_omci_ik_msk, 0x02u, msg, len, mic);
 	} else {
-		if (!g_omci_ik_valid)
+		if (!g_omci_ik_fw_valid)
 			(void)prx300_omci_ik_refresh();
-		if (g_omci_ik_valid)
-			prx300_omci_cmac_mic(g_omci_ik, 0x02u, msg, len, mic);
+		if (g_omci_ik_fw_valid)
+			prx300_omci_cmac_mic(g_omci_ik_fw, 0x02u, msg, len, mic);
 	}
 
 	memset(&sll, 0, sizeof sll);
@@ -4066,15 +4170,54 @@ int prx300_omci_recv(int fd, bool is_packet_sock, u8 *out, u32 cap, u32 *out_len
 		if (hdr_len >= 14u && (u32)hdr_len <= payload_len)
 			payload_len = hdr_len;
 	}
-	/* Refresh OMCI_IK on first O5 frame or when a re-ranged session rotates keys */
+	/* Verify downstream OMCI MIC and track fw-default vs ME 332 MSK-derived OMCI_IK */
 	if (g_prx300_mode != PRX300_PON_MODE_GPON && payload_len > 4u && payload_len <= cap) {
-		if (!g_omci_ik_valid) {
-			(void)prx300_omci_ik_refresh();
+		const u8 *rx_mic = out + payload_len - 4u;
+		u32 body_len = payload_len - 4u;
+		u8 exp_mic[4];
+
+		if (g_omci_ik_use_msk && g_omci_ik_msk_valid) {
+			prx300_omci_cmac_mic(g_omci_ik_msk, 0x01u, out, body_len, exp_mic);
+			if (memcmp(exp_mic, rx_mic, 4u) == 0) {
+				if (!g_omci_ik_msk_verified) {
+					g_omci_ik_msk_verified = true;
+					syslog(LOG_NOTICE,
+					       "[prx300] omci_ik: DS MIC verified with me332-msk key");
+				}
+			} else {
+				bool matched_fw = false;
+				if (!g_omci_ik_fw_valid)
+					(void)prx300_omci_ik_refresh();
+				if (g_omci_ik_fw_valid) {
+					prx300_omci_cmac_mic(g_omci_ik_fw, 0x01u, out, body_len, exp_mic);
+					if (memcmp(exp_mic, rx_mic, 4u) == 0)
+						matched_fw = true;
+				}
+				if (!matched_fw && prx300_omci_ik_refresh()) {
+					prx300_omci_cmac_mic(g_omci_ik_fw, 0x01u, out, body_len, exp_mic);
+					if (memcmp(exp_mic, rx_mic, 4u) == 0)
+						matched_fw = true;
+				}
+				if (matched_fw) {
+					g_omci_ik_use_msk = false;
+					g_omci_ik_msk_valid = false;
+					g_omci_ik_msk_verified = false;
+					syslog(LOG_NOTICE,
+					       "[prx300] omci_ik: DS MIC matched fw-default key; reverted TX to fw-default");
+				} else if (g_omci_ik_mismatch_logged < 3u) {
+					g_omci_ik_mismatch_logged++;
+					syslog(LOG_WARNING,
+					       "[prx300] omci_ik: DS MIC mismatch (active=me332-msk; neither msk nor fw matched)");
+				}
+			}
 		} else {
-			u8 exp_mic[4];
-			prx300_omci_cmac_mic(g_omci_ik, 0x01u, out, payload_len - 4u, exp_mic);
-			if (memcmp(exp_mic, out + payload_len - 4u, 4u) != 0)
+			if (!g_omci_ik_fw_valid) {
 				(void)prx300_omci_ik_refresh();
+			} else {
+				prx300_omci_cmac_mic(g_omci_ik_fw, 0x01u, out, body_len, exp_mic);
+				if (memcmp(exp_mic, rx_mic, 4u) != 0)
+					(void)prx300_omci_ik_refresh();
+			}
 		}
 	}
 	/* Strip trailing 4-byte MIC/CRC32 before handing bare OMCI frame to omcid */
@@ -4687,7 +4830,7 @@ int prx300_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 					}
 				}
 				g_prx300_line_en = false;
-				g_omci_ik_valid = false;
+				prx300_omci_ik_clear();
 			} else if (want_on && !g_prx300_line_en) {
 				prx300_pon_bringup(g_prx300_mode, true);
 			}

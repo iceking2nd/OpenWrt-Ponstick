@@ -998,6 +998,41 @@ static ssize_t reg_id_store(struct device *dev, struct device_attribute *attr,
 }
 static DEVICE_ATTR_RW(reg_id);
 
+static ssize_t omci_msk_store(struct device *dev, struct device_attribute *attr,
+			      const char *buf, size_t count)
+{
+	struct saturn_pon *p = dev_get_drvdata(dev);
+	char s[40];
+	u8 msk[16];
+	size_t slen;
+	bool clear = false;
+
+	strscpy(s, buf, sizeof(s));
+	strim(s);
+	slen = strlen(s);
+
+	if (sysfs_streq(s, "clear")) {
+		clear = true;
+	} else if (slen == 32) {
+		if (hex2bin(msk, s, sizeof(msk))) {
+			memzero_explicit(s, sizeof(s));
+			return -EINVAL;
+		}
+	} else {
+		memzero_explicit(s, sizeof(s));
+		return -EINVAL;
+	}
+	memzero_explicit(s, sizeof(s));
+
+	mutex_lock(&p->lock);
+	if (p->ops && p->ops->set_omci_msk)
+		p->ops->set_omci_msk(p, clear ? NULL : msk);
+	mutex_unlock(&p->lock);
+	memzero_explicit(msk, sizeof(msk));
+	return count;
+}
+static DEVICE_ATTR_WO(omci_msk);
+
 static ssize_t onu_state_show(struct device *dev, struct device_attribute *attr, char *buf)
 {
 	static const u8 sdk_state_map[] = { 1, 2, 3, 5, 6, 7 };
@@ -1501,6 +1536,7 @@ static struct attribute *saturn_pon_attrs[] = {
 	&dev_attr_burst_polarity.attr,
 	&dev_attr_serial.attr,
 	&dev_attr_reg_id.attr,
+	&dev_attr_omci_msk.attr,
 	&dev_attr_onu_state.attr,
 	&dev_attr_tcont.attr,
 	&dev_attr_gem.attr,

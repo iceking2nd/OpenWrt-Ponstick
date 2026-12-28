@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "omcid.h"
 #include "omcid_alarm.h"   /* omcid_notify_enabled: the alarm group's switch (AVCs read it too) */
+#include "omcid_sec.h"     /* omcid_sec_msk_commit: OMCI_IK switch after Set Attr 8 response, before Attr 9 AVC */
 #include "omcid_ubusapi.h"
 #include "omci_wire.h"
 #include "omcid_asked.h"   /* an OLT retransmission counted in the ledger */
@@ -185,6 +186,10 @@ int omcid_core_handle(struct omci_ctx *ctx, struct mib *mib, const u8 *frame, u3
 	} else if (rc < 0 && log) {
 		log("msg_handle: %d", rc);
 	}
+	/* ITU-T G.9807.1 Figure C.15.8: commit newly negotiated ME 332 MSK -> OMCI_IK
+	 * right after the Set Attr 8 response leaves under the old key, and before the
+	 * deferred Attr 9 AVC is transmitted under the new key. */
+	omcid_sec_msk_commit(ctx);
 	(void)omcid_notify_release(ctx);
 	/* THE IDENTIFICATION reads the OLT's request once it is answered — its MIB reset opens one, a rule of
 	 * the walk's `identify` list identifies (omcid_olt.h; nothing without a persona stating modes). A retransmission above is

@@ -596,3 +596,141 @@ static void t_sec_huawei_private_handshake(void)
 	omcid_test_cli_env_byname_end();
 }
 OMCID_UTEST(t_sec_huawei_private_handshake);
+
+static u8 g_committed_msk[16];
+static u8 g_committed_sn[8];
+static u32 g_commit_cnt;
+
+static void order_msk_commit(struct omci_ctx *ctx, const u8 msk[16], const u8 sn[8])
+{
+	(void)ctx;
+	memcpy(g_committed_msk, msk, 16u);
+	memcpy(g_committed_sn, sn, 8u);
+	g_commit_cnt++;
+	if (g_order_n < ARRAY_LEN(g_order))
+		g_order[g_order_n++] = 'K';
+}
+
+/* ITU-T G.9807.1 §C.15.5.2 / Figure C.15.8:
+ *  - OMCI_IK = AES-CMAC-128(AES-CMAC-128(MSK, SN || PON-TAG || "SessionK"), "OMCIIntegrityKey")
+ *  - Set Attr 8=1 response ('R') leaves under the old OMCI_IK, THEN the MSK commit hook ('K')
+ *    switches OMCI_IK, and THEN the deferred Attr 9 AVC ('9') leaves under the new OMCI_IK.
+ *  - On authentication failure, the commit hook does NOT fire ('R' followed directly by '9'). */
+static void t_sec_step3_omci_ik_transition(void)
+{
+	/* 1. Verify G.987.3 / G.9807.1 OMCI_IK key hierarchy */
+	static const u8 test_msk[16] = {
+		0x19,0x22,0xc2,0x28,0x38,0x20,0xbc,0xa0,
+		0xc5,0x9c,0x33,0x51,0x73,0x2c,0x1c,0xc8,
+	};
+	static const u8 test_sn[8] = { 'Z','Z','Z','Z',0x01,0x02,0x03,0x04 };
+	static const u8 test_tag[8] = { 'H','W','T','C',' ','P','O','N' };
+	u8 sk_in[24], exp_sk[16], exp_ik[16], got_ik[16];
+	memcpy(sk_in, test_sn, 8u);
+	memcpy(sk_in + 8u, test_tag, 8u);
+	memcpy(sk_in + 16u, "SessionK", 8u);
+	omcid_aes_cmac128(test_msk, sk_in, sizeof sk_in, exp_sk);
+	omcid_aes_cmac128(exp_sk, (const u8 *)"OMCIIntegrityKey", 16u, exp_ik);
+	omcid_sec_derive_omci_ik(test_msk, test_sn, test_tag, got_ik);
+	expect(memcmp(got_ik, exp_ik, 16u) == 0, "ME 332 OMCI_IK derivation matches G.9807.1 C.15.5.2");
+
+	/* 2. Verify ordering: Set Attr 8 response ('R') -> MSK commit ('K') -> Attr 9 AVC ('9') */
+	omcid_sec_psk_set("10001234");
+	omcid_sec_rng_set(test_rng_fixed);
+	omcid_ident_set(NULL);
+	struct mib *mib = calloc(1, sizeof *mib);
+	expect(mib != NULL, "step3 ordering: mib alloc");
+	struct omci_ctx ctx;
+	memset(&ctx, 0, sizeof ctx);
+	ctx.mib = mib;
+	mib_init_ex(&ctx, mib);
+	struct me *me = mib_me_find(mib, OMCID_ME_ENHANCED_SEC_CTRL, 0u);
+	struct me *onug = mib_me_find(mib, 256u, 0u);
+	expect(me != NULL && onug != NULL, "step3 ordering: MEs exist");
+	if (me && onug) {
+		u8 active_sn[8] = { 0 };
+		memcpy(onug->data, "ZZZZ", 4u);
+		expect(omcid_me_attr_get(&ctx, mib, onug, 3u, active_sn, 8u) == 0, "step3 ordering: read active SN");
+		omcid_notify_hook_set(order_notify);
+		omcid_sec_msk_hook_set(order_msk_commit);
+		omcid_notify_enable(true);
+
+		u8 buf[32], psk[16], olt_chal[16], onu_chal[16], msg[41], olt_res[16];
+		struct omci_rsp rsp;
+		omcid_sec_fill_psk((const u8 *)"10001234", 8u, psk);
+		memcpy(olt_chal, "0123456789abcdef", 16u);
+		test_rng_fixed(onu_chal, 16u);
+
+		memset(buf, 0, sizeof buf);
+		set_be16(buf, 0x8000u);
+		buf[2] = 0x80u;
+		expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 18, &rsp) == OMCI_MR_OK, "step3 ordering: Set Attr 1");
+		memset(buf, 0, sizeof buf);
+		set_be16(buf, 0x4000u);
+		buf[2] = 1u;
+		memcpy(buf + 3, olt_chal, 16u);
+		expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 19, &rsp) == OMCI_MR_OK, "step3 ordering: Set Attr 2");
+		set_be16(buf, 0x2000u);
+		buf[2] = 1u;
+		expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 3, &rsp) == OMCI_MR_OK, "step3 ordering: Set Attr 3");
+
+		msg[0] = 1u;
+		memcpy(msg + 1, onu_chal, 16u);
+		memcpy(msg + 17, olt_chal, 16u);
+		memcpy(msg + 33, active_sn, 8u);
+		omcid_aes_cmac128(psk, msg, sizeof msg, olt_res);
+
+		memset(buf, 0, sizeof buf);
+		set_be16(buf, 0x0200u);
+		buf[2] = 1u;
+		memcpy(buf + 3, olt_res, 16u);
+		expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 19, &rsp) == OMCI_MR_OK, "step3 ordering: Set Attr 7");
+
+		u8 content[3], frame[OMCI_BASELINE_LEN];
+		set_be16(content, 0x0100u);
+		content[2] = 1u;
+		expect(omci_frame_baseline(frame, 0x5678u, (u8)(OMCI_MT_AR | OMCI_ACT_SET), 332u, 0u, content, 3u) ==
+		       OMCI_BASELINE_LEN, "step3 ordering: Set Attr 8 frame");
+
+		g_order_n = 0;
+		g_commit_cnt = 0;
+		memset(g_committed_msk, 0, sizeof g_committed_msk);
+		memset(g_committed_sn, 0xff, sizeof g_committed_sn);
+		(void)omcid_core_handle(&ctx, mib, frame, sizeof frame, order_tx, NULL);
+
+		u8 exp_msk[16], msk_in[32];
+		memcpy(msk_in, olt_chal, 16u);
+		memcpy(msk_in + 16u, onu_chal, 16u);
+		omcid_aes_cmac128(psk, msk_in, sizeof msk_in, exp_msk);
+
+		expect(g_order_n == 3 && g_order[0] == 'R' && g_order[1] == 'K' && g_order[2] == '9',
+		       "ME 332 Set Attr 8 response ('R') precedes OMCI_IK commit ('K') which precedes Attr 9 AVC ('9')");
+		expect(g_commit_cnt == 1u && memcmp(g_committed_msk, exp_msk, 16u) == 0 &&
+		       memcmp(g_committed_sn, active_sn, 8u) == 0,
+		       "ME 332 commit hook receives exact MSK and ONU SN");
+
+		/* 3. Negative case: bad OLT_result must NOT invoke commit hook */
+		olt_res[0] ^= 0xffu;
+		memset(buf, 0, sizeof buf);
+		set_be16(buf, 0x0200u);
+		buf[2] = 1u;
+		memcpy(buf + 3, olt_res, 16u);
+		expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 19, &rsp) == OMCI_MR_OK, "step3 bad: Set Attr 7");
+
+		expect(omci_frame_baseline(frame, 0x5679u, (u8)(OMCI_MT_AR | OMCI_ACT_SET), 332u, 0u, content, 3u) ==
+		       OMCI_BASELINE_LEN, "step3 bad: Set Attr 8 frame");
+		g_order_n = 0;
+		g_commit_cnt = 0;
+		(void)omcid_core_handle(&ctx, mib, frame, sizeof frame, order_tx, NULL);
+		expect(g_commit_cnt == 0u && g_order_n == 2 && g_order[0] == 'R' && g_order[1] == '9',
+		       "ME 332 failed auth emits response then Attr 9 AVC without switching OMCI_IK");
+	}
+	omcid_sec_msk_hook_set(NULL);
+	omcid_notify_hook_set(NULL);
+	omcid_sec_rng_set(NULL);
+	omcid_sec_psk_set(NULL);
+	omcid_ident_set(NULL);
+	mib_free(mib);
+	free(mib);
+}
+OMCID_UTEST(t_sec_step3_omci_ik_transition);

@@ -109,6 +109,7 @@ struct saturn_pon_ops {
 	void (*irq)(struct saturn_pon *p);
 	void (*refresh_state)(struct saturn_pon *p);
 	void (*apply_identity)(struct saturn_pon *p);
+	void (*set_omci_msk)(struct saturn_pon *p, const u8 msk[16]);
 	void (*sign_omci_tx)(struct saturn_pon *p, u8 *buf, u32 len);
 	int (*set_tcont)(struct saturn_pon *p, u8 idx, u16 alloc_id, bool valid, bool omci);
 	int (*set_gem)(struct saturn_pon *p, u8 idx, u16 gem_id, u8 tcont_idx,
@@ -145,6 +146,8 @@ struct saturn_pon {
 	u8 mac_addr[6];		/* EPON ONU MAC address */
 	u8 pon_tag[8];		/* XG-PON/XGS-PON PON_TAG from Profile PLOAM */
 	bool pon_tag_valid;
+	u8 msk[16];		/* ME 332 negotiated MSK (clears on leaving O5) */
+	bool msk_valid;
 	u8 omci_ik[16];		/* Derived G.987.3 OMCI_IK for AES-128-CMAC MIC */
 	bool omci_ik_valid;
 	u16 onu_id;

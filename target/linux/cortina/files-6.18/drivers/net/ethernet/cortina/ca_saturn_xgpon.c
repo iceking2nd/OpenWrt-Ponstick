@@ -248,18 +248,36 @@ static void xgpon_update_omci_ik(struct saturn_pon *p)
 	if (!p->pon_tag_valid)
 		return;
 
-	/* G.987.3 / Saturn ca-ne.ko verified key hierarchy */
-	xgpn_aes128_cmac(msk_key, p->reg_id, 36, msk);
+	/* G.987.3 / G.9807.1 §C.15.5.2 key hierarchy: use ME 332 MSK when active, else default from Reg_ID */
+	if (p->msk_valid)
+		memcpy(msk, p->msk, 16);
+	else
+		xgpn_aes128_cmac(msk_key, p->reg_id, 36, msk);
 	memcpy(sk_in, p->serial, 8);
 	memcpy(sk_in + 8, p->pon_tag, 8);
 	memcpy(sk_in + 16, sk_const, 8);
 	xgpn_aes128_cmac(msk, sk_in, 24, sk);
 	xgpn_aes128_cmac(sk, omci_ik_const, 16, p->omci_ik);
+	memzero_explicit(msk, sizeof(msk));
+	memzero_explicit(sk, sizeof(sk));
 	p->omci_ik_valid = true;
 
 	dev_info_ratelimited(p->parent_dev,
-			     "saturn-pon: XG-PON OMCI_IK updated (pon_tag=%*phN)\n",
+			     "saturn-pon: XG-PON OMCI_IK updated (src=%s pon_tag=%*phN)\n",
+			     p->msk_valid ? "me332-msk" : "default",
 			     8, p->pon_tag);
+}
+
+static void xgpon_set_omci_msk(struct saturn_pon *p, const u8 msk[16])
+{
+	if (msk) {
+		memcpy(p->msk, msk, 16);
+		p->msk_valid = true;
+	} else {
+		memzero_explicit(p->msk, sizeof(p->msk));
+		p->msk_valid = false;
+	}
+	xgpon_update_omci_ik(p);
 }
 
 static void xgpon_sign_omci_tx(struct saturn_pon *p, u8 *buf, u32 len)
@@ -548,6 +566,16 @@ static void xgpon_refresh_state(struct saturn_pon *p)
 	p->onu_id = new_onu_id;
 	p->eqd = eqd_reg & 0xffffffU;
 
+	/* Revert ME 332 MSK-derived OMCI_IK back to default when leaving O5 / re-ranging */
+	if (p->msk_valid && (new_state < 3 && (prev_state == 3 || new_state < 2))) {
+		memzero_explicit(p->msk, sizeof(p->msk));
+		p->msk_valid = false;
+		if (p->pon_tag_valid)
+			xgpon_update_omci_ik(p);
+		else
+			p->omci_ik_valid = false;
+	}
+
 	if ((new_state == 2 || new_state == 3) && new_onu_id < 0x3ffU) {
 		if (!p->gems[0].valid || p->gems[0].gem_id != new_onu_id ||
 		    (new_state == 3 && prev_state != 3))
@@ -564,6 +592,8 @@ static int xgpon_init(struct saturn_pon *p, enum saturn_pon_mode mode)
 	u32 glb_base, glb_en, val;
 
 	p->pon_tag_valid = false;
+	memzero_explicit(p->msk, sizeof(p->msk));
+	p->msk_valid = false;
 	p->omci_ik_valid = false;
 
 	/* Disable top & sub-block IRQs before re-configuring */
@@ -737,7 +767,7 @@ static int xgpon_dump_regs(struct saturn_pon *p, char *buf, size_t max_len)
 		pon_rd(p, XGPN_DSFP_XGEM_BASE),
 		p->usbg_omci_reg,
 		8, p->pon_tag, p->pon_tag_valid ? "valid" : "none",
-		p->omci_ik_valid ? "ready" : "none");
+		!p->omci_ik_valid ? "none" : (p->msk_valid ? "me332-msk" : "default"));
 }
 
 const struct saturn_pon_ops saturn_xgpon_ops = {
@@ -747,6 +777,7 @@ const struct saturn_pon_ops saturn_xgpon_ops = {
 	.irq		= xgpon_irq,
 	.refresh_state	= xgpon_refresh_state,
 	.apply_identity	= xgpon_apply_identity,
+	.set_omci_msk	= xgpon_set_omci_msk,
 	.sign_omci_tx	= xgpon_sign_omci_tx,
 	.set_tcont	= xgpon_set_tcont,
 	.set_gem	= xgpon_set_gem,

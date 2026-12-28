@@ -369,6 +369,31 @@ int saturn_omci_recv(int fd, bool is_packet_sock, u8 *out, u32 cap, u32 *out_len
 	return 1;
 }
 
+int saturn_omci_ik_set_msk(const u8 msk[16])
+{
+	static const char hex[] = "0123456789abcdef";
+	char buf[33];
+	int rc;
+
+	if (!saturn_is_active())
+		return -ENODEV;
+	if (!g_sat_native || g_sat_pon_mode < 4)
+		return 0;
+
+	if (msk) {
+		for (u32 i = 0; i < 16u; i++) {
+			buf[i * 2u] = hex[msk[i] >> 4];
+			buf[i * 2u + 1u] = hex[msk[i] & 0x0fu];
+		}
+		buf[32] = '\0';
+		rc = sat_write_sysfs(SATURN_PON_SYS "/omci_msk", buf);
+		memset(buf, 0, sizeof buf);
+	} else {
+		rc = sat_write_sysfs(SATURN_PON_SYS "/omci_msk", "clear");
+	}
+	return rc;
+}
+
 int saturn_omci_send(int fd, bool is_packet_sock, const u8 *msg, u32 len)
 {
 	(void)is_packet_sock;
