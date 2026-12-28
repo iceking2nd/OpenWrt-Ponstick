@@ -121,6 +121,34 @@ hash() { sha256sum | cut -d' ' -f1; }
 magic() { hexdump -n4 -e '4/1 "%02x"' "$1"; }
 member() { tar -xOf "$image" "$prefix/$1"; }
 
+show_pct() {
+	local label="$1" done="$2" total="$3" pct
+	if [ "$total" -le 0 ] || [ "$done" -ge "$total" ]; then
+		pct=100
+	else
+		pct=$((done * 100 / total))
+	fi
+	printf "\r%s: %3d%% (%d/%d bytes)" "$label" "$pct" "$done" "$total" >&2
+}
+
+pipe_progress() {
+	local label="$1" total="$2" bs="$3" blocks rem i=0 done_b=0
+	blocks=$((total / bs))
+	rem=$((total % bs))
+	show_pct "$label" 0 "$total"
+	while [ "$i" -lt "$blocks" ]; do
+		dd bs="$bs" count=1 2>/dev/null
+		i=$((i + 1))
+		done_b=$((i * bs))
+		show_pct "$label" "$done_b" "$total"
+	done
+	if [ "$rem" -gt 0 ]; then
+		dd bs="$rem" count=1 2>/dev/null
+		show_pct "$label" "$total" "$total"
+	fi
+	printf "\n" >&2
+}
+
 validate_image() {
 	local name size digest f need avail
 	filehash=$(hash <"$image")
@@ -193,7 +221,7 @@ stage_dtb() {
 	[ "$(stat -c %s "$work/dtb")" = 9032 ] &&
 	[ "$(hash <"$work/dtb")" = afe46fdb950364b44b661ac163a688dd5f367d8ac96fccb34bb00d4ddabaaf08 ] ||
 		die "Embedded DTB is damaged"
-	dd if=/dev/zero bs=1 count=$((block-9032)) >>"$work/dtb" 2>/dev/null || die "Cannot pad DTB"
+	dd if=/dev/zero bs=$((block-9032)) count=1 >>"$work/dtb" 2>/dev/null || die "Cannot pad DTB"
 	[ "$(stat -c %s "$work/dtb")" = "$block" ] || die "Short DTB"
 	dhash=$(hash <"$work/dtb")
 }
@@ -217,18 +245,23 @@ check_env() {
 }
 
 verify() {
-	local file=$1 id=$2 count=$3 digest=$4
+	local file=$1 id=$2 count=$3 digest=$4 total
+	total=$((count * block))
 	sync
-	[ "$(dd if="/dev/mtd$id" bs=$block count="$count" 2>/dev/null | hash)" = "$digest" ] ||
+	[ "$(pipe_progress "Verifying mtd$id ($file)" "$total" "$block" <"/dev/mtd$id" | hash)" = "$digest" ] ||
 		die "Read-back failed on mtd$id ($file). Do not boot $target."
 	echo "Verified mtd$id $file ($count blocks)"
 }
 
 write_part() {
-	local file=$1 id=$2 count=$3 digest=$4
-	[ "$(stat -c %s "$work/$file")" = "$((count*block))" ] &&
+	local file=$1 id=$2 count=$3 digest=$4 total
+	total=$((count * block))
+	[ "$(stat -c %s "$work/$file")" = "$total" ] &&
 	[ "$(hash <"$work/$file")" = "$digest" ] || die "Staged $file changed"
+	show_pct "Writing mtd$id ($file)" 0 "$total"
 	nandwrite -q -N "/dev/mtd$id" "$work/$file" || die "Write failed on mtd$id"
+	show_pct "Writing mtd$id ($file)" "$total" "$total"
+	printf "\n" >&2
 	verify "$file" "$id" "$count" "$digest"
 }
 

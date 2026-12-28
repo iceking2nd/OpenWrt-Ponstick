@@ -93,6 +93,34 @@ hash_stdin() { sha256sum | cut -d' ' -f1; }
 file_size() { wc -c <"$1" | tr -d ' \t'; }
 member() { tar -xOf "$image" "$prefix/$1"; }
 
+show_pct() {
+	local label="$1" done="$2" total="$3" pct
+	if [ "$total" -le 0 ] || [ "$done" -ge "$total" ]; then
+		pct=100
+	else
+		pct=$((done * 100 / total))
+	fi
+	printf "\r%s: %3d%% (%d/%d bytes)" "$label" "$pct" "$done" "$total" >&2
+}
+
+pipe_progress() {
+	local label="$1" total="$2" bs="$3" blocks rem i=0 done_b=0
+	blocks=$((total / bs))
+	rem=$((total % bs))
+	show_pct "$label" 0 "$total"
+	while [ "$i" -lt "$blocks" ]; do
+		head -c "$bs"
+		i=$((i + 1))
+		done_b=$((i * bs))
+		show_pct "$label" "$done_b" "$total"
+	done
+	if [ "$rem" -gt 0 ]; then
+		head -c "$rem"
+		show_pct "$label" "$total" "$total"
+	fi
+	printf "\n" >&2
+}
+
 check_mtd() {
 	local id=$1 name1=$2 name2=$3 off=$4 sz=$5 dir name
 	dir=/sys/class/mtd/mtd$id
@@ -254,7 +282,7 @@ check_target_dtb() {
 		[ "$(file_size "$work/dtb")" = "$dtb_raw_size" ] &&
 		[ "$(hash_stdin <"$work/dtb")" = "$dtb_raw_sha256" ] ||
 			die "Embedded DTB self-check failed"
-		dd if=/dev/zero bs=1 count=$((block - dtb_raw_size)) >>"$work/dtb" 2>/dev/null ||
+		dd if=/dev/zero bs=$((block - dtb_raw_size)) count=1 >>"$work/dtb" 2>/dev/null ||
 			die "Cannot pad DTB"
 		[ "$(file_size "$work/dtb")" = "$block" ] || die "Short padded DTB"
 		dhash=$(hash_stdin <"$work/dtb")
@@ -345,7 +373,7 @@ verify_mtd() {
 	local label=$1 id=$2 size=$3 digest=$4 count
 	count=$((size / block))
 	sync
-	[ "$(dd if="/dev/mtd${id}ro" bs="$block" count="$count" 2>/dev/null | hash_stdin)" = "$digest" ] ||
+	[ "$(pipe_progress "Verifying mtd$id ($label)" "$size" "$block" <"/dev/mtd${id}ro" | hash_stdin)" = "$digest" ] ||
 		die "Read-back SHA-256 FAILED on mtd$id ($label)! Do NOT boot slot $target."
 	echo "Verified mtd$id ($label, $count blocks)"
 }
@@ -353,7 +381,7 @@ verify_mtd() {
 write_member() {
 	local mem=$1 id=$2 size=$3 digest=$4
 	echo "Writing $mem -> /dev/mtd$id ($((size / 1024)) KiB)..."
-	member "$mem" | head -c "$size" | mtd -q write - "/dev/mtd$id" ||
+	member "$mem" | pipe_progress "Writing mtd$id ($mem)" "$size" "$block" | mtd -q write - "/dev/mtd$id" ||
 		die "mtd write failed on /dev/mtd$id ($mem)"
 	verify_mtd "$mem" "$id" "$size" "$digest"
 }
@@ -486,7 +514,8 @@ write_member root "$rid" "$rsize" "$rhash"
 # 3. Write OpenWrt 6.18 DTB if target bank still holds stock/old DTB.
 if [ "$need_dtb" = 1 ]; then
 	echo "Writing OpenWrt 6.18 DTB -> /dev/mtd$dt..."
-	mtd -q write "$work/dtb" "/dev/mtd$dt" || die "Failed to write DTB to /dev/mtd$dt"
+	pipe_progress "Writing mtd$dt (DTB)" "$block" 16384 <"$work/dtb" |
+		mtd -q write - "/dev/mtd$dt" || die "Failed to write DTB to /dev/mtd$dt"
 	verify_mtd dtb "$dt" "$block" "$dhash"
 fi
 

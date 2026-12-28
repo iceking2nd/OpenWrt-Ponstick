@@ -103,6 +103,34 @@ hash_stdin() { sha256sum | cut -d' ' -f1; }
 file_size() { wc -c <"$1" | tr -d ' \t'; }
 env_get() { fw_printenv -c "$envcfg" -n "$1" 2>/dev/null; }
 
+show_pct() {
+	local label="$1" done="$2" total="$3" pct
+	if [ "$total" -le 0 ] || [ "$done" -ge "$total" ]; then
+		pct=100
+	else
+		pct=$((done * 100 / total))
+	fi
+	printf "\r%s: %3d%% (%d/%d bytes)" "$label" "$pct" "$done" "$total" >&2
+}
+
+pipe_progress() {
+	local label="$1" total="$2" bs="$3" blocks rem i=0 done_b=0
+	blocks=$((total / bs))
+	rem=$((total % bs))
+	show_pct "$label" 0 "$total"
+	while [ "$i" -lt "$blocks" ]; do
+		head -c "$bs"
+		i=$((i + 1))
+		done_b=$((i * bs))
+		show_pct "$label" "$done_b" "$total"
+	done
+	if [ "$rem" -gt 0 ]; then
+		head -c "$rem"
+		show_pct "$label" "$total" "$total"
+	fi
+	printf "\n" >&2
+}
+
 env_digest() {
 	local dev="/dev/mtd${1}ro" crc payload
 	[ "$(head -c "$block" "$dev" | wc -c)" = "$block" ] || return 1
@@ -175,7 +203,7 @@ update_dtbs() {
 	[ "$(file_size "$work/dtb")" = "$dtb_raw_size" ] &&
 	[ "$(hash_stdin <"$work/dtb")" = "$dtb_raw_sha256" ] ||
 		die "Embedded DTB self-check failed"
-	dd if=/dev/zero bs=1 count=$((block - dtb_raw_size)) >>"$work/dtb" 2>/dev/null ||
+	dd if=/dev/zero bs=$((block - dtb_raw_size)) count=1 >>"$work/dtb" 2>/dev/null ||
 		die "Cannot pad DTB"
 	padded_hash=$(hash_stdin <"$work/dtb")
 
@@ -190,16 +218,17 @@ update_dtbs() {
 			continue
 		fi
 		echo "Updating /dev/mtd$id with 13-partition DTB..."
-		mtd -q write "$work/dtb" "/dev/mtd$id" || die "mtd write failed on /dev/mtd$id"
+		pipe_progress "Writing /dev/mtd$id (DTB)" "$block" 16384 <"$work/dtb" |
+			mtd -q write - "/dev/mtd$id" || die "mtd write failed on /dev/mtd$id"
 		sync
-		[ "$(dd if="/dev/mtd${id}ro" bs="$block" count=1 2>/dev/null | hash_stdin)" = "$padded_hash" ] ||
+		[ "$(pipe_progress "Verifying /dev/mtd$id (DTB)" "$block" 16384 <"/dev/mtd${id}ro" | hash_stdin)" = "$padded_hash" ] ||
 			die "DTB read-back mismatch on mtd$id"
 		echo "Verified /dev/mtd$id"
 	done
 }
 
 flash_uboot2() {
-	local pad1 pad2 tail_blocks h1 h2
+	local pad1 pad2 tail_blocks total_bytes h1 h2
 	if [ "$dry" = 1 ] && [ "$do_dtb" = 1 ] && [ ! -d /sys/class/mtd/mtd12 ]; then
 		echo "[dry-run] mtd12 will appear after --update-dtb + reboot; would then flash primary (0x000000) and backup (0x100000) copies"
 		return 0
@@ -212,25 +241,31 @@ flash_uboot2() {
 	pad1=$((slot_bytes - img_size))
 	tail_blocks=$(((img_size + block - 1) / block))
 	pad2=$((tail_blocks * block - img_size))
+	total_bytes=$((slot_bytes + tail_blocks * block))
 	{
 		cat "$image"
 		dd if=/dev/zero bs=1024 count=$((pad1 / 1024)) 2>/dev/null | tr '\000' '\377'
 		if [ "$((pad1 % 1024))" -gt 0 ]; then
-			dd if=/dev/zero bs=1 count=$((pad1 % 1024)) 2>/dev/null | tr '\000' '\377'
+			dd if=/dev/zero bs=$((pad1 % 1024)) count=1 2>/dev/null | tr '\000' '\377'
 		fi
 		cat "$image"
 		if [ "$pad2" -ge 1024 ]; then
 			dd if=/dev/zero bs=1024 count=$((pad2 / 1024)) 2>/dev/null | tr '\000' '\377'
 		fi
 		if [ "$((pad2 % 1024))" -gt 0 ]; then
-			dd if=/dev/zero bs=1 count=$((pad2 % 1024)) 2>/dev/null | tr '\000' '\377'
+			dd if=/dev/zero bs=$((pad2 % 1024)) count=1 2>/dev/null | tr '\000' '\377'
 		fi
 	} >"$work/mtd12.bin"
-	echo "Flashing dual copies to /dev/mtd12 ($((slot_bytes + tail_blocks * block)) bytes)..."
-	mtd -q write "$work/mtd12.bin" /dev/mtd12 || die "mtd write failed on /dev/mtd12"
+	echo "Flashing dual copies to /dev/mtd12 ($total_bytes bytes)..."
+	pipe_progress "Writing /dev/mtd12" "$total_bytes" "$block" <"$work/mtd12.bin" |
+		mtd -q write - /dev/mtd12 || die "mtd write failed on /dev/mtd12"
 	sync
+	show_pct "Verifying /dev/mtd12" 0 "$((img_size * 2))"
 	h1=$(head -c "$img_size" /dev/mtd12ro | hash_stdin)
+	show_pct "Verifying /dev/mtd12" "$img_size" "$((img_size * 2))"
 	h2=$(dd if=/dev/mtd12ro bs="$slot_bytes" skip=1 count=1 2>/dev/null | head -c "$img_size" | hash_stdin)
+	show_pct "Verifying /dev/mtd12" "$((img_size * 2))" "$((img_size * 2))"
+	printf "\n" >&2
 	[ "$h1" = "$img_hash" ] || die "Primary copy read-back mismatch on mtd12 (0x000000)"
 	[ "$h2" = "$img_hash" ] || die "Backup copy read-back mismatch on mtd12 (0x100000)"
 	echo "Verified mtd12 primary (0x7a00000) and backup (0x7b00000): $img_hash"

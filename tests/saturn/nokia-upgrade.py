@@ -16,7 +16,7 @@ busybox = shutil.which("busybox-static") or shutil.which("busybox")
 if not busybox:
     sys.exit("host busybox required")
 stockcmd = "run setparts process setbootargs setdtbargs b"
-dtb_hash = "fabeab3ec493f264eec3410a86e97338e82101f14831202c1422336f3c77b7b4"
+dtb_hash = "afe46fdb950364b44b661ac163a688dd5f367d8ac96fccb34bb00d4ddabaaf08"
 
 
 def put(name, data):
@@ -155,7 +155,7 @@ for active, slot in [(4, "B"), (7, "A")]:
         raw = lzma.decompress(kernel[64:64+int.from_bytes(kernel[12:16], "big")])
         assert raw.count(f"SATURN_MTDROOT={rid}".encode()) == 1
         assert raw.count(b"SATURN_ROOTFS=" + fs[0].upper().encode()) == 1
-        assert hashlib.sha256((root / f"dev/mtd{rid-2}").read_bytes()[:8968]).hexdigest() == dtb_hash
+        assert hashlib.sha256((root / f"dev/mtd{rid-2}").read_bytes()[:9032]).hexdigest() == dtb_hash
         if active == 7:
             assert events.count("activation") == 2
             assert (root / "dev/mtd1").read_bytes() == (root / "dev/mtd11").read_bytes()
