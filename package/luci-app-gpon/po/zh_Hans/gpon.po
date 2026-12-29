@@ -30090,3 +30090,89 @@ msgstr "请在＂ONU 配置 › ONT 身份伪装＂中填写原光猫的对应�
 
 msgid "The model this profile was made for has been replaced by a newer one: the profile's own values are used on the new model, its old entity list is left out."
 msgstr "此配置文件所基于的型号已由新版替换：自定义字段将应用到新模型，旧版实体列表已忽略。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"Every SFP module gives the router a small data page: maker, type, speed and "
+"live readings. The router reads it over an I2C bus. Some routers use the "
+"same bus for other parts of their own. If that bus locks up with the module "
+"fitted, \"Identity only\" lets a hardware block of the module answer instead "
+"of its software: the router still recognises the module, but reads no live "
+"values. \"Off\" keeps the module away from the bus. The internet service "
+"itself does not use it."
+msgstr ""
+"每个 SFP 模块都向路由器提供一小页数据：制造商、类型、速率和实时读数。路由器通"
+"过 I2C 总线读取它。有些路由器的其他内部部件也使用同一条总线。如果装入模块后该"
+"总线锁死，“仅身份”会让模块的一个硬件单元代替其软件应答：路由器仍能识别模块，"
+"但不读取实时读数。“关”可使模块不再接触该总线。互联网业务本身不使用此总线。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Identity only"
+msgstr "仅身份"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid ""
+"If the router's I2C bus locks up with the module fitted, try Identity only: "
+"the router recognises the module but reads no live values. If it still locks "
+"up, choose Off: the router then reads nothing and may refuse the module or "
+"need the port speed set by hand."
+msgstr ""
+"如果装入模块后路由器的 I2C 总线锁死，请先试“仅身份”：路由器能识别模块，但不读"
+"取实时读数。如果仍然锁死，请选择“关”：此后路由器不读取任何内容，可能拒绝模"
+"块，或需要手动设置端口速率。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+#, python-format
+msgid ""
+"SPI NOR flash, %s: the boot loader, its settings, and one firmware image."
+msgstr "SPI NOR 闪存，%s：引导程序、其设置以及一个固件映像。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+#, python-format
+msgid ""
+"SPI NOR flash, %s: the boot loader, its settings, and two firmware images — "
+"one runs, the other waits. Inspect reads what an image holds from the flash "
+"itself."
+msgstr ""
+"SPI NOR 闪存，%s：引导程序、其设置以及两个固件映像——一个在运行，另一个待命。"
+"“查看”会直接从闪存读取映像内容。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"The OLT reads this software version, as the one that runs. Some OLTs accept "
+"only versions from their own ONTs. Find \"Software version\" on the "
+"operator's ONT web page (for example V5R019C10S125). Enter up to 14 "
+"characters. Disable this setting to send the model's value. Use \"\\xHH\" "
+"for bytes you cannot type and \"\\0\" for trailing padding."
+msgstr ""
+"OLT 读取此软件版本，并视其为正在运行的版本。有些 OLT 只接受自家 ONT 的版本。"
+"在运营商 ONT 网页上找到“Software version”（例如 V5R019C10S125）。最多 14 个字"
+"符。关闭此项则发送型号的值。无法键入的字节用“\\xHH”表示，末尾填充用“\\0”。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
+msgid ""
+"The link to the router restarts. Keep this page open: the setting stays as "
+"soon as the module answers again."
+msgstr ""
+"与路由器的链路正在重启。请保持此页面打开：模块再次应答后，该设置即会保留。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
+msgid ""
+"The module did not answer over the new link in time. It puts the setting "
+"back by itself."
+msgstr "模块未能及时通过新链路应答。它会自行恢复原来的设置。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+msgid ""
+"The router reads the identity only, no live values (GPON > ONU Configuration "
+"> Module EEPROM)."
+msgstr "路由器只读取身份，不读取实时读数（GPON > ONU 配置 > SFP EEPROM）。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
+msgid ""
+"This board keeps its calibration in a flash block of its own, written in the "
+"factory. The module reads it there at every start and never changes it: "
+"nothing has to be stored or imported here."
+msgstr ""
+"此板卡的校准数据保存在单独的闪存块中，出厂时已写入。模块每次启动时从那里读"
+"取，从不更改：这里无需保存或导入任何内容。"

@@ -9,6 +9,17 @@
  ],
  "evidence_from_src": "DATA: the model's own firmware",
  "model": "ma5671a_own",
- "lines": [],
+ "lines": [
+  {
+   "olt_vendor": "HWTC",
+   "image": "Peter-Pon",
+   "src": "DATA: a user's report of a line"
+  },
+  {
+   "olt_vendor": "HWTC",
+   "image": "Peter-Pon",
+   "src": "DATA: a user's report of a line"
+  }
+ ],
  "lines_src": "no recording of a line"
 }

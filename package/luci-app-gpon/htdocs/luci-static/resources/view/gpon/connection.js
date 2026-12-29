@@ -2456,13 +2456,42 @@ return view.extend({
 				return gpon.notify(false, _('The change was not made: %s').format(why(res)));
 			if (res.code === 'unchanged')
 				return gpon.notify(true, _('Nothing to change: the module already uses these values.'));
-			gpon.notify(true, _('Done: %s').format(title));
+			const keep = (res.result || {}).needs_keep;
+			if (!keep)
+				gpon.notify(true, _('Done: %s').format(title));
 			if (res.warning)
 				gpon.notify(false, _('Note from the assistant: %s').format(res.warning));
+			if (keep)
+				return self.keepOverLink(res.result, title);
 			return self.refresh(true);
 		}, function(err) {
 			dlg.close();
 			gpon.notify(false, _('The change was not made: %s').format(err.message || err));
+		});
+	},
+
+	/* A CHANGE OF THE LINK TO THE ROUTER (its answer says needs_keep) is on trial: one that cuts the owner off puts itself back after some
+	 * minutes. This page reaching the module over the new link is the proof that it does not, so the page keeps the change itself. Closed
+	 * before that, or without an answer until the trial's end, nothing is kept */
+	keepOverLink: function(res, title) {
+		const self = this, id = String(res.experiment), end = Date.now() + (+res.revert_in_s || 300) * 1000;
+		const wait = function(ms) { return new Promise(function(resolve) { window.setTimeout(resolve, ms); }); };
+		const dlg = gpon.dialog({ title: title, body: E('p', { 'class': 'spinning' }, [
+			_('The link to the router restarts. Keep this page open: the setting stays as soon as the module answers again.') ]) });
+		const ask = function() {
+			return L.resolveDefault(gpon.callTrialConfirm(id), null).then(function(r) {
+				if (r && r.ok)
+					return true;
+				/* (no answer: the link is still down; busy: another change is being written) */
+				return ((r && r.code && r.code !== 'busy') || Date.now() > end) ? false : wait(4000).then(ask);
+			});
+		};
+		/* (the link goes down a moment after the answer, and comes back in up to ten seconds: an answer before that proves nothing) */
+		return wait(15000).then(ask).then(function(kept) {
+			dlg.close();
+			gpon.notify(kept, kept ? _('Done: %s').format(title)
+				: _('The module did not answer over the new link in time. It puts the setting back by itself.'));
+			return self.refresh(true);
 		});
 	},
 
@@ -2540,9 +2569,13 @@ return view.extend({
 				return gpon.notify(false, _('The change was not made: %s').format(why(r)));
 			if (r.code === 'unchanged')
 				return gpon.notify(true, _('Nothing to change: the module already uses these values.'));
-			gpon.notify(true, _('Done: %s').format(w.action));
+			const keep = (r.result || {}).needs_keep;
+			if (!keep)
+				gpon.notify(true, _('Done: %s').format(w.action));
 			if (r.warning)
 				gpon.notify(false, _('Note from the assistant: %s').format(r.warning));
+			if (keep)
+				return self.keepOverLink(r.result, w.action);
 			return self.refresh(true);
 		}, function(err) {
 			dlg.close();
