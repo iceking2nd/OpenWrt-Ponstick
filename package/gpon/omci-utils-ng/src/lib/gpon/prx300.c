@@ -3779,8 +3779,10 @@ static void prx300_pon_bringup(u8 want_mode, bool already_reset)
 		(void)prx300_mbox_send(PRX300_OMCI_CFG_CMD_ID, PRX300_MBOX_D_WRITE,
 				       cfg, sizeof cfg, NULL, 0);
 
-		/* 2b. Enable key XRX/XGT drop & error edge alarms (0x001a, aen=1)
-		 * so pon_mbox logs hardware packet drops (e.g. 0x0706 XRX_RBPKTDROP). */
+		/* 2b. Enable key XRX/XGT debug edge alarms via 0x00fb
+		 * (PONFW_DEBUG_ALARM_CONTROL_CONFIG, preserving logen bit 30)
+		 * so pon_mbox logs hardware packet drops (0x07xx/0x08xx are debug
+		 * alarms and are not controlled by standard 0x001a). */
 		{
 			static const u16 diag_alarms[] = {
 				0x0700u, /* XRX_OFL */
@@ -3792,9 +3794,14 @@ static void prx300_pon_bringup(u8 want_mode, bool already_reset)
 				0x0803u, /* XGT_LENGTH */
 			};
 			for (size_t ai = 0; ai < sizeof(diag_alarms) / sizeof(diag_alarms[0]); ai++) {
-				u8 acfg[4];
-				set_be32(acfg, 0x80000000u | (u32)diag_alarms[ai]);
-				(void)prx300_mbox_send(0x001au, PRX300_MBOX_D_WRITE,
+				u8 acfg[4], arep[4] = { 0 };
+				u32 val = 0x80000000u | (u32)diag_alarms[ai];
+				set_be32(acfg, (u32)diag_alarms[ai]);
+				if (prx300_mbox_send(0x00fbu, PRX300_MBOX_D_READ,
+						     acfg, sizeof acfg, arep, sizeof arep) == 4)
+					val |= get_be32(arep) & 0x40000000u;
+				set_be32(acfg, val);
+				(void)prx300_mbox_send(0x00fbu, PRX300_MBOX_D_WRITE,
 						       acfg, sizeof acfg, NULL, 0);
 			}
 		}
