@@ -93,6 +93,7 @@ static void env_unreadable(const char *what)
 
 /* --------------------------------------------------------- each bank's answer, from the driver's census of the router's bus */
 static u32 g_loaded_here;                               /* bit m: this process loaded instance m (-d yes) — its own knowledge */
+#define SFP_RE_KEY "sfp_eeprom.default.router_eeprom"   /* the router's access to the EEPROM (sfp_i2c.h, sfp_re_*) */
 static void boot_id(char *out, u32 cap)
 {
 	long n = io_read_file("/proc/sys/kernel/random/boot_id", out, cap);
@@ -132,6 +133,10 @@ bool sfp_region_loaded(int minor, const u8 *img)
 
 static int processing_enable(void)
 {
+	if (sfp_re_now() == SFP_RE_OFF) {
+		OUT("sfp_i2c: the router's access to the EEPROM is off (" SFP_RE_KEY "): nothing to enable\n");
+		return 0;
+	}
 	int r = dev_processing(1);
 	if (r) { ERR("sfp_i2c: processing enable failed, ret=%d\n", r); return 1; }
 	OUT("sfp_i2c: EEPROM processing enabled (the host can read the module)\n");
@@ -206,10 +211,19 @@ static int a0_source(const struct sfp_census *c, int chip)
 	return s;
 }
 
+/* router_eeprom `id`: the bus was not asked, so whether a chip of the board's own answers at 0x50 is known only from the module's last start
+ * with `full`: the snapshot stored then holds A2h alone (sfp_snapshot_sync; `id` leaves such a one as it is) */
+static bool id_chip(void)
+{
+	char v[SFP_SNAP_B64 + 2];
+	return env_get(SFP_SNAP_VAR, v, sizeof v) == 0 && sfp_snap_banks(v) == 2;
+}
+
 /* the address bank n is set to (chip: chip_of's word on the device at 0x50) */
 static u8 bank_addr(int n, int src, const struct sfp_census *c, int chip)
 {
 	u8 a = (u8)(0x50 + n);
+	if (c->id) return n || src == A0S_CHIP || (src == A0S_AUTO && id_chip()) ? SFP_OFF : a;   /* one address, answered or not: no listening */
 	if (n == 0 && src == A0S_CHIP) return c->v[0] == SFP_CENSUS_OCCUPIED ? SFP_OFF : (u8)(SFP_LISTEN | a);
 	if (n == 0 && src == A0S_EMULATED) return a;
 	if (n == 0 && chip == CHIP_BLANK) return a;   /* auto beside a blank chip — the router reads ours through it */
@@ -231,6 +245,17 @@ static void census_report(const struct sfp_census *c, int src, const u8 addr[2],
 	char how[96] = "";
 	if (src == A0S_CHIP) strlcpy(how, "; " A0S_KEY " is 'chip'", sizeof how);
 	else if (src == A0S_EMULATED) strlcpy(how, "; " A0S_KEY " is 'emulated'", sizeof how);
+	if (c->off) {
+		slog(LOG_NOTICE, "EEPROM: the router's access is off (" SFP_RE_KEY "): the module does not use the router's I2C bus; the "
+				 "contents are loaded for the module's own programs");
+		return;
+	}
+	if (c->id) {
+		slog(LOG_NOTICE, "EEPROM: the SoC's own I2C block answers the router (" SFP_RE_KEY " is 'id'): A0h %s, no A2h; the router's bus was not "
+				 "asked for other devices%s%s", bank_says(addr[0]), how, addr[0] == SFP_OFF && src == A0S_AUTO
+		     ? "; at the last start with 'full' the board's own chip answered at 0x50" : "");
+		return;
+	}
 	if (!c->ran) {
 		slog(LOG_WARNING, "EEPROM: the driver measured nothing on the router's I2C bus%s; A0h %s, A2h %s%s",
 		     c->nodrive ? " (its own check could not drive the bus pins)" : "", bank_says(addr[0]), bank_says(addr[1]), how);
@@ -370,6 +395,72 @@ int sfp_a0_source_live(void)
 	}
 	slog(LOG_NOTICE, "reload: the emulated A0h is %s now (" A0S_KEY "); A2h unchanged", bank_says(want));
 	return want;
+}
+
+/* ------------------------------------------------------------------------------------ the router's access (sfp_i2c.h, sfp_re_*) */
+static int g_re_stored = SFP_RE_UNKNOWN;
+
+int sfp_re_now(void)
+{
+	struct sfp_census c;
+	return !census_get(&c) ? SFP_RE_UNKNOWN : c.off ? SFP_RE_OFF : c.id ? SFP_RE_ID : SFP_RE_FULL;
+}
+
+static const char *const RE_WORD[SFP_RE_N] = { "full", "off", "id" };
+const char *sfp_re_word(int m) { return m >= 0 && m < SFP_RE_N ? RE_WORD[m] : NULL; }
+/* any other word is full, as it is to the driver */
+static int re_of(const char *v)
+{
+	int m = SFP_RE_N - 1;
+	while (m && !str_eq(v, RE_WORD[m])) m--;
+	return m;
+}
+
+int sfp_re_want(void)
+{
+	char v[32], why[192];
+	int g = ucf_get_str(SFP_RE_KEY, v, sizeof v);
+	if (g == -ENOBUFS) strlcpy(v, "?", sizeof v);           /* longer than any value: refused below, never cut into one */
+	else if (g != 0) return SFP_RE_FULL;
+	co_trim(v);
+	if (!v[0]) return SFP_RE_FULL;
+	if (gk_check(SFP_RE_KEY, v, NULL, NULL, why, sizeof why) != GK_OK) {
+		slog(LOG_WARNING, "%s; the router can read the module's EEPROM (full)", why);
+		return SFP_RE_FULL;
+	}
+	return re_of(v);
+}
+
+void sfp_re_note_stored(void)
+{
+	char v[8];
+	int g = env_get(SFP_RE_VAR, v, sizeof v);
+	/* a value the driver does not know (cut or not) is full to it: only the exact words are not */
+	g_re_stored = g == ENV_ABSENT ? SFP_RE_FULL : g ? SFP_RE_UNKNOWN : re_of(v);
+}
+
+int sfp_re_stored(void) { return g_re_stored; }
+
+int sfp_re_sync(int want)
+{
+	if (g_re_stored == SFP_RE_UNKNOWN) {
+		env_invalidate();
+		sfp_re_note_stored();
+		env_invalidate();
+		if (g_re_stored == SFP_RE_UNKNOWN) return -1;      /* sfp_env.c said why */
+	}
+	if (g_re_stored == want) return 0;
+	const char *n[1] = { SFP_RE_VAR }, *v[1] = { want == SFP_RE_FULL ? "" : RE_WORD[want] };
+	int r = env_set(n, v, 1, "the router's access to the EEPROM", NULL);
+	if (r == ENV_EUNREADABLE || r == -ESTALE) {        /* nothing was written; what is stored is read again */
+		g_re_stored = SFP_RE_UNKNOWN;
+		return -1;
+	}
+	if (r) return 1;                                   /* env_update said why */
+	g_re_stored = want;
+	slog(LOG_NOTICE, "the router's access to the EEPROM is %s from the module's next start (" SFP_RE_KEY ")",
+	     RE_WORD[want]);
+	return 0;
 }
 
 bool sfp_load_needed(void)

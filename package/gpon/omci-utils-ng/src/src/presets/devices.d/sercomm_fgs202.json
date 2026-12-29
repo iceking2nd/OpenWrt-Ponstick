@@ -17,6 +17,14 @@
   }
  ],
  "model": "sercomm_SCOMFGS202306",
- "lines": [],
+ "lines": [
+  {
+   "operator": "TIM",
+   "country": "IT",
+   "olt_vendor": "ALCL",
+   "image": "Peter-Pon",
+   "src": "DATA: a user's report of a line"
+  }
+ ],
  "lines_src": "no recording of a line"
 }

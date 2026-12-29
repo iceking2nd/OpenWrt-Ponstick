@@ -353,23 +353,26 @@ static u16 pq_upd_mask = 0xFFFFu;
  * template's length drops packets too early. Twice the length then, OMCID_PQ_LONG at most. A queue whose thresholds the OLT set
  * (attribute 13) keeps them, and a Get and the MIB upload always answer the attribute's own size */
 static u8  g_port_1g;        /* bit n: LAN port n's link last came up at 1 Gbit/s (the driver's state: no MIB build resets it) */
-static u32 g_pq_olt[8];      /* bit n: the thresholds of downstream queue n are the OLT's */
+static u32 g_pq_olt[16];     /* bit n: the thresholds of downstream queue n are the OLT's; from [8] on, how upstream queue n drops
+			      * (attributes 13 to 15) */
+static u32 *pq_olt(const struct me *me) { return &g_pq_olt[((me->instance & 0xffu) >> 5) + (me->instance & 0x8000u ? 8u : 0u)]; }
+static u32 pq_bit(const struct me *me) { return 1u << (me->instance & 31u); }
 
 /* does the queue get the longer length with the ports in `ports` at 1 Gbit/s */
 static bool pq_longer_at(struct omci_ctx *ctx, const struct me *me, u8 ports)
 {
-	u32 q = me->instance & 0xffu;
 	u8 lport = 0, port = 0;
-	return ports && !(me->instance & 0x8000u) && !(g_pq_olt[q >> 5] >> (q & 31u) & 1u) &&
+	return ports && !(me->instance & 0x8000u) && !(*pq_olt(me) & pq_bit(me)) &&
 	       omci_api_uni2lan(ctx, get_be16(me->data + 9), &lport) == 0 && omci_api_lport2port(ctx, lport, &port) == 0 &&
 	       (ports >> (port & 7u) & 1u);
 }
 
 static bool pq_longer(struct omci_ctx *ctx, const struct me *me) { return pq_longer_at(ctx, me, g_port_1g); }
+static bool pq_early(const struct me *me) { return (me->instance & 0x8000u) && !(*pq_olt(me) & pq_bit(me)); }
 
 static void pq_params(const u8 *d, struct omci_pq_params *p)
 {
-	p->longer = false;
+	p->longer = p->early = false;
 	p->discard_block_cnt_reset_interval = get_be16(d + 5);
 	p->discard_block_thr = get_be16(d + 7);
 	p->weight = d[15];
@@ -430,6 +433,7 @@ static enum omci_result pq_update(struct omci_ctx *ctx, struct mib *mib, struct 
 	if (!(me->flags & OMCI_ME_F_INITIALIZED)) {
 		pq_params(d, &p);
 		p.longer = pq_longer(ctx, me);
+		p.early = pq_early(me);
 		rc = omci_api_priority_queue_create(ctx, me->instance, q32(d, 9), get_be16(d + 13), &p);
 		me->flags |= OMCI_ME_F_INITIALIZED;
 	} else {
@@ -437,6 +441,7 @@ static enum omci_result pq_update(struct omci_ctx *ctx, struct mib *mib, struct 
 			d[15] = 0;
 		pq_params(d, &p);
 		p.longer = pq_longer(ctx, me);
+		p.early = pq_early(me);
 		rc = omci_api_priority_queue_update(ctx, me->instance, &p);
 	}
 	if (omcid_omcc_isset(ctx, 1020u) && (pq_upd_mask & 0x0001u))
@@ -450,6 +455,7 @@ static void pq_again(struct omci_ctx *ctx, const struct me *me)
 	struct omci_pq_params p;
 	pq_params(me->data, &p);
 	p.longer = pq_longer(ctx, me);
+	p.early = pq_early(me);
 	(void)omci_api_priority_queue_update(ctx, me->instance, &p);
 }
 
@@ -470,15 +476,15 @@ static enum omci_result pq_set(struct omci_ctx *ctx, struct mib *mib, struct me 
 			       const struct omci_msg *req, struct omci_rsp *rsp)
 {
 	enum omci_result r;
-	bool l = pq_longer(ctx, me);
-	u32 q = me->instance & 0xffu, was = g_pq_olt[q >> 5];
+	bool l = pq_longer(ctx, me), e = pq_early(me);
+	u32 was = *pq_olt(me);
 	pq_upd_mask = req->content_len >= 2 ? (u16)((u32)req->content[0] << 8 | req->content[1]) : 0u;
-	if ((pq_upd_mask & 0x0008u) && !(me->instance & 0x8000u))
-		g_pq_olt[q >> 5] |= 1u << (q & 31u);
+	if (pq_upd_mask & (me->instance & 0x8000u ? 0x000eu : 0x0008u))
+		*pq_olt(me) |= pq_bit(me);
 	r = dp_set(ctx, mib, me, req, rsp);
 	if (r != OMCI_MR_OK && r != OMCI_MR_ATTR_FAILED)
-		g_pq_olt[q >> 5] = was;
-	else if (l && !pq_longer(ctx, me))
+		*pq_olt(me) = was;
+	else if ((l && !pq_longer(ctx, me)) || (e && !pq_early(me)))
 		pq_again(ctx, me);   /* (the OLT's thresholds may be the ones stored: no update ran) */
 	pq_upd_mask = 0xFFFFu;
 	return r;

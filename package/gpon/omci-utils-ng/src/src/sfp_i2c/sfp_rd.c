@@ -110,7 +110,8 @@ int sfp_census_parse(const char *txt, struct sfp_census *out)
 	memset(&r, 0, sizeof r);
 	for (const char *l = txt; l && *l;) {
 		const char *v;
-		if (key_is(l, "host_census", &v)) {
+		if (key_is(l, "router_eeprom", &v)) { r.off = word_is(v, "off"); r.id = word_is(v, "id"); }
+		else if (key_is(l, "host_census", &v)) {
 			r.ran = word_is(v, "ran");
 			r.nodrive = word_is(v, "not") && word_is(v + 4, "measured");
 			any = true;

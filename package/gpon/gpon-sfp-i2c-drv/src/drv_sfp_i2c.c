@@ -40,6 +40,12 @@
 #include <linux/workqueue.h>
 #include <linux/slab.h>
 #include <linux/math64.h>
+#include <linux/hrtimer.h>
+#include <linux/of.h>
+#include <linux/of_irq.h>
+#include <linux/panic_notifier.h>
+#include <linux/reboot.h>
+#include <linux/spinlock.h>
 #include "sfp_chip_target.h"
 
 #define SFP_I2C_NAME    "sfp_i2c"
@@ -56,6 +62,11 @@ static void sfp_early_stats_show(struct seq_file *m);
  * router's two I2C lines. No check of the bus, no engine, no early answer, no chip write; both pins stay inputs. The character
  * devices and their ioctls work as ever: the module's own programs keep the EEPROM's contents there. */
 static bool sfp_off;
+/* the setting `id`: the SoC's own I2C block answers at 0x50 (SECTION 5g). No check of the bus, no engine and no chip write, as with `off`;
+ * the early answer and the contents as ever */
+static bool sfp_id;
+static void sfp_hws_sync(void);
+static void sfp_hws_stats_show(struct seq_file *m);
 
 /* The single global staging buffer. Its size is load-bearing: the dispatcher's size check is
  * literally "does the claimed payload fit in here", comparing against 672. */
@@ -433,6 +444,8 @@ static __attribute__((__noipa__)) long sfp_i2c_ioctl(struct file *filp, unsigned
 	if (unlikely(!sfpe_ioctl_seen))
 		sfp_early_end();
 	ret = sfp_i2c_eeprom_ioctl(inst, cmd, arg, io_buf);
+	if (sfp_id)
+		sfp_hws_sync();
 	mutex_unlock(&io_buf_lock);
 	return ret;
 }
@@ -497,8 +510,17 @@ static ssize_t sfp_i2c_read_island(struct file *filp, char __user *ubuf, size_t 
 static ssize_t sfp_i2c_write_island(struct file *filp, const char __user *ubuf, size_t len, loff_t *ppos)
 {
 	int r = gpon_island_enter("sfp_i2c write");
+	ssize_t n;
 
-	return r ? r : sfp_i2c_write(filp, ubuf, len, ppos);
+	if (r)
+		return r;
+	n = sfp_i2c_write(filp, ubuf, len, ppos);
+	if (sfp_id) {
+		mutex_lock(&io_buf_lock);
+		sfp_hws_sync();
+		mutex_unlock(&io_buf_lock);
+	}
+	return n;
 }
 
 static const struct file_operations i2c_fops = {
@@ -650,6 +672,8 @@ static int sfp_i2c_stats_show(struct seq_file *m, void *v)
 	mutex_unlock(&sfp_cw_data);
 	if (sfp_off)
 		seq_puts(m, "router_eeprom: off (the owner's setting: the module does not use the router's I2C bus)\nstate: not present\n");
+	else if (sfp_id)
+		sfp_hws_stats_show(m);
 	else {
 		seq_printf(m, "router_eeprom: full%s%s\n", sfpe_env_why ? "; the setting could not be read: " : "",
 			   sfpe_env_why ? sfpe_env_why : "");
@@ -659,7 +683,7 @@ static int sfp_i2c_stats_show(struct seq_file *m, void *v)
 		   "host_tries: %u lost %u busy %u stuck %u\nhost_hold: %u longest_us %lu%s sda_low %u\n"
 		   "host_rise: %u min_us %lu max_us %lu\nhost_own_pullups: %s rise_us %lu\n"
 		   "host_a0_read: %s\nloaded: %u %u\n",
-		   sfp_off ? "off" : !r->ran ? "not run" : r->nodrive ? "not measured" : "ran",
+		   sfp_off || sfp_id ? "off" : !r->ran ? "not run" : r->nodrive ? "not measured" : "ran",
 		   hp_verdict_name(r->verdict[0]), r->acks[0], r->naks[0], hp_verdict_name(r->verdict[1]), r->acks[1], r->naks[1],
 		   r->tries, r->lost, r->busy, r->stuck, r->holds, r->hold_us, r->hold_open ? "+" : "", r->hold_sda_low,
 		   r->rises, r->rise_min, r->rise_max, r->pulled ? "yes" : "no", r->pull_rise, a0_read ? "yes" : "no", sfp_bank_loaded[0], sfp_bank_loaded[1]);
@@ -1027,6 +1051,9 @@ static void sfp_tc_stats_show(struct seq_file *m)
 
 #define SFPE_CRC32_LE(seed, p, n) crc32_le((seed), (p), (n))
 #include "sfp_early.h"
+/* SECTION 5g */
+static bool sfp_hws_up;
+static const char *sfp_hws_early(const u8 *bin);
 
 enum { SFPE_ST_NONE, SFPE_ST_SERVING, SFPE_ST_ENDED };
 static int sfpe_state;
@@ -1122,6 +1149,12 @@ static void sfpe_work_fn(struct work_struct *w)
 		sfpe_why = sfpe_err_name(-r);
 		goto out;
 	}
+	if (sfp_id) {
+		sfpe_why = sfp_hws_early(bin);
+		if (sfpe_why)
+			goto out;
+		return;
+	}
 	serve = sfpe_serve(bin[5], sfp_hp_res.verdict, HP_FREE);
 	if (!serve) {
 		sfpe_why = "the census found no address of the snapshot free";
@@ -1174,7 +1207,7 @@ static __attribute__((__noipa__)) void sfp_early_end(void)
 	u32 frac;
 
 	sfpe_ioctl_seen = true;
-	if (sfpe_state != SFPE_ST_SERVING)
+	if (sfpe_state != SFPE_ST_SERVING || sfp_id)	/* `id`: nothing of the snapshot is in the region; its page stays until userland's own is there */
 		return;
 	sfp_i2c_processing_enable(0);
 	i2c_slave_dev->inst[0].i2c_addr = SFP_TC_OFF;
@@ -1219,9 +1252,12 @@ static void sfp_early_stats_show(struct seq_file *m)
 /* init, after the census and the engine's start: the work decodes the snapshot and waits for the engine, the boot goes on */
 static void sfp_early_start(void)
 {
-	if (sfp_off || !tc_running || !sfpe_env_data) {
-		sfpe_why = sfp_off ? "off by the owner's setting" : !tc_running ? "the engine is not running" : sfpe_env_why;
-		if (!sfp_off && tc_running)
+	bool runs = sfp_id ? sfp_hws_up : tc_running;
+
+	if (sfp_off || !runs || !sfpe_env_data) {
+		sfpe_why = sfp_off ? "off by the owner's setting" : !runs ? sfp_id ? "the I2C block is not running" : "the engine is not running"
+			 : sfpe_env_why;
+		if (!sfp_off && runs)
 			pr_info("[%s] early EEPROM: nothing served before userland's load: %s\n", SFP_I2C_NAME, sfpe_why);
 		kvfree(sfpe_env);
 		sfpe_env = NULL;
@@ -1420,7 +1456,7 @@ static __attribute__((__noipa__)) ssize_t sfp_chip_write(const char __user *ubuf
 		mutex_unlock(&sfp_cw_lock);
 		return -EFAULT;
 	}
-	if (sfp_off) {
+	if (sfp_off || sfp_id) {
 		reason = "off";
 		ret = -ENODEV;
 		goto out;
@@ -1530,12 +1566,276 @@ static void sfp_cw_stats_show(struct seq_file *m)
 	mutex_unlock(&sfp_cw_data);
 }
 
+/*
+ * The interrupts and the timer run on the last online CPU, as the engine's pin interrupt does (SECTION 5c): away from CPU0, whose GPON interrupts
+ * would make the router wait. They touch the block, the two pads' mux and this page, nothing of a GPON driver. The page is made from the
+ * contents userland keeps in the region, after every ioctl or write that can change them, and served while userland has the
+ * processing on and the A0h bank at 0x50: before that the stored snapshot, else nothing.
+ * The block holds the clock while it waits for the first byte of a read, so nobody may go down with the pads at the block:
+ *   a panic              the notifier takes them away: the other CPU is stopped by then, and nothing gives them back
+ *   a restart, a halt    the reboot notifier, before the devices are shut down
+ *   sysrq-b              no notifier runs; the interrupts of the other CPU go on until the watchdog resets the chip, at once
+ *   a hang of the whole kernel   nobody is left: a read that comes then holds the bus until the hardware watchdog resets the chip
+ */
+#define HWS_REGS_PHYS		0x1E200000u
+#define HWS_MUX_PHYS		0x1E80041Cu	/* the pads of GPIO 39 and 40, a word each: 0 = the I2C block, 1 = GPIO (an input here) */
+#define HWS_SYS1_BIT		0x4000u		/* the block's clock */
+
+static void __iomem *sfp_hws_reg, *sfp_hws_mux;
+static struct hrtimer sfp_hws_timer;
+static DEFINE_RAW_SPINLOCK(sfp_hws_lock);	/* the block and everything of `struct hws` */
+static unsigned int sfp_hws_irqs[4];		/* last burst, burst, error, protocol */
+static unsigned int sfp_hws_nirq, sfp_hws_cpu;
+static unsigned long sfp_hws_taken;
+static const char *sfp_hws_why = "not started";
+
+#define HWS_RD(r)	__raw_readl(sfp_hws_reg + (r))
+#define HWS_WR(r, v)	__raw_writel((v), sfp_hws_reg + (r))
+#define HWS_PADS(on)	sfp_hws_pads(on)
+#define HWS_HIGH()	(!(~__raw_readl(sfp_hp_gpio1 + GPIO1_IN) & (BIT(SFP_I2C_GPIO_SDA & 31) | BIT(SFP_I2C_GPIO_SCL & 31))))
+#define HWS_MS()	jiffies_to_msecs(jiffies)
+#define HWS_TIMER(us)	hrtimer_start(&sfp_hws_timer, us_to_ktime(us), HRTIMER_MODE_REL_PINNED_HARD)
+#define HWS_SEEN(o)	sfp_hws_seen(o)
+
+static void sfp_hws_pads(int on)
+{
+	__raw_writel(!on, sfp_hws_mux);
+	__raw_writel(!on, sfp_hws_mux + 4);
+}
+
+/* as the engine does: one bit a byte, for the monitor's "what did the router read" */
+static void sfp_hws_seen(u8 o)
+{
+	i2c_slave_dev->inst[0].rd_flags[o >> 3] |= (u8)(1u << (o & 7));
+}
+
+#include "sfp_hw_slave.h"
+
+static struct hws sfp_hws;
+
+static irqreturn_t sfp_hws_isr(int irq, void *dev)
+{
+	int n;
+
+	(void)irq;
+	(void)dev;
+	raw_spin_lock(&sfp_hws_lock);
+	n = hws_irq(&sfp_hws);
+	sfp_hws_taken += n > 0;
+	raw_spin_unlock(&sfp_hws_lock);
+	return n ? IRQ_HANDLED : IRQ_NONE;	/* the four lines are one handler's: another one of them may have done it all */
+}
+
+static enum hrtimer_restart sfp_hws_tick(struct hrtimer *t)
+{
+	(void)t;
+	raw_spin_lock(&sfp_hws_lock);
+	hws_tick(&sfp_hws);
+	raw_spin_unlock(&sfp_hws_lock);
+	return HRTIMER_NORESTART;
+}
+
+/* the page the router reads from now on; NULL = none, the module leaves the bus. In process context, under io_buf_lock */
+static __attribute__((__noipa__)) void sfp_hws_put(const u8 *page)
+{
+	unsigned long flags;
+
+	raw_spin_lock_irqsave(&sfp_hws_lock, flags);
+	if (sfp_hws_up) {
+		if (page && memcmp(sfp_hws.page, page, sizeof(sfp_hws.page)))
+			memcpy(sfp_hws.page, page, sizeof(sfp_hws.page));
+		hws_serve(&sfp_hws, !!page);
+	}
+	raw_spin_unlock_irqrestore(&sfp_hws_lock, flags);
+}
+
+/* after an ioctl or a write, under io_buf_lock: what userland asks for now */
+static void sfp_hws_sync(void)
+{
+	static u8 page[256];
+	bool on = i2c_slave_dev->processing_enable;
+
+	if (!on && sfpe_state == SFPE_ST_SERVING)
+		return;				/* the snapshot stays while userland loads */
+	on = on && i2c_slave_dev->inst[0].i2c_addr == 0x50;
+	if (on)
+		hws_page(page, i2c_slave_dev->inst[0].data);
+	sfp_hws_put(on ? page : NULL);
+	if (sfpe_state == SFPE_ST_SERVING) {
+		sfpe_until_us = sfpe_now_us();
+		sfpe_txn = sfp_hws.reads;
+		sfpe_rd = sfp_hws.bytes;
+		sfpe_state = SFPE_ST_ENDED;
+		pr_info("[%s] early EEPROM: ended by userland's contents after %u ms (the router's reads meanwhile %u)\n", SFP_I2C_NAME,
+			sfpe_ms(sfpe_until_us - sfpe_from_us), sfpe_txn);
+	}
+}
+
+/* the work item of SECTION 5e: the snapshot's A0h; NULL = it is served, else why not */
+static const char *sfp_hws_early(const u8 *bin)
+{
+	static u8 page[256];
+	const char *why = NULL;
+
+	if (!(bin[5] & SFPE_BANK_A0))
+		return "the module did not serve A0h when the snapshot was stored";
+	mutex_lock(&io_buf_lock);
+	if (i2c_slave_dev->processing_enable) {
+		why = "userland's load came first";
+	} else {
+		hws_page(page, bin + SFPE_A0_OFF);
+		sfpe_banks = SFPE_BANK_A0;
+		sfpe_from_us = sfpe_now_us();
+		sfpe_state = SFPE_ST_SERVING;
+		sfp_hws_put(page);
+		pr_info("[%s] early EEPROM: serving the stored snapshot, A0h at 0x50, until userland loads the EEPROM\n", SFP_I2C_NAME);
+	}
+	mutex_unlock(&io_buf_lock);
+	return why;
+}
+
+/* the pads away for good: no lock, for the one CPU a panic leaves may have stopped the other one with it held */
+static __attribute__((__noipa__)) void sfp_hws_down(void)
+{
+	if (!sfp_hws_up)
+		return;
+	sfp_hws_pads(0);
+	HWS_WR(HWS_IMSC, 0);
+}
+
+static int sfp_hws_panic(struct notifier_block *nb, unsigned long ev, void *p)
+{
+	(void)nb;
+	(void)ev;
+	(void)p;
+	sfp_hws_down();
+	return NOTIFY_DONE;
+}
+
+static long sfp_hws_leave(void *arg)
+{
+	(void)arg;
+	mutex_lock(&io_buf_lock);
+	sfp_hws_put(NULL);
+	sfp_hws_up = false;		/* no ioctl brings it back */
+	sfp_hws_why = "the module goes down";
+	mutex_unlock(&io_buf_lock);
+	return 0;
+}
+
+static int sfp_hws_reboot(struct notifier_block *nb, unsigned long ev, void *p)
+{
+	(void)nb;
+	(void)ev;
+	(void)p;
+	gpon_island_call(sfp_hws_leave, NULL, "sfp_i2c reboot");
+	return NOTIFY_DONE;
+}
+
+static struct notifier_block sfp_hws_panic_nb = { .notifier_call = sfp_hws_panic };
+static struct notifier_block sfp_hws_reboot_nb = { .notifier_call = sfp_hws_reboot };
+
+/* also what a failed init undoes. The pads are inputs from its first line on */
+static void sfp_hws_fini(void)
+{
+	if (sfp_hws_up) {
+		sfp_hws_leave(NULL);
+		unregister_reboot_notifier(&sfp_hws_reboot_nb);
+		atomic_notifier_chain_unregister(&panic_notifier_list, &sfp_hws_panic_nb);
+		hrtimer_cancel(&sfp_hws_timer);
+	}
+	while (sfp_hws_nirq)
+		free_irq(sfp_hws_irqs[--sfp_hws_nirq], &sfp_hws);
+	if (sfp_hws_reg)
+		ltq_sysctl_deactivate(SFP_I2C_SYSCTL_MODULE, HWS_SYS1_BIT);
+	if (sfp_hws_reg)
+		iounmap(sfp_hws_reg);
+	if (sfp_hws_mux)
+		iounmap(sfp_hws_mux);
+	sfp_hws_reg = sfp_hws_mux = NULL;
+}
+
+/* NULL = the block runs, its pads still away: it gets them with its first page */
+static __attribute__((__noipa__)) const char *__init sfp_hws_start(void)
+{
+	struct device_node *np = of_find_compatible_node(NULL, NULL, "lantiq,lantiq-i2c");	/* disabled there: it names the interrupts */
+	unsigned int i, irq;
+
+	sfp_hp_gpio1 = ioremap(GPIO1_PHYS, 0x80);	/* kept, as after the census: chip_wp reads its pad through it (exit unmaps) */
+	sfp_hws_mux = ioremap(HWS_MUX_PHYS, 8);
+	if (!np || !sfp_hp_gpio1 || !sfp_hws_mux) {
+		of_node_put(np);
+		return "the I2C block is not described, or its pads could not be mapped";
+	}
+	sfp_hws_pads(0);
+	sfp_hws_reg = ioremap(HWS_REGS_PHYS, 0x10000);
+	if (!sfp_hws_reg) {
+		of_node_put(np);
+		return "the I2C block could not be mapped";
+	}
+	ltq_sysctl_activate(SFP_I2C_SYSCTL_MODULE, HWS_SYS1_BIT);
+	if (!ltq_sysctl_is_activated(SFP_I2C_SYSCTL_MODULE, HWS_SYS1_BIT) || !ltq_sysctl_is_clocked(SFP_I2C_SYSCTL_MODULE, HWS_SYS1_BIT) ||
+	    (HWS_RD(HWS_ID) >> 8 & 0xFF) != HWS_ID_BLOCK) {
+		of_node_put(np);
+		return "the I2C block does not answer";
+	}
+	HWS_WR(HWS_IMSC, 0);
+	HWS_WR(HWS_RUN, 0);
+	hrtimer_setup(&sfp_hws_timer, sfp_hws_tick, CLOCK_MONOTONIC, HRTIMER_MODE_REL_PINNED_HARD);
+	sfp_hws_cpu = engine_cpu >= 0 && cpu_online(engine_cpu) ? (unsigned int)engine_cpu : cpumask_last(cpu_online_mask);
+	for (i = 0; i < ARRAY_SIZE(sfp_hws_irqs); i++) {
+		irq = irq_of_parse_and_map(np, i);
+		if (!irq || request_irq(irq, sfp_hws_isr, IRQF_NO_AUTOEN | IRQF_NOBALANCING | IRQF_NO_THREAD, "sfp_i2c_block", &sfp_hws))
+			break;
+		sfp_hws_irqs[sfp_hws_nirq++] = irq;
+		if (irq_set_affinity(irq, cpumask_of(sfp_hws_cpu)))	/* before its first enable, which programs that CPU's ICU */
+			break;
+	}
+	of_node_put(np);
+	if (i < ARRAY_SIZE(sfp_hws_irqs))
+		return "the I2C block's interrupts could not be had";
+	atomic_notifier_chain_register(&panic_notifier_list, &sfp_hws_panic_nb);
+	register_reboot_notifier(&sfp_hws_reboot_nb);
+	sfp_hws_up = true;
+	for (i = 0; i < ARRAY_SIZE(sfp_hws_irqs); i++)
+		enable_irq(sfp_hws_irqs[i]);
+	return NULL;
+}
+
+static void __init sfp_hws_init(void)
+{
+	sfp_hws_why = sfp_hws_start();
+	if (!sfp_hws_why) {
+		pr_info("[%s] by the owner's setting the SoC's own I2C block answers the router, at 0x50 only (interrupts on CPU%u): the router "
+			"reads the module's identity and no live values\n", SFP_I2C_NAME, sfp_hws_cpu);
+		return;
+	}
+	pr_err("[%s] %s: the EEPROM is NOT emulated, both pins stay inputs\n", SFP_I2C_NAME, sfp_hws_why);
+	sfp_hws_fini();
+}
+
+static __attribute__((__noipa__)) void sfp_hws_stats_show(struct seq_file *m)
+{
+	static const char *const state[] = { "off", "waiting for a quiet bus", "on", "given up: its interrupts do not stop" };
+	struct hws h;
+	unsigned long flags;
+
+	raw_spin_lock_irqsave(&sfp_hws_lock, flags);
+	h = sfp_hws;
+	raw_spin_unlock_irqrestore(&sfp_hws_lock, flags);
+	seq_printf(m, "router_eeprom: id (the owner's setting: the SoC's own I2C block answers the router at 0x50, no page at 0x51)\nstate: not present\n"
+		   "id_state: %s%s\nid_cpu: %u\nid_irqs: %lu\nid_reads: %u\nid_offsets: %u\nid_rd_bytes: %u\nid_writes: %u\nid_fresh: %u\nid_rests: %u\nid_cut: %u\n"
+		   "id_quiet: %u\nid_underrun: %u\nid_overrun: %u\nbank: %02x ff\n", sfp_hws_up ? "" : "not running: ",
+		   sfp_hws_up ? state[h.state] : sfp_hws_why, sfp_hws_cpu, sfp_hws_taken, h.reads, h.offsets, h.bytes, h.writes, h.fresh, h.rests, h.cut, h.quiet,
+		   h.underrun, h.overrun, h.state == HWS_ON || h.state == HWS_REST ? 0x50 : 0xFF);
+}
+
 
 static __attribute__((__noipa__)) int __init sfp_i2c_init(void)
 {
 	u32 load_addr;
 	unsigned int i;
-	int ret;
+	int ret, mode;
 
 	printk(KERN_INFO "GPON SFP I2C Slave Driver, Version 2.2.1 "
 			 "(c) Copyright 2015, Lantiq Beteiligungs-GmbH & Co. KG\n");
@@ -1601,7 +1901,13 @@ static __attribute__((__noipa__)) int __init sfp_i2c_init(void)
 	gpio_direction_input(i2c_slave_dev->gpio_sda);
 	gpio_direction_input(i2c_slave_dev->gpio_scl);
 	sfpe_env_read();
-	sfp_off = sfpe_env_data && sfpe_mode_off(sfpe_env_data, sfpe_env_len);
+	mode = sfpe_env_data ? sfpe_mode(sfpe_env_data, sfpe_env_len) : SFPE_MODE_FULL;
+	sfp_off = mode == SFPE_MODE_OFF;
+	sfp_id = mode == SFPE_MODE_ID;
+	if (sfp_id) {
+		sfp_hws_init();
+		goto started;
+	}
 	if (sfp_off) {
 		pr_info("[%s] off by the owner's setting: the module does not use the router's I2C bus, the router reads no module "
 			"data from it\n", SFP_I2C_NAME);
@@ -1646,6 +1952,11 @@ static __attribute__((__noipa__)) void __exit sfp_i2c_exit(void)
 	unsigned int i;
 
 	remove_proc_subtree("driver/sfp_i2c", NULL);
+	if (sfp_id) {
+		if (sfpe_queued)
+			cancel_work_sync(&sfpe_work);
+		sfp_hws_fini();
+	}
 	if (sfp_hp_gpio1)
 		iounmap(sfp_hp_gpio1);
 	sfp_hp_gpio1 = NULL;

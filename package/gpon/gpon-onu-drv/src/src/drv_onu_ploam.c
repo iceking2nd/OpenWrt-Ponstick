@@ -646,6 +646,10 @@ STATIC long soe_param_apply(void *arg)
 		soe_auto_done = 0;
 		soe_lost_have = false;
 	}
+	/* a forced value outside O5: as the COUNTER tick would set it, but at once. That tick first runs when userland brings the line up; the
+	   bring-up writes the value it remembers of this OLT before that, and `auto` right after it, which leaves the flag */
+	if ((m == SOE_MODE_HEADER || m == SOE_MODE_ZERO) && onu_control[0].ploam_ctx.curr_state != PLOAM_STATE_O5)
+		onu_control[0].ploam_ctx.start_offset_enable = m == SOE_MODE_HEADER ? 1U : 0U;
 	return 0;
 }
 

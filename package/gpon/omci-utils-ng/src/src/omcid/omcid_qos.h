@@ -231,7 +231,15 @@ struct omci_pq_params {        /* the 15 hardware-relevant attributes, in stock2
 	u8  avg_coef;                           /* attr 15 */
 	u8  dpcm;                               /* attr 16, drop precedence colour marking */
 	bool longer;                            /* twice the length, at most OMCID_PQ_LONG: a download queue of a port at 1 Gbit/s */
+	bool early;                             /* an upload queue whose dropping the OLT did not set: OMCID_PQ_EARLY_* */
 };
+/* AN UPLOAD QUEUE DROPS EARLY. mod_onu holds the router back while its packet memory fills (drv_onu_fsqm_pause.h), so nothing was ever
+ * dropped here, no sender slowed down, and what waited did so in the router: some hundred ms in one whose hardware queues it. Single
+ * packets go from a filling of _FROM units of 512 bytes on (never more than two fifths of the queue), 1 % of them at its full
+ * length. The filling is averaged over 2^_AVG looks: a burst passes, a backlog that stays is answered */
+#define OMCID_PQ_EARLY_FROM 512u
+#define OMCID_PQ_EARLY_PROB 41u         /* of 4096 */
+#define OMCID_PQ_EARLY_AVG 9u
 /* the length a download queue is given at most where it is made longer, in the driver's unit (512 bytes). mod_onu's PAUSE marks at
  * 1 Gbit/s lie above it (drv_onu_fsqm_pause.h FSQM_PAUSE_DOWN_1G = 8 segments of 64 bytes a unit): change both together */
 #define OMCID_PQ_LONG 1024u

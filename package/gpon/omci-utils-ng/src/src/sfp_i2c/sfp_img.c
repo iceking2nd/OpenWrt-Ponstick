@@ -893,3 +893,9 @@ void sfp_snap_b64(const u8 *bin, char *out)
 	}
 	out[o] = 0;
 }
+
+u8 sfp_snap_banks(const char *v)
+{
+	for (u32 i = 0; i < 7; i++) if (v[i] != "U0ZQUwE"[i]) return 0;
+	return v[7] >= 'B' && v[7] <= 'D' ? (u8)(v[7] - 'A') : 0;
+}

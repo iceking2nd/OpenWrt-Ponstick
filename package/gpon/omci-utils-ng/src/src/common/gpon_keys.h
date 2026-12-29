@@ -497,7 +497,7 @@ const struct gpon_key GPON_KEYS[] = {
 	 *  migration table deletes the switch, and a version stored while it was off, from a kept configuration) */
 	{ .key = "gpon.onu.omcid_version", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
 	  .flags = GK_DECL | GK_LUCI | GK_OLT, .kind = GKF_IDENT, .lo = 1u, .hi = 14u, .side = GKS_OLT,
-	  .meaning = GK_T("The software version the OLT reads for image 0 (ME 7, 14 bytes), and for image 1 when omcid_version2 is empty; empty = the presented ONT model's, else omcid's own"),
+	  .meaning = GK_T("The software version the OLT reads for image 0 (ME 7, 14 bytes), and for image 1 when omcid_version2 is empty; with a value image 0 is also presented as the running and committed one, whichever slot this module runs; empty = the presented ONT model's, else omcid's own"),
 	  .detail = GK_T("The software version the OLT reads; some OLTs accept only their own ONTs' versions. Where to find it: on the"
 		  " web page of the operator's ONT, next to \"Software version\", for example V5R019C10S125. Up to 14"
 		  " characters; switched off, the model's value is sent.\n\"\\xHH\" writes a byte that cannot be typed; \"\\0\""
@@ -846,9 +846,10 @@ const struct gpon_key GPON_KEYS[] = {
 	 * sfp_re_sync) */
 	{ .key = "sfp_eeprom.default.router_eeprom", .trigger = "change", .effect = "next_boot", .owner = "sfp_i2c", .reader = GK_SFPI2C,
 	  .flags = GK_DECL | GK_LUCI,
-	  .kind = GKF_ENUM, .arg = "full|off", .def = "|full", .side = GKS_ROUTER,
-	  .meaning = GK_T("The router's access to the module's EEPROM: full (or empty) = normal; off = the module never drives the router's I2C lines, and "
-		  "the router reads no identity and no live values from it"),
+	  .kind = GKF_ENUM, .arg = "full|id|off", .def = "|full", .side = GKS_ROUTER,
+	  .meaning = GK_T("The router's access to the module's EEPROM: full (or empty) = normal; id = a hardware block of the module answers with the "
+		  "identity alone, no live values, and leaves the bus's other devices alone; off = the module never drives the router's I2C lines and the "
+		  "router reads nothing from it"),
 	  .detail = GK_T("Every SFP module gives the router a small data page: maker, type, speed and live readings. The router reads it over"
 		  " an I2C bus.\nSome routers use the same bus for other parts of their own. If that bus locks up with the module fitted,"
 		  " \"Off\" keeps the module away from it. The internet service itself does not use this bus."),

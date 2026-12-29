@@ -1,5 +1,8 @@
 config 'sfp_eeprom' 'default'
 	option 'eeprom' '1'
+	# router_eeprom, for a router whose I2C bus locks up with the module fitted: 'id' = a hardware block of the module answers, with the
+	# identity alone; 'off' = the module never uses that bus and the router reads nothing from it. Absent or 'full' = normal. Applies at
+	# the module's next start.
 	# #CLONE-DELTA(dead sfp_eeprom vendor keys) TASKS #620 / DEVIATIONS §G: stock2's vendor_name / vendor_partno / vendor_rev /
 	# vendor_oui / serial_no / datecode / addr_eeprom_0 / addr_eeprom_1 are not shipped — only sfp_eeprom.sh's commented-out
 	# vendor_config / serialnumber_config / eeprom_addr_config read them. The host-facing A0h fields are the a0_* options

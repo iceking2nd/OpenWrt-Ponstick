@@ -57,8 +57,11 @@ u32 sfp_vpe1_fmt(char *out, u32 cap, const struct sfp_vpe1_track *t);
 struct sfp_engine { char kind[4]; int tc, vpe; bool shared; };
 int sfp_engine_parse(const char *txt, struct sfp_engine *out);
 
+/* off: `router_eeprom: off` — the module started with the owner's setting (sfp_eeprom.default.router_eeprom) and does not use the router's bus:
+ * nothing was measured (ran false) and nothing answers, by choice. id: `router_eeprom: id` — the SoC's own I2C block answers at 0x50 alone;
+ * nothing was measured either. */
 enum { SFP_CENSUS_UNKNOWN = 0, SFP_CENSUS_FREE, SFP_CENSUS_OCCUPIED };
-struct sfp_census { bool ran, nodrive, a0_read, have_loaded, have_bank; int v[2]; bool loaded[2]; u32 contention[2], foreign_ack[2];
+struct sfp_census { bool off, id, ran, nodrive, a0_read, have_loaded, have_bank; int v[2]; bool loaded[2]; u32 contention[2], foreign_ack[2];
                     u8 bank[2]; };
 int sfp_census_parse(const char *txt, struct sfp_census *out);
 /* `"engine": null | { "kind": "tc", "tc": 2, "vpe": 1, "shared": true }` (no newline, no comma); have = a parsed sample.

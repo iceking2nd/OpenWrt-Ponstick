@@ -257,7 +257,8 @@ return view.extend({
 	load: function() {
 		const sfpJson = L.resolveDefault(fs.read('/var/run/omci-ng/sfp_i2c.json').then(JSON.parse), null);
 		return Promise.all([
-			gpon.loadSettings(),
+			/* both files before the form is drawn: Simple mode asks each option of either whether it is at its default (onuDefault) */
+			Promise.all([ gpon.loadSettings(), L.resolveDefault(uci.load('sfp_eeprom'), null) ]).then(function(r) { return r[0]; }),
 			L.resolveDefault(gpon.callIpHost(), null),
 			L.resolveDefault(gpon.callApplyCaps(), {}),
 			sfpJson,                                                    /* IO4: what the router reads */
@@ -1368,6 +1369,22 @@ return view.extend({
 			: _('What the router reads from the module (SFF-8472 page A0h). Some routers and switches accept only certain SFP vendors or part numbers; these fields let the module present other values. Wrong values can make a router refuse the module. The OLT never reads these fields: they do not change the GPON serial or the ONU identity.')) +
 			(a0Listen ? '<br />' + _('Not decided yet (the router has not read): the module answers at A0h once the router reads it and no other device answers.') : '') +
 			'</div>';
+
+		/* what the router gets on its I2C bus: all, the identity from a hardware block (`id`), nothing. */
+		const reSet = uci.get('sfp_eeprom', 'default', 'router_eeprom');
+		if (!a0ByChip || reSet === 'off' || reSet === 'id') {
+			o = s.taboption('sfp', form.ListValue, 'router_eeprom', _('Module Data for the Router'),
+				_('If the router\'s I2C bus locks up with the module fitted, try Identity only: the router recognises the module but reads no live values. If it still locks up, choose Off: the router then reads nothing and may refuse the module or need the port speed set by hand.') + ' ' +
+				_('Applies after a restart of the module.'));
+			o.uciconfig = 'sfp_eeprom';
+			o.ucisection = 'default';
+			o.value('full', _('On (default)'));
+			o.value('id', _('Identity only'));
+			o.value('off', _('Off'));
+			o.default = 'full';
+			o.load = function(section_id) { const v = uci.get('sfp_eeprom', 'default', 'router_eeprom'); return (v === 'off' || v === 'id') ? v : 'full'; };
+			T(o, K('sfp_eeprom.default.router_eeprom'));
+		}
 
 		/* the switch that lets the module write the six fields into the board's own chip, and the last write's result under it.
 		 * Off = the option removed (the module never writes the chip) */

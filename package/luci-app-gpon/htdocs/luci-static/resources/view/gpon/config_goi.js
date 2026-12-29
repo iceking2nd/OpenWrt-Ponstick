@@ -335,15 +335,26 @@ return view.extend({
 		/* #539: the decoded calibration, filled after the page is drawn (one omng run on the unit) */
 		const decoded = E('div', { 'class': 'gpon-goi' }, [ E('p', { 'class': 'ppg-empty' }, [ _('Reading the calibration…') ]) ]);
 		const self = this;
-		window.setTimeout(function() {
-			Promise.all([ L.resolveDefault(callGoiDecode(), { error: 'rpc' }), L.resolveDefault(gpon.callStatus(), {}) ]).then(function(r) {
-				ppt.content(decoded, self.decoded(r[0] || { error: 'rpc' }, r[1] || {}));
-			});
-		}, 0);
+		const asked = new Promise(function(done) {
+			window.setTimeout(function() {
+				Promise.all([ L.resolveDefault(callGoiDecode(), { error: 'rpc' }), L.resolveDefault(gpon.callStatus(), {}) ]).then(function(r) {
+					ppt.content(decoded, self.decoded(r[0] || { error: 'rpc' }, r[1] || {}));
+					done(r[0] || {});
+				});
+			}, 0);
+		});
 
 		/* TASKS #518: in simple mode this page is not in the menu (still reachable by URL): one line says so (data[0] loaded gpon) */
 		return m.render().then(function(el) {
-			const page = E('div', {}, [ decoded, E('h3', {}, [ _('Backup and restore') ]), el ]);
+			/* the U-Boot variable's part waits for the answer: a board that keeps its calibration in a flash block of its own (source.kind "record")
+			 * has no such variable, and "missing" would be wrong there */
+			const kept = E('div', { 'style': 'display:none' }, [ E('h3', {}, [ _('Backup and restore') ]), el ]);
+			asked.then(function(d) {
+				if (d.doc && d.doc.source && d.doc.source.kind === 'record')
+					ppt.content(kept, E('p', { 'class': 'ppg-note' }, [ _('This board keeps its calibration in a flash block of its own, written in the factory. The module reads it there at every start and never changes it: nothing has to be stored or imported here.') ]));
+				kept.style.display = '';
+			});
+			const page = E('div', {}, [ decoded, kept ]);
 			return gpon.isExpert() ? page : E('div', {}, [ gpon.expertNote(), page ]);
 		});
 	}

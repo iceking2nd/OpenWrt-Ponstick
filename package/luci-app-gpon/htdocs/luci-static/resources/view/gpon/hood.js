@@ -836,6 +836,15 @@ return view.extend({
 		const sid = this.sid || {}, chip = sid.eeprom || {}, cu = sid.user_set || {};
 		const noDdm = byChip && typeof chip.chip_diag === 'number' && ((chip.chip_diag & 0x40) === 0 || chip.chip_sff8472 === 0);
 		const cmds = (d.host_commands || []).slice(0, 8);
+		const identity = [ [ _('Vendor'), id.vendor || null ], [ _('Part number'), id.part_number || null ], [ _('Revision', 'hardware revision'), id.revision || null ],
+			[ _('Serial number'), id.vendor_sn || null ], [ _('Date code'), id.date_code || null ] ];
+		/* a hardware block answers at A0h alone: no live readings, no status bits, no writes */
+		if (d.router_eeprom && d.router_eeprom.now === 'id' && !byChip) {
+			ppt.content(this.sfpBox, [ E('p', { 'class': 'ppg-note' }, [
+				_('The router reads the identity only, no live values (GPON > ONU Configuration > Module EEPROM).') ]),
+				E('div', { 'class': 'ppg-grid' }, [ ppg.box(_('Identity reported by the EEPROM'), [ ppg.kv(identity) ]), this.readsBox(d) ]) ]);
+			return;
+		}
 		ppt.content(this.sfpBox, [ E('div', { 'class': 'ppg-grid' }, [
 			ppg.box(_('Host-Visible DDM Telemetry'), [ ddm, E('p', { 'class': 'ppg-note' }, [ noDdm
 				? _('Hardware EEPROM reports no DDM support; host does not poll live readings.')
@@ -893,6 +902,8 @@ return view.extend({
 			[ lab(_('Live readings'), 'A2 96–127'), hr.a2 ? when(hr.a2.ddm_status) : null ],
 			[ lab(_('User block'), 'A2 128–255'), hr.a2 ? when(hr.a2.upper) : null ]
 		];
+		if (d.router_eeprom && d.router_eeprom.now === 'id')          /* the page at A0h is all there is, and no engine runs */
+			return ppg.box(_('Reads by the router'), [ ppg.kv(rows.slice(0, 2)) ]);
 		const v = d.vpe1, dl = v && v.delta;
 		let busy = null;
 		if (v && v.present === true)

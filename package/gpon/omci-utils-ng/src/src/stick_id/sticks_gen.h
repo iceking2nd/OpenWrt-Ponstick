@@ -5,17 +5,22 @@
 #define STICKS_GEN_H
 
 static const struct sid_board_row SID_BOARDS[] = {
-	{ "sps", "Source Photonics SPS-34-24T-HP-TDFO", "2011.12-lantiq-gpon-1.2.24",
+	{ "sps", "Source Photonics SPS-34-24T-HP-TDFO", { "2011.12-lantiq-gpon-1.2.24" }, 1,
 	  { "Huawei MA5671A", "Nokia G-010S-P", "FS GPON-ONU-34-20BI" }, { "emulated", "chip", "emulated" }, { "HWTC", "ALCL", NULL }, { NULL, NULL, NULL }, 3, NULL, 0u, 0u,
 	  { "01e9bd915148c8f4ad80f7dffc63b5c4421e9f26da37cc123b20b87433c2e193" }, 1,
 	  { { 256, 512, 7424, 8192 } }, { 4 }, 1, { 0 }, 0, { NULL }, { NULL }, 0, NULL },
-	{ "tw", "T&W TW2362H-CDEL", "2011.12-lantiq-gpon-1.2.16-svn24575",
+	{ "tw", "T&W TW2362H-CDEL", { "2011.12-lantiq-gpon-1.2.16-svn24575", "2011.12-lantiq-gpon-1.2.16-gDCC7715" }, 2,
 	  { "Zyxel PMG3000-D20B", "Eltex NTU-SFP-100" }, { "chip", "chip" }, { NULL, "ELTX" }, { "98:0D:67", "A8:F9:4B" }, 2, "SECTION_EGIS", 65536u, 12u,
 	  { "7be053bff786651ca160285bd275fbb93a19a937d0137d715b2365172b37bb1e", "e7abc5af0c769c7a5f94fc54467b8c44c9a704b1b6c7390e113a5eee9cc89582", "60102688269c84da4e1a0d890f131ea533d5fb4aca0f29c6a7c26243508f556d" }, 3,
 	  { { 384, 64, 3648, 3648, 384, 64, 2368 }, { 384, 64, 3648, 3648, 384, 64, 2624 }, { 384, 64, 7296, 384, 64 }, { 384, 64, 7680, 64 } }, { 7, 7, 5, 4 }, 4, { 0 }, 0, { NULL }, { NULL }, 0, NULL },
-	{ "cig", "CIG (Nokia G-010S-A)", "2015.04-lantiq-gpon-1.3.6.1",
+	{ "tw_clx", "T&W TW2362H-CDEL-CLX", { "2011.12-lantiq-gpon-1.2.16-svn23020" }, 1,
+	  { "D-Link DPN-100", "ZTE ZXHN F5716G" }, { "chip", "chip" }, { "DLNK", "ZTEG" }, { "C4:12:F5", "B8:05:AB" }, 2, "SECTION_EGIS", 65536u, 12u,
+	  { "f5c248c0730c14496eb55abc32604ea8b40c047119b4b25cb991f06937d2b657" }, 1,
+	  { { 384, 64, 3648, 3648, 384, 64, 2752 } }, { 7 }, 1,
+	  { 384, 64, 7680, 64 }, 4, { "bootcmd", "kernel0_offs" }, { "run boot_image0", "0x70000" }, 2, "the one-image layout (pmg3000.sh)" },
+	{ "cig", "CIG (Nokia G-010S-A)", { "2015.04-lantiq-gpon-1.3.6.1" }, 1,
 	  { "Nokia G-010S-A" }, { "chip" }, { "ALCL" }, { NULL }, 1, NULL, 0u, 0u,
-	  { "c6c461ede9f5d9f3fd8117452a0e9c97e01bb29be40a9e4a2df4e9d39216a837" }, 1,
+	  { "c6c461ede9f5d9f3fd8117452a0e9c97e01bb29be40a9e4a2df4e9d39216a837", "689bf84fd981e48b536fcdda9f96c40b931b1a935e36588953a45009488d8f5c" }, 2,
 	  { { 256, 512, 6144, 6144, 1024, 2112, 64, 64, 64 } }, { 9 }, 1,
 	  { 256, 512, 7424, 8192 }, 4, { "select_image", "addmtdparts1", "kernel1_offs" }, { "setenv activate_image -1;if itest *${magic_addr} == ${magic_val} ; then if itest *${act_img_addr} == 0 ; then setenv activate_image 0;fi;if itest *${act_img_addr} == 1 ; then setenv activate_image 1;fi;mw ${magic_addr} 0x0;mw ${act_img_addr} 0x0;fi;if test $activate_image = -1 ; then setenv c_img $committed_image;else setenv c_img $activate_image;setenv activate_image -1;fi;if test $c_img = 0 && test $image0_is_valid = 0 ; then setenv c_img 1;fi;if test $c_img = 1 && test $image1_is_valid = 0 ; then setenv c_img 0;fi;if test $image0_is_valid = 0 && test $image1_is_valid = 0 ; then setenv c_img _err;fi;setenv boot_fail 0;exit 0", "setenv mtdparts mtdparts=sflash:256k(uboot)ro,512k(uboot_env),7424k(image0),8192k(linux)", "0x800000" }, 3, "the G-010S-A layout conversion (g010sa.sh)" },
 };
@@ -44,6 +49,7 @@ static const struct sid_oui_row SID_OUIS[] = {
 	{ "AC:9A:96", NULL, "Lantiq (U-Boot's default MAC)" },
 	{ "A8:F9:4B", "ELTX", NULL },
 	{ "C4:12:F5", "DLNK", NULL },
+	{ "B8:05:AB", "ZTEG", NULL },
 	{ "98:0D:67", "ZYWN", NULL },
 	{ "90:0A:1A", NULL, "T&W (Taicang T&W Electronics, the ODM)" },
 };

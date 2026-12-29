@@ -220,6 +220,7 @@ void sfp_chip_stats_lines(const char *txt, char *out, u32 cap)
 static const struct { const char *word, *say; } SAY[] = {
 	{ "target",          "the module refused the new content: only the six vendor fields, the bit rate and the two checksums may change" },
 	{ "no_chip",         "no EEPROM chip with valid module data was found at A0h when the module started" },
+	{ "off",             "the router's access to the EEPROM is off or reduced to the identity, so the module writes nothing on the bus the chip is on" },
 	{ "second_device",   "the module's chip also answers at the second address (A2h), so it is not written" },
 	{ "engine",          "the module itself answers the router at A0h, so there is no chip to write" },
 	{ "router_unlocked", "the router has unlocked the module's EEPROM with its password; it is not written while unlocked" },

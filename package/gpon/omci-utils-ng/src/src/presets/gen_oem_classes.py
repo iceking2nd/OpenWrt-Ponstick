@@ -817,6 +817,32 @@ def restated(tl, model, defined_opts, rep, whole=True, at=None):
     return {k: r[k] for k in ("attrs", "not_read", "unsupported", "defaults", "zero_defaults", "layout") if k in r}
 
 
+# WHAT OLTS WRITE TO SET UP A SERVICE: the T-CONT's Alloc-ID, the 802.1p mapper's pointers, the port's administrative state, the VLAN
+# operation's downstream mode, the multicast profile. A document that calls one of them read-only was read wrongly: under it the engine
+# refuses the OLT's Set, and no service ever has an upstream
+OLT_WRITES = {262: (1,), 130: (2, 3, 4, 5, 6, 7, 8, 9), 11: (5,), 171: (5,), 309: (1, 2, 3, 4, 5)}
+
+
+def shut_to_olt(entries, name):
+    """refuse a class entry that shows the OLT one of OLT_WRITES without write access"""
+    for e in entries:
+        acc = {a["n"]: a.get("access", "") for a in e.get("attrs", [])}
+        shut = [n for n in OLT_WRITES.get(e["class"], ()) if n in acc and "W" not in acc[n]]
+        if shut:
+            raise Bad("oem_tables %s: class %d attribute(s) %s stand as read-only, and every OLT writes them to set up a service: the "
+                      "document's `write` was read wrongly (null = not read, the module's own access stands)" % (name, e["class"], shut))
+
+
+def writes_plausible(tables, name):
+    """refuse a document that calls most of its set-by-create attributes read-only: the OLT gives them a value at the Create, and an
+    ONT lets it change nearly all of them afterwards, so its `write` was read from another field of the record"""
+    sbc = [a.get("write") for t in tables for a in t.get("attrs") or [] if a.get("sbc")]
+    shut = sum(w is False for w in sbc)
+    if len(sbc) >= 20 and 2 * shut > len(sbc):
+        raise Bad("oem_tables %s: %d of its %d set-by-create attributes stand as read-only: the document's `write` was read wrongly" % (
+                  name, shut, len(sbc)))
+
+
 def expand(ref, pr=HERE, model=None, template=True, alone=frozenset(), omcc=None):
     """(known_classes, [classes entries], report lines) of a device's `oem_tables` reference {file}: the table document, its
     True = every class (a host tool's reading of the whole table), else a set of class ids (the classes a row model
@@ -830,6 +856,7 @@ def expand(ref, pr=HERE, model=None, template=True, alone=frozenset(), omcc=None
     if not isinstance(ref, dict) or set(ref) - {"file", "src"} or not isinstance(ref.get("file"), str):
         raise Bad("oem_tables: {\"file\": \"<image>\"} expected (the OLT-to-table modes are the table document's)")
     doc = load_tables(ref["file"], pr)
+    writes_plausible(doc["tables"], ref["file"])
     model = load_model() if model is None else model   # (a planted one: a test)
     modes = modes_of(doc, ref["file"])
     by = {}
@@ -863,6 +890,7 @@ def expand(ref, pr=HERE, model=None, template=True, alone=frozenset(), omcc=None
                 e = entry(t, mode, when, model, tpl, rep, defined, whole, at)
             if e is not None:
                 out.append(e)
+    shut_to_olt(out, ref["file"])
     return known, out, rep
 
 

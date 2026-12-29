@@ -82,6 +82,11 @@ static void eval_board(const struct sid_in *in, struct sid_out *o)
 		for (u32 r = 0; r < SID_NBOARDS && o->uboot_row < 0; r++)
 			for (u32 j = 0; j < SID_BOARDS[r].nsha; j++)
 				if (str_eq(SID_BOARDS[r].sha[j], hx)) { o->uboot_row = (int)r; break; }
+		/* a build whose hash the table lacks: the release in its own version banner, which is one row's alone — the same
+		 * ladder as the bring-up's omng_board_match */
+		for (u32 r = 0; r < SID_NBOARDS && o->uboot_row < 0 && in->uboot_release; r++)
+			for (u32 j = 0; j < SID_BOARDS[r].nrelease; j++)
+				if (str_eq(SID_BOARDS[r].release[j], in->uboot_release)) { o->uboot_row = (int)r; break; }
 	}
 	o->nparts = sid_mtdparts(in->cmdline, in->cmdline_len, o->parts, SID_MAX_PARTS, &o->mtdparts, &o->mtdparts_len);
 	o->map_source = o->nparts ? "uboot" : "none";
@@ -162,6 +167,10 @@ static void eval_eeprom(const struct sid_in *in, struct sid_out *o)
 		o->eeprom_basis = "census";
 		o->eeprom_verdict = c.v[0] == SFP_CENSUS_OCCUPIED ? "chip" : c.v[0] == SFP_CENSUS_FREE ? "emulated" : "undecided";
 		o->safety = "ok";
+	} else if (c.off) {
+		o->eeprom_basis = "off";                 /* the owner keeps the module off the router's bus: nothing was asked */
+	} else if (c.id) {
+		o->eeprom_basis = "id";                  /* the SoC's own I2C block answers at 0x50; the bus was not asked */
 	} else if (c.nodrive) {
 		o->eeprom_basis = "census";
 	}
@@ -696,6 +705,12 @@ void sid_render_text(const struct sid_in *in, const struct sid_out *o, strbuf *s
 	else if (str_eq(o->eeprom_basis, "census"))
 		sb_puts(sb, "not measured: the EEPROM driver could not drive the router's I2C bus for its check; the emulation listens "
 			    "and decides on the router's first read");
+	else if (str_eq(o->eeprom_basis, "off"))
+		sb_puts(sb, "not asked: the router's access to the EEPROM is off by the owner's setting (sfp_eeprom.default.router_eeprom); the "
+			    "module does not use the router's I2C bus");
+	else if (str_eq(o->eeprom_basis, "id"))
+		sb_puts(sb, "not asked: by the owner's setting (sfp_eeprom.default.router_eeprom id) the SoC's own I2C block answers the router at 0x50 "
+			    "with the module's identity, and nothing answers at 0x51");
 	else sb_puts(sb, "not measured: the EEPROM driver reports no census of the router's I2C bus");
 	if (o->census[1] && str_eq(o->census[1], "occupied")) sb_puts(sb, "; another device answers at 0x51 too: A2h is off");
 	sb_puts(sb, "\n");

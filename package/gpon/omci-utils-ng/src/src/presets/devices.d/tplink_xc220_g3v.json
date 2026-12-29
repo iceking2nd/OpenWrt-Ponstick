@@ -1,0 +1,27 @@
+{
+ "name": "tplink_xc220_g3v",
+ "label": "TP-Link XC220-G3v (Dom.ru)",
+ "oem": "TP-Link XC220-G3v home gateway: EcoNet EN7528, EcoNet omci_v2, build 1.0.0 0.8.0 230710 (Dom.ru); four LAN ports, one phone port, Wi-Fi",
+ "src": "DATA: the model's own firmware",
+ "note": "TP-Link's own firmware for the same box (XC220-G3v V2, 1.14.0) has another OMCI program with other classes: this entry is the operator's build.",
+ "evidence": "provisional",
+ "evidence_src": "the model's own firmware alone: chosen by name until a line has run it",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware",
+ "match": [
+  {
+   "vendor_id": "TPLG",
+   "equipment_id_prefix": "XC220-G3v",
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "model": "tplink_xc220_g3v",
+ "operators": [
+  "Dom.ru"
+ ],
+ "operators_src": "DATA: the firmware holds ER-Telecom's TR-069 server, and the contributor of the dump names Dom.ru as its operator",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

@@ -212,5 +212,7 @@ u32 sfp_wp_runs_fmt(char *out, u32 cap, const u8 wp[256], bool *more);
 u8 sfp_snap_bin(u8 banks, const u8 *a0, const u8 *a2, u8 *bin);
 void sfp_snap_seal(u8 *bin, u32 crc);
 void sfp_snap_b64(const u8 *bin, char *out);
+/* the banks of a stored value (bit 0 A0h, bit 1 A2h), read off its first eight characters: "SFPS", version 1, the banks. 0 = not one */
+u8 sfp_snap_banks(const char *v);
 
 #endif

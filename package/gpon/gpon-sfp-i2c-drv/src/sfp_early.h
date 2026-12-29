@@ -3,7 +3,7 @@
 #define SFP_EARLY_H
 
 #define SFPE_VAR		"sfp_snapshot"
-#define SFPE_MODE_VAR		"sfp_i2c_mode"	/* what the module does on the router's I2C bus: sfpe_mode_off */
+#define SFPE_MODE_VAR		"sfp_i2c_mode"	/* what the module does on the router's I2C bus: sfpe_mode */
 #define SFPE_COPY_SIZE		0x10000u	/* one copy of the U-Boot environment (64 KiB) */
 #define SFPE_COPY1_OFF		0x40000u	/* the redundant copy's offset in a 512 KiB uboot_env partition */
 #define SFPE_BIN_LEN		396u
@@ -211,15 +211,20 @@ static inline int sfpe_check(const u8 *b)
 }
 
 /* THE OWNER'S SETTING sfp_eeprom.default.router_eeprom, as the module reads it at its start: the variable sfp_i2c_mode in the copy
- * U-Boot boots, written by the EEPROM monitor. True only for the exact value `off`: the module then never touches the router's two
- * I2C lines. Everything else is the normal module: the variable absent (the default) or any other value; the caller has no data
- * area to ask with when no copy can be used (sfpe_select), and starts normally too. data / len: that copy's data area. */
-static inline bool sfpe_mode_off(const u8 *data, u32 len)
+ * U-Boot boots, written by the EEPROM monitor. Exactly `off`: the module then never touches the router's two I2C lines. Exactly `id`: the
+ * SoC's own I2C block answers at 0x50 (sfp_hw_slave.h). Everything else is the normal module: the variable absent (the default) or any other
+ * value; the caller has no data area to ask with when no copy can be used (sfpe_select), and starts normally too. data / len: that copy's
+ * data area. */
+enum { SFPE_MODE_FULL, SFPE_MODE_OFF, SFPE_MODE_ID };
+
+static inline int sfpe_mode(const u8 *data, u32 len)
 {
 	u32 vlen = 0;
 	const char *v = sfpe_var(data, len, SFPE_MODE_VAR, &vlen);
 
-	return v && vlen == 3 && v[0] == 'o' && v[1] == 'f' && v[2] == 'f';
+	if (v && vlen == 3 && v[0] == 'o' && v[1] == 'f' && v[2] == 'f')
+		return SFPE_MODE_OFF;
+	return v && vlen == 2 && v[0] == 'i' && v[1] == 'd' ? SFPE_MODE_ID : SFPE_MODE_FULL;
 }
 
 /* THE CENSUS RULE: the banks the early answer serves — those the snapshot says userland served AND the module's own census at this

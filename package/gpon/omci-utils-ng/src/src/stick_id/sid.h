@@ -20,7 +20,9 @@
 
 /* ---- the reference rows (sticks_gen.h fills them) ---- */
 struct sid_board_row {
-	const char *id, *name, *release;
+	const char *id, *name;
+	const char *release[2];                     /* its U-Boot builds' release strings, each one row's alone */
+	u32 nrelease;
 	const char *models[SID_MAX_MODELS];
 	const char *model_eeprom[SID_MAX_MODELS];   /* chip | emulated | unknown (consistent with either) */
 	const char *model_vendor[SID_MAX_MODELS];   /* the maker's vendor id (kb.json), NULL = none known */
@@ -114,7 +116,7 @@ struct sid_out {
 	char factory_oui[9];               /* that record's MAC prefix "XX:XX:XX" ("" = none): a registry prefix, never the unit's part */
 	/* eeprom */
 	const char *eeprom_verdict;        /* chip | emulated | undecided | not_measured */
-	const char *eeprom_basis;          /* census | none */
+	const char *eeprom_basis;          /* census | off, id (the owner's setting) | none */
 	const char *census[2];             /* free | occupied | unknown, NULL = no census (0x50, 0x51) */
 	s32 chip_valid;                    /* the census's A0h bytes: 1 = module data (the SFF-8472 identifier 03h 04h), 0 = not, -1 none read */
 	s32 chip_cc_ok;                    /* the same bytes: 1 = both checksums right (CC_BASE, CC_EXT), 0 = not, -1 none read — its own fact:

@@ -60,13 +60,15 @@ bool sfp_chip_answers(void)
 	return bank_off(txt);
 }
 
-/* why the module cannot write this board's chip, NULL when it can: kernel (the driver has no write) · no_chip (the census found
+/* why the module cannot write this board's chip, NULL when it can: kernel (the driver has no write) · off (router_eeprom is off or id: the
+ * module writes nothing to the router's bus, where the chip is) · no_chip (the census found
  * nothing at 0x50, or no valid module data there) · second_device (0x51 not free at the census) · engine (the module answers
  * A0h itself). The driver checks all of this again; this is what the status and the log say beforehand. */
 static const char *why_not(const char *txt)
 {
 	struct sfp_census c;
 	if (sio_chip_a0_writable() != 1) return "kernel";
+	if (!sfp_census_parse(txt, &c) && (c.off || c.id)) return "off";
 	if (sfp_census_parse(txt, &c) || !c.ran || c.v[0] != SFP_CENSUS_OCCUPIED || !sfp_chip_valid()) return "no_chip";
 	if (c.v[1] != SFP_CENSUS_FREE) return "second_device";
 	if (!bank_off(txt)) return "engine";

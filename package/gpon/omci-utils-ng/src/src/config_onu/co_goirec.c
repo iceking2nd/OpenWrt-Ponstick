@@ -50,6 +50,16 @@ static bool keyword(const u8 *p, u32 *i, u32 n, const char *kw)
 	return true;
 }
 
+/* the section's type, bare or in quotes, then at least one blank: a 2014 board writes config 'goi' 'global' */
+static bool type_goi(const u8 *p, u32 *i, u32 n)
+{
+	u32 a, l, k = *i;
+	if (!name_at(p, &k, n, &a, &l) || l != 3 || memcmp(p + a, "goi", 3) || k >= n || !blank(p[k])) return false;
+	while (k < n && blank(p[k])) k++;
+	*i = k;
+	return true;
+}
+
 int co_goirec_normal(const char *in, u32 len, char *out, u32 cap, u32 *olen, strbuf *why)
 {
 	strbuf sb;
@@ -71,7 +81,7 @@ int co_goirec_normal(const char *in, u32 len, char *out, u32 cap, u32 *olen, str
 		for (u32 k = 0; k < n; k++)
 			if (!p[k]) { sb_printf(why, "line %u of its goi_config holds a NUL byte", ln); return -1; }
 		u32 i = 0, na, nl;
-		if (keyword(p, &i, n, "config") && keyword(p, &i, n, "goi") && name_at(p, &i, n, &na, &nl) && tail_ok(p, i, n)) {
+		if (keyword(p, &i, n, "config") && type_goi(p, &i, n) && name_at(p, &i, n, &na, &nl) && tail_ok(p, i, n)) {
 			if (sect) sb_putc(&sb, '\n');
 			sb_puts(&sb, "config goi '");
 			sb_putn(&sb, p + na, nl);

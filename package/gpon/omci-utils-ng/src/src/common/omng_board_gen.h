@@ -29,6 +29,26 @@ static const struct omng_board_goi BOARD_GOI_tw[] = {
 static const struct omng_board_env BOARD_ENV_tw[] = {
 	{ NULL, NULL },
 };
+static const struct omng_board_pin BOARD_PINS_tw_clx[] = {
+	{ "tx_fault", "2", NULL },
+};
+static const struct omng_board_goi BOARD_GOI_tw_clx[] = {
+	{ "dcdc_apd", "VAPD_enable", "1" },
+	{ "dcdc_apd", "Rdiv_low", "7500" },
+	{ "dcdc_apd", "Rdiv_high", "220000" },
+	{ "dcdc_apd", "VAPD_offset", "3.0" },
+	{ "dcdc_apd", "VAPD_ext_inductivity", "15" },
+	{ "dcdc_apd", "VAPD_ext_supply", "3.30" },
+	{ "dcdc_apd", "VAPD_efficiency", "50" },
+	{ "dcdc_apd", "VAPD_current_limit", "2.00" },
+	{ "measurement", "Tbosa_source", "0" },
+	{ "measurement", "V0K_Tref", "1200" },
+	{ "bosa", "LosThreshold_set", "0" },
+	{ "bosa", "LosThreshold_clear", "0" },
+};
+static const struct omng_board_env BOARD_ENV_tw_clx[] = {
+	{ NULL, NULL },
+};
 static const struct omng_board_pin BOARD_PINS_cig[] = {
 	{ "tx_fault", "2", NULL },
 	{ "mod_def", "32", "ASC_TX" },
@@ -62,7 +82,11 @@ static const struct omng_board_row BOARDS[] = {
 	  BOARD_PINS_tw, 1, false, "1", false, BOARD_GOI_tw, 9, true, false,
 	  "SECTION_EGIS", 65536u, 8192u, 8328u, "egis",
 	  { 5u, 6u }, 2, true, true, BOARD_ENV_tw, 0 },
-	{ "cig", "CIG (Nokia G-010S-A)", { "2015.04-lantiq-gpon-1.3.6.1" }, 1, { "c6c461ede9f5d9f3fd8117452a0e9c97e01bb29be40a9e4a2df4e9d39216a837" }, 1,
+	{ "tw_clx", "T&W TW2362H-CDEL-CLX", { "2011.12-lantiq-gpon-1.2.16-svn23020" }, 1, { "f5c248c0730c14496eb55abc32604ea8b40c047119b4b25cb991f06937d2b657" }, 1,
+	  BOARD_PINS_tw_clx, 1, false, "1", false, BOARD_GOI_tw_clx, 12, false, false,
+	  "SECTION_EGIS", 65536u, 8192u, 8328u, "egis",
+	  { 5u, 6u }, 2, true, true, BOARD_ENV_tw_clx, 0 },
+	{ "cig", "CIG (Nokia G-010S-A)", { "2015.04-lantiq-gpon-1.3.6.1" }, 1, { "c6c461ede9f5d9f3fd8117452a0e9c97e01bb29be40a9e4a2df4e9d39216a837", "689bf84fd981e48b536fcdda9f96c40b931b1a935e36588953a45009488d8f5c" }, 2,
 	  BOARD_PINS_cig, 2, true, "3", true, BOARD_GOI_cig, 14, false, true,
 	  NULL, 0u, 0u, 0u, NULL,
 	  { 0 }, 0, false, false, BOARD_ENV_cig, 1 },

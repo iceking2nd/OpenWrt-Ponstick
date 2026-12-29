@@ -721,7 +721,8 @@ return view.extend({
 	renderSide: function() {
 		const self = this, ctx = this.ctx();
 		const nerr = this.findings.filter(function(f) { return f.level === 'error'; }).length;
-		const cards = this.findings.map(function(f, i) {
+		/* a script the board ships with is no finding for its owner: the options' own part says why it is read-only */
+		const cards = this.findings.filter(function(f) { return !(f.code === 'stock_script' && (f.arg === 'addmisc' || f.arg === 'flashargs')); }).map(function(f, i) {
 			const t = findingText(f, ctx);
 			return gpon.findingCard({ id: 'ub-' + i + '-' + f.code, code: f.code, severity: (f.level === 'error' || f.level === 'danger') ? 'err' : (f.level === 'caution' ? 'warn' : 'info'),
 				title: t[0], meaning: t[1], risk: riskChip(f.level) });

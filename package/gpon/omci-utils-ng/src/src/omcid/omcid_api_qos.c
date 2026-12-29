@@ -596,6 +596,11 @@ int omci_api_priority_queue_update(struct omci_ctx *ctx, u16 me_id, const struct
 	pq_thresholds(&c, p, scale);
 	c.drop_probability_green = (u32)p->prob_green * 16u + (u32)((15 * (int)p->prob_green + 255) >> 8);
 	c.drop_probability_yellow = (u32)p->prob_yellow * 16u + (u32)((15 * (int)p->prob_yellow + 255) >> 8);
+	if (p->early && !p->prob_green && c.drop_threshold_green_min == c.drop_threshold_green_max) {
+		c.drop_threshold_green_min = MIN(OMCID_PQ_EARLY_FROM, c.drop_threshold_green_max * 2u / 5u);
+		c.drop_probability_green = OMCID_PQ_EARLY_PROB;
+		c.avg_weight = OMCID_PQ_EARLY_AVG;
+	}
 	c.coloring_mode = p->dpcm;
 	c.reservation_threshold = OMCID_EQ_RESERVATION_THR;
 	return omci_api_issue(ctx, OMCID_IOC_GPE_EQUEUE_CFG_SET, &c, sizeof c);
