@@ -271,7 +271,8 @@ return view.extend({
 	load: function() {
 		const sfpJson = L.resolveDefault(fs.read('/var/run/omci-ng/sfp_i2c.json').then(JSON.parse), null);
 		return Promise.all([
-			gpon.loadSettings(),
+			/* both files before the form is drawn: Simple mode asks each option of either whether it is at its default (onuDefault) */
+			Promise.all([ gpon.loadSettings(), L.resolveDefault(uci.load('sfp_eeprom'), null) ]).then(function(r) { return r[0]; }),
 			L.resolveDefault(gpon.callIpHost(), null),
 			L.resolveDefault(gpon.callApplyCaps(), {}),
 			sfpJson,                                                    /* IO4: what the router reads */

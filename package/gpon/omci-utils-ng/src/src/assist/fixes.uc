@@ -678,6 +678,9 @@ function apply_trial(P, id, f, fix, pairs, warning) {
 		effect: fix.effect ?? 'live', changes: changes, tier: fix.tier, attempts_24h: j.attempts_24h ?? 0 };
 	if (warning ?? j.warning)
 		res.warning = warning ?? j.warning;
+	// (whoever made it says that the module is still reached: the page does so by itself, view/gpon/connection.js keepOverLink)
+	if (fix.keep_if_held === false)
+		res.needs_keep = true;
 	return res;
 }
 

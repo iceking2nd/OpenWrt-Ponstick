@@ -1,0 +1,21 @@
+{
+ "name": "zte_f5716g",
+ "label": "ZTE ZXHN F5716G",
+ "oem": "ZTE ZXHN F5716G GPON SFP ONT, made by T&W (TW2362H, Lantiq FALC ON), T&W's OMCI stack, firmware V1.0.0P1T2",
+ "src": "DATA: the model's own firmware",
+ "evidence": "provisional",
+ "evidence_src": "the model's own firmware alone: chosen by name until a line has run it",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: the model's own firmware",
+ "match": [
+  {
+   "equipment_id_prefix": "F5716G",
+   "src": "DATA: the model's own firmware"
+  }
+ ],
+ "model": "zte_F5716G_V100P1T2",
+ "lines": [],
+ "lines_src": "no recording of a line"
+}

@@ -53,7 +53,7 @@
     "UBNT": { "name": "Ubiquiti",
      "src": "INFERENCE: no capture" },
     "TPLG": { "name": "TP-Link",
-     "src": "INFERENCE: no capture" },
+     "src": "DATA: the maker's own firmware" },
     "VSOL": { "name": "V-SOL",
      "src": "INFERENCE: no capture" },
     "HALN": { "name": "Halny",
@@ -129,7 +129,8 @@
     { "from": 65307, "to": 65307, "vendor": "ZTEG", "src": "DATA: ISPC12 §7 (ZTE F670L: 802.11 station management)" },
     { "from": 65314, "to": 65315, "vendor": "ZTEG", "src": "DATA: ISPC12 §7 (ZTE F670L: SSID control / authentication)" },
     { "from": 65317, "to": 65323, "vendor": "ZTEG", "src": "DATA: ISPC12 §7 (ZTE: 65317 IPoE test with a password, 65318 result, 65319 ONT4-G, 65320 transceiver info, 65321-65323)" },
-    { "from": 65326, "to": 65335, "vendor": "ZTEG", "src": "DATA: ISPC12 §7 (ZTE: 65326 onu_info … 65335 IPv4 DHCP server)" }
+    { "from": 65326, "to": 65335, "vendor": "ZTEG", "src": "DATA: ISPC12 §7 (ZTE: 65326 onu_info … 65335 IPv4 DHCP server)" },
+    { "from": 65512, "to": 65519, "vendor": "TPLG", "src": "DATA: the maker's own firmware" }
   ],
   "vendor_specific": [ [240, 255], [350, 399], [65280, 65535] ],
   "vendor_specific_src": "INFERENCE: G.988 §11.2.4's vendor-specific ranges as recalled (E2); omcid's own entries agree (placeholders 242-255). The fallback owner of a class no row names.",

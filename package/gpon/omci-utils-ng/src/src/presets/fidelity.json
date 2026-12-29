@@ -1077,6 +1077,18 @@
     "realtek-omcicli-mib-get"
    ]
   },
+  "tplink_xc220_g3v": {
+   "grade": 2,
+   "line": "none",
+   "source": "firmware",
+   "known": 104,
+   "inferred": 0,
+   "unit_own": 16,
+   "unknown": 0,
+   "zero_bytes": 6,
+   "unknown_attrs": [],
+   "asks": []
+  },
   "tplink_xz005_g6": {
    "grade": 2,
    "line": "none",
@@ -1196,6 +1208,22 @@
    "unknown_attrs": [
     "11.6",
     "373.14"
+   ],
+   "asks": []
+  },
+  "zte_f5716g": {
+   "grade": 1,
+   "line": "none",
+   "source": "firmware",
+   "known": 96,
+   "inferred": 0,
+   "unit_own": 18,
+   "unknown": 6,
+   "zero_bytes": 0,
+   "unknown_attrs": [
+    "257.11",
+    "257.12",
+    "257.13"
    ],
    "asks": []
   },
