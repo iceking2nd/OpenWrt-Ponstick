@@ -216,8 +216,8 @@ return view.extend({
 				? _('The operating system: this is OpenWrt, for the MaxLinear PRX300 (Lantiq PRX126) target.')
 				: _('The operating system: this is OpenWrt, for the Lantiq FALC ON target.') ],
 			[ _('Hardware'), stick || '—', isPrx
-				? ((flash && flash.label) ? _('MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 256 MB RAM, %s, XGS-PON / XG-PON BOSA.').format(flash.label)
-					: _('MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 256 MB RAM, 128 MB SPI-NAND, XGS-PON / XG-PON BOSA.'))
+				? ((flash && flash.label) ? _('MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 1 GB RAM, %s, XGS-PON / XG-PON BOSA.').format(flash.label)
+					: _('MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 1 GB RAM, 128 MB SPI-NAND, XGS-PON / XG-PON BOSA.'))
 				: ((flash && flash.label && flash.size_mb) ? _('Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, %d MB flash (%s), a GPON BOSA.').format(flash.size_mb, flash.label)
 					: _('Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, a GPON BOSA.')) ]
 		];

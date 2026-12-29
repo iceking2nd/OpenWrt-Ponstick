@@ -30189,12 +30189,12 @@ msgid "The start-up scripts, OMCI MIB templates and configuration defaults maint
 msgstr "与上游 Peter-Pon 共同维护的启动脚本、OMCI MIB 模板与默认配置；每项改动均记录了原因。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
-msgid "MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 256 MB RAM, %s, XGS-PON / XG-PON BOSA."
-msgstr "MaxLinear PRX126，双核 MIPS interAptiv（4 线程），256 MB 内存，%s，XGS-PON / XG-PON BOSA。"
+msgid "MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 1 GB RAM, %s, XGS-PON / XG-PON BOSA."
+msgstr "MaxLinear PRX126，双核 MIPS interAptiv（4 线程），1 GB 内存，%s，XGS-PON / XG-PON BOSA。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
-msgid "MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 256 MB RAM, 128 MB SPI-NAND, XGS-PON / XG-PON BOSA."
-msgstr "MaxLinear PRX126，双核 MIPS interAptiv（4 线程），256 MB 内存，128 MB SPI-NAND，XGS-PON / XG-PON BOSA。"
+msgid "MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 1 GB RAM, 128 MB SPI-NAND, XGS-PON / XG-PON BOSA."
+msgstr "MaxLinear PRX126，双核 MIPS interAptiv（4 线程），1 GB 内存，128 MB SPI-NAND，XGS-PON / XG-PON BOSA。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid "Modern OpenWrt on a MaxLinear PRX126 XGS-PON / XG-PON SFP+ module."
