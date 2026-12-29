@@ -206,11 +206,11 @@ PETERPON_LABEL ?= dev r708
 # /lib/falcon.sh echoed it; rpcd luci.gpon reads it HERE since TASKS #658 D3 / W909, falcon.sh leaving the image).
 PETERPON_IOP_VERSION := Final_v2021_12_28_c2 / $(shell date +%Y.%m.%d)
 # the public source repository: the About page's "Source code" link (a placeholder while empty; the user, 2026-11-13: the repo is public)
-PETERPON_REPO_URL ?= https://github.com/metal-stress/peter-pon-openwrt-falcon
+PETERPON_REPO_URL ?= https://github.com/wackejohn/OpenWrt-Ponstick
 # TASKS #764 (W1274): the GitHub OAuth app's CLIENT ID for the device-flow login of the report form (gh_issue). PUBLIC by design:
-# the device flow has no client secret, and none is in the firmware. The app is the user's (metal-stress); gh_issue posts issues
+# the device flow has no client secret, and none is in the firmware. gh_issue posts issues
 # to PETERPON_REPO_URL's repository. Empty = the report form has no login (it offers only the prefilled link)
-PETERPON_GH_CLIENT_ID ?= Ov23lim3zMZaPHRAA2FP
+PETERPON_GH_CLIENT_ID ?= Ov23lidNYDfe9B55YpaC
 # W1337: the file's keys, in its order — written by THE writer, src/common/release_write.sh, which takes each value from the
 # ENVIRONMENT (hence the export: no value passes through a quoted command line) and writes it in os-release(5) syntax, KEY="VALUE",
 # with ", \, $ and ` backslash-escaped and a line break refused (the build stops); omng_release.c reads exactly that syntax.
