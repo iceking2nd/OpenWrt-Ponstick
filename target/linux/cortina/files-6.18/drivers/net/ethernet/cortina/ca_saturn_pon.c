@@ -181,25 +181,28 @@ static void saturn_pdc_puc_init(struct saturn_pon *p, enum saturn_pon_mode mode)
 	 *  - EPON: LLID index 0 -> L3FE/L2FE path (ldpid=6, lspid=0x18, fe_bypass=0);
 	 *    the L3FE slow-protocol rule punts OAM frames to /dev/saturn_omci and
 	 *    other frames are bridged to port 6, while upstream frames use the PUC
-	 *    LLID0 queue (ldpid 0x20). Other LLIDs follow aal_pdc_init (mode 2):
-	 *    DATA0 = 4 + (idx & 0x3f) << 4, DATA1 = lspid << 9 where lspid = 0x20 + j
-	 *    for j < 32 and 0x20 for j >= 32 (idx and idx + 64 mirror each other).
+	 *    LLID0 queue (ldpid 0x20). LLID indexes 1..31 follow aal_pdc_init
+	 *    (mode 2): DATA0 = 4 + (idx << 4), DATA1 = (idx + 0x20) << 9;
+	 *    indexes 64..95 mirror 0..31.
 	 */
-	for (i = 0; i < 128; i++) {
-		if (!is_epon && i == 0) {
-			saturn_pdc_map_set(p, i, 0x10, 7, 0, true);
-		} else if (is_epon) {
-			u32 lidx = (u32)i & 0x3fU;
-			u32 d0 = 4U + (lidx << 4);
-			u32 d1 = (lidx < 32) ? ((lidx + 0x20U) << 9) : 0x00004000U;
+	if (is_epon) {
+		for (i = 0; i < 32; i++) {
+			u32 d0 = 4U + ((u32)i << 4);
+			u32 d1 = ((u32)i + 0x20U) << 9;
 
-			if (lidx == 0) {
+			if (i == 0) {
 				d0 = 0;
 				d1 = (6U << 3) | (0x18U << 9);
 			}
 			saturn_pdc_map_set_raw(p, i, d0, d1);
-		} else {
-			saturn_pdc_map_set(p, i, 6, 0x18, 0, false);
+			saturn_pdc_map_set_raw(p, i + 64, d0, d1);
+		}
+	} else {
+		for (i = 0; i < 128; i++) {
+			if (i == 0)
+				saturn_pdc_map_set(p, i, 0x10, 7, 0, true);
+			else
+				saturn_pdc_map_set(p, i, 6, 0x18, 0, false);
 		}
 	}
 
@@ -455,6 +458,15 @@ static void saturn_pon_mac_reset_release(struct saturn_pon *p, enum saturn_pon_m
 	case SATURN_PON_MODE_EPON_1G:
 	case SATURN_PON_MODE_EPON_D10G:
 	case SATURN_PON_MODE_EPON_BI10G:
+		/*
+		 * Release the EPON datapath resets before saturn_pdc_puc_init()
+		 * programs the PDC map. Otherwise those writes happen while the
+		 * datapath is still in reset and only LLID index 0/64 get
+		 * reprogrammed later by epon_init(), leaving the broadcast LLID
+		 * index used by multicast without a valid PDC mapping.
+		 */
+		pon_glb_wr(p, GLB_PHY_CTRL, 0x0000030fU);
+		mdelay(100);
 		val = pon_glb_rd(p, GLB_EPON_CNTL);
 		val &= ~0x0f6fU;
 		pon_glb_wr(p, GLB_EPON_CNTL, val);

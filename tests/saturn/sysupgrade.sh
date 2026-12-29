@@ -8,7 +8,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 lib=target/linux/cortina/base-files/lib
 mkdir -p "$tmp/overlay" "$tmp/etc"
-sed -e "s|/sys/class/mtd|$tmp|g;s|/tmp/sysinfo|$tmp|g;s|/proc/self/|$tmp/|g;s|/proc/|$tmp/|g" \
+sed -e "s|/sys/class/mtd|$tmp|g;s|/tmp/sysinfo|$tmp|g;s|/tmp/saturn.env|$tmp/saturn.env|g;s|/proc/self/|$tmp/|g;s|/proc/|$tmp/|g" \
     -e "s|/dev/mtd|$tmp/mtd|g;s|$tmp/mtdblock|/dev/mtdblock|g;s|/overlay/|$tmp/overlay/|g" \
     "$lib/upgrade/platform.sh" >"$tmp/platform"
 sed -n '/^saturn_apply_upgrade()/,/^}/p' "$lib/preinit/79_saturn_overlay" |
@@ -49,7 +49,7 @@ fw_printenv() {
 		kernel_addr_r) echo 0x85100000 ;;
 		fdt_addr_r) echo 0x85000000 ;;
 		bootdelay) echo 2 ;;
-		bootcmd|more_args) sed -n "s/^$4 //p" "$tmp/current" ;;
+		bootcmd|more_args|upgrade_available|bootcount) sed -n "s/^$4 //p" "$tmp/current" ;;
 		*) return 1 ;;
 	esac
 }
@@ -127,6 +127,141 @@ reject saturn_target
 head -c 500000 "$image" >"$tmp/truncated"
 reject saturn_validate "$tmp/truncated"
 echo "Saturn shared overlay and A/B upgrade tests passed"
+
+# Mixed CIG stock-loader environment: mtd1 is a single-copy 4-byte env and
+# mtd11 is a redundant 5-byte env. Both must be updated in their native format
+# and the target slot must follow in bl33_bootcmd.
+cig=$tmp/cig
+mkdir -p "$cig"
+cat >"$cig/mtd1" <<'CIGEOF'
+b bootm ${kernel_addr_r} - ${fdt_addr_r}
+kernel_addr_r 0x85100000
+fdt_addr_r 0x85000000
+bootdelay 1
+process0 spi_nand read ${kernel_addr_r} 0x600000 0x600000; spi_nand read ${fdt_addr_r} 0x500000 0x20000
+process1 spi_nand read ${kernel_addr_r} 0x3500000 0x600000; spi_nand read ${fdt_addr_r} 0x3400000 0x20000
+uboot2 spi_nand read 0x85100000 0x7a00000 0x60000 && bootm 0x85100000 || spi_nand read 0x85100000 0x7b00000 0x60000 && bootm 0x85100000
+bootcmd run uboot2 || run setparts process1 setbootargs setdtbargs b
+more_args root=/dev/mtdblock7 rootfstype=erofs
+bl33_bootcmd slotboot B
+upgrade_available 0
+bootcount 0
+CIGEOF
+cp "$cig/mtd1" "$cig/mtd11"
+cig_get() { sed -n "s/^$2 //p" "$1"; }
+cig_dump() { sed 's/ /=/' "$1"; }
+cig_set_var() {
+	file=$1
+	key=$2
+	val=$3
+	if grep -q "^$key " "$file"; then
+		awk -v k="$key" -v v="$val" '$1==k {$0=k " " v} {print}' "$file" >"$file.tmp"
+		mv "$file.tmp" "$file"
+	else
+		printf '%s %s\n' "$key" "$val" >>"$file"
+	fi
+}
+cig_cfg_file() {
+	cfg=$1
+	case "$cfg" in
+		"$SATURN_ENV_MTD1")
+			[ "$(wc -l <"$cfg")" -eq 1 ] &&
+			[ "$(awk 'NR==1 {print $1}' "$cfg")" = "$tmp/mtd1" ] || return 1
+			echo "$cig/mtd1" ;;
+		"$SATURN_ENV_MTD11")
+			[ "$(wc -l <"$cfg")" -eq 2 ] &&
+			[ "$(awk 'NR==1 {print $1}' "$cfg")" = "$tmp/mtd11" ] &&
+			[ "$(awk 'NR==2 {print $1}' "$cfg")" = "$tmp/mtd11" ] || return 1
+			echo "$cig/mtd11" ;;
+		*) return 1 ;;
+	esac
+}
+fw_printenv() {
+	cfg=
+	var=
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+			-c) cfg=$2; shift 2 ;;
+			-n) var=$2; shift 2 ;;
+			*) shift ;;
+		esac
+	done
+	if [ "$cfg" = "$SATURN_ENV" ]; then
+		file=$cig/mtd11
+	else
+		file=$(cig_cfg_file "$cfg") || return 1
+	fi
+	if [ -n "$var" ]; then
+		out=$(cig_get "$file" "$var")
+		[ -n "$out" ] || return 1
+		printf '%s\n' "$out"
+	else
+		cig_dump "$file"
+	fi
+}
+fw_setenv() {
+	cfg=
+	script=
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+			-c) cfg=$2; shift 2 ;;
+			-s) script=$2; shift 2 ;;
+			*) shift ;;
+		esac
+	done
+	[ "$script" = - ] || return 1
+	file=$(cig_cfg_file "$cfg") || return 1
+	while read -r key rest; do
+		[ -n "$key" ] || continue
+		cig_set_var "$file" "$key" "$rest"
+	done
+	printf '%s\n' "$file" >>"$cig/writes"
+}
+printf A | dd of="$tmp/mtd1ro" bs=1 seek=1 conv=notrunc 2>/dev/null
+printf B | dd of="$tmp/mtd11ro" bs=1 seek=1 conv=notrunc 2>/dev/null
+saturn_env_check
+saturn_env_pair
+test "$(saturn_env_layout)" = mixed
+: >"$cig/writes"
+saturn_select A 4 erofs
+test "$(cig_get "$cig/mtd1" bl33_bootcmd)" = 'slotboot A'
+test "$(cig_get "$cig/mtd11" bl33_bootcmd)" = 'slotboot A'
+test "$(cig_get "$cig/mtd1" bootcmd)" = 'run uboot2 || run setparts process0 setbootargs setdtbargs b'
+test "$(cig_get "$cig/mtd11" bootcmd)" = 'run uboot2 || run setparts process0 setbootargs setdtbargs b'
+test "$(cig_get "$cig/mtd1" more_args)" = 'root=/dev/mtdblock4 rootfstype=erofs'
+test "$(cig_get "$cig/mtd11" more_args)" = 'root=/dev/mtdblock4 rootfstype=erofs'
+test "$(cig_get "$cig/mtd1" upgrade_available)" = 1
+test "$(cig_get "$cig/mtd11" upgrade_available)" = 1
+test "$(sort "$cig/writes")" = "$(printf '%s\n%s\n' "$cig/mtd1" "$cig/mtd11" | sort)"
+saturn_env_pair
+: >"$cig/writes"
+saturn_select B 7 erofs
+test "$(cig_get "$cig/mtd1" bl33_bootcmd)" = 'slotboot B'
+test "$(cig_get "$cig/mtd11" bl33_bootcmd)" = 'slotboot B'
+test "$(cig_get "$cig/mtd1" more_args)" = 'root=/dev/mtdblock7 rootfstype=erofs'
+test "$(cig_get "$cig/mtd11" more_args)" = 'root=/dev/mtdblock7 rootfstype=erofs'
+saturn_env_pair
+saturn_set_web_rescue
+test "$(cig_get "$cig/mtd1" web_rescue)" = 1
+test "$(cig_get "$cig/mtd11" web_rescue)" = 1
+saturn_env_pair
+: >"$cig/writes"
+cig_set_var "$cig/mtd11" more_args 'root=/dev/mtdblock99 rootfstype=erofs'
+reject saturn_env_pair
+reject saturn_select A 4 erofs
+test ! -s "$cig/writes"
+cig_set_var "$cig/mtd11" more_args "$(cig_get "$cig/mtd1" more_args)"
+saturn_env_pair
+printf 'upgrade_available 0\nbootcount 0\n' | saturn_env_update mixed
+test "$(cig_get "$cig/mtd1" upgrade_available)" = 0
+test "$(cig_get "$cig/mtd11" upgrade_available)" = 0
+test "$(cig_get "$cig/mtd1" bootcount)" = 0
+test "$(cig_get "$cig/mtd11" bootcount)" = 0
+saturn_env_pair
+boot 4
+platform_check_image "$image"
+saturn_env_pair
+echo "Saturn mixed CIG 4/5-byte environment tests passed"
 
 # Reproduce the interval between ubiattach and procd creating device nodes.
 # Extract the pre-mount part only. No real device operations in this test.

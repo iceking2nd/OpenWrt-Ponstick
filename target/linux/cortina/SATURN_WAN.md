@@ -18,6 +18,15 @@ sysupgrade -T 只检查，不更改启动环境。正常 sysupgrade 在 A 运行
   原值。两份均写为 process0 后，B 自动重启进入 A。用 fw_setenv 批量写入
   bootcmd 和 more_args，逐次检查，比较两份环境的 CRC 和数据，允许第
   5 字节的 NAND 代号不同。保留原 process、process0、process1 和 img_*。
+- CIG XE-99S 模组的原厂 U-Boot 2015.04 只从 mtd1 读取 4 字节头的单副本
+  环境，mtd11 则是 5 字节头的冗余副本。platform.sh 现在自动识别这种
+  mixed 布局：用临时的单设备与同设备双行 fw_env 配置分别校验并比较两份
+  变量，写入时也分别使用各自的配置保持原生格式。CIG 上 saturn_select
+  还会同步 bl33_bootcmd=slotboot A/B，定制 U-Boot 才能把自动启动命令
+  指向目标槽。不要在这种布局下手动执行 fw_setenv -c
+  /lib/upgrade/saturn.env，它会把 mtd1 转成 5 字节头，导致原厂 U-Boot
+  回退到默认环境。saturn-bootok 也改走同一双副本写入函数清除
+  upgrade_available 和 bootcount。
 - 启动后 U-Boot 可能更新 img_executed 等运行状态。旧版固件仍按该版本
   自身的 sysupgrade 行为执行，安装新版前需留意串口恢复入口。两槽共用
   同一个 overlay，手动回退不会恢复历史配置。
