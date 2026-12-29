@@ -7,18 +7,18 @@ START=99
 
 boot() {
 	. /lib/upgrade/platform.sh
-	local ua pass
+	local ua layout pass
 
 	command -v fw_printenv >/dev/null && command -v fw_setenv >/dev/null || return 0
 	[ -f "$SATURN_ENV" ] || return 0
 	ua=$(saturn_env_get upgrade_available 2>/dev/null) || return 0
 	[ "$ua" = "1" ] || return 0
 	saturn_env_pair || return 0
+	layout=$(saturn_env_layout) || return 0
 
 	for pass in 1 2; do
 		printf 'upgrade_available 0\nbootcount 0\n' |
-			fw_setenv -c "$SATURN_ENV" -s - || return 1
-		sync
+			saturn_env_update "$layout" || return 1
 		if [ "$(saturn_env_get upgrade_available 2>/dev/null)" = 0 ] &&
 		   [ "$(saturn_env_get bootcount 2>/dev/null)" = 0 ] &&
 		   saturn_env_pair; then

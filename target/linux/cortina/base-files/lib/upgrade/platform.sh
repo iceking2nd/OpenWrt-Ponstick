@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
 REQUIRE_IMAGE_METADATA=1
-RAMFS_COPY_BIN="sha256sum head"
+RAMFS_COPY_BIN="sha256sum head sort"
 SATURN_ENV=/lib/upgrade/saturn.env
+SATURN_ENV_MTD1=/tmp/saturn.env.mtd1
+SATURN_ENV_MTD11=/tmp/saturn.env.mtd11
+SATURN_ENV_UPDATES=/tmp/saturn.env.updates
 RAMFS_COPY_DATA="$SATURN_ENV"
 SATURN_DIR=sysupgrade-nokia_xs-010s-q
 
@@ -75,15 +78,82 @@ saturn_env_digest() {
 	echo "$crc $payload"
 }
 
-saturn_env_pair() {
+# The CIG stock loader only parses mtd1 as a single-copy 4-byte-header env,
+# while the OpenWrt/mainline U-Boot chain loads mtd11 as a redundant 5-byte
+# env. Build single-device configs so each copy can be read/written in its
+# native format; mtd11 is listed twice to select the redundant layout.
+saturn_env_make_configs() {
+	printf '%s\n' '/dev/mtd1 0x0 0x20000 0x20000 8' >"$SATURN_ENV_MTD1" &&
+		printf '%s\n' '/dev/mtd11 0x0 0x20000 0x20000 8' \
+			'/dev/mtd11 0x0 0x20000 0x20000 8' >"$SATURN_ENV_MTD11"
+}
+
+saturn_env_read_config() {
+	local cfg="$1" var="$2" err="${SATURN_ENV_MTD1}.err" out
+	if [ -n "$var" ]; then
+		out=$(fw_printenv -c "$cfg" -n "$var" 2>"$err") || return 1
+	else
+		out=$(fw_printenv -c "$cfg" 2>"$err") || return 1
+	fi
+	[ ! -s "$err" ] || return 1
+	printf '%s\n' "$out"
+}
+
+saturn_env_vars_digest() {
+	local out
+	out=$(saturn_env_read_config "$1") || return 1
+	printf '%s\n' "$out" | sort | sha256sum | cut -d' ' -f1
+}
+
+saturn_env_is_redundant() {
 	local a b
 	a=$(saturn_env_digest 1) && b=$(saturn_env_digest 11) && [ "$a" = "$b" ]
 }
 
+saturn_env_is_mixed() {
+	local a b
+	saturn_env_make_configs || return 1
+	a=$(saturn_env_vars_digest "$SATURN_ENV_MTD1") || return 1
+	b=$(saturn_env_vars_digest "$SATURN_ENV_MTD11") || return 1
+	[ "$a" = "$b" ]
+}
+
+saturn_env_layout() {
+	if saturn_env_is_redundant; then
+		echo redundant
+	elif saturn_env_is_mixed; then
+		echo mixed
+	else
+		return 1
+	fi
+}
+
+saturn_env_pair() {
+	saturn_env_is_redundant || saturn_env_is_mixed
+}
+
+saturn_env_update() {
+	local layout="$1"
+	cat >"$SATURN_ENV_UPDATES" || return 1
+	[ -s "$SATURN_ENV_UPDATES" ] || return 1
+	case "$layout" in
+		mixed)
+			fw_setenv -c "$SATURN_ENV_MTD1" -s - <"$SATURN_ENV_UPDATES" || return 1
+			sync
+			fw_setenv -c "$SATURN_ENV_MTD11" -s - <"$SATURN_ENV_UPDATES" || return 1
+			sync ;;
+		redundant)
+			fw_setenv -c "$SATURN_ENV" -s - <"$SATURN_ENV_UPDATES" || return 1
+			sync ;;
+		*) return 1 ;;
+	esac
+}
+
 saturn_select() {
-	local part cmd pass args cur prefix=
-	case "$1:$2" in A:4) part=0 ;; B:7) part=1 ;; *) return 1 ;; esac
+	local part cmd pass args cur prefix= layout slot_name
+	case "$1:$2" in A:4) part=0; slot_name=A ;; B:7) part=1; slot_name=B ;; *) return 1 ;; esac
 	case "$3" in erofs|squashfs) ;; *) return 1 ;; esac
+	layout=$(saturn_env_layout) || return 1
 	cur=$(saturn_env_get bootcmd 2>/dev/null) || true
 	case "$cur" in
 		'run uboot2 || '*) prefix='run uboot2 || ' ;;
@@ -91,25 +161,30 @@ saturn_select() {
 	cmd="${prefix}run setparts process$part setbootargs setdtbargs b"
 	args="root=/dev/mtdblock$2 rootfstype=$3"
 	for pass in 1 2; do
-		printf 'bootcmd %s\nmore_args %s\nupgrade_available 1\nbootcount 0\n' "$cmd" "$args" |
-			fw_setenv -c "$SATURN_ENV" -s - || return 1
-		sync
-		[ "$(saturn_env_get bootcmd)" = "$cmd" ] &&
-		[ "$(saturn_env_get more_args)" = "$args" ] &&
-		[ "$(saturn_env_get upgrade_available)" = 1 ] &&
-		[ "$(saturn_env_get bootcount)" = 0 ] || return 1
+		{
+			printf 'bootcmd %s\nmore_args %s\nupgrade_available 1\nbootcount 0\n' "$cmd" "$args"
+			[ "$layout" != mixed ] || printf 'bl33_bootcmd slotboot %s\n' "$slot_name"
+		} | saturn_env_update "$layout" || return 1
+		[ "$(saturn_env_get bootcmd 2>/dev/null)" = "$cmd" ] &&
+		[ "$(saturn_env_get more_args 2>/dev/null)" = "$args" ] &&
+		[ "$(saturn_env_get upgrade_available 2>/dev/null)" = 1 ] &&
+		[ "$(saturn_env_get bootcount 2>/dev/null)" = 0 ] || continue
+		if [ "$layout" = mixed ] &&
+		   [ "$(saturn_env_get bl33_bootcmd 2>/dev/null)" != "slotboot $slot_name" ]; then
+			continue
+		fi
 		saturn_env_pair && return 0
 	done
 	return 1
 }
 
 saturn_set_web_rescue() {
-	local pass
+	local pass layout
 	saturn_env_check && saturn_env_pair || return 1
+	layout=$(saturn_env_layout) || return 1
 	for pass in 1 2; do
-		printf 'web_rescue 1\n' | fw_setenv -c "$SATURN_ENV" -s - || return 1
-		sync
-		[ "$(saturn_env_get web_rescue)" = 1 ] || return 1
+		printf 'web_rescue 1\n' | saturn_env_update "$layout" || return 1
+		[ "$(saturn_env_get web_rescue 2>/dev/null)" = 1 ] || continue
 		saturn_env_pair && return 0
 	done
 	return 1
