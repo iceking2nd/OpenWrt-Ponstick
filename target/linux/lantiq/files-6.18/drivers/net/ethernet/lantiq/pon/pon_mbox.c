@@ -882,6 +882,10 @@ static void pon_mbox_read_msg(struct pon_mbox_priv *priv)
 					dev_err(priv->dev,
 						"PON FW version error alarm (0x0101): firmware does not fit PON IP hw_ver=%u\n",
 						priv->hw_ver);
+				} else {
+					dev_warn_ratelimited(priv->dev,
+							     "PON FW alarm set: id=0x%04x (raw=0x%08x 0x%08x)\n",
+							     alarm_id, tmp[0], tmp[1]);
 				}
 			} else if ((cmd == PONFW_ALLOC_ID_LINK_CMD_ID ||
 				    cmd == PONFW_ALLOC_ID_UNLINK_CMD_ID) &&

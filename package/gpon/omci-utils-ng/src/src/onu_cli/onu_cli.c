@@ -418,9 +418,10 @@ static int prx300_onu_cli(int argc, char **argv)
 		dprintf(1, "errorcode=0 addr=0x%x data=0x%08x\n", addr, val);
 		return 0;
 	}
-	if (strcmp(argv[1], "mbox") == 0 && argc >= 3) {
+	if ((strcmp(argv[1], "mbox") == 0 || strcmp(argv[1], "mboxw") == 0) && argc >= 3) {
+		bool is_write = (strcmp(argv[1], "mboxw") == 0);
 		u16 cmd = (u16)strtoul(argv[2], NULL, 0);
-		u8 in[64] = { 0 };
+		u8 in[128] = { 0 };
 		u32 in_len = 0;
 		if (argc >= 4) {
 			const char *s = argv[3];
@@ -445,7 +446,8 @@ static int prx300_onu_cli(int argc, char **argv)
 			}
 		}
 		u8 rep[128];
-		int n = prx300_mbox_send(cmd, PRX300_MBOX_D_READ, in_len ? in : NULL, in_len, rep, sizeof rep);
+		int n = prx300_mbox_send(cmd, is_write ? PRX300_MBOX_D_WRITE : PRX300_MBOX_D_READ,
+					 in_len ? in : NULL, in_len, rep, sizeof rep);
 		if (n < 0) {
 			dprintf(1, "errorcode=%d\n", n);
 			return -1;

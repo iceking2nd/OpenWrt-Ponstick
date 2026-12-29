@@ -3779,6 +3779,26 @@ static void prx300_pon_bringup(u8 want_mode, bool already_reset)
 		(void)prx300_mbox_send(PRX300_OMCI_CFG_CMD_ID, PRX300_MBOX_D_WRITE,
 				       cfg, sizeof cfg, NULL, 0);
 
+		/* 2b. Enable key XRX/XGT drop & error edge alarms (0x001a, aen=1)
+		 * so pon_mbox logs hardware packet drops (e.g. 0x0706 XRX_RBPKTDROP). */
+		{
+			static const u16 diag_alarms[] = {
+				0x0700u, /* XRX_OFL */
+				0x0702u, /* XRX_RBLOST */
+				0x0706u, /* XRX_RBPKTDROP (undersized drop) */
+				0x0707u, /* XRX_RBMWERR */
+				0x071fu, /* XRX_RBOFL */
+				0x0800u, /* XGT_FCSCHK */
+				0x0803u, /* XGT_LENGTH */
+			};
+			for (size_t ai = 0; ai < sizeof(diag_alarms) / sizeof(diag_alarms[0]); ai++) {
+				u8 acfg[4];
+				set_be32(acfg, 0x80000000u | (u32)diag_alarms[ai]);
+				(void)prx300_mbox_send(0x001au, PRX300_MBOX_D_WRITE,
+						       acfg, sizeof acfg, NULL, 0);
+			}
+		}
+
 		/* 3. Activate PON FW state machine & push credentials (0x2003 / 0x200f) */
 		(void)prx300_pon_activate();
 		(void)prx300_cred_set(g_prx300_sn, g_prx300_reg, sizeof g_prx300_reg, g_prx300_mode);
