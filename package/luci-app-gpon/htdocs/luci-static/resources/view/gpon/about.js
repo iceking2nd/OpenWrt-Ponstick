@@ -225,8 +225,8 @@ return view.extend({
 				? ((flash && flash.label) ? _('Cortina Access Saturn (CA8271S), Taroko V0.2 500 MHz, 128 MB RAM, %s, multi-mode XG-PON / XGS-PON / GPON / 10G-EPON BOSA.').format(flash.label)
 					: _('Cortina Access Saturn (CA8271S), Taroko V0.2 500 MHz, 128 MB RAM, 128 MB SPI-NAND, multi-mode XG-PON / XGS-PON / GPON / 10G-EPON BOSA.'))
 				: (isPrx
-					? ((flash && flash.label) ? _('MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 256 MB RAM, %s, XGS-PON / XG-PON BOSA.').format(flash.label)
-						: _('MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 256 MB RAM, 128 MB SPI-NAND, XGS-PON / XG-PON BOSA.'))
+					? ((flash && flash.label) ? _('MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 1 GB RAM, %s, XGS-PON / XG-PON BOSA.').format(flash.label)
+						: _('MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 1 GB RAM, 128 MB SPI-NAND, XGS-PON / XG-PON BOSA.'))
 					: ((flash && flash.label && flash.size_mb) ? _('Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, %d MB flash (%s), a GPON BOSA.').format(flash.size_mb, flash.label)
 						: _('Lantiq FALC ON-S, MIPS 34Kc, 64 MB RAM, a GPON BOSA.'))) ]
 		];

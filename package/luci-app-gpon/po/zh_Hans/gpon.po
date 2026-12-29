@@ -30400,12 +30400,12 @@ msgid "Cortina Access Saturn (CA8271S), Taroko V0.2 500 MHz, 128 MB RAM, 128 MB 
 msgstr "Cortina Access Saturn (CA8271S)，Taroko V0.2 500 MHz，128 MB 内存，128 MB SPI-NAND，多模 XG-PON / XGS-PON / GPON / 10G-EPON BOSA。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
-msgid "MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 256 MB RAM, %s, XGS-PON / XG-PON BOSA."
-msgstr "MaxLinear PRX126，双核 MIPS interAptiv（4 线程），256 MB 内存，%s，XGS-PON / XG-PON BOSA。"
+msgid "MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 1 GB RAM, %s, XGS-PON / XG-PON BOSA."
+msgstr "MaxLinear PRX126，双核 MIPS interAptiv（4 线程），1 GB 内存，%s，XGS-PON / XG-PON BOSA。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
-msgid "MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 256 MB RAM, 128 MB SPI-NAND, XGS-PON / XG-PON BOSA."
-msgstr "MaxLinear PRX126，双核 MIPS interAptiv（4 线程），256 MB 内存，128 MB SPI-NAND，XGS-PON / XG-PON BOSA。"
+msgid "MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 1 GB RAM, 128 MB SPI-NAND, XGS-PON / XG-PON BOSA."
+msgstr "MaxLinear PRX126，双核 MIPS interAptiv（4 线程），1 GB 内存，128 MB SPI-NAND，XGS-PON / XG-PON BOSA。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid "Modern OpenWrt on a Cortina Access Saturn (CA8271S) SFP+ PON module."
