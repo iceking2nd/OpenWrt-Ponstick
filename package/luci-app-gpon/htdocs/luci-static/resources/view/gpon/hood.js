@@ -1360,7 +1360,7 @@ return view.extend({
 			[ 'OpenWrt', [ osr.DISTRIB_ID, osr.DISTRIB_RELEASE, osr.DISTRIB_REVISION ].filter(function(x) { return x; }).join(' ') || osr.DISTRIB_DESCRIPTION || null ],   /* #742: the DESCRIPTION names Peter-Pon */
 			[ _('Kernel'), inv.kernel || sw.kernel || null ],
 			[ _('GPON drivers'), _('our port of the 7.5.1 drivers') + ((dev || fix) ? ' · ' + _('%s deviations and %s fixes, each written down with its reason.').format(dev || '?', fix || '?') : '') ],
-			[ _('Vendor base'), st.iop_version || null, _('The MIB templates, configuration defaults and packet-engine firmware this image takes from Wacke Cao\'s firmware (基于新版固件修改, beta 2026.08.14). omcid and the GPON tools are this firmware\'s own.') ],
+			[ _('Vendor base'), st.iop_version || null, _('The OMCI MIB templates, configuration defaults and packet-engine firmware maintained with upstream Peter-Pon. omcid and the GPON tools are provided by omci-utils-ng.') ],
 			[ 'omci-utils-ng', pk['omci-utils-ng'] || null ],
 			[ 'luci-app-gpon', pk['luci-app-gpon'] || null ],
 			[ _('Uptime'), upText ]

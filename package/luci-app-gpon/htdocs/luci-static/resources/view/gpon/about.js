@@ -7,15 +7,13 @@
 
 
 
-const WACKE_THREAD = 'https://www.right.com.cn/forum/thread-8220173-1-1.html';
-const WACKE_GITHUB = 'https://github.com/wackejohn/OpenWrt-Ponstick';
+const PETERPON_GITHUB = 'https://github.com/metal-stress/peter-pon-openwrt-falcon';
 const DANIIL_GITHUB = 'https://github.com/shteudguy';
 const DISCORD = 'https://discord.gg/QAzWsfbXxh';
 const LINKS = [
-	[ DISCORD, 'Discord', _('the project\'s chat: questions, help and news') ],
+	[ PETERPON_GITHUB, 'Peter-Pon', _('the upstream project providing omci-utils-ng, luci-app-gpon and the FALC ON driver port') ],
+	[ DISCORD, 'Peter-Pon Discord', _('the upstream community chat: questions, help and news') ],
 	[ 'https://openwrt.org/', 'OpenWrt', _('the operating system this firmware is') ],
-	[ WACKE_THREAD, 'right.com.cn (恩山)', _('Wacke Cao\'s firmware thread: his MA5671A, G-010S-P and G-010S-A releases') ],
-	[ WACKE_GITHUB, _('Wacke Cao on GitHub'), _('his OpenWrt firmware for PON modules') ],
 	[ 'https://github.com/Anime4000', _('Anime4000 on GitHub'), _('his fixes and firmwares for Lantiq and Realtek GPON modules') ],
 	[ DANIIL_GITHUB, _('Daniil (shteudguy) on GitHub'), _('where he will publish his own firmware for FALC ON modules') ],
 	[ 'https://hack-gpon.org/ont-huawei-ma5671a/', 'hack-gpon.org', _('the community\'s notes on the MA5671A') ],
@@ -27,7 +25,8 @@ const GH = 'gh', TG = 'tg', DC = 'dc';
 const VIA = { gh: 'GitHub', tg: 'Telegram', dc: 'Discord' };
 function THANKS() {
 	return [
-		[ _('Contributors'), _('for firmware dumps, OMCI recordings of their operators\' own ONTs, beta testing and reports:'), [
+		[ _('Contributors'), _('for firmware dumps, OMCI recordings of their operators\' own ONTs, pull requests, beta testing and reports:'), [
+			[ 'Daniel Wu', GH, 'iceking2nd' ], [ 'Ryan', GH, 'ryan-caogroup' ], [ 'JohnTrabusca', GH ], [ 'bfmatei', GH ],
 			[ 'JPatas' ], [ 'notjones' ], [ 'AliBabacan_0', TG ], [ 'GBember' ], [ 'micallan17', GH ], [ 'sudo' ],
 			[ 'simonebortolin', GH ], [ 'spektykles' ], [ 'Thaad-QR', GH ], [ 'KYTECHNGAMING', GH ], [ 'Tersinemuhendis007', GH ] ] ],
 		[ _('Beta testers'), _('for running the firmware on their own lines and sending reports:'), [
@@ -53,17 +52,18 @@ function who(p) {
 
 function CREDITS() {
 	return [
-		[ 'Wacke Cao', _('for the firmwares he released for the MA5671A and its sister modules — among them 基于新版固件修改 (beta 2026.08.14), whose userland Peter-Pon started from — and his omci-utils, the base our omci-utils-ng grew from; and for testing Peter-Pon on his own fibre.'), WACKE_THREAD ],
-		[ 'Daniil (shteudguy)', _('for working out the complete instruction set of the chip\'s packet engine, writing a compiler for it and a fully working layer-3 acceleration firmware for that engine, with its tooling — to be included in Peter-Pon at a later time; and for testing Peter-Pon on his own fibre: his reports found real bugs.'), DANIIL_GITHUB ],
-		[ 'Optic00', _('for his careful review of the first public release — two reports that made the firmware safer, and the project\'s first pull requests, six fixes, all merged; and for testing Peter-Pon on his own fibre.'), 'https://github.com/Optic00' ],
-		[ 'Anthropic', _('for creating Claude, the AI that built this firmware together with us — this project would not have been possible without it.') ],
+		[ 'Peter-Pon', _('the upstream project that created omci-utils-ng, the modern luci-app-gpon web interface, the Connection assistant, SFP EEPROM emulation and the Lantiq FALC ON driver port that OpenWrt-Ponstick builds on.'), PETERPON_GITHUB ],
+		[ 'Daniil (shteudguy)', _('for working out the complete instruction set of the chip\'s packet engine, writing a compiler for it and a fully working layer-3 acceleration firmware for that engine, with its tooling; and for testing and bug reports.'), DANIIL_GITHUB ],
+		[ 'Optic00', _('for his careful review of the first public release — two reports that made the firmware safer, and early pull requests with six merged fixes.'), 'https://github.com/Optic00' ],
+		[ 'Antigravity', _('the agentic AI coding assistant by Google DeepMind that helped develop and maintain OpenWrt-Ponstick — including mainline U-Boot 2026.10, kernel drivers, multi-platform porting and LuCI.') ],
+		[ 'Anthropic', _('for creating Claude, the AI that built upstream Peter-Pon together with the community.') ],
 		[ 'SpaceX AI', _('for creating Grok, and for the compute Claude runs on.') ],
-		[ 'Google', _('for creating Gemini: Gemini Carbon, along with Neon agents, reviewed the code and the release with us.') ],
+		[ 'Google', _('for creating Gemini: Gemini Carbon, along with Neon agents, reviewed the code and the release.') ],
 		[ 'OpenAI', _('for creating Astra, which joined the party late but quickly made decisive contributions.') ],
 		[ _('The OpenWrt project'), _('the operating system and the web interface (LuCI) this firmware is built on.'), 'https://openwrt.org/' ],
 		[ 'Anime4000', _('for his fixes and improvements to the Lantiq and Realtek GPON module firmwares, when agentic AI was not yet a thing.'), 'https://github.com/Anime4000' ],
-		[ _('The people who published the sources'), _('the Lantiq GPON 4.5.0 source our drivers were ported from, and the many firmwares we found along the way: 鲜牛奶 (Fresh Milk), 色铁 and 封印帝国, whose work Wacke Cao\'s firmware builds on, T-0\'s calibration recovery, Carlitoxx\'s V1 firmware, and more.') ],
-		[ 'Lantiq / Intel', _('the FALC ON chip and the GPON stack 7.5.1 whose drivers were ported here.') ],
+		[ _('The people who published the sources'), _('the Lantiq GPON 4.5.0 source our drivers were ported from, and the many community firmwares along the way: 鲜牛奶 (Fresh Milk), 色铁, 封印帝国, T-0\'s calibration recovery, Carlitoxx\'s V1 firmware, and more.') ],
+		[ 'Lantiq / Intel', _('the FALC ON-S GPON chip and the GPON stack 7.5.1 whose drivers were ported here.') ],
 		[ 'hack-gpon.org', _('and the OpenWrt forum — where most of what is known about these modules was first written down.'), 'https://hack-gpon.org/' ]
 	];
 }
@@ -113,8 +113,8 @@ function wordmark() {
 	const NS = 'http://www.w3.org/2000/svg';
 	const t = ppt.tokens();
 	const beam = t.series[6], star = t.series[3];
-	const svg = E('<svg xmlns="' + NS + '" class="ppa-mark" viewBox="0 0 560 128" role="img" aria-labelledby="ppa-mk-t">' +
-		'<title id="ppa-mk-t">Peter-Pon</title>' +
+	const svg = E('<svg xmlns="' + NS + '" class="ppa-mark" viewBox="0 0 600 128" role="img" aria-labelledby="ppa-mk-t">' +
+		'<title id="ppa-mk-t">OpenWrt-Ponstick</title>' +
 		'<defs><linearGradient id="ppa-beam" x1="0" y1="1" x2="1" y2="0">' +
 			'<stop offset="0" stop-color="' + beam + '" stop-opacity="0"/><stop offset=".55" stop-color="' + beam + '" stop-opacity=".55"/>' +
 			'<stop offset="1" stop-color="' + star + '" stop-opacity="1"/></linearGradient>' +
@@ -124,7 +124,7 @@ function wordmark() {
 		'<path d="M18 116 C 60 96, 110 64, 157 23" fill="none" stroke="' + star + '" stroke-width="1.4" stroke-linecap="round" stroke-opacity=".7"/>' +
 		'<circle class="ppa-glow" cx="160" cy="21" r="17" fill="url(#ppa-halo)"/>' +
 		'<path class="ppa-star" d="M160 6 L163.4 17.6 L175 21 L163.4 24.4 L160 36 L156.6 24.4 L145 21 L156.6 17.6 Z" fill="' + star + '"/>' +
-		'<text x="190" y="84" font-size="58" font-weight="700" letter-spacing="-1" fill="' + t.fg + '" font-family="inherit">Peter-Pon</text>' +
+		'<text x="186" y="81" font-size="46" font-weight="700" letter-spacing="-0.8" fill="' + t.fg + '" font-family="inherit">OpenWrt-Ponstick</text>' +
 		'</svg>');
 	return ppt.coords(svg);        /* its text sits at an x position (pp_theme.js): left-to-right in any page */
 }
@@ -205,7 +205,7 @@ return view.extend({
 		const rows = [
 			[ _('GPON web pages'), pk['luci-app-gpon'] || '—', _('luci-app-gpon: the GPON pages, the live pages, this page. The page footer shows the version of LuCI itself.') ],
 			[ 'omci-utils-ng', pk['omci-utils-ng'] || '—', _('The GPON userland includes omcid, the OMCI daemon that answers the OLT as the operator\'s own device would. It also includes rewritten vendor tools (onu, optic, gtop, otop and others), status files, the live sampler, the Connection assistant and the monitor. Each intentional difference from the vendor\'s software is documented with its reason.') ],
-			[ _('Vendor scripts and tables'), sw.iop_version || '—', _('The start-up scripts, MIB templates and settings from Wacke Cao\'s firmware (基于新版固件修改, beta 2026.08.14); every change made to them is written down with its reason.') ],
+			[ _('Vendor scripts and tables'), sw.iop_version || '—', _('The start-up scripts, OMCI MIB templates and configuration defaults maintained with upstream Peter-Pon; every change is documented with its reason.') ],
 			[ _('GPON drivers'), _('our port of the 7.5.1 drivers'), (dev || fix) ? _('%s deviations from the original drivers and %s fixes of their bugs, each written down with its reason.').format(dev || '?', fix || '?') :
 				_('Five modules: mod_onu, mod_optic, mod_onu_netdev, mod_sfp_i2c, mod_onu_led_trigger.') ],
 			[ _('Linux kernel'), sw.kernel || '—', _('With the MIPS MT patches that run the SFP EEPROM firmware on a hardware thread of its own.') ],
@@ -233,7 +233,8 @@ return view.extend({
 			mark,
 			E('p', { 'class': 'ppa-tag' }, [ _('Modern OpenWrt on a GPON module that refuses to grow old.') ]),
 			E('div', { 'class': 'ppa-id' }, [
-				E('span', { 'class': 'ppg-tag' }, [ rev ? 'Peter-Pon ' + rev : 'Peter-Pon' ]),
+				E('span', { 'class': 'ppg-tag' }, [ 'OpenWrt-Ponstick' ]),
+				rev ? E('span', { 'class': 'ppg-tag' }, [ 'Peter-Pon ' + rev ]) : '',
 				date ? E('span', { 'class': 'ppg-tag' }, [ _('built %s').format(date) ]) : '',
 				E('span', { 'class': 'gpa-muted' }, [ title ? _('OpenWrt on the %s').format(title) : _('OpenWrt on a FALC ON GPON module') ])
 			])
@@ -242,7 +243,7 @@ return view.extend({
 		links.unshift(repo ? [ repo, _('Source code'), _('this firmware\'s public repository') ]
 		                   : [ null, _('Source code'), _('this build names no source repository') ]);
 		this.root = E('div', { 'class': 'ppa' }, [
-			E('h2', {}, [ _('About Peter-Pon') ]),
+			E('h2', {}, [ _('About OpenWrt-Ponstick') ]),
 			hero,
 			E('section', { 'class': 'ppa-sec', 'id': 'ppa-layers' }, [ E('h3', {}, [ gpon.icon('stick', 22), _('What it is made of') ]), this.layers(rel, sw, stick, data[4]) ]),
 			this.stickSection(),
@@ -261,7 +262,7 @@ return view.extend({
 					g[2].forEach(function(p, i) { if (i) row.push(', '); row.push(who(p)); });
 					return E('li', {}, row);
 				}))),
-				E('p', { 'class': 'gpa-small gpa-muted' }, [ _('Peter-Pon never shows its name to the OLT or the router: the OMCI identity, the serial number and the SFP EEPROM strings stay what they must be.') ]) ]),
+				E('p', { 'class': 'gpa-small gpa-muted' }, [ _('OpenWrt-Ponstick never shows its name to the OLT or the router: the OMCI identity, the serial number and the SFP EEPROM strings stay what they must be.') ]) ]),
 			gpon.notice('info', [ E('p', {}, [ _('The PON Logger records what the module does and packs a report you can send.'), ' ',
 				E('a', { 'href': L.url('admin/gpon/logger') }, [ _('Open the PON Logger ›') ]) ]) ], { title: _('Something wrong?') })
 		]);
