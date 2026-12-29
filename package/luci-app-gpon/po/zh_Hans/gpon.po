@@ -12037,15 +12037,6 @@ msgstr "MIB 指示模块不应用任何速率限制。"
 msgid "The MIB template"
 msgstr "MIB 模板"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
-msgid ""
-"The MIB templates, configuration defaults and packet-engine firmware this "
-"image takes from Wacke Cao's firmware (基于新版固件修改, beta 2026.08.14). "
-"omcid and the GPON tools are this firmware's own."
-msgstr ""
-"本镜像取自 Wacke Cao 固件（基于新版固件修改，beta 2026.08.14）的 MIB 模板、配"
-"置默认值和包处理引擎固件。omcid 和 GPON 工具是本固件自己的。"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The OLT"
 msgstr "OLT"
@@ -16061,15 +16052,6 @@ msgstr ""
 msgid "The speed the link to the router runs at."
 msgstr "与路由器之间链路的运行速率。"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
-msgid ""
-"The start-up scripts, MIB templates and settings from Wacke Cao's firmware "
-"(基于新版固件修改, beta 2026.08.14); every change made to them is written "
-"down with its reason."
-msgstr ""
-"来自 Wacke Cao 固件（基于新版固件修改，beta 2026.08.14）的启动脚本、MIB 模板"
-"和设置；对它们的每处改动都记录了原因。"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid ""
 "The state of the fibre link, step by step, and what to do when something is "
@@ -17753,15 +17735,6 @@ msgstr "虚拟以太网口（VEIP）"
 msgid "Voice"
 msgstr "语音"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
-msgid "Wacke Cao on GitHub"
-msgstr "Wacke Cao 的 GitHub"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
-msgid ""
-"Wacke Cao's firmware thread: his MA5671A, G-010S-P and G-010S-A releases"
-msgstr "Wacke Cao 的固件帖：他为 MA5671A、G-010S-P 和 G-010S-A 发布的固件"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Wait a few minutes. If nothing changes, restart the module."
 msgstr "请等待几分钟。如果没有变化，请重启模块。"
@@ -19298,17 +19271,6 @@ msgstr ""
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid "for running the firmware on their own lines and sending reports:"
 msgstr "感谢在自己的线路上运行本固件并发送报告："
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
-msgid ""
-"for the firmwares he released for the MA5671A and its sister modules — among "
-"them 基于新版固件修改 (beta 2026.08.14), whose userland Peter-Pon started "
-"from — and his omci-utils, the base our omci-utils-ng grew from; and for "
-"testing Peter-Pon on his own fibre."
-msgstr ""
-"感谢他为 MA5671A 及同类模块发布的固件（其中＂基于新版固件修改＂beta 2026.08.14 "
-"的用户态程序是 Peter-Pon 的起点），以及他的 omci-utils，我们的 omci-utils-ng "
-"正是在其基础上发展而来；也感谢他在自己的光纤上测试 Peter-Pon。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid ""
@@ -21033,17 +20995,6 @@ msgstr "GPON 服务无应答"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "the LCT address"
 msgstr "LCT 地址"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
-msgid ""
-"the Lantiq GPON 4.5.0 source our drivers were ported from, and the many "
-"firmwares we found along the way: 鲜牛奶 (Fresh Milk), 色铁 and 封印帝国, "
-"whose work Wacke Cao's firmware builds on, T-0's calibration recovery, "
-"Carlitoxx's V1 firmware, and more."
-msgstr ""
-"我们移植驱动所依据的 Lantiq GPON 4.5.0 源代码，以及一路上找到的众多固件：鲜牛"
-"奶、色铁和封印帝国（Wacke Cao 的固件基于他们的工作）、T-0 的校准恢复脚本、"
-"Carlitoxx 的 V1 固件等。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid "the MA5671A support thread"
@@ -30176,3 +30127,87 @@ msgid ""
 msgstr ""
 "此板卡的校准数据保存在单独的闪存块中，出厂时已写入。模块每次启动时从那里读"
 "取，从不更改：这里无需保存或导入任何内容。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "the upstream project providing omci-utils-ng, luci-app-gpon and the OMCI framework"
+msgstr "提供 omci-utils-ng、luci-app-gpon 和 OMCI 框架的上游项目"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "the upstream community chat: questions, help and news"
+msgstr "上游社区聊天频道：提问、求助与动态"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "packet-engine research and OpenWrt firmware for PON modules"
+msgstr "PON 模块包处理引擎研究与 OpenWrt 固件"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "community documentation on GPON and XGS-PON SFP/SFP+ modules"
+msgstr "GPON 与 XGS-PON SFP/SFP+ 模块的社区资料库"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "for firmware dumps, OMCI recordings of their operators' own ONTs, pull requests, beta testing and reports:"
+msgstr "感谢提供固件备份、运营商原装光猫的 OMCI 抓包记录、Pull Request、公测与问题反馈："
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "the upstream project that created omci-utils-ng, the modern luci-app-gpon web interface, the Connection assistant and diagnostic tooling that OpenWrt-Ponstick builds on."
+msgstr "OpenWrt-Ponstick 所基于的上游项目，打造了 omci-utils-ng、现代化的 luci-app-gpon Web 界面、连接助手以及诊断工具套件。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "for his PON packet-engine research, tooling, testing and bug reports."
+msgstr "感谢其在 PON 包处理引擎研究、配套工具、测试及问题反馈方面的贡献。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "for his careful review of the first public release — two reports that made the firmware safer, and early pull requests with six merged fixes."
+msgstr "感谢其对首个公开版本的细致审查——提交了两份让固件更安全的报告以及早期 6 项修复 PR。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "the agentic AI coding assistant by Google DeepMind that helped develop and maintain OpenWrt-Ponstick — including mainline U-Boot 2026.10, kernel drivers, multi-platform porting and LuCI."
+msgstr "由 Google DeepMind 打造的智能体 AI 编程助手，协助开发并维护了 OpenWrt-Ponstick——涵盖主线 U-Boot 2026.10、内核驱动、多平台移植与 LuCI 界面。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "for creating Claude, the AI that built upstream Peter-Pon together with the community."
+msgstr "感谢打造 Claude，与社区共同构建了上游 Peter-Pon 项目。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "for creating Gemini: Gemini Carbon, along with Neon agents, reviewed the code and the release."
+msgstr "感谢打造 Gemini：Gemini Carbon 与 Neon 智能体参与了代码与版本审查。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "the open-source PON SDKs, the 8311 community, and the many community firmwares along the way: 鲜牛奶 (Fresh Milk), 色铁, 封印帝国, T-0's calibration recovery, Carlitoxx's V1 firmware, and more."
+msgstr "开源 PON SDK、8311 社区，以及一路以来众多社区固件先驱：鲜牛奶、色铁、封印帝国、T-0 的校准恢复方案、Carlitoxx 的 V1 固件等。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "the PRX300 / PRX126 XGS-PON SoC, GSWIP-3.1 switch engine, DPM datapath and PON IP platform (WAS-110, X-ONU-SFPP, Potron and other PRX126 SFP+ modules)."
+msgstr "PRX300 / PRX126 XGS-PON SoC、GSWIP-3.1 交换引擎、DPM 数据通路与 PON IP 平台（涵盖 WAS-110、X-ONU-SFPP、Potron 等 PRX126 SFP+ 模块）。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "and the OpenWrt / 8311 communities — where most of what is known about these modules was first written down."
+msgstr "以及 OpenWrt / 8311 社区——关于这些光猫棒的大多数公开知识都最早整理于此。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "The start-up scripts, OMCI MIB templates and configuration defaults maintained with upstream Peter-Pon; every change is documented with its reason."
+msgstr "与上游 Peter-Pon 共同维护的启动脚本、OMCI MIB 模板与默认配置；每项改动均记录了原因。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 256 MB RAM, %s, XGS-PON / XG-PON BOSA."
+msgstr "MaxLinear PRX126，双核 MIPS interAptiv（4 线程），256 MB 内存，%s，XGS-PON / XG-PON BOSA。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "MaxLinear PRX126, dual-core MIPS interAptiv (4 threads), 256 MB RAM, 128 MB SPI-NAND, XGS-PON / XG-PON BOSA."
+msgstr "MaxLinear PRX126，双核 MIPS interAptiv（4 线程），256 MB 内存，128 MB SPI-NAND，XGS-PON / XG-PON BOSA。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "Modern OpenWrt on a MaxLinear PRX126 XGS-PON / XG-PON SFP+ module."
+msgstr "在 MaxLinear PRX126 XGS-PON / XG-PON SFP+ 光模块上运行现代 OpenWrt。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "About OpenWrt-Ponstick"
+msgstr "关于 OpenWrt-Ponstick"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "OpenWrt-Ponstick never shows its name to the OLT or the router: the OMCI identity, the serial number and the SFP EEPROM strings stay what they must be."
+msgstr "OpenWrt-Ponstick 从不向 OLT 或路由器暴露自身名称：OMCI 身份、序列号和 SFP EEPROM 字符串均保持应有的值。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
+msgid "The OMCI MIB templates, configuration defaults and packet-engine firmware maintained with upstream Peter-Pon. omcid and the GPON tools are provided by omci-utils-ng."
+msgstr "与上游 Peter-Pon 共同维护的 OMCI MIB 模板、默认配置与包处理引擎固件。omcid 与 GPON 工具由 omci-utils-ng 提供。"

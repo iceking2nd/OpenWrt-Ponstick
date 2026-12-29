@@ -1545,7 +1545,7 @@ return view.extend({
 				: [ _('GPON drivers'), _('our port of the 7.5.1 drivers') + ((dev || fix) ? ' · ' + _('%s deviations and %s fixes, each written down with its reason.').format(dev || '?', fix || '?') : '') ],
 			[ _('Vendor base'), st.iop_version || null, this.isPrx
 				? _('The OMCI MIB templates and configuration defaults. omcid and the PON tools are provided by omci-utils-ng.')
-				: _('The MIB templates, configuration defaults and packet-engine firmware this image takes from Wacke Cao\'s firmware (基于新版固件修改, beta 2026.08.14). omcid and the GPON tools are this firmware\'s own.') ],
+				: _('The OMCI MIB templates, configuration defaults and packet-engine firmware maintained with upstream Peter-Pon. omcid and the GPON tools are provided by omci-utils-ng.') ],
 			[ 'omci-utils-ng', pk['omci-utils-ng'] || null ],
 			[ 'luci-app-gpon', pk['luci-app-gpon'] || null ],
 			[ _('Uptime'), upText ]
