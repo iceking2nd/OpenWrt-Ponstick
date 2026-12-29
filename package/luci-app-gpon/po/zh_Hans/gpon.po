@@ -30336,16 +30336,12 @@ msgid "for his careful review of the first public release — two reports that m
 msgstr "感谢其对首个公开版本的细致审查——提交了两份让固件更安全的报告以及早期 6 项修复 PR。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
-msgid "the agentic AI coding assistant by Google DeepMind that helped develop and maintain OpenWrt-Ponstick — including mainline U-Boot 2026.10, kernel drivers, multi-platform porting and LuCI."
-msgstr "由 Google DeepMind 打造的智能体 AI 编程助手，协助开发并维护了 OpenWrt-Ponstick——涵盖主线 U-Boot 2026.10、内核驱动、多平台移植与 LuCI 界面。"
+msgid "for creating Antigravity — the agentic AI coding assistant that helped develop and maintain OpenWrt-Ponstick (mainline U-Boot 2026.10, kernel drivers, multi-platform porting and LuCI) — and Gemini for code and release review."
+msgstr "感谢打造 Antigravity（协助开发并维护了 OpenWrt-Ponstick，涵盖主线 U-Boot 2026.10、内核驱动、多平台移植与 LuCI 界面）与 Gemini（参与代码与版本审查）。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid "for creating Claude, the AI that built upstream Peter-Pon together with the community."
 msgstr "感谢打造 Claude，与社区共同构建了上游 Peter-Pon 项目。"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
-msgid "for creating Gemini: Gemini Carbon, along with Neon agents, reviewed the code and the release."
-msgstr "感谢打造 Gemini：Gemini Carbon 与 Neon 智能体参与了代码与版本审查。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 msgid "the open-source Cortina Saturn SDK and Linux references, and the many community contributors along the way: 鲜牛奶 (Fresh Milk), 色铁, 封印帝国, T-0's calibration recovery, Carlitoxx's V1 firmware, and more."
