@@ -1,8 +1,12 @@
-# Saturn EPON oamd 离线验证
+# Saturn EPON 实现与验证
 
-当前实现面向 CA8271S 原生 Linux 6.18 驱动，覆盖单 LLID 的信息发现和
-CTC 3.0 LOID 认证。开发时所在光路不支持 EPON，未在真实 OLT 上验证。
-不要把生成镜像、MPCP 注册状态或模拟器测试当作运营商接入成功的证据。
+当前实现面向 CA8271S 原生 Linux 6.18 驱动，覆盖 10G/10G-EPON 单 LLID
+接入：MAC/MPCP LLID0 注册、CTC 3.0 OAM 信息发现与 LOID 认证、L2FE 透明
+桥接、LAN 管理 ARP 上送 CPU0，以及广播/组播 LLID 的下行转发。已在真实
+10G/10G-EPON OLT 上验证 OAM 注册、PPPoE 拨号、LAN ARP/SSH 与 IPTV 组播
+（常驻组播及需 IGMP 加组的组播）；1G-EPON 与 10G/1G-EPON 初始化路径已
+实现，但未在真实线路上验证。镜像编译成功或模拟器测试不能替代真机接入
+验证。
 
 ## 启动和配置
 
@@ -47,11 +51,13 @@ tx_frames 仅表示设备写入成功。rejected、tx_errors、timeouts 各自�
 
 当前使用既有 /dev/saturn_omci 通道。内核在 ponwan 分流前识别
 来自逻辑端口 7、24、25 的未打标签慢协议 OAM 帧。模式切换清空 FIFO，
-跨 EPON 会话的旧文件描述符失效。仍需真机确认芯片特殊包规则能否在
-硬件桥接时将 OAM 上送 CPU、实际来源端口、上行队列与 LLID 绑定、
-OLT 协商版本及认证互通。如已注册且 tx_frames 增长而 rx_frames 为零，
-应先核对硬件分流和 RX 计数。未实现多 LLID、CTC 扩展管理对象、
-加密协商、业务 VLAN 下发或 DPoE 业务。
+跨 EPON 会话的旧文件描述符失效。芯片特殊包规则在硬件桥接时将 OAM
+上送 CPU、上行队列与 LLID 绑定及 OLT 协商认证已在真机上验证。
+EPON 广播/组播 LLID 的 PDC 映射必须在释放数据通路复位后写入，
+epon_pdc_map_all_llids() 会在 EPON 初始化后统一重写 LLID 索引 0..31
+及 64..95 镜像。如已注册且 tx_frames 增长而 rx_frames 为零，应先核对
+硬件分流和 RX 计数。当前仅支持单 LLID（LLID0）接入；多 LLID、CTC 扩展
+管理对象、加密协商、业务 VLAN 下发和 DPoE 业务未实现。
 
 ## 离线复现
 

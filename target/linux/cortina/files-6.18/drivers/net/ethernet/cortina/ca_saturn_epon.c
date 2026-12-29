@@ -48,6 +48,77 @@
 #define EPON_MPCP_LLID_EN	0x2024	/* bitmask of enabled LLIDs + bit31 */
 #define EPON_MPCP_REG_WAIT	0x20e0	/* bit per LLID: 1 = registration held */
 
+/* MPCP LLID table & indirect write command (aal_mpcp_llid_entry_set) */
+#define EPON_MPCP_LLID_TABLE	0x0064
+#define EPON_MPCP_LLID_TABLE_ENTRIES	64
+#define EPON_MPCP_LLID_DATA	0x0164
+#define EPON_MPCP_LLID_CTRL	0x0168
+#define EPON_MPCP_LLID_STS	0x016c
+#define EPON_BC_LLID_INDEX	0x1f	/* cfg_pon_bc_7fff_to_llid_index */
+
+static void epon_set_bc_llid_index(struct saturn_pon *p)
+{
+	u32 v = pon_rd(p, 0x0170);
+
+	/* aal_mpcp_init: both 6-bit LLID index fields are fixed to 0x1f */
+	v &= ~(0x3fU | (0x3fU << 16));
+	v |= EPON_BC_LLID_INDEX | (EPON_BC_LLID_INDEX << 16);
+	pon_wr(p, 0x0170, v);
+}
+
+static bool epon_mc_llid_present(struct saturn_pon *p, u16 llid)
+{
+	int i;
+
+	for (i = 0; i < EPON_MPCP_LLID_TABLE_ENTRIES; i++) {
+		u32 e = pon_rd(p, EPON_MPCP_LLID_TABLE + i * 4);
+
+		if ((e & BIT(23)) && (e & 0xffffU) == llid)
+			return true;
+	}
+	return false;
+}
+
+static int epon_mpcp_add_mc_llid(struct saturn_pon *p, u16 llid)
+{
+	u32 sts;
+	int i;
+
+	if (epon_mc_llid_present(p, llid))
+		return 0;
+
+	/*
+	 * aal_mpcp_mc_llid_add(): broadcast/multicast LLID entry, byte0 =
+	 * byte1 = cfg_pon_bc_7fff_to_llid_index (0x1f), bit23 = valid.
+	 */
+	pon_wr(p, EPON_MPCP_LLID_DATA, 0x1f9f0000U | llid);
+	pon_wr(p, EPON_MPCP_LLID_CTRL,
+	       pon_rd(p, EPON_MPCP_LLID_CTRL) | BIT(0));
+	for (i = 0; i < 1000 && (pon_rd(p, EPON_MPCP_LLID_CTRL) & BIT(0)); i++)
+		udelay(1);
+	if (i == 1000)
+		return -ETIMEDOUT;
+	sts = pon_rd(p, EPON_MPCP_LLID_STS) & 0x7U;
+	if (sts != 6 && sts != 7)
+		return -EIO;
+	return 0;
+}
+
+static void epon_add_bc_llids(struct saturn_pon *p)
+{
+	static const u16 llids[] = { 0x7fff, 0x7ffe, 0xffff, 0xfffe };
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(llids); i++) {
+		int ret = epon_mpcp_add_mc_llid(p, llids[i]);
+
+		if (ret)
+			dev_warn(p->parent_dev,
+				 "saturn-pon: EPON mc LLID 0x%04x add failed (%d)\n",
+				 llids[i], ret);
+	}
+}
+
 static void epon_apply_identity(struct saturn_pon *p)
 {
 	u32 hi, lo;
@@ -100,6 +171,14 @@ static void epon_pdc_map_llid(struct saturn_pon *p, u8 idx)
 	saturn_pdc_map_set_raw(p, idx, d0, d1);
 	if (idx < 32)
 		saturn_pdc_map_set_raw(p, idx + 64, d0, d1);
+}
+
+static void epon_pdc_map_all_llids(struct saturn_pon *p)
+{
+	int i;
+
+	for (i = 0; i < 32; i++)
+		epon_pdc_map_llid(p, i);
 }
 
 static int epon_set_llid(struct saturn_pon *p, u8 idx, bool enable)
@@ -205,7 +284,7 @@ static void epon_hw_init_10g(struct saturn_pon *p)
 	pon_wr(p, 0x0014, pon_rd(p, 0x0014) & ~BIT(20));
 
 	/* aal_mpcp_init */
-	pon_wr(p, 0x0170, pon_rd(p, 0x0170) | 0x003f00bfU);
+	epon_set_bc_llid_index(p);
 	pon_wr(p, 0x20d0, 0x0000f800U);
 	pon_wr(p, 0x2020, pon_rd(p, 0x2020) | BIT(2));
 	pon_wr(p, 0x2028, pon_rd(p, 0x2028) | 0x00000f2aU);
@@ -297,7 +376,10 @@ static int epon_init_legacy(struct saturn_pon *p, enum saturn_pon_mode mode)
 	pon_wr(p, EPON_10G_RX_CFG, r10g_rx);
 
 	/* 4. Enable LLID 0 registration in MPCP */
+	epon_set_bc_llid_index(p);
 	epon_set_llid(p, 0, true);
+	epon_add_bc_llids(p);
+	epon_pdc_map_all_llids(p);
 
 	/* 5. Clear & enable EPON + MPCP IRQs (__epon_intr_src_enable) */
 	pon_wr(p, EPON_SUB1_INT_STATUS, 0xffffffffU);
@@ -330,7 +412,8 @@ static int epon_init(struct saturn_pon *p, enum saturn_pon_mode mode)
 
 	epon_apply_identity(p);
 	epon_hw_init_10g(p);
-	epon_pdc_map_llid(p, 0);
+	epon_pdc_map_all_llids(p);
+	epon_add_bc_llids(p);
 	epon_refresh_state(p);
 	schedule_delayed_work(&p->epon_reg_work, HZ);
 	dev_info(p->parent_dev,

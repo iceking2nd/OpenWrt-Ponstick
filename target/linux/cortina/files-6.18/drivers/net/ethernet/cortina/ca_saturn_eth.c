@@ -2124,6 +2124,51 @@ static int ca_saturn_epon_arp_cls_add(struct ca_saturn_priv *priv)
 	return i == 1000 ? -ETIMEDOUT : 0;
 }
 
+static void l2fe_ilpb_wr(struct ca_saturn_priv *priv, u8 port,
+			u32 d4, u32 d3, u32 d2, u32 d1, u32 d0)
+{
+	int i;
+
+	ne_wr(priv, L2FE_ILPB_DATA4, d4);
+	ne_wr(priv, L2FE_ILPB_DATA3, d3);
+	ne_wr(priv, L2FE_ILPB_DATA2, d2);
+	ne_wr(priv, L2FE_ILPB_DATA1, d1);
+	ne_wr(priv, L2FE_ILPB_DATA0, d0);
+	ne_wr(priv, L2FE_ILPB_ACCESS, 0xc0000000U | port);
+	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_ILPB_ACCESS) & BIT(31)); i++)
+		udelay(1);
+}
+
+static void ca_saturn_epon_l2fe_mcast_init(struct ca_saturn_priv *priv)
+{
+	u32 v;
+	int i;
+
+	/*
+	 * aal_l2_vlan_init(): default VLAN membership masks, 2-tag insert
+	 * count for logical ports 0..11, and L3FE L2-VLAN global enable.
+	 */
+	v = ne_rd(priv, 0x1508);
+	ne_wr(priv, 0x1508, (v & ~0xffffU) | 0x81c8U);
+	v = ne_rd(priv, 0x1510);
+	ne_wr(priv, 0x1510, (v & ~0xffffU) | 0x81c8U);
+	v = ne_rd(priv, 0x411c);
+	ne_wr(priv, 0x411c, (v & ~0x00ffffffU) | 0x00aaaaaaU);
+	v = ne_rd(priv, 0x30ac);
+	ne_wr(priv, 0x30ac, v | BIT(31));
+
+	/*
+	 * aal_mcgid_alloc(): default flooding-domain replication vector for
+	 * the four ARB FIB entries programmed in ca_saturn_init_ni_l2fe()
+	 * (ports 3, 6, 16/CPU0, PON).
+	 */
+	ne_wr(priv, 0x4acc, 0x0000000fU);
+	ne_wr(priv, 0x4ac8, 0x00000000U);
+	ne_wr(priv, 0x4ac4, 0xc0000000U);
+	for (i = 0; i < 1000 && (ne_rd(priv, 0x4ac4) & BIT(31)); i++)
+		udelay(1);
+}
+
 void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable, bool epon)
 {
 	static const u8 ds_ports[] = { 7, 24, 25 };
@@ -2137,6 +2182,7 @@ void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable, bool epo
 
 	if (enable && epon) {
 		ca_saturn_init_epon_spcl(priv);
+		ca_saturn_epon_l2fe_mcast_init(priv);
 		if (!priv->epon_arp_cls) {
 			int ret = ca_saturn_epon_arp_cls_add(priv);
 
@@ -2167,18 +2213,30 @@ void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable, bool epo
 	for (p = 0; p < ARRAY_SIZE(ds_ports); p++) {
 		u8 port = ds_ports[p];
 
-		ne_wr(priv, L2FE_ILPB_DATA4, 0x00000000U);
-		ne_wr(priv, L2FE_ILPB_DATA3, 0x00008001U);
-		ne_wr(priv, L2FE_ILPB_DATA2, 0xc60088a8U);
-		ne_wr(priv, L2FE_ILPB_DATA1, ilpb_d1);
-		ne_wr(priv, L2FE_ILPB_DATA0, 0xe0800308U);
-		ne_wr(priv, L2FE_ILPB_ACCESS, 0xc0000000U | port);
-		for (i = 0; i < 1000 && (ne_rd(priv, L2FE_ILPB_ACCESS) & BIT(31)); i++)
-			udelay(1);
+		l2fe_ilpb_wr(priv, port, 0x00000000U, 0x00008001U,
+			     0xc60088a8U, ilpb_d1, 0xe0800308U);
 
 		for (i = 0; i < 4; i++)
 			l2fe_tbl_wr(priv, 0x154c, 0x1550, ((u32)port << 2) | i,
 				    enable ? 0x0000180cU : 0x00000000U);
+	}
+
+	/*
+	 * EPON logical LLID ports 32..63: L3FE keeps the PDC lspid unchanged
+	 * (STG0 keep_lspid_unchange), so broadcast/multicast LLID frames (which
+	 * map to internal LLID index 0x1f -> PDC lspid 0x3f) enter L2FE with
+	 * lspid 32..63.  Configure their ILPB with the stock PON-LLID profile so
+	 * VLAN tags are preserved and the STP/ILPB checks pass, and install the
+	 * PLE default-forward redirect to Port 6 (XFI1) used by multicast/broadcast.
+	 */
+	if (epon) {
+		for (p = 32; p < 64; p++) {
+			l2fe_ilpb_wr(priv, (u8)p, 0x00000400U, 0x00000001U,
+				     0x000088a8U, 0x80000000U, 0x00000008U);
+			for (i = 0; i < 4; i++)
+				l2fe_tbl_wr(priv, 0x154c, 0x1550, ((u32)p << 2) | i,
+					    enable ? 0x0000180cU : 0x00000000U);
+		}
 	}
 
 	/*
