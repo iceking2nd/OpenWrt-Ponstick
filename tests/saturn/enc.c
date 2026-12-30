@@ -21,8 +21,8 @@ struct saturn_pon {
 
 static u32 regs[REG_MAX];
 static int stuck_nandi, stuck_ec;
-static u32 ec_cmds[4], nandi_cmds[8];
-static int ec_ncmd, nandi_ncmd;
+static u32 ec_cmds[4], nandi_cmds[8], key_cmds[4];
+static int ec_ncmd, nandi_ncmd, key_ncmd;
 
 static u32 pon_rd(struct saturn_pon *p, u32 off)
 {
@@ -42,6 +42,10 @@ static void pon_wr(struct saturn_pon *p, u32 off, u32 val)
 	} else if (off == 0x14ec) {
 		assert(ec_ncmd < (int)(sizeof(ec_cmds) / sizeof(ec_cmds[0])));
 		ec_cmds[ec_ncmd++] = val;
+		regs[off] = stuck_ec ? val : (val & ~BIT(31));
+	} else if (off == 0x097c) {
+		assert(key_ncmd < (int)(sizeof(key_cmds) / sizeof(key_cmds[0])));
+		key_cmds[key_ncmd++] = val;
 		regs[off] = stuck_ec ? val : (val & ~BIT(31));
 	} else {
 		regs[off] = val;
@@ -141,6 +145,66 @@ int main(void)
 	assert(regs[0x1488] == 0x85U && regs[0x15c8] == 0x85U);
 	assert(nandi_ncmd == 4 && nandi_cmds[0] == 1 && nandi_cmds[1] == 3);
 	assert(nandi_cmds[2] == 1 && nandi_cmds[3] == 3);
+
+	/* 1G-EPON encryption mode applies 0x08b4/0x093c/0x08a8/0x0940. */
+	memset(regs, 0, sizeof(regs));
+	regs[0x08b4] = 0x12345678U;
+	assert(!epon_1g_crypto_mode_apply(&pon, 0));
+	assert(regs[0x08b4] == 0x12345678U);
+	assert(regs[0x093c] == 0x00U);
+	assert(regs[0x08a8] == 0x04U);
+	assert(regs[0x0940] == 0x08U);
+
+	memset(regs, 0, sizeof(regs));
+	regs[0x08b4] = 0x12345678U;
+	assert(!epon_1g_crypto_mode_apply(&pon, 2));
+	assert(regs[0x08b4] == 0x92345678U);
+	assert(regs[0x093c] == 0x01U);
+	assert(regs[0x08a8] == 0x04U);
+	assert(regs[0x0940] == 0x08U);
+
+	memset(regs, 0, sizeof(regs));
+	regs[0x08b4] = 0x12345678U;
+	assert(!epon_1g_crypto_mode_apply(&pon, 5));
+	assert(regs[0x08b4] == 0x12345678U);
+	assert(regs[0x093c] == 0x81U);
+	assert(regs[0x08a8] == 0x04U);
+	assert(regs[0x0940] == 0x00U);
+	assert(epon_1g_crypto_mode_apply(&pon, 1) == -EINVAL);
+
+	/* 1G direct key slots pack the first three key bytes into slot word. */
+	memset(regs, 0, sizeof(regs));
+	assert(!epon_1g_key_set(&pon, 0, 0, key));
+	assert(regs[0x08b8] == 0x02010000U);
+	assert(regs[0x08bc] == 0 && regs[0x08c0] == 0 && regs[0x08c4] == 0);
+	assert(!epon_1g_key_set(&pon, 0, 1, key));
+	assert(regs[0x08c8] == 0x02010000U);
+	assert(regs[0x08cc] == 0 && regs[0x08d0] == 0 && regs[0x08d4] == 0);
+
+	/* 1G mode 4 uses the indirect 0x097c/0x0980 command interface. */
+	memset(regs, 0, sizeof(regs));
+	regs[0x08b4] = 4U << 29;
+	key_ncmd = 0;
+	assert(!epon_1g_key_set(&pon, 0, 1, key));
+	assert(key_ncmd == 2 && key_cmds[0] == 0x80000001U &&
+	       key_cmds[1] == 0xc0000001U);
+	assert(regs[0x0980] == 0x0f0e0d0cU);
+	assert(regs[0x0984] == 0x0b0a0908U);
+	assert(regs[0x0988] == 0x07060504U);
+	assert(regs[0x098c] == 0x03020100U);
+	regs[0x08b4] = 2U << 29;
+	assert(epon_1g_key_set(&pon, 0, 0, key) == -EOPNOTSUPP);
+
+	/* 1G LLID enable writes assigned LLID and enable bit 19. */
+	memset(regs, 0, sizeof(regs));
+	regs[EPON_MPCP_LLID_TABLE + 3 * 4] = 0x008000a9;
+	regs[EPON_MPCP_LLID_TABLE + 4 * 4] = 0x03801234;
+	assert(!epon_1g_llid_enable_set(&pon, 0, true));
+	assert(regs[0x0f5c] == (0xa9U | BIT(19)));
+	assert(!epon_1g_llid_enable_set(&pon, 0, false));
+	assert(regs[0x0f5c] == 0xa9U);
+	assert(!epon_1g_llid_enable_set(&pon, 3, true));
+	assert(regs[0x0f5c + 12] == (0x1234U | (3U << 16) | BIT(19)));
 
 	stuck_nandi = 1;
 	assert(epon_xg_key_set(&pon, 0, 0, key) == -ETIMEDOUT);

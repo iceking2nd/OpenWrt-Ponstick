@@ -82,9 +82,11 @@ epon_pdc_map_all_llids() 会在 EPON 初始化后统一重写 LLID 索引 0..31
   生成新的随机密钥，仅在 `epon_key` 与 `epon_enc` 均写入成功后回复，响应
   携带新密钥索引及前 9 字节（10G/10G、10G/1G）或 3 字节（1G）密钥。
   原厂 churning 路径使能 RX 方向并关闭 TX 方向，TX 使能路径未启用。
-  10G/10G-EPON 与 10G/1G-EPON 的 XG 密钥表写入已实现，1G-EPON 加密路径
-  未实现；驱动拒绝写入时 oamd 不回复 CHURNING，避免 OLT 启用加密后注销
-  LLID。密钥材料不记录到日志或状态文件。
+  10G/10G-EPON 与 10G/1G-EPON 的 XG 密钥表写入已实现；1G-EPON 实现了
+  1G 加密模式配置（0/2/4/5）、双密钥槽/间接命令密钥写入及每 LLID RX
+  使能路径，但尚未在真实 1G-EPON 线路上验证。驱动拒绝写入时 oamd 不
+  回复 CHURNING，避免 OLT 启用加密后注销 LLID。密钥材料不记录到日志或
+  状态文件。
 - DPoE：CA8271S 提供多 LLID、加密、分类与组播 LLID 等底层能力，但完整
   DPoE OAM 对象栈依赖原厂 4.14 `ca-ne.ko`/`libca-oam.so`，不兼容原生
   6.18 驱动，当前未实现完整 DPoE OAM 业务。
