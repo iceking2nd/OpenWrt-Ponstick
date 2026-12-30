@@ -1,8 +1,9 @@
 # Saturn EPON 实现与验证
 
-当前实现面向 CA8271S 原生 Linux 6.18 驱动，覆盖 10G/10G-EPON 单 LLID
-接入：MAC/MPCP LLID0 注册、CTC 3.0 OAM 信息发现与 LOID 认证、L2FE 透明
-桥接、LAN 管理 ARP 上送 CPU0，以及广播/组播 LLID 的下行转发。已在真实
+当前实现面向 CA8271S 原生 Linux 6.18 驱动，覆盖 10G/10G-EPON 接入：
+MAC/MPCP LLID 注册、CTC 3.0 OAM 信息发现与 LOID 认证、L2FE 透明桥接、
+LAN 管理 ARP 上送 CPU0、广播/组播 LLID 下行转发、多 LLID 注册配置、
+CTC 扩展管理对象子集、业务 VLAN 下发和 EPON 加密协商。已在真实
 10G/10G-EPON OLT 上验证 OAM 注册、PPPoE 拨号、LAN ARP/SSH 与 IPTV 组播
 （常驻组播及需 IGMP 加组的组播）；1G-EPON 与 10G/1G-EPON 初始化路径已
 实现，但未在真实线路上验证。镜像编译成功或模拟器测试不能替代真机接入
@@ -26,6 +27,7 @@ GPON 系列沿用 omcid。不要同时运行原厂 ca-app 与原生 oamd。
 | pon_mac | 可选单播 MAC，留空使用 eth0 默认地址 |
 | epon_loid | 最多 24 字节，留空不发送认证响应 |
 | epon_password | 最多 12 字节，仅用于 EPON CTC |
+| saturn_epon_enc | EPON 加密模式：0 关闭、1 AES-CTR、2 AES-CFB、4 SW CTC、5 HW CTC |
 
 oamd 使用 libuci 读取独立配置。不会从 omci_loid、omci_lpwd、
 ploam_password 或 PPPoE 配置取值。认证帧明文承载 LOID 和密码，
@@ -56,8 +58,27 @@ tx_frames 仅表示设备写入成功。rejected、tx_errors、timeouts 各自�
 EPON 广播/组播 LLID 的 PDC 映射必须在释放数据通路复位后写入，
 epon_pdc_map_all_llids() 会在 EPON 初始化后统一重写 LLID 索引 0..31
 及 64..95 镜像。如已注册且 tx_frames 增长而 rx_frames 为零，应先核对
-硬件分流和 RX 计数。当前仅支持单 LLID（LLID0）接入；多 LLID、CTC 扩展
-管理对象、加密协商、业务 VLAN 下发和 DPoE 业务未实现。
+硬件分流和 RX 计数。
+
+### 多 LLID、CTC 扩展对象、VLAN 与加密
+
+- 多 LLID：`llid` sysfs 接受 `<idx> <0|1>`，驱动通过 MPCP REG_START 为
+  每个使能 LLID 发起注册，并保留 PDC 0..31/64..95 映射；LLID0 继续承载
+  OAM。CTC 多 LLID 管理对象通过 `llid` 节点联动。
+- CTC 扩展管理对象：oamd 处理 VAR_REQ/SET_REQ，支持 ONU 基本信息/能力、
+  链路与管理状态、端口 VLAN 模式（transparent/tag/translate/aggregate/
+  trunk）、组播开关、LLID 队列配置以及多 LLID 管理；未支持的 leaf 按
+  CTC 规范返回不支持状态。
+- 业务 VLAN：`epon_vlan` sysfs 接受 clear/mode/default/entry/apply；
+  translate 与 aggregate 模式在 L2FE CLS 中编程上下行 VLAN 交换规则，
+  trunk/tag 配置可查询并保存。当前 Tag 模式尚未接入硬件 PVID 打标。
+- 加密协商：`epon_enc_mode` 配置硬件加密模式，`epon_key` 写入每 LLID
+  双密钥槽，`epon_enc` 切换活动密钥；oamd 响应 CTC CHURNING 请求并仅在
+  驱动成功写入密钥后回送 3 字节 churning key。当前 10G/10G-EPON 的 XG
+  密钥表路径已实现，1G-EPON 加密路径未实现（返回不支持）。
+- DPoE：CA8271S 提供多 LLID、加密、分类与组播 LLID 等底层能力，但完整
+  DPoE OAM 对象栈依赖原厂 4.14 `ca-ne.ko`/`libca-oam.so`，不兼容原生
+  6.18 驱动，当前未实现完整 DPoE OAM 业务。
 
 ## 离线复现
 

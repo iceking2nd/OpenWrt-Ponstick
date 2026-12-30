@@ -43,6 +43,7 @@
 #define CTC_LEAF_VLAN		0x0021
 #define CTC_LEAF_MC_SWITCH	0x0043
 #define CTC_LEAF_LLID_QUEUE	0x0051
+#define CTC_LEAF_MULTI_LLID	0x0052
 
 #define CTC_VLAN_TRANSPARENT	0
 #define CTC_VLAN_TAG		1
@@ -571,6 +572,17 @@ static ssize_t ctc_object_get(struct oam *o, const struct ctc_idx *idx,
 			return ctc_get_mc_switch(o, out, max);
 		case CTC_LEAF_LLID_QUEUE:
 			return ctc_get_llid_queue(o, idx, out, max);
+		case CTC_LEAF_MULTI_LLID:
+			if (max < 4)
+				return -1;
+			put32(out, o->ctc_state.llid_num ?
+			      o->ctc_state.llid_num : 1);
+			return 4;
+		case 0x0005:	/* OPM diagnosis */
+			if (max < 10)
+				return -1;
+			memset(out, 0, 10);
+			return 10;
 		default:
 			break;
 		}
@@ -609,6 +621,22 @@ static bool ctc_object_set(struct oam *o, const struct ctc_idx *idx,
 			q->q[i].qid = get16(data + 1 + i * 4);
 			q->q[i].wrr = get16(data + 3 + i * 4);
 		}
+		return true;
+	}
+	if (branch == CTC_BR_ATTRIB && leaf == CTC_LEAF_MULTI_LLID) {
+		uint32_t n;
+		uint32_t i;
+
+		if (len < 4)
+			return false;
+		n = get32(data);
+		if (!n || n > CTC_LLID_MAX)
+			return false;
+		o->ctc_state.llid_num = (uint8_t)n;
+		for (i = 1; i < n; i++)
+			ctc_file_write("llid", "%u 1\n", i);
+		for (i = n; i < CTC_LLID_MAX; i++)
+			ctc_file_write("llid", "%u 0\n", i);
 		return true;
 	}
 	if (branch == CTC_BR_INTF_CTL && leaf == CTC_LEAF_ETH_ADMIN_SET)
@@ -727,8 +755,11 @@ static void ctc_handle_churning(struct oam *o, const uint8_t *oui,
 		for (i = 0; i < sizeof(o->ctc_state.key[new_idx]); i++)
 			snprintf(hex + i * 2, 3, "%02x", o->ctc_state.key[new_idx][i]);
 		hex[32] = 0;
-		ctc_file_write("epon_key", "0 %u %s\n", new_idx, hex);
-		ctc_file_write("epon_enc", "0 %u 1\n", new_idx);
+		if (ctc_file_write("epon_key", "0 %u %s\n", new_idx, hex) ||
+		    ctc_file_write("epon_enc", "0 %u 1\n", new_idx)) {
+			memset(hex, 0, sizeof(hex));
+			return;
+		}
 		memset(hex, 0, sizeof(hex));
 		o->ctc_state.enc_on = 1;
 	}

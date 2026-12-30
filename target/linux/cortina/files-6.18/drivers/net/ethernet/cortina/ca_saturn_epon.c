@@ -16,6 +16,7 @@
 #include <linux/delay.h>
 #include <linux/device.h>
 #include <linux/kernel.h>
+#include <linux/string.h>
 #include <linux/workqueue.h>
 
 #include "ca_saturn_pon.h"
@@ -479,7 +480,7 @@ static int epon_set_enc_key(struct saturn_pon *p, u8 llid, u8 key_idx,
 	p->epon_key_valid[key_idx] = 1;
 	if (p->mode != SATURN_PON_MODE_EPON_BI10G &&
 	    p->mode != SATURN_PON_MODE_EPON_D10G)
-		return 0;
+		return -EOPNOTSUPP;
 	return epon_xg_key_set(p, llid, key_idx, key);
 }
 
@@ -495,7 +496,7 @@ static int epon_set_enc_enable(struct saturn_pon *p, u8 llid, u8 key_idx,
 		return -ENOKEY;
 	if (p->mode != SATURN_PON_MODE_EPON_BI10G &&
 	    p->mode != SATURN_PON_MODE_EPON_D10G)
-		return 0;
+		return -EOPNOTSUPP;
 	return epon_xg_active_key_set(p, llid, key_idx);
 }
 

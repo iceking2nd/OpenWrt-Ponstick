@@ -98,7 +98,9 @@ cc -O2 -Wall -Wextra -Werror -Itarget/linux/cortina/files-6.18/drivers/net/ether
 cc -O2 -Wall -Wextra -Werror -Itarget/linux/cortina/files-6.18/drivers/net/ethernet/cortina tests/saturn/lan.c -o "$tmp/lan"
 "$tmp/lan"
 src=package/saturn/saturn-pond/src
-cc -O2 -Wall -Wextra -Werror -I"$src" tests/saturn/oam.c "$src/oam.c" "$src/ctc.c" -o "$tmp/oam"
+: > "$tmp/epon_key"
+: > "$tmp/epon_enc"
+cc -O2 -Wall -Wextra -Werror -I"$src" -DPON="\"$tmp/\"" tests/saturn/oam.c "$src/oam.c" "$src/ctc.c" -o "$tmp/oam"
 "$tmp/oam"
 sed -n '/^static bool saturn_oam_frame(/,/^}/p; /^bool ca_saturn_pon_rx_pkt(/,/^}/p' \
 	target/linux/cortina/files-6.18/drivers/net/ethernet/cortina/ca_saturn_pon.c > "$tmp/oam-rx.inc"

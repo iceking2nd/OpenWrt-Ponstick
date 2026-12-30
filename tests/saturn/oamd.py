@@ -24,6 +24,8 @@ with tempfile.TemporaryDirectory() as name:
                     '-I', src, '-I', stage/'usr/include', '-L', stage/'usr/lib',
                     src/'oamd.c', src/'oam.c', src/'ctc.c', '-luci', '-lubox', '-o', exe], check=True)
     (tmp/'epon_mac').write_text('02:00:00:00:00:01\n')
+    (tmp/'epon_key').write_text('')
+    (tmp/'epon_enc').write_text('')
     (tmp/'gpon').write_text("config gpon 'onu'\n option epon_loid 'TEST'\n"
                             " option epon_password 'demo'\n option ploam_password 'unused'\n")
 
