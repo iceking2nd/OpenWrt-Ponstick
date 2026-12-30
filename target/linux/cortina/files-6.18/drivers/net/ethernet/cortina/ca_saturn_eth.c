@@ -222,6 +222,13 @@ static const char *ca_xfi_mode_name(enum ca_xfi_mode mode)
 	}
 }
 
+struct saturn_epon_mcast_entry {
+	bool valid;
+	u8 mac[6];
+	u16 vid;
+	u8 ports;
+};
+
 struct ca_saturn_priv {
 	struct net_device *wan;
 	/* Atomic snapshot: GEM slot [7:0], T-CONT [11:8], VID [27:16]. */
@@ -256,6 +263,7 @@ struct ca_saturn_priv {
 	bool hw_inited;
 	bool epon_arp_cls;
 	struct saturn_epon_vlan_cfg epon_vlan[SATURN_EPON_VLAN_PORTS];
+	struct saturn_epon_mcast_entry epon_mcast[SATURN_EPON_MCAST_MAX];
 	unsigned int down_ticks;
 };
 
@@ -2381,6 +2389,152 @@ static void ca_saturn_cls_clear_entry(struct ca_saturn_priv *priv, u8 idx)
 	ne_wr(priv, L2FE_CLS_FIB_ACCESS, BIT(31) | BIT(30) | (idx & 0x7fU));
 	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_FIB_ACCESS) & BIT(31)); i++)
 		udelay(1);
+}
+
+int ca_saturn_eth_epon_cls_rule(struct net_device *ndev, u8 slot,
+				u16 ethertype, u16 match_vid, u8 dpid,
+				u8 action, u16 new_vid)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	u32 k[13] = { 0 };
+	u32 f[5] = { 0 };
+	int i, code;
+
+	if (!priv->hw_inited)
+		return -ENODEV;
+	if (slot > 63 || action > 3)
+		return -EINVAL;
+	if (ethertype == 0 && (!match_vid || match_vid > 0xfff))
+		return -EINVAL;
+	if (action == 3 && new_vid > 0xfff)
+		return -EINVAL;
+	k[5] = 2U << 29;
+	k[11] = BIT(31) | (1U << 28);
+	k[12] = BIT(1);
+	if (ethertype) {
+		code = ca_saturn_epon_ethtype_get(priv, ethertype);
+		if (code < 0)
+			return code;
+		k[6] = (3U << 10) | (3U << 8) | (3U << 6) | (3U << 3) | BIT(1);
+		k[7] = ((u32)code & 0x1fU) << 12;
+	} else {
+		k[6] = (3U << 10) | (1U << 8) | (3U << 6) | (3U << 3) |
+		       BIT(2) | BIT(1);
+		k[7] = ((u32)match_vid & 0x3fU) << 26;
+		k[8] = (((u32)match_vid & 0xfffU) << 7) | BIT(6) |
+		       (((u32)match_vid >> 6) & 0x3fU);
+	}
+	f[1] = ((u32)dpid >> 2) & 0xfU;
+	f[2] = BIT(29) | (((u32)dpid & 0x3U) << 30) | (3U << 10);
+	if (action != 1)
+		f[2] |= BIT(14) | BIT(13) | BIT(12);
+	if (action == 2 || action == 3) {
+		f[0] = ((u32)action & 0x3U) << 4;
+		if (action == 3)
+			f[0] |= BIT(3) | (((u32)new_vid & 0xfffU) << 7);
+	}
+	for (i = 0; i < 5; i++)
+		ne_wr(priv, L2FE_CLS_FIB_DATA(i), f[i]);
+	ne_wr(priv, L2FE_CLS_FIB_ACCESS, BIT(31) | BIT(30) | slot);
+	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_FIB_ACCESS) & BIT(31)); i++)
+		udelay(1);
+	if (i == 1000)
+		return -ETIMEDOUT;
+	for (i = 0; i < 13; i++)
+		ne_wr(priv, L2FE_CLS_KEY_DATA(i), k[i]);
+	ne_wr(priv, L2FE_CLS_KEY_ACCESS, BIT(31) | BIT(30) | slot);
+	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_KEY_ACCESS) & BIT(31)); i++)
+		udelay(1);
+	return i == 1000 ? -ETIMEDOUT : 0;
+}
+
+int ca_saturn_eth_epon_cls_clear(struct net_device *ndev, u8 slot)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+
+	if (!priv->hw_inited)
+		return -ENODEV;
+	if (slot > 63)
+		return -EINVAL;
+	ca_saturn_cls_clear_entry(priv, slot);
+	return 0;
+}
+
+int ca_saturn_eth_epon_vlan_action(struct net_device *ndev, u8 slot,
+				   u16 match_vid, u8 dpid, u8 action,
+				   u16 new_vid)
+{
+	if (action > 3 || action == 1)
+		return -EINVAL;
+	return ca_saturn_eth_epon_cls_rule(ndev, slot, 0, match_vid, dpid,
+					   action, new_vid);
+}
+
+int ca_saturn_eth_epon_mcast_add(struct net_device *ndev, const u8 mac[6],
+				 u16 vid, u8 ports)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	struct saturn_epon_mcast_entry *free_e = NULL;
+	int i;
+
+	if (!priv->hw_inited)
+		return -ENODEV;
+	if (!(mac[0] & 1) || vid > 0xfff)
+		return -EINVAL;
+	for (i = 0; i < SATURN_EPON_MCAST_MAX; i++) {
+		struct saturn_epon_mcast_entry *e = &priv->epon_mcast[i];
+
+		if (e->valid && e->vid == vid && !memcmp(e->mac, mac, 6)) {
+			e->ports = ports;
+			return 0;
+		}
+		if (!e->valid && !free_e)
+			free_e = e;
+	}
+	if (!free_e)
+		return -ENOSPC;
+	free_e->valid = true;
+	memcpy(free_e->mac, mac, 6);
+	free_e->vid = vid;
+	free_e->ports = ports;
+	return 0;
+}
+
+int ca_saturn_eth_epon_mcast_del(struct net_device *ndev, const u8 mac[6],
+				 u16 vid)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	int i;
+
+	if (!priv->hw_inited)
+		return -ENODEV;
+	for (i = 0; i < SATURN_EPON_MCAST_MAX; i++) {
+		struct saturn_epon_mcast_entry *e = &priv->epon_mcast[i];
+
+		if (e->valid && e->vid == vid && !memcmp(e->mac, mac, 6)) {
+			memset(e, 0, sizeof(*e));
+			return 0;
+		}
+	}
+	return -ENOENT;
+}
+
+ssize_t ca_saturn_eth_epon_mcast_status(struct net_device *ndev, char *buf,
+					size_t size)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	int len = 0, i;
+
+	for (i = 0; i < SATURN_EPON_MCAST_MAX && len < size; i++) {
+		const struct saturn_epon_mcast_entry *e = &priv->epon_mcast[i];
+
+		if (!e->valid)
+			continue;
+		len += scnprintf(buf + len, size - len,
+				 "group %pM vid %u ports 0x%02x\n",
+				 e->mac, e->vid, e->ports);
+	}
+	return len;
 }
 
 static u16 ca_saturn_epon_vlan_tag_vid(struct ca_saturn_priv *priv)

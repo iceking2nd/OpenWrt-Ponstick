@@ -97,15 +97,17 @@ cc -O2 -Wall -Wextra -Werror -Itarget/linux/cortina/files-6.18/drivers/net/ether
 "$tmp/cls"
 cc -O2 -Wall -Wextra -Werror -Itarget/linux/cortina/files-6.18/drivers/net/ethernet/cortina tests/saturn/lan.c -o "$tmp/lan"
 "$tmp/lan"
-sed -n '/^static int epon_nandi_cmd(/,/^}/p; /^static int epon_mpcp_reg_llid_get(/,/^}/p; /^static int epon_rx_said_cmd_wait(/,/^}/p; /^static int epon_1g_cmd_wait(/,/^}/p; /^static int epon_rx_said_set(/,/^}/p; /^static u32 epon_key_le32(/,/^}/p; /^static int epon_1g_crypto_mode_apply(/,/^}/p; /^static int epon_1g_key_set(/,/^}/p; /^static int epon_1g_llid_enable_set(/,/^}/p; /^static int epon_xg_key_set(/,/^}/p; /^static int epon_xg_active_key_set(/,/^}/p; /^static int epon_set_mpcp_timer(/,/^}/p; /^static int epon_get_mpcp_timer(/,/^}/p; /^static int epon_set_queue_thresholds(/,/^}/p; /^static int epon_get_queue_thresholds(/,/^}/p; /^static int epon_get_mpcp_status(/,/^}/p; /^static int epon_set_laser_mode(/,/^}/p; /^static int epon_get_laser_mode(/,/^}/p' \
+sed -n '/^static int epon_nandi_cmd(/,/^}/p; /^static int epon_mpcp_reg_llid_get(/,/^}/p; /^static int epon_rx_said_cmd_wait(/,/^}/p; /^static int epon_1g_cmd_wait(/,/^}/p; /^static int epon_rx_said_set(/,/^}/p; /^static u32 epon_key_le32(/,/^}/p; /^static int epon_1g_crypto_mode_apply(/,/^}/p; /^static int epon_1g_key_set(/,/^}/p; /^static int epon_1g_llid_enable_set(/,/^}/p; /^static int epon_xg_key_set(/,/^}/p; /^static int epon_xg_active_key_set(/,/^}/p; /^static int epon_set_mpcp_timer(/,/^}/p; /^static int epon_get_mpcp_timer(/,/^}/p; /^static int epon_set_queue_thresholds(/,/^}/p; /^static int epon_get_queue_thresholds(/,/^}/p; /^static int epon_get_mpcp_status(/,/^}/p; /^static int epon_set_laser_mode(/,/^}/p; /^static int epon_get_laser_mode(/,/^}/p; /^static int epon_mib_read(/,/^}/p; /^static int epon_get_fec(/,/^}/p; /^static int epon_set_fec(/,/^}/p; /^static const u16 epon_llid_eth_idx/,/^};/p; /^static int epon_get_stats(/,/^}/p; /^static int epon_set_mib_clear(/,/^}/p; /^static int epon_set_llid_loopback(/,/^}/p' \
 	target/linux/cortina/files-6.18/drivers/net/ethernet/cortina/ca_saturn_epon.c > "$tmp/enc.inc"
 cc -O2 -Wall -Wextra -Werror -I"$tmp" tests/saturn/enc.c -o "$tmp/enc"
 "$tmp/enc"
 src=package/saturn/saturn-pond/src
 : > "$tmp/epon_key"
 : > "$tmp/epon_enc"
-cc -O2 -Wall -Wextra -Werror -I"$src" -DPON="\"$tmp/\"" tests/saturn/oam.c "$src/oam.c" "$src/ctc.c" -o "$tmp/oam"
+cc -O2 -Wall -Wextra -Werror -I"$src" -DPON="\"$tmp/\"" tests/saturn/oam.c "$src/oam.c" "$src/ctc.c" "$src/dpoe.c" -o "$tmp/oam"
 "$tmp/oam"
+cc -O2 -Wall -Wextra -Werror -I"$src" -DPON="\"$tmp/\"" tests/saturn/dpoe.c "$src/oam.c" "$src/ctc.c" "$src/dpoe.c" -o "$tmp/dpoe"
+"$tmp/dpoe"
 sed -n '/^static bool saturn_oam_frame(/,/^}/p; /^bool ca_saturn_pon_rx_pkt(/,/^}/p' \
 	target/linux/cortina/files-6.18/drivers/net/ethernet/cortina/ca_saturn_pon.c > "$tmp/oam-rx.inc"
 cc -O2 -Wall -Werror -I"$tmp" tests/saturn/oam-rx.c -o "$tmp/oam-rx"

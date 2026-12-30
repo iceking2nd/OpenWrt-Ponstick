@@ -54,6 +54,7 @@ struct oam {
 	uint64_t last_rx, next_info, next_auth;
 	unsigned int rx, tx, rejected, errors, timeouts;
 	uint8_t epon_key_len;
+	unsigned int dpoe_rx, dpoe_tx;
 	int (*send)(void *, const uint8_t *, size_t);
 	void *ctx;
 	struct ctc_state ctc_state;
@@ -64,4 +65,5 @@ void oam_rx(struct oam *, uint64_t now_ms, const uint8_t *, size_t);
 bool oam_send_ext(struct oam *, const uint8_t *oui, uint8_t opcode,
 		  const uint8_t *data, size_t len);
 bool ctc_rx(struct oam *, uint64_t now, const uint8_t *, size_t);
+bool dpoe_rx(struct oam *, uint64_t now, const uint8_t *, size_t);
 #endif

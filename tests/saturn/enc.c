@@ -18,11 +18,24 @@ typedef uint32_t u32;
 #define EPON_MPCP_REG_STS_LO		0x201c
 #define SATURN_MAX_LLIDS		32
 #define SATURN_PSDS_OFF			0xa000
+#define SATURN_PON_MODE_EPON_1G		0
+#define SATURN_PON_MODE_EPON_D10G	1
+#define SATURN_PON_MODE_EPON_BI10G	2
+#define SATURN_EPON_PORT_ETH_STATS	42
+#define SATURN_EPON_PORT_MPCP_STATS	5
+#define SATURN_EPON_LLID_ETH_STATS	36
+#define SATURN_EPON_LLID_MPCP_STATS	9
+#define SATURN_EPON_MPCP_MIB_STATS	10
+#define SATURN_EPON_FEC_STATS		9
 #define REG_MAX				0xb000
 
 struct saturn_pon {
 	int unused;
+	int mode;
 	u32 llid_en_mask;
+	u32 epon_loopback_mask;
+	u32 epon_traffic_mask;
+	u8 epon_loopback_mode;
 	u8 laser_mode;
 };
 
@@ -37,6 +50,20 @@ struct saturn_epon_mpcp_status {
 	u8 reg_flag;
 	u8 olt_mac[6];
 	u16 llid_val[SATURN_MAX_LLIDS];
+};
+
+struct saturn_epon_fec_status {
+	u8 enabled;
+	u8 mode;
+	u32 stats[SATURN_EPON_FEC_STATS];
+};
+
+struct saturn_epon_stats {
+	u32 mpcp_mib[SATURN_EPON_MPCP_MIB_STATS];
+	u32 port_eth[SATURN_EPON_PORT_ETH_STATS];
+	u32 port_mpcp[SATURN_EPON_PORT_MPCP_STATS];
+	u32 llid_eth[SATURN_EPON_LLID_ETH_STATS];
+	u32 llid_mpcp[SATURN_EPON_LLID_MPCP_STATS];
 };
 
 static u32 regs[REG_MAX];
@@ -67,6 +94,10 @@ static void pon_wr(struct saturn_pon *p, u32 off, u32 val)
 		assert(key_ncmd < (int)(sizeof(key_cmds) / sizeof(key_cmds[0])));
 		key_cmds[key_ncmd++] = val;
 		regs[off] = stuck_ec ? val : (val & ~BIT(31));
+	} else if (off == 0x0608 || off == 0x0610 || off == 0x0618 ||
+		   off == 0x0620 || off == 0x0628 || off == 0x0630) {
+		regs[off] = val & ~BIT(31);
+		regs[off + 4] = val;
 	} else {
 		regs[off] = val;
 	}
@@ -91,6 +122,8 @@ int main(void)
 	u8 key[16];
 	u16 said;
 	u32 v0, v1;
+
+	pon.mode = SATURN_PON_MODE_EPON_BI10G;
 
 	for (unsigned int i = 0; i < sizeof(key); i++)
 		key[i] = (u8)i;
@@ -309,6 +342,75 @@ int main(void)
 		assert(!epon_set_laser_mode(&pon, 0));
 		assert(burst_enable_last == 1);
 		assert(epon_set_laser_mode(&pon, 3) == -EINVAL);
+	}
+
+	/* FEC status/config registers and statistics readback. */
+	{
+		struct saturn_epon_fec_status fs;
+
+		memset(regs, 0, sizeof(regs));
+		regs[0x0024] = 2U << 4;
+		regs[0x1384] = 0x11111111;
+		regs[0x13bc] = 0x22222222;
+		assert(!epon_get_fec(&pon, &fs));
+		assert(fs.enabled == 1 && fs.mode == 2);
+		assert(fs.stats[0] == 0x11111111U);
+		assert(fs.stats[8] == 0x22222222U);
+		assert(!epon_set_fec(&pon, true, 0xff));
+		assert(((regs[0x0024] >> 4) & 3) == 2);
+		assert(regs[0x0024] & BIT(0));
+		assert(regs[0x13bc] & BIT(19));
+		assert(regs[0x0034] == 0x1b1a27d5U);
+		assert(regs[0x0030] == 0xd61f1b48U && regs[0x002c] == 1);
+		assert(!epon_set_fec(&pon, false, 0xff));
+		assert(((regs[0x0024] >> 4) & 3) == 1);
+		assert(!(regs[0x0024] & BIT(0)));
+		assert(!(regs[0x13bc] & BIT(19)));
+	}
+
+	/* Complete port/LLID/MPCP MIB counter collection. */
+	{
+		struct saturn_epon_stats st;
+
+		memset(regs, 0, sizeof(regs));
+		regs[0x2104] = 0xaaaa0001U;
+		regs[0x2100] = 0xbbbb0002U;
+		regs[0x20bc] = 0xccdd0003U;
+		regs[0x20c0] = 0xeeff0004U;
+		assert(!epon_get_stats(&pon, 0, &st));
+		assert(st.mpcp_mib[0] == 0xaaaa0001U);
+		assert(st.mpcp_mib[1] == 0xbbbb0002U);
+		assert(st.mpcp_mib[2] == 0xccdd0003U);
+		assert(st.mpcp_mib[3] == 0xeeff0004U);
+		assert(st.port_eth[0] == 0x80000000U);
+		assert(st.port_eth[21] == 0x80000000U);
+		assert(st.port_mpcp[0] == 0x80000401U);
+		assert(st.port_mpcp[4] == 0x80000400U);
+		assert(st.llid_eth[0] == 0x80000002U);
+		assert(st.llid_eth[17] == 0x80000010U);
+		assert(st.llid_eth[35] == 0x8000000aU);
+		assert(st.llid_mpcp[0] == 0 && st.llid_mpcp[2] == 0x8000);
+		assert(st.llid_mpcp[1] == 0 && st.llid_mpcp[3] == 1);
+		assert(!epon_set_mib_clear(&pon, true));
+		assert(regs[0x0604] & BIT(0));
+		assert(!epon_set_mib_clear(&pon, false));
+		assert(!(regs[0x0604] & BIT(0)));
+	}
+
+	/* LLID loopback control on the 10G MAC path. */
+	{
+		memset(regs, 0, sizeof(regs));
+		regs[0x1004] = 0;
+		regs[0x1258] = 0;
+		pon.epon_loopback_mask = 0;
+		assert(!epon_set_llid_loopback(&pon, 0, true, 1));
+		assert(pon.epon_loopback_mask & BIT(0));
+		assert(regs[0x1004] & BIT(4));
+		assert(((regs[0x1258] >> 20) & 0x7f) == 1);
+		assert(!epon_set_llid_loopback(&pon, 0, false, 0));
+		assert(!(pon.epon_loopback_mask & BIT(0)));
+		assert(!(regs[0x1004] & BIT(4)));
+		assert(epon_set_llid_loopback(&pon, 0, true, 3) == -EINVAL);
 	}
 
 	stuck_nandi = 1;

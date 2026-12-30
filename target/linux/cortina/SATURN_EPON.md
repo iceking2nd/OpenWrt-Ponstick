@@ -91,16 +91,24 @@ epon_pdc_map_all_llids() 会在 EPON 初始化后统一重写 LLID 索引 0..31
   使能路径，但尚未在真实 1G-EPON 线路上验证。驱动拒绝写入时 oamd 不
   回复 CHURNING，避免 OLT 启用加密后注销 LLID。密钥材料不记录到日志或
   状态文件。
-- DPoE：CA8271S 提供多 LLID、加密、分类与组播 LLID 等底层能力，但完整
-  DPoE OAM 对象栈依赖原厂 4.14 `ca-ne.ko`/`libca-oam.so`，不兼容原生
-  6.18 驱动，当前未实现完整 DPoE OAM 业务。
-- EPON 管理与诊断接口：`epon_mpcp_timer` 读写 MPCP 定时器值（500..16383）
+- DPoE：原生 oamd 增加 DPoE OAM（OUI 00:10:00）核心处理，按扩展 OAM
+  操作码分发 GET(1)/SET(3)/MC_CTRL(5)/MC_REG(6)/KEY_EXCHANGE(8)/FILE_TRANS(9)，
+  并处理 1/3/5/6 的响应（2/4/10/7）。管理对象采用 0xd6 标签、大端 16 位
+  对象号、长度和负载的 TLV 格式；核心对象提供设备 MAC、LLID 注册/使能
+  掩码、固件标识、能力位、OAM 统计和状态，SET 返回逐对象状态，MC 控制与
+  注册请求返回确认，密钥交换和文件传输操作码可接收。完整 DPoE 专有业务
+  对象仍可按同一分发框架扩展。
+- 管理与诊断接口：`epon_mpcp_timer` 读写 MPCP 定时器值（500..16383）
   与定时器选择（0/1，对应 0x204c 低 14 位和 0x2024 bit16）；
   `epon_queue` 读写四组 PUC 队列阈值（0x8078/0x807c）；`epon_mpcp_status`
   只读输出 LLID 模式、注册/使能掩码、同步时间、重试次数、注册标志、OLT
   MAC 及已注册 LLID 的分配值；`epon_laser_mode` 读写激光发送模式 0/1/2
-  （控制 PSDS A218 bit15 与 burst 使能）。FEC 使能/统计、LLID 环回与
-  流量使能、完整端口/LLID/MPCP 计数器及 L2 分类/组播业务接口尚未补齐。
+  （控制 PSDS A218 bit15 与 burst 使能）；`epon_fec` 读写 10G FEC 模式/
+  使能并输出 FEC 统计；`epon_stats` 通过 MIB 间接访问读取 MPCP/端口/LLID
+  完整计数并支持 `llid <n>` 选择和 `clear <0|1>`；`epon_llid_ctrl` 控制
+  LLID traffic 与 loopback 掩码；`epon_cls`、`epon_vlan_action` 编程 L2FE
+  CLS 分类与 VLAN forward/drop/pop/swap 动作；`epon_mcast` 维护组播组表。
+  1G FEC 写路径及部分厂商专有业务对象仍未实现。
 
 ## 离线复现
 

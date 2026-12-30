@@ -1735,6 +1735,295 @@ static ssize_t epon_laser_mode_store(struct device *dev,
 }
 static DEVICE_ATTR_RW(epon_laser_mode);
 
+static ssize_t epon_fec_show(struct device *dev, struct device_attribute *attr,
+			     char *buf)
+{
+	struct saturn_pon *p = dev_get_drvdata(dev);
+	struct saturn_epon_fec_status st;
+	int ret, len = 0, i;
+
+	mutex_lock(&p->lock);
+	if (p->ops && p->ops->get_fec)
+		ret = p->ops->get_fec(p, &st);
+	else
+		ret = -EOPNOTSUPP;
+	mutex_unlock(&p->lock);
+	if (ret)
+		return ret;
+	len = sysfs_emit(buf, "enabled=%u mode=%u\nstats",
+			 st.enabled, st.mode);
+	for (i = 0; i < SATURN_EPON_FEC_STATS; i++)
+		len += sysfs_emit(buf + len, " %08x", st.stats[i]);
+	len += sysfs_emit(buf + len, "\n");
+	return len;
+}
+
+static ssize_t epon_fec_store(struct device *dev, struct device_attribute *attr,
+			      const char *buf, size_t count)
+{
+	struct saturn_pon *p = dev_get_drvdata(dev);
+	unsigned int en, mode = 0xff;
+	int n, ret;
+
+	n = sscanf(buf, "%u %u", &en, &mode);
+	if (n < 1 || en > 1 || (n == 2 && mode > 2))
+		return -EINVAL;
+	mutex_lock(&p->lock);
+	if (p->ops && p->ops->set_fec)
+		ret = p->ops->set_fec(p, !!en, (u8)mode);
+	else
+		ret = -EOPNOTSUPP;
+	mutex_unlock(&p->lock);
+	return ret ? ret : count;
+}
+static DEVICE_ATTR_RW(epon_fec);
+
+static ssize_t epon_stats_show(struct device *dev, struct device_attribute *attr,
+			       char *buf)
+{
+	struct saturn_pon *p = dev_get_drvdata(dev);
+	struct saturn_epon_stats st;
+	struct saturn_epon_fec_status fs;
+	u8 llid;
+	int ret, len = 0, i;
+
+	mutex_lock(&p->lock);
+	llid = p->epon_stats_llid;
+	if (p->ops && p->ops->get_stats)
+		ret = p->ops->get_stats(p, llid, &st);
+	else
+		ret = -EOPNOTSUPP;
+	if (!ret) {
+		if (p->ops && p->ops->get_fec)
+			p->ops->get_fec(p, &fs);
+		else
+			memset(&fs, 0, sizeof(fs));
+	}
+	mutex_unlock(&p->lock);
+	if (ret)
+		return ret;
+	len += sysfs_emit(buf, "llid=%u\nmpcp_mib", llid);
+	for (i = 0; i < SATURN_EPON_MPCP_MIB_STATS; i++)
+		len += sysfs_emit(buf + len, " %08x", st.mpcp_mib[i]);
+	len += sysfs_emit(buf + len, "\nfec %u %u", fs.enabled, fs.mode);
+	for (i = 0; i < SATURN_EPON_FEC_STATS; i++)
+		len += sysfs_emit(buf + len, " %08x", fs.stats[i]);
+	len += sysfs_emit(buf + len, "\nport_eth");
+	for (i = 0; i < SATURN_EPON_PORT_ETH_STATS && len < PAGE_SIZE - 16; i++)
+		len += sysfs_emit(buf + len, " %08x", st.port_eth[i]);
+	len += sysfs_emit(buf + len, "\nport_mpcp");
+	for (i = 0; i < SATURN_EPON_PORT_MPCP_STATS && len < PAGE_SIZE - 16; i++)
+		len += sysfs_emit(buf + len, " %08x", st.port_mpcp[i]);
+	len += sysfs_emit(buf + len, "\nllid_eth");
+	for (i = 0; i < SATURN_EPON_LLID_ETH_STATS && len < PAGE_SIZE - 16; i++)
+		len += sysfs_emit(buf + len, " %08x", st.llid_eth[i]);
+	len += sysfs_emit(buf + len, "\nllid_mpcp");
+	for (i = 0; i < SATURN_EPON_LLID_MPCP_STATS && len < PAGE_SIZE - 16; i++)
+		len += sysfs_emit(buf + len, " %08x", st.llid_mpcp[i]);
+	len += sysfs_emit(buf + len, "\n");
+	return len;
+}
+
+static ssize_t epon_stats_store(struct device *dev,
+				struct device_attribute *attr,
+				const char *buf, size_t count)
+{
+	struct saturn_pon *p = dev_get_drvdata(dev);
+	char cmd[16];
+	unsigned int val;
+	int ret = 0;
+
+	if (sscanf(buf, "%15s %u", cmd, &val) != 2)
+		return -EINVAL;
+	mutex_lock(&p->lock);
+	if (!strcmp(cmd, "llid")) {
+		if (val >= SATURN_MAX_LLIDS)
+			ret = -EINVAL;
+		else
+			p->epon_stats_llid = (u8)val;
+	} else if (!strcmp(cmd, "clear")) {
+		if (val > 1)
+			ret = -EINVAL;
+		else if (p->ops && p->ops->set_mib_clear)
+			ret = p->ops->set_mib_clear(p, !!val);
+		else
+			ret = -EOPNOTSUPP;
+	} else {
+		ret = -EINVAL;
+	}
+	mutex_unlock(&p->lock);
+	return ret ? ret : count;
+}
+static DEVICE_ATTR_RW(epon_stats);
+
+static ssize_t epon_llid_ctrl_show(struct device *dev,
+				   struct device_attribute *attr, char *buf)
+{
+	struct saturn_pon *p = dev_get_drvdata(dev);
+	u32 traffic, loopback;
+
+	mutex_lock(&p->lock);
+	traffic = p->epon_traffic_mask;
+	loopback = p->epon_loopback_mask;
+	mutex_unlock(&p->lock);
+	return sysfs_emit(buf, "traffic=0x%08x loopback=0x%08x\n",
+			  traffic, loopback);
+}
+
+static ssize_t epon_llid_ctrl_store(struct device *dev,
+				    struct device_attribute *attr,
+				    const char *buf, size_t count)
+{
+	struct saturn_pon *p = dev_get_drvdata(dev);
+	char cmd[16];
+	unsigned int idx, en, mode = 0;
+	int n, ret = 0;
+
+	n = sscanf(buf, "%15s %u %u %u", cmd, &idx, &en, &mode);
+	if (n < 3 || idx >= SATURN_MAX_LLIDS || en > 1 || mode > 2)
+		return -EINVAL;
+	mutex_lock(&p->lock);
+	if (!strcmp(cmd, "traffic")) {
+		if (p->ops && p->ops->set_llid_traffic)
+			ret = p->ops->set_llid_traffic(p, (u8)idx, !!en);
+		else
+			ret = -EOPNOTSUPP;
+	} else if (!strcmp(cmd, "loopback")) {
+		if (p->ops && p->ops->set_llid_loopback)
+			ret = p->ops->set_llid_loopback(p, (u8)idx, !!en,
+							(u8)mode);
+		else
+			ret = -EOPNOTSUPP;
+	} else {
+		ret = -EINVAL;
+	}
+	mutex_unlock(&p->lock);
+	return ret ? ret : count;
+}
+static DEVICE_ATTR_RW(epon_llid_ctrl);
+
+static ssize_t epon_cls_show(struct device *dev, struct device_attribute *attr,
+			     char *buf)
+{
+	return sysfs_emit(buf,
+			  "rule <slot> <ethertype> <vid> <dpid> <action> [new_vid]\n"
+			  "clear <slot>\n"
+			  "action: 0=forward 1=drop 2=pop 3=swap\n");
+}
+
+static ssize_t epon_cls_store(struct device *dev, struct device_attribute *attr,
+			      const char *buf, size_t count)
+{
+	struct saturn_pon *p = dev_get_drvdata(dev);
+	char cmd[12];
+	unsigned int slot, ethertype, vid, dpid, action, new_vid = 0;
+	int n, ret;
+
+	n = sscanf(buf, "%11s %u %u %u %u %u %u", cmd, &slot, &ethertype,
+		   &vid, &dpid, &action, &new_vid);
+	if (n < 2) {
+		n = sscanf(buf, "%u %u %u %u %u %u", &slot, &ethertype, &vid,
+			   &dpid, &action, &new_vid);
+		if (n < 5 || !p->ndev)
+			return -EINVAL;
+		ret = ca_saturn_eth_epon_cls_rule(p->ndev, (u8)slot,
+						  (u16)ethertype, (u16)vid,
+						  (u8)dpid, (u8)action,
+						  (u16)new_vid);
+		return ret ? ret : count;
+	}
+	if (!strcmp(cmd, "clear")) {
+		if (!p->ndev)
+			return -ENODEV;
+		ret = ca_saturn_eth_epon_cls_clear(p->ndev, (u8)slot);
+		return ret ? ret : count;
+	}
+	return -EINVAL;
+}
+static DEVICE_ATTR_RW(epon_cls);
+
+static ssize_t epon_vlan_action_show(struct device *dev,
+				     struct device_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf,
+			  "action <slot> <match_vid> <dpid> <0|2|3> [new_vid]\n"
+			  "clear <slot>\n");
+}
+
+static ssize_t epon_vlan_action_store(struct device *dev,
+				      struct device_attribute *attr,
+				      const char *buf, size_t count)
+{
+	struct saturn_pon *p = dev_get_drvdata(dev);
+	char cmd[12];
+	unsigned int slot, vid, dpid, action, new_vid = 0;
+	int n, ret;
+
+	n = sscanf(buf, "%11s %u %u %u %u %u", cmd, &slot, &vid, &dpid,
+		   &action, &new_vid);
+	if (n < 2)
+		return -EINVAL;
+	if (!p->ndev)
+		return -ENODEV;
+	if (!strcmp(cmd, "clear"))
+		ret = ca_saturn_eth_epon_cls_clear(p->ndev, (u8)slot);
+	else if (!strcmp(cmd, "action") && n >= 5)
+		ret = ca_saturn_eth_epon_vlan_action(p->ndev, (u8)slot,
+						     (u16)vid, (u8)dpid,
+						     (u8)action,
+						     (u16)new_vid);
+	else
+		return -EINVAL;
+	return ret ? ret : count;
+}
+static DEVICE_ATTR_RW(epon_vlan_action);
+
+static ssize_t epon_mcast_show(struct device *dev,
+			       struct device_attribute *attr, char *buf)
+{
+	struct saturn_pon *p = dev_get_drvdata(dev);
+
+	if (!p->ndev)
+		return -ENODEV;
+	return ca_saturn_eth_epon_mcast_status(p->ndev, buf, PAGE_SIZE);
+}
+
+static ssize_t epon_mcast_store(struct device *dev,
+				struct device_attribute *attr,
+				const char *buf, size_t count)
+{
+	struct saturn_pon *p = dev_get_drvdata(dev);
+	char cmd[12];
+	unsigned int mac[6], vid, ports = 0;
+	int n, ret;
+
+	n = sscanf(buf, "%11s %x:%x:%x:%x:%x:%x %u %u", cmd,
+		   &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5],
+		   &vid, &ports);
+	if (n < 8 || !p->ndev)
+		return -EINVAL;
+	{
+		u8 m[6];
+		int i;
+
+		for (i = 0; i < 6; i++) {
+			if (mac[i] > 0xff)
+				return -EINVAL;
+			m[i] = (u8)mac[i];
+		}
+		if (!strcmp(cmd, "add"))
+			ret = ca_saturn_eth_epon_mcast_add(p->ndev, m,
+							   (u16)vid, (u8)ports);
+		else if (!strcmp(cmd, "del"))
+			ret = ca_saturn_eth_epon_mcast_del(p->ndev, m,
+							   (u16)vid);
+		else
+			return -EINVAL;
+	}
+	return ret ? ret : count;
+}
+static DEVICE_ATTR_RW(epon_mcast);
+
 static ssize_t regs_show(struct device *dev, struct device_attribute *attr, char *buf)
 {
 	struct saturn_pon *p = dev_get_drvdata(dev);
@@ -1891,6 +2180,12 @@ static struct attribute *saturn_pon_attrs[] = {
 	&dev_attr_epon_queue.attr,
 	&dev_attr_epon_mpcp_status.attr,
 	&dev_attr_epon_laser_mode.attr,
+	&dev_attr_epon_fec.attr,
+	&dev_attr_epon_stats.attr,
+	&dev_attr_epon_llid_ctrl.attr,
+	&dev_attr_epon_cls.attr,
+	&dev_attr_epon_vlan_action.attr,
+	&dev_attr_epon_mcast.attr,
 	&dev_attr_wan_service.attr,
 	&dev_attr_regs.attr,
 	&dev_attr_reg_rw.attr,
@@ -1916,6 +2211,7 @@ int ca_saturn_pon_probe(struct platform_device *pdev, struct net_device *ndev)
 	p->burst_polarity = 1;
 	p->onu_id = 0xffff;
 	p->llid_en_mask = BIT(0);
+	p->epon_traffic_mask = BIT(0);
 	p->epon_enc_mode = 5;
 	memcpy(p->serial, "ALCL\x00\x00\x00\x01", 8);
 	if (ndev)
