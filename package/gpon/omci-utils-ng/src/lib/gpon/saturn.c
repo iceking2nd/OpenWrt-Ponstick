@@ -510,18 +510,24 @@ static int saturn_i2c_read_a2(uint8_t a2[16])
 		return -errno;
 	/* Other readers also access A2. Never split the offset and read. */
 	uint8_t reg = 0x60;
-	struct i2c_msg msgs[] = {
-		{ .addr = 0x51, .len = 1, .buf = &reg },
-		{ .addr = 0x51, .flags = I2C_M_RD, .len = 16, .buf = a2 },
-	};
-	struct i2c_rdwr_ioctl_data xfer = { .msgs = msgs, .nmsgs = 2 };
-	int rc = ioctl(fd, I2C_RDWR, &xfer);
-	if (rc != 2) {
-		int e = rc < 0 ? -errno : -EIO;
-		close(fd);
-		return e;
+	int rc = -EIO;
+	for (int attempt = 0; attempt < 3; attempt++) {
+		struct i2c_msg msgs[] = {
+			{ .addr = 0x51, .len = 1, .buf = &reg },
+			{ .addr = 0x51, .flags = I2C_M_RD, .len = 16, .buf = a2 },
+		};
+		struct i2c_rdwr_ioctl_data xfer = { .msgs = msgs, .nmsgs = 2 };
+		int r = ioctl(fd, I2C_RDWR, &xfer);
+		if (r == 2) {
+			rc = 0;
+			break;
+		}
+		rc = r < 0 ? -errno : -EIO;
+		usleep(5000);
 	}
 	close(fd);
+	if (rc != 0)
+		return rc;
 	memcpy(cached_a2, a2, 16);
 	(void)clock_gettime(CLOCK_MONOTONIC, &cached_ts);
 	have_cache = true;
@@ -728,7 +734,7 @@ int saturn_ddm_read(u8 a2[16], bool *psds_rx_los, bool *laser_en)
 {
 	char buf[256];
 
-	if (psds_rx_los) *psds_rx_los = true;
+	if (psds_rx_los) *psds_rx_los = false;
 	if (laser_en) *laser_en = true;
 	if (sat_read_sysfs(SATURN_PON_SYS "/psds_status", buf, sizeof buf) == 0) {
 		const char *p = strstr(buf, "rx_los=");
@@ -801,12 +807,15 @@ int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 	saturn_sdk_init();
 
 	if (is_optic) {
-		uint8_t a2[16];
-		if (saturn_i2c_read_a2(a2) == 0 && b && size >= 4u) {
-			memset(b, 0, size);
-			/* Return reasonable DDM raw values if queried */
+		int rc = prx300_typed_ioctl(true, cmd, data, size);
+		if (rc == -ENOTTY)
+			return 0;
+		if (rc < 0 && cmd != 0x2000cf06u && cmd != 0x2000cf07u) {
+			if (b && size)
+				memset(b, 0, size);
+			return 0;
 		}
-		return 0;
+		return rc;
 	}
 
 	switch (cmd) {

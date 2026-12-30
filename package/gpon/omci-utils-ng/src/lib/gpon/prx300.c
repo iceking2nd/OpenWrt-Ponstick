@@ -872,11 +872,25 @@ int prx300_typed_ioctl(bool is_optic, u32 req, void *buf, u32 len)
 				if (bias_q8 > 0xffffu) bias_q8 = 0xffffu;
 				set_be16(b + 4, (u16)bias_q8);
 				if (ddm.tx_nw > 0u) {
-					u32 denom = bias_q8 ? (2u * bias_q8) : 256u;
-					if (!bias_q8)
-						set_be16(b + 6, 256u);
-					u64 slope = ((u64)ddm.tx_nw * 32768ull + (u64)denom * 500ull) / ((u64)denom * 1000ull);
-					if (slope > 0xffffu) slope = 0xffffu;
+					/* omcid_conv_tx_power computes P_uW = slope * (2*bias + mod) / 32768.
+					 * Keep bias exact at @4 (used by ANI-G Test bias) and add mod at @6
+					 * only when 2*bias is too small to keep slope <= 0xfffe (0xffff is
+					 * SLOPE_NOT_KNOWN in omcid). */
+					u64 target_n = ((u64)ddm.tx_nw * 32768ull + 500ull) / 1000ull;
+					u32 denom = 2u * bias_q8;
+					u64 min_denom = (target_n + 0xfffdu) / 0xfffeu;
+					if (min_denom < 256u)
+						min_denom = 256u;
+					if ((u64)denom < min_denom) {
+						u64 need = min_denom - (u64)denom;
+						if (need > 0xffffu)
+							need = 0xffffu;
+						set_be16(b + 6, (u16)need);
+						denom += (u32)need;
+					}
+					u64 slope = (target_n + (u64)(denom / 2u)) / (u64)denom;
+					if (slope > 0xfffeu)
+						slope = 0xfffeu;
 					set_be16(b + 14, (u16)slope);
 				}
 			}
