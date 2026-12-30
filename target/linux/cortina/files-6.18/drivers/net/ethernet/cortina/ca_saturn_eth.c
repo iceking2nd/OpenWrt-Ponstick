@@ -274,6 +274,8 @@ struct ca_saturn_priv {
 	enum ca_xfi_mode xfi_mode;
 	bool hw_inited;
 	bool epon_arp_cls;
+	u16 epon_pvid;
+	u8 epon_vlan_port;
 	struct saturn_epon_vlan_cfg epon_vlan[SATURN_EPON_VLAN_PORTS];
 	struct saturn_epon_mcast_entry epon_mcast[SATURN_EPON_MCAST_MAX];
 	struct saturn_epon_arb_mc_entry epon_arb_mc[SATURN_EPON_ARB_MC_MAX];
@@ -1239,6 +1241,26 @@ static bool saturn_wan_frame(const u8 *frame, u32 len, u32 path)
 		vh->h_vlan_encapsulated_proto == htons(ETH_P_PPP_SES));
 }
 
+/*
+ * EPON tag/trunk mode programs the L2FE PVID on Port 6, which tags
+ * untagged LAN ingress frames in hardware.  Frames redirected to CPU0
+ * by the ingress CLS ARP trap therefore arrive with the PVID 802.1Q
+ * header even though the management interface has no VLAN subinterface;
+ * the stack would mark them PACKET_OTHERHOST and drop them, so ARP
+ * replies stop.  Match exactly those frames so RX can strip the tag.
+ */
+static bool ca_saturn_epon_pvid_tagged(const u8 *frame, u32 len, u16 pvid)
+{
+	u16 tci;
+
+	if (!pvid || len < VLAN_ETH_HLEN)
+		return false;
+	if (frame[12] != (ETH_P_8021Q >> 8) || frame[13] != (ETH_P_8021Q & 0xff))
+		return false;
+	tci = ((u16)frame[14] << 8) | frame[15];
+	return (tci & VLAN_VID_MASK) == pvid;
+}
+
 static int ca_saturn_rx_poll(struct napi_struct *napi, int budget)
 {
 	struct ca_saturn_priv *priv =
@@ -1298,6 +1320,7 @@ static int ca_saturn_rx_poll(struct napi_struct *napi, int budget)
 				u32 copy_len = pkt_len;
 				u8 lspid = (hdr1 >> 9) & 0x3fU;
 				u8 cos = hdr1 & 0x7U;
+				bool vlan_strip = false;
 
 				struct net_device *rx = ndev;
 				const u8 *frame = buf + hdr_bytes;
@@ -1313,10 +1336,15 @@ static int ca_saturn_rx_poll(struct napi_struct *napi, int budget)
 					    !saturn_wan_frame(frame, copy_len, READ_ONCE(priv->wan_path)))
 						goto recycle;
 					copy_len -= VLAN_HLEN;
+					vlan_strip = true;
+				} else if (ca_saturn_epon_pvid_tagged(frame, copy_len,
+								      READ_ONCE(priv->epon_pvid))) {
+					copy_len -= VLAN_HLEN;
+					vlan_strip = true;
 				}
 				skb = netdev_alloc_skb_ip_align(rx, copy_len);
 				if (skb) {
-					if (rx != ndev) {
+					if (vlan_strip) {
 						skb_put_data(skb, frame, 2 * ETH_ALEN);
 						skb_put_data(skb, frame + 2 * ETH_ALEN + VLAN_HLEN,
 							     copy_len - 2 * ETH_ALEN);
@@ -2199,6 +2227,7 @@ static void l2fe_ilpb_rd(struct ca_saturn_priv *priv, u8 port,
 }
 
 static void ca_saturn_epon_vlan_pvid_apply(struct ca_saturn_priv *priv);
+static int ca_saturn_epon_vlan_program(struct ca_saturn_priv *priv, u8 port);
 
 static void ca_saturn_epon_l2fe_mcast_init(struct ca_saturn_priv *priv)
 {
@@ -2308,8 +2337,17 @@ void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable, bool epo
 		l2fe_tbl_wr(priv, 0x154c, 0x1550, (SATURN_PORT_XFI1 << 2) | i,
 			    us_ple);
 
-	if (enable && epon)
-		ca_saturn_epon_vlan_pvid_apply(priv);
+	if (enable && epon) {
+		/*
+		 * Mode changes and service rule clears wipe the L2FE CLS
+		 * slots; rebuild the saved EPON VLAN programming (which also
+		 * reapplies the hardware PVID) instead of only the PVID.
+		 */
+		if (priv->epon_vlan_port)
+			ca_saturn_epon_vlan_program(priv, priv->epon_vlan_port);
+		else
+			ca_saturn_epon_vlan_pvid_apply(priv);
+	}
 
 	netdev_info(ndev, "L2FE Port 7 (PON) <-> Port 6 (XFI1) bridge %s (%s)\n",
 		    enable ? "ENABLED" : "DISABLED", epon ? "EPON" : "GPON");
@@ -2852,6 +2890,7 @@ static void ca_saturn_epon_vlan_pvid_apply(struct ca_saturn_priv *priv)
 	u32 d4, d3, d2, d1, d0;
 	u16 vid = ca_saturn_epon_vlan_tag_vid(priv);
 
+	WRITE_ONCE(priv->epon_pvid, vid);
 	l2fe_ilpb_rd(priv, SATURN_PORT_XFI1, &d4, &d3, &d2, &d1, &d0);
 	/* ILPB DATA3 bits[12:1] = PVID, DATA2 bit27 = PVID valid. */
 	d3 &= ~0x1ffeU;
@@ -2883,6 +2922,7 @@ static int ca_saturn_epon_vlan_program(struct ca_saturn_priv *priv, u8 port)
 
 	if (port > SATURN_EPON_VLAN_PORTS)
 		return -EINVAL;
+	priv->epon_vlan_port = port;
 	ca_saturn_epon_vlan_clear_hw(priv);
 	ca_saturn_epon_vlan_pvid_apply(priv);
 	cfg = &priv->epon_vlan[port - 1];

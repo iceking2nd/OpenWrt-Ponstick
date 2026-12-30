@@ -116,7 +116,7 @@ sed -n '/EPON L2 multicast hardware begin/,/EPON L2 multicast hardware end/p' \
 	target/linux/cortina/files-6.18/drivers/net/ethernet/cortina/ca_saturn_eth.c > "$tmp/mcast.inc"
 cc -O2 -Wall -Wextra -Werror -I"$tmp" tests/saturn/mcast.c -o "$tmp/mcast"
 "$tmp/mcast"
-sed -n '/^static u16 ca_saturn_epon_vlan_tag_vid(/,/^}/p; /^static void ca_saturn_epon_vlan_clear_hw(/,/^}/p; /^static int ca_saturn_epon_vlan_program(/,/^}/p' \
+sed -n '/^static bool ca_saturn_epon_pvid_tagged(/,/^}/p; /^static u16 ca_saturn_epon_vlan_tag_vid(/,/^}/p; /^static void ca_saturn_epon_vlan_clear_hw(/,/^}/p; /^static int ca_saturn_epon_vlan_program(struct ca_saturn_priv \*priv, u8 port)$/,/^}/p' \
 	target/linux/cortina/files-6.18/drivers/net/ethernet/cortina/ca_saturn_eth.c > "$tmp/vlan.inc"
 cc -O2 -Wall -Wextra -Werror -I"$tmp" tests/saturn/vlan.c -o "$tmp/vlan"
 "$tmp/vlan"

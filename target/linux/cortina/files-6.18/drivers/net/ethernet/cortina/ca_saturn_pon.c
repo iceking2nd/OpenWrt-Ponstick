@@ -499,6 +499,12 @@ static const struct saturn_pon_ops *saturn_mode_ops(enum saturn_pon_mode mode)
 	}
 }
 
+static bool saturn_epon_mode(enum saturn_pon_mode mode)
+{
+	return mode >= SATURN_PON_MODE_EPON_1G &&
+	       mode <= SATURN_PON_MODE_EPON_BI10G;
+}
+
 static int saturn_pon_set_mode(struct saturn_pon *p, enum saturn_pon_mode mode)
 {
 	const struct saturn_pon_ops *ops;
@@ -577,6 +583,15 @@ static int saturn_pon_set_mode(struct saturn_pon *p, enum saturn_pon_mode mode)
 		mutex_unlock(&p->lock);
 		return ret;
 	}
+
+	/*
+	 * Mode setup cleared the L2FE service CLS slots (including the EPON
+	 * ARP trap in slot 0) and the old PON path.  Restore the bridge
+	 * configuration for the new mode so a runtime mode change cannot
+	 * leave the previous PON default path or drop the ARP trap.
+	 */
+	if (p->ndev && p->bridge_enabled)
+		ca_saturn_eth_set_pon_bridge(p->ndev, true, saturn_epon_mode(mode));
 
 	if (mode <= SATURN_PON_MODE_EPON_BI10G)
 		WRITE_ONCE(p->oam_epoch, p->oam_epoch + 1);
@@ -1305,9 +1320,7 @@ static ssize_t bridge_enable_store(struct device *dev, struct device_attribute *
 	mutex_lock(&p->lock);
 	p->bridge_enabled = en;
 	if (p->ndev)
-		ca_saturn_eth_set_pon_bridge(p->ndev, en,
-					     p->mode >= SATURN_PON_MODE_EPON_1G &&
-					     p->mode <= SATURN_PON_MODE_EPON_BI10G);
+		ca_saturn_eth_set_pon_bridge(p->ndev, en, saturn_epon_mode(p->mode));
 	mutex_unlock(&p->lock);
 	return count;
 }
