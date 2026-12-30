@@ -1468,7 +1468,8 @@ static ssize_t epon_vlan_store(struct device *dev, struct device_attribute *attr
 {
 	struct saturn_pon *p = dev_get_drvdata(dev);
 	char cmd[16];
-	unsigned int port, mode, tpid, vid, otpid, ovid, ntpid, nvid;
+	unsigned int port = 0, mode = 0, tpid = 0, vid = 0;
+	unsigned int otpid = 0, ovid = 0, ntpid = 0, nvid = 0;
 	int n, ret = -EINVAL;
 
 	mutex_lock(&p->lock);
