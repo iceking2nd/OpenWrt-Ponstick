@@ -112,3 +112,7 @@ sed -n '/^static bool saturn_oam_frame(/,/^}/p; /^bool ca_saturn_pon_rx_pkt(/,/^
 	target/linux/cortina/files-6.18/drivers/net/ethernet/cortina/ca_saturn_pon.c > "$tmp/oam-rx.inc"
 cc -O2 -Wall -Werror -I"$tmp" tests/saturn/oam-rx.c -o "$tmp/oam-rx"
 "$tmp/oam-rx"
+sed -n '/EPON L2 multicast hardware begin/,/EPON L2 multicast hardware end/p' \
+	target/linux/cortina/files-6.18/drivers/net/ethernet/cortina/ca_saturn_eth.c > "$tmp/mcast.inc"
+cc -O2 -Wall -Wextra -Werror -I"$tmp" tests/saturn/mcast.c -o "$tmp/mcast"
+"$tmp/mcast"

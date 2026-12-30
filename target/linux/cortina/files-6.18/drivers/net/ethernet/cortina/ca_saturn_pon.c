@@ -1994,10 +1994,11 @@ static ssize_t epon_mcast_store(struct device *dev,
 {
 	struct saturn_pon *p = dev_get_drvdata(dev);
 	char cmd[12];
-	unsigned int mac[6], vid, ports = 0;
+	unsigned int mac[6], vid;
+	unsigned long long ports = 0;
 	int n, ret;
 
-	n = sscanf(buf, "%11s %x:%x:%x:%x:%x:%x %u %u", cmd,
+	n = sscanf(buf, "%11s %x:%x:%x:%x:%x:%x %u %llx", cmd,
 		   &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5],
 		   &vid, &ports);
 	if (n < 8 || !p->ndev)
@@ -2013,7 +2014,7 @@ static ssize_t epon_mcast_store(struct device *dev,
 		}
 		if (!strcmp(cmd, "add"))
 			ret = ca_saturn_eth_epon_mcast_add(p->ndev, m,
-							   (u16)vid, (u8)ports);
+							   (u16)vid, ports);
 		else if (!strcmp(cmd, "del"))
 			ret = ca_saturn_eth_epon_mcast_del(p->ndev, m,
 							   (u16)vid);

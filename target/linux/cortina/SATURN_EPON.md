@@ -107,8 +107,13 @@ epon_pdc_map_all_llids() 会在 EPON 初始化后统一重写 LLID 索引 0..31
   使能并输出 FEC 统计；`epon_stats` 通过 MIB 间接访问读取 MPCP/端口/LLID
   完整计数并支持 `llid <n>` 选择和 `clear <0|1>`；`epon_llid_ctrl` 控制
   LLID traffic 与 loopback 掩码；`epon_cls`、`epon_vlan_action` 编程 L2FE
-  CLS 分类与 VLAN forward/drop/pop/swap 动作；`epon_mcast` 维护组播组表。
-  1G FEC 写路径及部分厂商专有业务对象仍未实现。
+  CLS 分类与 VLAN forward/drop/pop/swap 动作；`epon_mcast` 通过
+  `add <mac> <vid> <portmask>` / `del <mac> <vid> <portmask>` 管理硬件
+  逐组复制，`portmask` 为十六进制 64 位目标逻辑端口位图（bit6 为 XFI1/
+  LAN，bit16 为 CPU0，bit32..63 为 PON LLID0..31 虚拟 ldpid）。每组分配
+  独立 MCGID，按需编程 ARB 组播 FIB 目标项、MCGID 复制位图和 FDB
+  （MAC+VLAN 到 MCGID），状态输出组信息、MCGID 与硬件位图回读值，最多
+  16 组。1G FEC 写路径及部分厂商专有业务对象仍未实现。
 
 ## 离线复现
 

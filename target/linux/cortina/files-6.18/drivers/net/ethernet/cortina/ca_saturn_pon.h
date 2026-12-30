@@ -316,7 +316,7 @@ int ca_saturn_eth_epon_vlan_action(struct net_device *ndev, u8 slot,
 				   u16 match_vid, u8 dpid, u8 action,
 				   u16 new_vid);
 int ca_saturn_eth_epon_mcast_add(struct net_device *ndev, const u8 mac[6],
-				 u16 vid, u8 ports);
+				 u16 vid, u64 ports);
 int ca_saturn_eth_epon_mcast_del(struct net_device *ndev, const u8 mac[6],
 				 u16 vid);
 ssize_t ca_saturn_eth_epon_mcast_status(struct net_device *ndev, char *buf,
@@ -384,7 +384,7 @@ static inline int ca_saturn_eth_epon_vlan_action(struct net_device *ndev,
 }
 static inline int ca_saturn_eth_epon_mcast_add(struct net_device *ndev,
 					       const u8 mac[6], u16 vid,
-					       u8 ports)
+					       u64 ports)
 {
 	return -EOPNOTSUPP;
 }

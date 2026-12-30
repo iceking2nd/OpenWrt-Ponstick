@@ -19,6 +19,7 @@
 #include <linux/if_vlan.h>
 #include <linux/io.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/netdevice.h>
 #include <linux/of.h>
 #include <linux/of_net.h>
@@ -222,11 +223,22 @@ static const char *ca_xfi_mode_name(enum ca_xfi_mode mode)
 	}
 }
 
+#define SATURN_EPON_ARB_MC_MAX	64
+#define SATURN_EPON_ARB_MC_FIRST	4
+#define SATURN_EPON_MCGID_MAX	256
+
 struct saturn_epon_mcast_entry {
 	bool valid;
 	u8 mac[6];
 	u16 vid;
-	u8 ports;
+	u64 ports;
+	u16 mcgid;
+};
+
+struct saturn_epon_arb_mc_entry {
+	bool valid;
+	u8 dst;
+	u8 refs;
 };
 
 struct ca_saturn_priv {
@@ -264,6 +276,9 @@ struct ca_saturn_priv {
 	bool epon_arp_cls;
 	struct saturn_epon_vlan_cfg epon_vlan[SATURN_EPON_VLAN_PORTS];
 	struct saturn_epon_mcast_entry epon_mcast[SATURN_EPON_MCAST_MAX];
+	struct saturn_epon_arb_mc_entry epon_arb_mc[SATURN_EPON_ARB_MC_MAX];
+	u8 epon_mcgid_used[SATURN_EPON_MCGID_MAX];
+	struct mutex epon_l2_lock;
 	unsigned int down_ticks;
 };
 
@@ -2470,52 +2485,313 @@ int ca_saturn_eth_epon_vlan_action(struct net_device *ndev, u8 slot,
 					   action, new_vid);
 }
 
+/* EPON L2 multicast hardware begin */
+#define L2FE_ARB_MC_FIB_ACCESS	0x162c
+#define L2FE_ARB_MC_FIB_DATA(n)	(0x1630 + ((n) * 4))
+#define L2FE_FDB_CTRL		0x1c2c
+#define L2FE_FDB_ACCESS		0x1ca4
+#define L2FE_FDB_DATA0		0x1ca8
+#define L2FE_FDB_DATA1		0x1cac
+#define L2FE_FDB_DATA2		0x1cb0
+#define L2FE_FDB_DATA3		0x1cb4
+#define L2FE_MCGID_ACCESS	0x4ac4
+#define L2FE_MCGID_DATA_LO	0x4acc
+#define L2FE_MCGID_DATA_HI	0x4ac8
+
+static int epon_l2_mc_wait_idle(struct ca_saturn_priv *priv, u32 off)
+{
+	int i;
+
+	for (i = 0; i < 10000; i++) {
+		if (!(ne_rd(priv, off) & BIT(31)))
+			return 0;
+		udelay(1);
+	}
+	return -ETIMEDOUT;
+}
+
+static int epon_mcgid_hw_set(struct ca_saturn_priv *priv, u16 mcgid,
+			     u64 bitmap)
+{
+	if (mcgid >= SATURN_EPON_MCGID_MAX)
+		return -EINVAL;
+	ne_wr(priv, L2FE_MCGID_DATA_LO, lower_32_bits(bitmap));
+	ne_wr(priv, L2FE_MCGID_DATA_HI, upper_32_bits(bitmap));
+	ne_wr(priv, L2FE_MCGID_ACCESS, 0xc0000000U | (mcgid & 0xff));
+	return epon_l2_mc_wait_idle(priv, L2FE_MCGID_ACCESS);
+}
+
+static int epon_mcgid_hw_get(struct ca_saturn_priv *priv, u16 mcgid,
+			     u64 *bitmap)
+{
+	u32 lo, hi;
+	int ret;
+
+	if (mcgid >= SATURN_EPON_MCGID_MAX)
+		return -EINVAL;
+	ne_wr(priv, L2FE_MCGID_ACCESS, 0x80000000U | (mcgid & 0xff));
+	ret = epon_l2_mc_wait_idle(priv, L2FE_MCGID_ACCESS);
+	if (ret)
+		return ret;
+	lo = ne_rd(priv, L2FE_MCGID_DATA_LO);
+	hi = ne_rd(priv, L2FE_MCGID_DATA_HI);
+	*bitmap = ((u64)hi << 32) | lo;
+	return 0;
+}
+
+static int epon_arb_mc_fib_hw_set(struct ca_saturn_priv *priv, u8 index,
+				  const u32 words[4])
+{
+	int i;
+
+	if (index >= SATURN_EPON_ARB_MC_MAX)
+		return -EINVAL;
+	for (i = 0; i < 4; i++)
+		ne_wr(priv, L2FE_ARB_MC_FIB_DATA(i), words[i]);
+	ne_wr(priv, L2FE_ARB_MC_FIB_ACCESS, 0xc0000000U | (index & 0x3f));
+	return epon_l2_mc_wait_idle(priv, L2FE_ARB_MC_FIB_ACCESS);
+}
+
+static int epon_arb_mc_fib_hw_get(struct ca_saturn_priv *priv, u8 index,
+				  u32 words[4])
+{
+	int i, ret;
+
+	if (index >= SATURN_EPON_ARB_MC_MAX)
+		return -EINVAL;
+	ne_wr(priv, L2FE_ARB_MC_FIB_ACCESS, 0x80000000U | (index & 0x3f));
+	ret = epon_l2_mc_wait_idle(priv, L2FE_ARB_MC_FIB_ACCESS);
+	if (ret)
+		return ret;
+	for (i = 0; i < 4; i++)
+		words[i] = ne_rd(priv, L2FE_ARB_MC_FIB_DATA(i));
+	return 0;
+}
+
+static void epon_fdb_mcast_words(const u8 mac[6], u16 vid, u16 mcgid,
+				 u32 w[4])
+{
+	w[0] = ((u32)mac[0] >> 5) & 0x7U;
+	w[1] = ((u32)mac[0] << 27) | ((u32)mac[1] << 19) |
+	       ((u32)mac[2] << 11) | ((u32)mac[3] << 3) |
+	       ((u32)mac[4] >> 5);
+	w[2] = ((((u32)mac[4] & 0x1fU) << 8) | mac[5]) << 19 |
+	       (((u32)vid & 0xfffU) << 7);
+	/* multicast=1, static=1, mc=1, mcgid in bits 0..9 */
+	w[3] = (mcgid & 0x3ffU) | BIT(10) | BIT(19) | BIT(20);
+}
+
+static int epon_fdb_mcast_hw_set(struct ca_saturn_priv *priv,
+				 const u8 mac[6], u16 vid, u16 mcgid,
+				 bool add)
+{
+	u32 w[4];
+
+	epon_fdb_mcast_words(mac, vid, mcgid, w);
+	ne_wr(priv, L2FE_FDB_CTRL, 0);
+	ne_wr(priv, L2FE_FDB_DATA3, w[3]);
+	ne_wr(priv, L2FE_FDB_DATA2, w[2]);
+	ne_wr(priv, L2FE_FDB_DATA1, w[1]);
+	ne_wr(priv, L2FE_FDB_DATA0, w[0]);
+	ne_wr(priv, L2FE_FDB_ACCESS, 0x80000000U | (add ? 0x45U : 0x85U));
+	return epon_l2_mc_wait_idle(priv, L2FE_FDB_ACCESS);
+}
+
+static int epon_mcgid_alloc_locked(struct ca_saturn_priv *priv, u16 *out)
+{
+	int i;
+
+	for (i = 1; i < SATURN_EPON_MCGID_MAX; i++) {
+		if (priv->epon_mcgid_used[i])
+			continue;
+		priv->epon_mcgid_used[i] = 1;
+		*out = i;
+		return 0;
+	}
+	return -ENOSPC;
+}
+
+static void epon_arb_mc_release_dst_locked(struct ca_saturn_priv *priv, u8 dst)
+{
+	int i;
+
+	for (i = SATURN_EPON_ARB_MC_FIRST; i < SATURN_EPON_ARB_MC_MAX; i++) {
+		struct saturn_epon_arb_mc_entry *a = &priv->epon_arb_mc[i];
+		u32 zero[4] = { 0 };
+
+		if (!a->valid || a->dst != dst)
+			continue;
+		if (--a->refs)
+			return;
+		memset(a, 0, sizeof(*a));
+		epon_arb_mc_fib_hw_set(priv, i, zero);
+		return;
+	}
+}
+
+static int epon_arb_mc_acquire_locked(struct ca_saturn_priv *priv, u8 dst,
+				      u8 *index)
+{
+	int i;
+
+	dst &= 0x3f;
+	for (i = SATURN_EPON_ARB_MC_FIRST; i < SATURN_EPON_ARB_MC_MAX; i++) {
+		struct saturn_epon_arb_mc_entry *a = &priv->epon_arb_mc[i];
+
+		if (a->valid && a->dst == dst) {
+			if (a->refs < 0xff)
+				a->refs++;
+			*index = i;
+			return 0;
+		}
+	}
+	for (i = SATURN_EPON_ARB_MC_FIRST; i < SATURN_EPON_ARB_MC_MAX; i++) {
+		struct saturn_epon_arb_mc_entry *a = &priv->epon_arb_mc[i];
+		u32 words[4] = { 0xc002U | ((u32)dst << 4), 0, 0, 0 };
+		int ret;
+
+		if (a->valid)
+			continue;
+		ret = epon_arb_mc_fib_hw_set(priv, i, words);
+		if (ret)
+			return ret;
+		a->valid = true;
+		a->dst = dst;
+		a->refs = 1;
+		*index = i;
+		return 0;
+	}
+	return -ENOSPC;
+}
+
+static int epon_mcast_hw_bind_locked(struct ca_saturn_priv *priv,
+				     struct saturn_epon_mcast_entry *e)
+{
+	u64 done = 0, bitmap = 0;
+	int dst, ret;
+	u8 arb_idx;
+
+	for (dst = 0; dst < 64; dst++) {
+		if (!(e->ports & BIT_ULL(dst)))
+			continue;
+		ret = epon_arb_mc_acquire_locked(priv, (u8)dst, &arb_idx);
+		if (ret)
+			goto err_release;
+		bitmap |= BIT_ULL(arb_idx);
+		done |= BIT_ULL(dst);
+	}
+	ret = epon_mcgid_hw_set(priv, e->mcgid, bitmap);
+	if (ret)
+		goto err_release;
+	ret = epon_fdb_mcast_hw_set(priv, e->mac, e->vid, e->mcgid, true);
+	if (ret) {
+		epon_mcgid_hw_set(priv, e->mcgid, 0);
+		goto err_release;
+	}
+	return 0;
+
+err_release:
+	for (dst = 0; dst < 64; dst++) {
+		if (done & BIT_ULL(dst))
+			epon_arb_mc_release_dst_locked(priv, dst);
+	}
+	return ret;
+}
+
+static int epon_mcast_entry_remove_locked(struct ca_saturn_priv *priv,
+					  struct saturn_epon_mcast_entry *e)
+{
+	int dst, ret, clear_ret;
+
+	ret = epon_fdb_mcast_hw_set(priv, e->mac, e->vid, e->mcgid, false);
+	clear_ret = epon_mcgid_hw_set(priv, e->mcgid, 0);
+	for (dst = 0; dst < 64; dst++) {
+		if (e->ports & BIT_ULL(dst))
+			epon_arb_mc_release_dst_locked(priv, dst);
+	}
+	priv->epon_mcgid_used[e->mcgid] = 0;
+	memset(e, 0, sizeof(*e));
+	return ret ? ret : clear_ret;
+}
+
 int ca_saturn_eth_epon_mcast_add(struct net_device *ndev, const u8 mac[6],
-				 u16 vid, u8 ports)
+				 u16 vid, u64 ports)
 {
 	struct ca_saturn_priv *priv = netdev_priv(ndev);
-	struct saturn_epon_mcast_entry *free_e = NULL;
-	int i;
+	struct saturn_epon_mcast_entry *e = NULL, *free_e = NULL;
+	u16 mcgid;
+	int i, ret;
 
 	if (!priv->hw_inited)
 		return -ENODEV;
-	if (!(mac[0] & 1) || vid > 0xfff)
+	if (!(mac[0] & 1) || vid > 0xfff || !ports)
 		return -EINVAL;
+	mutex_lock(&priv->epon_l2_lock);
 	for (i = 0; i < SATURN_EPON_MCAST_MAX; i++) {
-		struct saturn_epon_mcast_entry *e = &priv->epon_mcast[i];
+		struct saturn_epon_mcast_entry *cur = &priv->epon_mcast[i];
 
-		if (e->valid && e->vid == vid && !memcmp(e->mac, mac, 6)) {
-			e->ports = ports;
+		if (cur->valid && cur->vid == vid &&
+		    !memcmp(cur->mac, mac, 6)) {
+			e = cur;
+			break;
+		}
+		if (!cur->valid && !free_e)
+			free_e = cur;
+	}
+	if (e) {
+		if (e->ports == ports) {
+			mutex_unlock(&priv->epon_l2_lock);
 			return 0;
 		}
-		if (!e->valid && !free_e)
-			free_e = e;
-	}
-	if (!free_e)
+		ret = epon_mcast_entry_remove_locked(priv, e);
+		if (ret) {
+			mutex_unlock(&priv->epon_l2_lock);
+			return ret;
+		}
+	} else if (free_e) {
+		e = free_e;
+	} else {
+		mutex_unlock(&priv->epon_l2_lock);
 		return -ENOSPC;
-	free_e->valid = true;
-	memcpy(free_e->mac, mac, 6);
-	free_e->vid = vid;
-	free_e->ports = ports;
-	return 0;
+	}
+	ret = epon_mcgid_alloc_locked(priv, &mcgid);
+	if (ret) {
+		mutex_unlock(&priv->epon_l2_lock);
+		return ret;
+	}
+	e->valid = true;
+	memcpy(e->mac, mac, 6);
+	e->vid = vid;
+	e->ports = ports;
+	e->mcgid = mcgid;
+	ret = epon_mcast_hw_bind_locked(priv, e);
+	if (ret) {
+		priv->epon_mcgid_used[mcgid] = 0;
+		memset(e, 0, sizeof(*e));
+	}
+	mutex_unlock(&priv->epon_l2_lock);
+	return ret;
 }
 
 int ca_saturn_eth_epon_mcast_del(struct net_device *ndev, const u8 mac[6],
 				 u16 vid)
 {
 	struct ca_saturn_priv *priv = netdev_priv(ndev);
-	int i;
+	int i, ret;
 
 	if (!priv->hw_inited)
 		return -ENODEV;
+	mutex_lock(&priv->epon_l2_lock);
 	for (i = 0; i < SATURN_EPON_MCAST_MAX; i++) {
 		struct saturn_epon_mcast_entry *e = &priv->epon_mcast[i];
 
 		if (e->valid && e->vid == vid && !memcmp(e->mac, mac, 6)) {
-			memset(e, 0, sizeof(*e));
-			return 0;
+			ret = epon_mcast_entry_remove_locked(priv, e);
+			mutex_unlock(&priv->epon_l2_lock);
+			return ret;
 		}
 	}
+	mutex_unlock(&priv->epon_l2_lock);
 	return -ENOENT;
 }
 
@@ -2525,17 +2801,38 @@ ssize_t ca_saturn_eth_epon_mcast_status(struct net_device *ndev, char *buf,
 	struct ca_saturn_priv *priv = netdev_priv(ndev);
 	int len = 0, i;
 
-	for (i = 0; i < SATURN_EPON_MCAST_MAX && len < size; i++) {
+	if (!priv->hw_inited)
+		return -ENODEV;
+	mutex_lock(&priv->epon_l2_lock);
+	for (i = 0; i < SATURN_EPON_MCAST_MAX && (size_t)len < size; i++) {
 		const struct saturn_epon_mcast_entry *e = &priv->epon_mcast[i];
+		u64 hw_map = 0;
 
 		if (!e->valid)
 			continue;
+		epon_mcgid_hw_get(priv, e->mcgid, &hw_map);
 		len += scnprintf(buf + len, size - len,
-				 "group %pM vid %u ports 0x%02x\n",
-				 e->mac, e->vid, e->ports);
+				 "group %pM vid %u ports 0x%016llx mcgid %u hw 0x%llx\n",
+				 e->mac, e->vid, e->ports, e->mcgid,
+				 hw_map);
 	}
+	for (i = SATURN_EPON_ARB_MC_FIRST;
+	     i < SATURN_EPON_ARB_MC_MAX && (size_t)len < size; i++) {
+		const struct saturn_epon_arb_mc_entry *a = &priv->epon_arb_mc[i];
+		u32 fib[4];
+
+		if (!a->valid)
+			continue;
+		if (epon_arb_mc_fib_hw_get(priv, i, fib))
+			continue;
+		len += scnprintf(buf + len, size - len,
+				 "arb %d dst %u w0 0x%08x\n", i, a->dst,
+				 fib[0]);
+	}
+	mutex_unlock(&priv->epon_l2_lock);
 	return len;
 }
+/* EPON L2 multicast hardware end */
 
 static u16 ca_saturn_epon_vlan_tag_vid(struct ca_saturn_priv *priv)
 {
@@ -2952,6 +3249,8 @@ static int ca_saturn_probe(struct platform_device *pdev)
 	priv->dev = &pdev->dev;
 	priv->ne = (void __iomem *)SATURN_NE_BASE;
 	spin_lock_init(&priv->tx_lock);
+	mutex_init(&priv->epon_l2_lock);
+	priv->epon_mcgid_used[0] = 1;	/* MCGID 0 is the default flood group */
 
 	/* Allocate coherent DMA rings & buffers */
 	priv->tx_ring = dmam_alloc_coherent(&pdev->dev,
