@@ -1448,6 +1448,63 @@ static ssize_t svc_rule_store(struct device *dev, struct device_attribute *attr,
 }
 static DEVICE_ATTR_RW(svc_rule);
 
+static ssize_t epon_vlan_show(struct device *dev, struct device_attribute *attr,
+			      char *buf)
+{
+	struct saturn_pon *p = dev_get_drvdata(dev);
+	ssize_t len = 0;
+
+	mutex_lock(&p->lock);
+	if (p->ndev)
+		len = ca_saturn_eth_epon_vlan_status(p->ndev, buf, PAGE_SIZE);
+	if (!len)
+		len = sysfs_emit(buf, "none\n");
+	mutex_unlock(&p->lock);
+	return len;
+}
+
+static ssize_t epon_vlan_store(struct device *dev, struct device_attribute *attr,
+			       const char *buf, size_t count)
+{
+	struct saturn_pon *p = dev_get_drvdata(dev);
+	char cmd[16];
+	unsigned int port, mode, tpid, vid, otpid, ovid, ntpid, nvid;
+	int n, ret = -EINVAL;
+
+	mutex_lock(&p->lock);
+	if (!p->ndev) {
+		ret = -ENODEV;
+		goto out;
+	}
+	n = sscanf(buf, "%15s %u %u %u %u %u", cmd, &port, &mode, &tpid, &vid,
+		   &otpid);
+	if (n < 2) {
+		ret = -EINVAL;
+		goto out;
+	}
+	if (!strcmp(cmd, "clear") && n == 2) {
+		ret = ca_saturn_eth_epon_vlan_clear(p->ndev, (u8)port);
+	} else if (!strcmp(cmd, "mode") && n == 3) {
+		ret = ca_saturn_eth_epon_vlan_config(p->ndev, (u8)port,
+						     (u8)mode, 0x8100, 0);
+	} else if (!strcmp(cmd, "default") && n == 4) {
+		ret = ca_saturn_eth_epon_vlan_default(p->ndev, (u8)port,
+						      (u16)tpid, (u16)vid);
+	} else if (!strcmp(cmd, "entry") &&
+		   sscanf(buf, "%15s %u %u %u %u %u", cmd, &port, &otpid,
+			  &ovid, &ntpid, &nvid) == 6) {
+		ret = ca_saturn_eth_epon_vlan_entry(p->ndev, (u8)port,
+						    (u16)otpid, (u16)ovid,
+						    (u16)ntpid, (u16)nvid);
+	} else if (!strcmp(cmd, "apply") && n == 2) {
+		ret = ca_saturn_eth_epon_vlan_apply(p->ndev, (u8)port);
+	}
+out:
+	mutex_unlock(&p->lock);
+	return ret ? ret : count;
+}
+static DEVICE_ATTR_RW(epon_vlan);
+
 static ssize_t regs_show(struct device *dev, struct device_attribute *attr, char *buf)
 {
 	struct saturn_pon *p = dev_get_drvdata(dev);
@@ -1596,6 +1653,7 @@ static struct attribute *saturn_pon_attrs[] = {
 	&dev_attr_llid.attr,
 	&dev_attr_bridge_enable.attr,
 	&dev_attr_svc_rule.attr,
+	&dev_attr_epon_vlan.attr,
 	&dev_attr_wan_service.attr,
 	&dev_attr_regs.attr,
 	&dev_attr_reg_rw.attr,

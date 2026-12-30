@@ -70,6 +70,27 @@
 #define SATURN_EPON_ARP_ETHERTYPE	0x0806U
 #define SATURN_EPON_ARP_CLS_SLOT	0
 
+/* EPON service VLAN provisioned through CTC OAM (hardware CLS slots). */
+#define SATURN_EPON_VLAN_PORTS		8
+#define SATURN_EPON_VLAN_ENTRIES	16
+#define SATURN_EPON_VLAN_US_SLOT	1
+#define SATURN_EPON_VLAN_DS_SLOT	32
+
+struct saturn_epon_vlan_entry {
+	u16 old_tpid;
+	u16 old_vid;
+	u16 new_tpid;
+	u16 new_vid;
+};
+
+struct saturn_epon_vlan_cfg {
+	u8 mode;
+	u16 def_tpid;
+	u16 def_vid;
+	u8 count;
+	struct saturn_epon_vlan_entry entries[SATURN_EPON_VLAN_ENTRIES];
+};
+
 /* L2TM Egress Scheduler offsets (within SATURN_NE_BASE) */
 #define L2TM_ES_PORT_EN		0x2300	/* bit 31: global en, bits 15:0: port en */
 #define L2TM_ES_VOQ_EN_BASE	0x2304	/* stride 12 bytes per port */
@@ -235,6 +256,7 @@ struct ca_saturn_priv {
 	enum ca_xfi_mode xfi_mode;
 	bool hw_inited;
 	bool epon_arp_cls;
+	struct saturn_epon_vlan_cfg epon_vlan[SATURN_EPON_VLAN_PORTS];
 	unsigned int down_ticks;
 };
 
@@ -2321,6 +2343,155 @@ static void ca_saturn_cls_clear_entry(struct ca_saturn_priv *priv, u8 idx)
 	ne_wr(priv, L2FE_CLS_FIB_ACCESS, BIT(31) | BIT(30) | (idx & 0x7fU));
 	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_FIB_ACCESS) & BIT(31)); i++)
 		udelay(1);
+}
+
+static void ca_saturn_epon_vlan_clear_hw(struct ca_saturn_priv *priv)
+{
+	int i;
+
+	for (i = 0; i < SATURN_EPON_VLAN_ENTRIES; i++) {
+		ca_saturn_cls_clear_entry(priv, SATURN_EPON_VLAN_US_SLOT + i);
+		ca_saturn_cls_clear_entry(priv, SATURN_EPON_VLAN_DS_SLOT + i);
+	}
+}
+
+static int ca_saturn_epon_vlan_program(struct ca_saturn_priv *priv, u8 port)
+{
+	const struct saturn_epon_vlan_cfg *cfg;
+	int i, n = 0;
+
+	if (port > SATURN_EPON_VLAN_PORTS)
+		return -EINVAL;
+	ca_saturn_epon_vlan_clear_hw(priv);
+	cfg = &priv->epon_vlan[port - 1];
+	if (cfg->mode != 2 && cfg->mode != 3) /* translate / aggregate */
+		return 0;
+	for (i = 0; i < cfg->count && i < SATURN_EPON_VLAN_ENTRIES; i++) {
+		const struct saturn_epon_vlan_entry *e = &cfg->entries[i];
+		u16 old_vid = e->old_vid & 0x0fffU;
+		u16 new_vid = e->new_vid & 0x0fffU;
+		bool swap = old_vid != new_vid;
+		int ret;
+
+		if (!old_vid || !new_vid)
+			continue;
+		/* LAN (Port 6) -> EPON PUC LLID0 (ldpid 0x20). */
+		ret = ca_saturn_cls_prog_vlan(priv, SATURN_EPON_VLAN_US_SLOT + n,
+					      old_vid, 0x20U, false, 0, 0,
+					      swap, new_vid);
+		if (ret)
+			return ret;
+		/* EPON PON ingress (LLID0 L2FE port 24) -> LAN (Port 6). */
+		ret = ca_saturn_cls_prog_vlan(priv, SATURN_EPON_VLAN_DS_SLOT + n,
+					      new_vid, SATURN_PORT_XFI1, false, 0,
+					      0, swap, old_vid);
+		if (ret)
+			return ret;
+		n++;
+	}
+	return 0;
+}
+
+int ca_saturn_eth_epon_vlan_clear(struct net_device *ndev, u8 port)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+
+	if (!priv->hw_inited)
+		return -ENODEV;
+	if (port < 1 || port > SATURN_EPON_VLAN_PORTS)
+		return -EINVAL;
+	memset(&priv->epon_vlan[port - 1], 0, sizeof(priv->epon_vlan[port - 1]));
+	priv->epon_vlan[port - 1].def_tpid = 0x8100;
+	return ca_saturn_epon_vlan_program(priv, port);
+}
+
+int ca_saturn_eth_epon_vlan_config(struct net_device *ndev, u8 port, u8 mode,
+				   u16 tpid, u16 vid)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+
+	if (!priv->hw_inited)
+		return -ENODEV;
+	if (port < 1 || port > SATURN_EPON_VLAN_PORTS || mode > 4)
+		return -EINVAL;
+	if (!tpid)
+		tpid = 0x8100;
+	priv->epon_vlan[port - 1].mode = mode;
+	priv->epon_vlan[port - 1].def_tpid = tpid;
+	priv->epon_vlan[port - 1].def_vid = vid & 0x0fffU;
+	return ca_saturn_epon_vlan_program(priv, port);
+}
+
+int ca_saturn_eth_epon_vlan_default(struct net_device *ndev, u8 port,
+				    u16 tpid, u16 vid)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+
+	if (!priv->hw_inited)
+		return -ENODEV;
+	if (port < 1 || port > SATURN_EPON_VLAN_PORTS)
+		return -EINVAL;
+	priv->epon_vlan[port - 1].def_tpid = tpid ?: 0x8100;
+	priv->epon_vlan[port - 1].def_vid = vid & 0x0fffU;
+	return ca_saturn_epon_vlan_program(priv, port);
+}
+
+ssize_t ca_saturn_eth_epon_vlan_status(struct net_device *ndev, char *buf,
+				       size_t size)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	int len = 0, p;
+
+	for (p = 0; p < SATURN_EPON_VLAN_PORTS; p++) {
+		const struct saturn_epon_vlan_cfg *cfg = &priv->epon_vlan[p];
+		int i;
+
+		if (!cfg->mode && !cfg->count)
+			continue;
+		len += scnprintf(buf + len, size - len,
+				 "port %d mode %u def %04x/%u entries %u\n",
+				 p + 1, cfg->mode, cfg->def_tpid, cfg->def_vid,
+				 cfg->count);
+		for (i = 0; i < cfg->count && len < size; i++)
+			len += scnprintf(buf + len, size - len,
+					 "  %04x/%u -> %04x/%u\n",
+					 cfg->entries[i].old_tpid,
+					 cfg->entries[i].old_vid,
+					 cfg->entries[i].new_tpid,
+					 cfg->entries[i].new_vid);
+	}
+	return len;
+}
+
+int ca_saturn_eth_epon_vlan_entry(struct net_device *ndev, u8 port,
+				  u16 old_tpid, u16 old_vid,
+				  u16 new_tpid, u16 new_vid)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+	struct saturn_epon_vlan_cfg *cfg;
+
+	if (!priv->hw_inited)
+		return -ENODEV;
+	if (port < 1 || port > SATURN_EPON_VLAN_PORTS)
+		return -EINVAL;
+	cfg = &priv->epon_vlan[port - 1];
+	if (cfg->count >= SATURN_EPON_VLAN_ENTRIES)
+		return -ENOSPC;
+	cfg->entries[cfg->count].old_tpid = old_tpid ?: 0x8100;
+	cfg->entries[cfg->count].old_vid = old_vid & 0x0fffU;
+	cfg->entries[cfg->count].new_tpid = new_tpid ?: 0x8100;
+	cfg->entries[cfg->count].new_vid = new_vid & 0x0fffU;
+	cfg->count++;
+	return 0;
+}
+
+int ca_saturn_eth_epon_vlan_apply(struct net_device *ndev, u8 port)
+{
+	struct ca_saturn_priv *priv = netdev_priv(ndev);
+
+	if (!priv->hw_inited)
+		return -ENODEV;
+	return ca_saturn_epon_vlan_program(priv, port);
 }
 
 /* Reserve the first downstream key while the dedicated WAN GEM exists.

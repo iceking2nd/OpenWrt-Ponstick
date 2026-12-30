@@ -243,6 +243,17 @@ void ca_saturn_eth_clear_svc_rules(struct net_device *ndev, bool keep_wan);
 int ca_saturn_eth_set_svc_rule(struct net_device *ndev, u8 slot, u8 gem_idx,
 			       u8 tcont_idx, u16 router_vid, u16 olt_vid,
 			       bool mc);
+int ca_saturn_eth_epon_vlan_clear(struct net_device *ndev, u8 port);
+int ca_saturn_eth_epon_vlan_config(struct net_device *ndev, u8 port, u8 mode,
+				   u16 tpid, u16 vid);
+int ca_saturn_eth_epon_vlan_default(struct net_device *ndev, u8 port,
+				    u16 tpid, u16 vid);
+int ca_saturn_eth_epon_vlan_entry(struct net_device *ndev, u8 port,
+				  u16 old_tpid, u16 old_vid,
+				  u16 new_tpid, u16 new_vid);
+int ca_saturn_eth_epon_vlan_apply(struct net_device *ndev, u8 port);
+ssize_t ca_saturn_eth_epon_vlan_status(struct net_device *ndev, char *buf,
+				       size_t size);
 #else
 static inline int ca_saturn_pon_probe(struct platform_device *pdev,
 				      struct net_device *ndev)
@@ -255,6 +266,36 @@ static inline void ca_saturn_pon_remove(struct platform_device *pdev)
 static inline bool ca_saturn_pon_rx_pkt(const u8 *data, u32 len, u8 lspid, u8 cos)
 {
 	return false;
+}
+static inline int ca_saturn_eth_epon_vlan_clear(struct net_device *ndev, u8 port)
+{
+	return -EOPNOTSUPP;
+}
+static inline int ca_saturn_eth_epon_vlan_config(struct net_device *ndev,
+						 u8 port, u8 mode, u16 tpid, u16 vid)
+{
+	return -EOPNOTSUPP;
+}
+static inline int ca_saturn_eth_epon_vlan_default(struct net_device *ndev,
+						  u8 port, u16 tpid, u16 vid)
+{
+	return -EOPNOTSUPP;
+}
+static inline int ca_saturn_eth_epon_vlan_entry(struct net_device *ndev,
+						u8 port, u16 old_tpid,
+						u16 old_vid, u16 new_tpid,
+						u16 new_vid)
+{
+	return -EOPNOTSUPP;
+}
+static inline int ca_saturn_eth_epon_vlan_apply(struct net_device *ndev, u8 port)
+{
+	return -EOPNOTSUPP;
+}
+static inline ssize_t ca_saturn_eth_epon_vlan_status(struct net_device *ndev,
+						     char *buf, size_t size)
+{
+	return 0;
 }
 #endif
 
