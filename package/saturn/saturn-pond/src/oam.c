@@ -20,6 +20,13 @@ static void reset(struct oam *o, enum discovery state)
 	memset(o->remote, 0, sizeof(o->remote));
 }
 
+static uint8_t oam_state_flags(const struct oam *o)
+{
+	return o->state == SEND_ANY ? 0x50 :
+	       o->state == SEND_LOCAL_REMOTE_OK ? 0x30 :
+	       o->state == SEND_LOCAL_REMOTE ? 0x28 : 8;
+}
+
 static bool emit(struct oam *o, uint8_t *f, size_t n)
 {
 	memcpy(f, slow, 6);
@@ -27,15 +34,38 @@ static bool emit(struct oam *o, uint8_t *f, size_t n)
 	f[12] = 0x88;
 	f[13] = 9;
 	f[14] = 3;
-	f[16] = o->state == SEND_ANY ? 0x50 :
-		o->state == SEND_LOCAL_REMOTE_OK ? 0x30 :
-		o->state == SEND_LOCAL_REMOTE ? 0x28 : 8;
+	f[16] = oam_state_flags(o);
 	if (o->send(o->ctx, f, n)) {
 		o->errors++;
 		return false;
 	}
 	o->tx++;
 	return true;
+}
+
+bool oam_send_ext(struct oam *o, const uint8_t *oui, uint8_t opcode,
+		  const uint8_t *data, size_t len)
+{
+	uint8_t f[1518] = { 0 };
+	size_t total;
+
+	if (len > sizeof(f) - 22)
+		return false;
+	memcpy(f, slow, 6);
+	memcpy(f + 6, o->mac, 6);
+	f[12] = 0x88;
+	f[13] = 9;
+	f[14] = 3;
+	f[16] = oam_state_flags(o);
+	f[17] = 0xfe;
+	memcpy(f + 18, oui, 3);
+	f[21] = opcode;
+	if (len)
+		memcpy(f + 22, data, len);
+	total = 22 + len;
+	if (total < 60)
+		total = 60;
+	return emit(o, f, total);
 }
 
 static void info(struct oam *o, uint64_t now)
@@ -159,12 +189,25 @@ static bool authenticate(struct oam *o, uint64_t now, const uint8_t *f, size_t n
 
 void oam_rx(struct oam *o, uint64_t now, const uint8_t *f, size_t n)
 {
+	bool ok = false;
+
 	if (o->state == WAIT_LLID || n < 18 || n > 1518 || memcmp(f, slow, 6) ||
 	    (f[6] & 1) || !memcmp(f + 6, (uint8_t[6]){0}, 6) ||
-	    !memcmp(f + 6, o->mac, 6) || f[12] != 0x88 || f[13] != 9 || f[14] != 3 ||
-	    (o->state >= SEND_LOCAL_REMOTE && memcmp(f + 6, o->peer, 6)) ||
-	    !(f[17] == 0 ? discover(o, now, f, n) :
-	      f[17] == 0xfe && authenticate(o, now, f, n))) {
+	    !memcmp(f + 6, o->mac, 6) || f[12] != 0x88 || f[13] != 9 ||
+	    f[14] != 3 ||
+	    (o->state >= SEND_LOCAL_REMOTE && memcmp(f + 6, o->peer, 6))) {
+		o->rejected++;
+		return;
+	}
+	if (f[17] == 0x00) {
+		ok = discover(o, now, f, n);
+	} else if (f[17] == 0xfe && n >= 22 && !memcmp(f + 18, oui, 3)) {
+		if (f[21] == 5)
+			ok = authenticate(o, now, f, n);
+		else
+			ok = ctc_rx(o, now, f, n);
+	}
+	if (!ok) {
 		o->rejected++;
 		return;
 	}

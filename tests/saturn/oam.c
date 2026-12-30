@@ -4,13 +4,35 @@
 #include <string.h>
 #include "oam.h"
 
-static uint8_t wire[64];
+static uint8_t wire[1600];
+static size_t wire_len;
 static int broken;
 static int send_frame(void *ctx, const uint8_t *f, size_t n)
 {
-	assert(!ctx && (n == 60 || n == 62));
+	assert(!ctx && n >= 60 && n <= sizeof(wire));
 	memcpy(wire, f, n);
+	wire_len = n;
 	return broken;
+}
+
+static size_t mk_ctc(uint8_t *f, uint8_t opcode, const uint8_t *data, size_t len)
+{
+	static const uint8_t peer[6] = { 2, 0, 0, 0, 0, 2 };
+
+	memset(f, 0, 512);
+	memcpy(f, (uint8_t[]){ 1, 0x80, 0xc2, 0, 0, 2 }, 6);
+	memcpy(f + 6, peer, 6);
+	f[12] = 0x88;
+	f[13] = 9;
+	f[14] = 3;
+	f[15] = 0;
+	f[16] = 0x50;
+	f[17] = 0xfe;
+	memcpy(f + 18, (uint8_t[]){ 0x11, 0x11, 0x11 }, 3);
+	f[21] = opcode;
+	if (len)
+		memcpy(f + 22, data, len);
+	return 22 + len;
 }
 
 int main(void)
@@ -83,6 +105,56 @@ int main(void)
 	auth[24] = 0;
 	oam_rx(&o, 2610, auth, 60);
 	assert(o.auth == SUCCESS);
+	{
+		uint8_t frame[512];
+		const uint8_t var_sn[] = { 0xc7, 0x00, 0x01, 0x00, 0x00 };
+		const uint8_t var_bad[] = { 0xc7, 0x00, 0x7f, 0x00, 0x00 };
+		const uint8_t set_vlan[] = {
+			0x36, 0x00, 0x01, 0x01, 0x01,
+			0xc7, 0x00, 0x21, 13,
+			2, 0x81, 0x00, 0x00, 0x64,
+			0x81, 0x00, 0x00, 0x65,
+			0x88, 0xa8, 0x03, 0xe8,
+			0, 0
+		};
+		const uint8_t get_vlan[] = {
+			0x36, 0x00, 0x01, 0x01, 0x01,
+			0xc7, 0x00, 0x21,
+			0, 0
+		};
+		const uint8_t churn_req[] = { 0, 0 };
+		size_t n;
+		unsigned rej = o.rejected;
+
+		n = mk_ctc(frame, 0x01, var_sn, sizeof(var_sn));
+		oam_rx(&o, 2620, frame, n);
+		assert(wire_len > 60 && wire[21] == 0x02);
+		assert(wire[22] == 0xc7 && wire[23] == 0 && wire[24] == 1);
+		assert(wire[25] == 54 && !memcmp(wire + 26, "HWTC", 4));
+		assert(o.rejected == rej);
+
+		n = mk_ctc(frame, 0x01, var_bad, sizeof(var_bad));
+		oam_rx(&o, 2621, frame, n);
+		assert(wire[21] == 0x02 && wire[25] == 0x86);
+
+		n = mk_ctc(frame, 0x03, set_vlan, sizeof(set_vlan));
+		oam_rx(&o, 2622, frame, n);
+		assert(wire_len >= 60 && wire[21] == 0x04);
+		assert(wire[22] == 0x36 && wire[27] == 0xc7 && wire[30] == 0x80);
+
+		n = mk_ctc(frame, 0x01, get_vlan, sizeof(get_vlan));
+		oam_rx(&o, 2623, frame, n);
+		assert(wire[21] == 0x02 && wire[22] == 0x36);
+		assert(wire[27] == 0xc7 && wire[28] == 0 && wire[29] == 0x21);
+		assert(wire[30] == 13 && wire[31] == 2 && wire[32] == 0x81);
+		assert(wire[35] == 0x64 && wire[36] == 0x81 && wire[39] == 0x65);
+		assert(wire[43] == 0xe8);
+
+		n = mk_ctc(frame, 0x09, churn_req, sizeof(churn_req));
+		oam_rx(&o, 2624, frame, n);
+		assert(wire_len >= 60 && wire[21] == 0x09);
+		assert(wire[22] == 1 && wire[23] == 1 && o.ctc_state.enc_on);
+	}
 	oam_tick(&o, 5250, true);
 	assert(o.auth == IDLE && !o.ctc && o.timeouts == 1 && o.state == ACTIVE_SEND_LOCAL);
 	oam_tick(&o, 5260, false);
