@@ -4,7 +4,7 @@
 #include "base/base.h"
 #include "io/io.h"
 #include "gpon/gpon.h"
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #include <sys/ioctl.h>
 #include "top.h"
 #include "otop_common.h"
@@ -13,8 +13,8 @@
 void otop_fetch(const struct top_ctx *c, unsigned char *b, const struct otop_ioc *d, unsigned n)
 {
 	for (unsigned i = 0; i < n; i++) {
-		if (prx300_is_active()) {
-			(void)prx300_typed_ioctl(GPON_OPTIC, d[i].req, b + d[i].off, d[i].size);
+		if (pon_hal_is_active()) {
+			(void)pon_hal_typed_ioctl(GPON_OPTIC, d[i].req, b + d[i].off, d[i].size);
 		} else {
 			struct gpon_exchange x = { 0, d[i].size, (char *)(b + d[i].off) };
 			ioctl(c->fd, d[i].req, &x);

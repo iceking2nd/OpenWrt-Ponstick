@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* saturn.c — Cortina Access Saturn (CA8271S) hardware backend for Peter-Pon omcid.
+/* backend_saturn.c — Cortina Access Saturn (CA8271S) PON HAL backend.
  *
  * Uses libca-sdk.so (ca_special_packet_set, ca_rx_register, ca_tx with CA_TX_BYPASS_FWD_ENGINE,
  * ca_generate_omci_mic, ca_gpon_port_*, ca_eth_port_*, ca_l2_vlan_*) and /dev/i2c-0 SFF-8472 DDM.
@@ -8,8 +8,7 @@
 #define _GNU_SOURCE
 #endif
 
-#include "gpon/saturn.h"
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #include "gpon/gpon.h"
 #include "crc32/crc32.h"
 
@@ -174,7 +173,7 @@ static int sat_read_sysfs(const char *path, char *buf, size_t bufsz)
 
 static int sat_write_sysfs(const char *path, const char *val)
 {
-	int fd = open(path, O_WRONLY);
+	int fd = open(path, O_WRONLY | O_CLOEXEC);
 	if (fd < 0)
 		return -errno;
 	size_t len = strlen(val);
@@ -184,7 +183,7 @@ static int sat_write_sysfs(const char *path, const char *val)
 	return err;
 }
 
-bool saturn_is_active(void)
+static bool saturn_is_active(void)
 {
 	if (g_sat_checked < 0) {
 		struct stat st;
@@ -317,7 +316,7 @@ static uint32_t saturn_rx_cb(uint32_t dev, void *pkt_ptr, void *cookie)
 	return 0;
 }
 
-int saturn_omci_sock_open(bool *is_packet_sock)
+int pon_hal_omci_sock_open(bool *is_packet_sock)
 {
 	int sv[2];
 	if (is_packet_sock)
@@ -353,7 +352,7 @@ int saturn_omci_sock_open(bool *is_packet_sock)
 	return sv[0];
 }
 
-int saturn_omci_recv(int fd, bool is_packet_sock, u8 *out, u32 cap, u32 *out_len)
+int pon_hal_omci_recv(int fd, bool is_packet_sock, u8 *out, u32 cap, u32 *out_len)
 {
 	(void)is_packet_sock;
 	ssize_t n = g_sat_native ? read(fd, out, cap) : recv(fd, out, cap, MSG_DONTWAIT);
@@ -369,7 +368,7 @@ int saturn_omci_recv(int fd, bool is_packet_sock, u8 *out, u32 cap, u32 *out_len
 	return 1;
 }
 
-int saturn_omci_ik_set_msk(const u8 msk[16])
+int pon_hal_omci_ik_set_msk(const u8 msk[16])
 {
 	static const char hex[] = "0123456789abcdef";
 	char buf[33];
@@ -394,7 +393,7 @@ int saturn_omci_ik_set_msk(const u8 msk[16])
 	return rc;
 }
 
-int saturn_omci_send(int fd, bool is_packet_sock, const u8 *msg, u32 len)
+int pon_hal_omci_send(int fd, bool is_packet_sock, const u8 *msg, u32 len)
 {
 	(void)is_packet_sock;
 	if (!msg || len < 8u || len > 1980u)
@@ -534,7 +533,7 @@ static int saturn_i2c_read_a2(uint8_t a2[16])
 	return 0;
 }
 
-int saturn_i2c_eeprom_read(int minor, u32 off, u8 *buf, u32 len)
+int pon_hal_sfp_eeprom_read(int minor, u32 off, u8 *buf, u32 len)
 {
 	if (!buf || (minor != 0 && minor != 1))
 		return -EINVAL;
@@ -585,7 +584,7 @@ int saturn_i2c_eeprom_read(int minor, u32 off, u8 *buf, u32 len)
 	return 0;
 }
 
-int saturn_i2c_a0_write(const u8 *want, const u8 *cur, u32 len)
+int pon_hal_sfp_a0_write(const u8 *want, const u8 *cur, u32 len)
 {
 	if (!want || len == 0u || len > 96u)
 		return -EINVAL;
@@ -629,7 +628,7 @@ int saturn_i2c_a0_write(const u8 *want, const u8 *cur, u32 len)
 	if (written > 0) {
 		u8 verify[96];
 		usleep(5000);
-		int vr = saturn_i2c_eeprom_read(0, 0, verify, len);
+		int vr = pon_hal_sfp_eeprom_read(0, 0, verify, len);
 		if (vr != 0)
 			return vr;
 		if (memcmp(verify, want, len) != 0)
@@ -677,7 +676,7 @@ static u32 saturn_ploam_state(void)
 	return 1u; /* O1 Initial */
 }
 
-int saturn_ploam_state_get(u32 *curr, u32 *prev, u32 *elapsed_ms)
+int pon_hal_ploam_state_get(u32 *curr, u32 *prev, u32 *elapsed_ms)
 {
 	static bool have;
 	static u32 cur_st, prev_st;
@@ -707,7 +706,7 @@ int saturn_ploam_state_get(u32 *curr, u32 *prev, u32 *elapsed_ms)
 	return 0;
 }
 
-int saturn_gtc_status_get(u32 *onu_id, u32 *eqd, bool *ds_fec, bool *us_fec)
+static int saturn_gtc_status_get(u32 *onu_id, u32 *eqd, bool *ds_fec, bool *us_fec)
 {
 	char buf[256];
 	unsigned int oid = 0xffffu, eq = 0xffffffu;
@@ -730,7 +729,7 @@ int saturn_gtc_status_get(u32 *onu_id, u32 *eqd, bool *ds_fec, bool *us_fec)
 	return 0;
 }
 
-int saturn_ddm_read(u8 a2[16], bool *psds_rx_los, bool *laser_en)
+static int saturn_ddm_read_raw(u8 a2[16], bool *psds_rx_los, bool *laser_en)
 {
 	char buf[256];
 
@@ -748,12 +747,12 @@ int saturn_ddm_read(u8 a2[16], bool *psds_rx_los, bool *laser_en)
 	return saturn_i2c_read_a2(a2);
 }
 
-int saturn_tx_disable_write(bool dis)
+int pon_hal_tx_disable_write(bool dis)
 {
 	return sat_write_sysfs(SATURN_PON_SYS "/laser_enable", dis ? "0" : "1");
 }
 
-int saturn_lan_status(bool *up, u32 *speed_mbps)
+int pon_hal_lan_status(bool *up, u32 *speed_mbps)
 {
 	char buf[64];
 	bool link = false;
@@ -801,13 +800,13 @@ static int saturn_gem_alloc_slot(u32 gid)
 	return -1;
 }
 
-int saturn_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
+int pon_hal_omcid_ioctl(bool is_optic, u32 cmd, void *data, u32 size)
 {
 	u8 *b = (u8 *)data;
 	saturn_sdk_init();
 
 	if (is_optic) {
-		int rc = prx300_typed_ioctl(true, cmd, data, size);
+		int rc = pon_hal_typed_ioctl(true, cmd, data, size);
 		if (rc == -ENOTTY)
 			return 0;
 		if (rc < 0 && cmd != 0x2000cf06u && cmd != 0x2000cf07u) {
@@ -1360,7 +1359,7 @@ static void saturn_add_cls_pair(u16 gem_index, s32 router_vid, s32 olt_vid)
 	}
 }
 
-void saturn_svc_sync(const struct prx300_svc_rule *rules, u32 nrules)
+void pon_hal_svc_sync(const struct pon_hal_svc_rule *rules, u32 nrules)
 {
 	saturn_sdk_init();
 	sat_dp_log("svc_sync nrules=%u native=%d", nrules, g_sat_native ? 1 : 0);
@@ -1376,7 +1375,7 @@ void saturn_svc_sync(const struct prx300_svc_rule *rules, u32 nrules)
 	g_sat_cls_cnt = 0;
 
 	for (u32 i = 0; i < nrules; i++) {
-		const struct prx300_svc_rule *r = &rules[i];
+		const struct pon_hal_svc_rule *r = &rules[i];
 		sat_dp_log("  rule[%u]: gem=%u rvid=%d ovid=%d mc=%d",
 			   i, r->gem_id, r->router_vid, r->olt_vid, r->mc ? 1 : 0);
 		if (r->gem_id == 0u)
@@ -1423,4 +1422,151 @@ void saturn_svc_sync(const struct prx300_svc_rule *rules, u32 nrules)
 	}
 	if (g_sat_native)
 		(void)sat_write_sysfs(SATURN_PON_SYS "/svc_rule", "commit");
+}
+
+/* ---- Unified PON HAL entry points (Cortina Saturn backend) ---- */
+
+enum pon_hal_soc pon_hal_soc(void)
+{
+	return saturn_is_active() ? PON_HAL_SOC_SATURN : PON_HAL_SOC_FALCON;
+}
+
+bool pon_hal_is_active(void)
+{
+	return saturn_is_active();
+}
+
+const char *pon_hal_lan_ifname(void)
+{
+	return "eth0";
+}
+
+const char *pon_hal_lct_ifname(void)
+{
+	return "eth0";
+}
+
+int pon_hal_fw_version_get(char *out, u32 cap)
+{
+	if (!out || !cap)
+		return -EINVAL;
+	snprintf(out, cap, "Saturn-CA8271S (%s)", g_sat_native ? "native-6.18" : "ca-sdk-4.14");
+	return 0;
+}
+
+void pon_hal_version_fill(u8 *b, u32 len)
+{
+	if (!b || len < 400u)
+		return;
+	snprintf((char *)(b + 0), 80u, "Saturn-CA8271S (native-6.18)");
+	snprintf((char *)(b + 80), 80u, "ca_saturn_pon (Linux 6.18)");
+	snprintf((char *)(b + 160), 80u, "CA8271S Taroko V0.2");
+	snprintf((char *)(b + 240), 80u, "Nokia XS-010S-Q SFP+");
+	snprintf((char *)(b + 320), 80u, "ca_saturn_eth");
+}
+
+int pon_hal_gtc_status_get(struct pon_hal_gtc_status *st)
+{
+	if (!st)
+		return -EINVAL;
+	memset(st, 0, sizeof *st);
+	return saturn_gtc_status_get(&st->onu_id, &st->eqd, &st->ds_fec, &st->us_fec);
+}
+
+int pon_hal_ddm_read(struct pon_hal_ddm *ddm)
+{
+	u8 a2[16];
+	bool psds_los = false, laser_en = true;
+	int rc;
+
+	if (!ddm)
+		return -EINVAL;
+	rc = saturn_ddm_read_raw(a2, &psds_los, &laser_en);
+	if (rc < 0)
+		return rc;
+	{
+		u16 raw_rx = get_be16(a2 + 8);
+		u8 sc = a2[14];
+		bool tx_en = laser_en && !(sc & 0x80u);
+		bool rx_los = psds_los || ((sc & 0x02u) != 0u) || raw_rx == 0u;
+		pon_hal_ddm_fill_a2(a2, tx_en, rx_los, ddm);
+	}
+	return 0;
+}
+
+void pon_hal_at24_ensure_bound(void) {}
+int pon_hal_mbox_send(u16 cmd, u8 rw, const void *in, u32 in_len, void *out, u32 out_cap)
+{
+	(void)cmd; (void)rw; (void)in; (void)in_len; (void)out; (void)out_cap;
+	return -EOPNOTSUPP;
+}
+int pon_hal_mbox_reset(u8 mode) { (void)mode; return -EOPNOTSUPP; }
+int pon_hal_fec_counters_get(struct pon_hal_fec_counters *fc)
+{
+	if (fc) memset(fc, 0, sizeof *fc);
+	return -EOPNOTSUPP;
+}
+int pon_hal_ploam_counters_get(struct pon_hal_ploam_counters *c)
+{
+	if (c) memset(c, 0, sizeof *c);
+	return -EOPNOTSUPP;
+}
+int pon_hal_gsw_rmon_ctp(u16 logical_port, u32 subif_group,
+			 u64 *rx_bytes, u64 *tx_bytes,
+			 u32 *rx_pkts, u32 *tx_pkts)
+{
+	(void)logical_port; (void)subif_group;
+	if (rx_bytes) *rx_bytes = 0;
+	if (tx_bytes) *tx_bytes = 0;
+	if (rx_pkts) *rx_pkts = 0;
+	if (tx_pkts) *tx_pkts = 0;
+	return -EOPNOTSUPP;
+}
+int pon_hal_gsw_mac_table(struct pon_hal_mac_entry *out, u32 cap)
+{
+	(void)out; (void)cap;
+	return -EOPNOTSUPP;
+}
+void pon_hal_pm_set_src(const struct pon_hal_pm_src *src) { (void)src; }
+void pon_hal_pm_step(void) {}
+void pon_hal_pm_tick(void) {}
+void pon_hal_pm_interval_end(void) {}
+int pon_hal_cred_set(const u8 sn[8], const u8 *reg_id, u32 reg_len, u8 pon_mode)
+{
+	(void)sn; (void)reg_id; (void)reg_len; (void)pon_mode;
+	return -EOPNOTSUPP;
+}
+void pon_hal_cred_get(u8 sn[8], u8 reg_id[36])
+{
+	if (sn) memcpy(sn, g_sat_sn, 8u);
+	if (reg_id) memcpy(reg_id, g_sat_pw, 36u);
+}
+int pon_hal_cred_hw_read(u8 sn[8], u8 reg_id[36], u8 *mode_out)
+{
+	(void)sn; (void)reg_id; (void)mode_out;
+	return -EOPNOTSUPP;
+}
+int pon_hal_gem_netdev_add(const char *ifname, u8 gem_idx, u16 gem_id)
+{
+	(void)ifname; (void)gem_idx; (void)gem_id;
+	return -EOPNOTSUPP;
+}
+int pon_hal_gem_netdev_del(const char *ifname) { (void)ifname; return -EOPNOTSUPP; }
+u8 pon_hal_pon_mode_get(void) { return PON_HAL_MODE_XGSPON; }
+int pon_hal_pon_tag_get(u8 pon_tag[8]) { (void)pon_tag; return -EOPNOTSUPP; }
+int pon_hal_xgpon_sn_get(u8 sn[8]) { (void)sn; return -EOPNOTSUPP; }
+void pon_hal_omci_ik_set(const u8 omci_ik[16]) { (void)omci_ik; }
+void pon_hal_gem_tcont_hint(u16 gem_port_id, int tcont_idx) { (void)gem_port_id; (void)tcont_idx; }
+void pon_hal_gem_enc_hint(u16 gem_port_id, u8 enc_ring) { (void)gem_port_id; (void)enc_ring; }
+void pon_hal_link_recovery_tick(u64 now_ms) { (void)now_ms; }
+void pon_hal_igmp_ver_set(u8 ver) { (void)ver; }
+void pon_hal_nto1_mode_set(bool enable) { (void)enable; }
+void pon_hal_svc_ensure_up(void) {}
+void pon_hal_mgmt_prepare(u16 gem_id, s32 olt_vid, s32 router_vid)
+{
+	(void)gem_id; (void)olt_vid; (void)router_vid;
+}
+void pon_hal_mgmt_sync(u16 gem_id, s32 olt_vid, s32 router_vid)
+{
+	(void)gem_id; (void)olt_vid; (void)router_vid;
 }

@@ -12,7 +12,7 @@
 #include "omcid_qos.h"
 #include "omcid_equip.h"   /* omcid_onu_g_traff_mgmt_latched: the option the module runs */ /*@ W1164 */
 #include "base/base.h"
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #include <string.h>
 
 
@@ -619,7 +619,7 @@ int omci_api_priority_queue_create(struct omci_ctx *ctx, u16 me_id, u32 related_
 		rc = omci_api_lport2port(ctx, lport, &pport);
 		if (rc != 0) {
 			/* PRX300 single-port SFP+ sticks: allow multi-UNI MIB templates (e.g. prx300_5U.ini) by mapping virtual UNI queues to port 0 */
-			if (prx300_is_active() && ctx && ctx->portmap.cnt_lport > 0)
+			if (pon_hal_is_active() && ctx && ctx->portmap.cnt_lport > 0)
 				pport = ctx->portmap.map[0];
 			else
 				return rc;

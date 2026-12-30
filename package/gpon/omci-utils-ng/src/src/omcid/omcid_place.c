@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "omcid_place.h"
 #if defined(__mips__)
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #endif
 #include "omcid_present.h"
 #include "omcid_overlay.h"
@@ -4360,7 +4360,7 @@ static void mc_describe(struct omcid_pl_svc *s, const struct pl_port *p)
 		g_map.mc_owner_placed = true;
 	}
 #if defined(__mips__)
-	else if (prx300_is_active() && p && M.has_lan && p->bridge == M.lan_bridge && s->ngem && g_map.intent.mc_router_vid) {
+	else if (pon_hal_is_active() && p && M.has_lan && p->bridge == M.lan_bridge && s->ngem && g_map.intent.mc_router_vid) {
 		if (g_map.intent.mc_olt_vid) {
 			s->nds = 0;
 			svc_vid(s->ds, &s->nds, (s32)g_map.intent.mc_router_vid, (s32)g_map.intent.mc_olt_vid,

@@ -12,7 +12,7 @@
  */
 #include "omcid_mcc.h"
 #include "omcid_untag.h"   /* the router's DHCP / PPPoE discovery frames (observed, sent on unchanged) */
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #include "io/io.h"
 #include "mono/mono.h"
 #include <string.h>
@@ -53,7 +53,7 @@ int omci_mcc_sys_open(struct omci_ctx *ctx)
 	struct sockaddr_ll sll;
 	struct omci_mcc_io io = { NULL, mcc_send, mcc_now };
 	int fd, rc, ifindex;
-	if (prx300_is_active()) {
+	if (pon_hal_is_active()) {
 		fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
 		if (fd < 0)
 			return -errno;

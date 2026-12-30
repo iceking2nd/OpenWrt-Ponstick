@@ -46,7 +46,7 @@
 #include "../sfp_i2c/sfp_img.h"
 #include "../common/omng_board.h"   /* W1178: the board fact (was stock2's is_nokia_device: `ver` ∋ "2015.04") */
 #if defined(__mips__)
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #endif
 
 #define GOI_STAMP "/etc/optic/.goi_recovered"
@@ -848,9 +848,9 @@ static void apply_mgmt_vlan(void)
 	const char *mgmt_dev;
 
 #if defined(__mips__)
-	is_prx = prx300_is_active();
+	is_prx = pon_hal_is_active();
 #endif
-	mgmt_dev = is_prx ? PRX300_MGMT_IFNAME : MGMT_DEV;
+	mgmt_dev = is_prx ? PON_HAL_MGMT_IFNAME : MGMT_DEV;
 
 	if (co_uci_pkg_err("gpon")) {          /* unreadable gpon = "every option absent"; do not act on a read failure */
 		if (!co_uci_unread_quiet("gpon")) co_log("Management VLAN not reconciled: /etc/config/gpon cannot be read.");
@@ -1443,7 +1443,7 @@ static int prx_cpuclk_apply(void)
 
 static int cmd_prx_console(const char *sub)
 {
-	if (!prx300_is_active()) {
+	if (!pon_hal_is_active()) {
 		dprintf(2, "config_onu prx_console: PRX126 target only\n");
 		return 1;
 	}
@@ -1469,7 +1469,7 @@ static int cmd_prx_console(const char *sub)
 static void cmd_switch_asc(void)
 {
 #if defined(__mips__)
-	if (prx300_is_active()) {
+	if (pon_hal_is_active()) {
 		(void)prx_console_apply();
 		(void)prx_cpuclk_apply();
 		return;
@@ -1493,7 +1493,7 @@ static void cmd_switch_asc(void)
 static void cmd_init_asc(void)
 {
 #if defined(__mips__)
-	if (prx300_is_active()) {
+	if (pon_hal_is_active()) {
 		(void)prx_console_init();
 		(void)prx_cpuclk_init();
 		return;
@@ -3037,7 +3037,7 @@ static void cmd_reload(void)
 	 * co_pw_config) — no `sfp_i2c -g` before it any more (until W922 its env mirror was what omcid and the boot read, and a
 	 * failed -g held the credentials back from omcid); the env anchors were written in step 1 (anchors_persist). */
 	u8 probe[8];
-	bool live = prx300_is_active() || co_onu_typed(FIO_GTC_SN_GET, probe, 8) == 0;
+	bool live = pon_hal_is_active() || co_onu_typed(FIO_GTC_SN_GET, probe, 8) == 0;
 	explicit_bzero(probe, sizeof probe);
 	(void)loid;
 	(void)pw;
@@ -3363,10 +3363,10 @@ static int co_sbx_verb(const char *c, int argc, char **argv)
 
 static int cmd_hw_cred(void)
 {
-	if (!prx300_is_active())
+	if (!pon_hal_is_active())
 		return 1;
 	u8 sn[8], reg[36], mode = 0;
-	if (prx300_cred_hw_read(sn, reg, &mode) != 0)
+	if (pon_hal_cred_hw_read(sn, reg, &mode) != 0)
 		return 1;
 	char sn_s[20], pw_s[96], pw_hex[80];
 	bool ascii_ven = true;

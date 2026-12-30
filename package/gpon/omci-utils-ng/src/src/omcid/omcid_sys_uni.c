@@ -29,7 +29,7 @@
 
 #if defined(__mips__)
 #include "sysglue/omcid_glue.h"
-#include "gpon/prx300.h"   /* prx300_iphost_mac, PRX300_MGMT_IFNAME (a PRX300's IP host device) */
+#include "gpon/pon_hal.h"   /* pon_hal_iphost_mac, PON_HAL_MGMT_IFNAME (a PRX300's IP host device) */
 
 #define AF_INET_ 2
 #define SIOCGIFADDR_    0x8915u
@@ -84,9 +84,9 @@ static int sys_if_hwaddr(void *user, const char *ifname, u8 mac[6])
 	(void)user;
 	if (ifreq_ioctl(ifname, SIOCGIFHWADDR_, &r) != 0) {
 		/* PRX300: pon_mgmt is only instantiated when a management VLAN is configured; without it,
-		 * report the unified PRX300 management / IP Host MAC (prx300_mgmt_mac via prx300_iphost_mac)
+		 * report the unified PRX300 management / IP Host MAC (pon_hal_mgmt_mac via pon_hal_iphost_mac)
 		 * so ME 134 / 347 always matches pon_mgmt, mgmt_mac, cloned LCT MAC, or factory ethaddr + 1. */
-		if (prx300_is_active() && strcmp(ifname, PRX300_MGMT_IFNAME) == 0 && prx300_iphost_mac(mac) == 0)
+		if (pon_hal_is_active() && strcmp(ifname, PON_HAL_MGMT_IFNAME) == 0 && pon_hal_iphost_mac(mac) == 0)
 			return 0;
 		return -1;
 	}

@@ -56,8 +56,7 @@
 #include "omng_env.h"
 #include "sfp_flt.h"
 #include "sfp_io.h"
-#include "gpon/prx300.h"
-#include "gpon/saturn.h"
+#include "gpon/pon_hal.h"
 #include "sfp_rd.h"
 #include "sfp_chip.h"     /* the board's own chip: its write and the status object */ /*@ TASKS #893 b */
 #include "io/io.h"
@@ -939,7 +938,7 @@ static void identity_refresh(void)
 {
 	static u8 a0[sizeof D.a0id], a2[sizeof D.a2id];
 	if (dev_get(0, a0, sizeof a0, 0) >= 0 && dev_get(1, a2, sizeof a2, 0) >= 0) {
-		if (saturn_is_active())
+		if (pon_hal_is_saturn())
 			sat_sanitize_a2(a2);
 		identity_take(a0, a2);
 	}
@@ -956,7 +955,7 @@ static bool identity_follow(void)
 {
 	static u8 a0[sizeof D.a0id], a2[sizeof D.a2id];
 	if (dev_get(0, a0, sizeof a0, 0) < 0 || dev_get(1, a2, sizeof a2, 0) < 0) return false;
-	if (saturn_is_active())
+	if (pon_hal_is_saturn())
 		sat_sanitize_a2(a2);
 	if (D.id_valid && !memcmp(a0, D.a0id, sizeof a0) && !memcmp(a2, D.a2id, 40) && !memcmp(a2 + 230, D.a2id + 230, 11))
 		return false;
@@ -1001,10 +1000,10 @@ static void status_tick(void)
 	}
 	if (identity_follow()) {                    /* a CLI write (no driver event) is published in this document */ /*@ #681 */
 		D.tail_dirty = true;
-		if (!saturn_is_active() && !prx300_is_active())
+		if (!pon_hal_is_saturn() && !pon_hal_is_active())
 			D.snap_at = D.now + SFP_SNAP_SETTLE_MS;   /*@ W1455 EE2b: what the module answers before the next boot's load may move */
 	}
-	if (!saturn_is_active() && !prx300_is_active() && D.snap_at && D.now >= D.snap_at && D.processing_ok) {   /*@ W1455 EE2b: settled: one look, a write only on a change */
+	if (!pon_hal_is_saturn() && !pon_hal_is_active() && D.snap_at && D.now >= D.snap_at && D.processing_ok) {   /*@ W1455 EE2b: settled: one look, a write only on a change */
 		int r = sfp_snapshot_sync(D.addr);        /* the banks as the engine answers now (vpe1_sample, above) */
 		D.snap_at = r < 0 ? D.now + SFP_SNAP_SETTLE_MS : 0;   /* the env or the EEPROM not readable now: again after the same
 								       * wait. A write that failed is not (sfp_snapshot_sync) */
@@ -1318,12 +1317,12 @@ static void prx_ddm_pass(void)
 	u32 pst = 0;
 	u8 b[24];
 
-	if (prx300_ploam_state_get(&pst, NULL, NULL) == 0)
+	if (pon_hal_ploam_state_get(&pst, NULL, NULL) == 0)
 		D.ploam = pst;
 
 	int rc = prx_read_phys_a2(b, sizeof b, 96u);
 	if (rc != 0) {
-		prx300_at24_ensure_bound();
+		pon_hal_at24_ensure_bound();
 		rc = prx_read_phys_a2(b, sizeof b, 96u);
 	}
 	if (rc == 0) {
@@ -1394,7 +1393,7 @@ static int prx300_sfp_daemon(int ctl)
 	mkdir("/var/run", 0755);
 	mkdir(OMNG_STATUS_DIR, 0755);
 
-	prx300_at24_ensure_bound();
+	pon_hal_at24_ensure_bound();
 	prx_phys_a0_seeded = (prx_read_phys_a0(prx_a0_factory, sizeof prx_a0_factory, 0u) == 0);
 	prx_a0_factory_ok = prx_phys_a0_seeded;
 	if (!prx_a0_factory_ok && dev_get(0, prx_a0_factory, sizeof prx_a0_factory, 0u) >= 0)
@@ -1505,7 +1504,7 @@ static bool sat_load_factory_a0(void)
 		}
 	}
 
-	if (saturn_i2c_eeprom_read(0, 0, buf, sizeof buf) == 0 &&
+	if (pon_hal_sfp_eeprom_read(0, 0, buf, sizeof buf) == 0 &&
 	    buf[0] == 0x03u && buf[1] == 0x04u) {
 		memcpy(sat_a0_factory, buf, sizeof sat_a0_factory);
 		sat_a0_factory_ok = true;
@@ -1556,7 +1555,7 @@ static void sat_apply_config(const char *why)
 	u8 ovr = 0, want_br;
 	int src;
 
-	if (saturn_i2c_eeprom_read(0, 0, cur, sizeof cur) != 0) {
+	if (pon_hal_sfp_eeprom_read(0, 0, cur, sizeof cur) != 0) {
 		slog(LOG_WARNING, "%s: failed to read Saturn A0h EEPROM over /dev/i2c-0", why);
 		return;
 	}
@@ -1602,7 +1601,7 @@ static void sat_apply_config(const char *why)
 		    img[0] != 0x03u || img[1] != 0x04u) {
 			slog(LOG_ERR, "%s: refusing to write Saturn A0h EEPROM (invalid SFF-8472 header)", why);
 		} else if (sat_save_factory_a0() == 0) {
-			int nw = saturn_i2c_a0_write(img, cur, sizeof img);
+			int nw = pon_hal_sfp_a0_write(img, cur, sizeof img);
 			if (nw < 0) {
 				slog(LOG_ERR, "%s: failed to write Saturn A0h EEPROM (ret=%d)", why, nw);
 			} else {
@@ -1636,10 +1635,10 @@ static void sat_ddm_pass(void)
 	u32 pst = 0;
 	u8 b[24];
 
-	if (saturn_ploam_state_get(&pst, NULL, NULL) == 0)
+	if (pon_hal_ploam_state_get(&pst, NULL, NULL) == 0)
 		D.ploam = pst;
 
-	if (saturn_i2c_eeprom_read(1, 96u, b, sizeof b) == 0) {
+	if (pon_hal_sfp_eeprom_read(1, 96u, b, sizeof b) == 0) {
 		if (!sat_a0_factory_ok && sat_load_factory_a0()) {
 			(void)sfp_read_thresholds(D.thr);
 			sat_apply_config("i2c_late_ready");
@@ -1745,9 +1744,9 @@ static int saturn_sfp_daemon(int ctl)
 
 int sfp_daemon(int ctl)
 {
-	if (saturn_is_active())
+	if (pon_hal_is_saturn())
 		return saturn_sfp_daemon(ctl);
-	if (prx300_is_active())
+	if (pon_hal_is_active())
 		return prx300_sfp_daemon(ctl);
 	env_lock_wait_ms(ENV_LOCK_WAIT_CLI_MS);       /* W933: the start-up's env reads wait as the verbs do (the process's main set it) */
 	D.quiet = true;

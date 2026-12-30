@@ -5,8 +5,7 @@
 #include "io/io.h"
 #include "mono/mono.h"
 #include "gpon/gpon.h"
-#include "gpon/prx300.h"
-#include "gpon/saturn.h"
+#include "gpon/pon_hal.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -26,30 +25,30 @@
 #define NGD_FIO_OPTIC_EVENT_SET  MIPS_IOW(220, 1, 4)
 #define NGD_FIO_OPTIC_EVENT_GET  MIPS_IOR(220, 2, 4)
 
-static int g_prx300_fd[4] = { -1, -1, -1, -1 }; /* 0,2=ONU (ev,live), 1,3=OPTIC (ev,live) */
-static u32 g_prx300_mask[4] = { 0, 0, 0, 0 };
+static int g_hal_fd[4] = { -1, -1, -1, -1 }; /* 0,2=ONU (ev,live), 1,3=OPTIC (ev,live) */
+static u32 g_hal_mask[4] = { 0, 0, 0, 0 };
 
-static int ngd_prx300_slot(int fd)
+static int ngd_hal_slot(int fd)
 {
 	if (fd < 0) return -1;
 	for (int i = 0; i < 4; i++)
-		if (g_prx300_fd[i] == fd) return i;
+		if (g_hal_fd[i] == fd) return i;
 	return -1;
 }
 
-static bool ngd_is_prx300_fd(int fd)
+static bool ngd_is_hal_fd(int fd)
 {
-	return ngd_prx300_slot(fd) >= 0;
+	return ngd_hal_slot(fd) >= 0;
 }
 
 int ngd_drv_open(int dev)
 {
-	if (prx300_is_active()) {
+	if (pon_hal_is_active()) {
 		int base = (dev == NGD_DEV_OPTIC) ? 1 : 0;
-		int slot = (g_prx300_fd[base] < 0) ? base : (base + 2);
+		int slot = (g_hal_fd[base] < 0) ? base : (base + 2);
 		int efd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
 		if (efd < 0) return -errno;
-		g_prx300_fd[slot] = efd;
+		g_hal_fd[slot] = efd;
 		return efd;
 	}
 	int fd = open(dev == NGD_DEV_OPTIC ? GPON_OPTIC_DEV : GPON_ONU_DEV, O_RDWR | O_CLOEXEC | O_NONBLOCK);
@@ -58,9 +57,9 @@ int ngd_drv_open(int dev)
 
 int ngd_drv_enable(int dev, int fd, u32 mask)
 {
-	int slot = ngd_prx300_slot(fd);
+	int slot = ngd_hal_slot(fd);
 	if (slot >= 0) {
-		g_prx300_mask[slot] = mask;
+		g_hal_mask[slot] = mask;
 		return 0;
 	}
 	if (dev == NGD_DEV_ONU) return gpon_onu_event_enable(fd, mask);
@@ -78,9 +77,9 @@ int ngd_drv_suspend(int dev, int fd)
 
 int ngd_drv_mask(int dev, int fd, u32 *mask)
 {
-	int slot = ngd_prx300_slot(fd);
+	int slot = ngd_hal_slot(fd);
 	if (slot >= 0) {
-		*mask = g_prx300_mask[slot];
+		*mask = g_hal_mask[slot];
 		return 0;
 	}
 	if (dev == NGD_DEV_ONU) return gpon_onu_event_mask(fd, mask);
@@ -96,7 +95,7 @@ int ngd_drv_mask(int dev, int fd, u32 *mask)
 long ngd_drv_read(int dev, int fd, u8 *buf, u32 cap, bool *overflow)
 {
 	*overflow = false;
-	if (ngd_is_prx300_fd(fd)) return 0;
+	if (ngd_is_hal_fd(fd)) return 0;
 	if (dev == NGD_DEV_ONU) {
 		if (cap < NGD_ONU_READ_BUF) return -EINVAL;
 		return gpon_onu_event_read(fd, buf, cap, overflow);
@@ -112,8 +111,8 @@ long ngd_drv_read(int dev, int fd, u8 *buf, u32 cap, bool *overflow)
 
 int ngd_drv_ploam_state(int fd, u32 st[3])
 {
-	if (ngd_is_prx300_fd(fd))
-		return prx300_ploam_state_get(&st[0], &st[1], &st[2]);
+	if (ngd_is_hal_fd(fd))
+		return pon_hal_ploam_state_get(&st[0], &st[1], &st[2]);
 	struct gpon_ploam_state s;
 	int r = gpon_onu_ploam_state(fd, &s);
 	if (r) return r;
@@ -125,13 +124,13 @@ int ngd_drv_ploam_state(int fd, u32 st[3])
 
 long ngd_drv_cli(int dev, int fd, const char *cmd, char *reply, u32 cap)
 {
-	if (ngd_is_prx300_fd(fd)) {
+	if (ngd_is_hal_fd(fd)) {
 		if (!reply || !cap)
 			return 0;
 		if (cmd && strncmp(cmd, "lanpsg", 6) == 0) {
 			bool up = false;
 			u32 sp = 0, ls = 1u;
-			(void)prx300_lan_status(&up, &sp);
+			(void)pon_hal_lan_status(&up, &sp);
 			if (up) {
 				if (sp >= 10000u) ls = 6u;
 				else if (sp >= 5000u) ls = 7u;
@@ -148,12 +147,12 @@ long ngd_drv_cli(int dev, int fd, const char *cmd, char *reply, u32 cap)
 			u64 rxb = 0, txb = 0;
 			u32 rxp32 = 0, txp32 = 0;
 			unsigned long long rxp = 0, txp = 0;
-			if (prx300_gsw_rmon_ctp(4u, 0u, &rxb, &txb, &rxp32, &txp32) == 0) {
+			if (pon_hal_gsw_rmon_ctp(4u, 0u, &rxb, &txb, &rxp32, &txp32) == 0) {
 				rxp = rxp32;
 				txp = txp32;
 			} else {
 				unsigned long long rxb_u = 0, txb_u = 0;
-				const char *ifn = saturn_is_active() ? "eth0" : "eth0_0";
+				const char *ifn = pon_hal_is_saturn() ? "eth0" : "eth0_0";
 				char p[96];
 				FILE *f;
 				snprintf(p, sizeof p, "/sys/class/net/%s/statistics/rx_bytes", ifn);
@@ -173,7 +172,7 @@ long ngd_drv_cli(int dev, int fd, const char *cmd, char *reply, u32 cap)
 			unsigned long idx = strtoul(cmd + 8, NULL, 10);
 			u64 rxb = 0, txb = 0;
 			u32 rxp = 0, txp = 0;
-			if (idx < 16ul && prx300_gsw_rmon_ctp(2u, (u32)idx, &rxb, &txb, &rxp, &txp) == 0)
+			if (idx < 16ul && pon_hal_gsw_rmon_ctp(2u, (u32)idx, &rxb, &txb, &rxp, &txp) == 0)
 				return (long)snprintf(reply, cap,
 						      "errorcode=0 rx_bytes=%llu tx_bytes=%llu rx_frames=%u tx_frames=%u\n",
 						      (unsigned long long)rxb, (unsigned long long)txb,
@@ -182,18 +181,18 @@ long ngd_drv_cli(int dev, int fd, const char *cmd, char *reply, u32 cap)
 		}
 		if (cmd && strncmp(cmd, "opticvg", 7) == 0)
 			return (long)snprintf(reply, cap, "errorcode=0 version=\"%s\"\n",
-					      saturn_is_active() ? "Saturn SFF-8472 PMD I2C (i2c-0 0x50/0x51)"
+					      pon_hal_is_saturn() ? "Saturn SFF-8472 PMD I2C (i2c-0 0x50/0x51)"
 								 : "PRX300 PMD I2C (0-0050/0-0051)");
 		if (cmd && strncmp(cmd, "ploamsg", 7) == 0) {
 			u32 c = 1u, p = 0u, e = 0u;
-			(void)prx300_ploam_state_get(&c, &p, &e);
+			(void)pon_hal_ploam_state_get(&c, &p, &e);
 			return (long)snprintf(reply, cap,
 					      "errorcode=0 curr_state=%u previous_state=%u elapsed_msec=%u\n",
 					      c, p, e);
 		}
 		if (cmd && strncmp(cmd, "gtcsg", 5) == 0) {
-			struct prx300_gtc_status st;
-			if (prx300_gtc_status_get(&st) == 0)
+			struct pon_hal_gtc_status st;
+			if (pon_hal_gtc_status_get(&st) == 0)
 				return (long)snprintf(reply, cap,
 						      "errorcode=0 onu_id=%u ds_fec_enable=%u us_fec_enable=%u onu_response_time=%u\n",
 						      st.onu_id, st.ds_fec ? 1u : 0u, st.us_fec ? 1u : 0u,
@@ -201,15 +200,15 @@ long ngd_drv_cli(int dev, int fd, const char *cmd, char *reply, u32 cap)
 			return (long)snprintf(reply, cap, "errorcode=-1\n");
 		}
 		if (cmd && strncmp(cmd, "gtcrg", 5) == 0) {
-			struct prx300_gtc_status st;
-			if (prx300_gtc_status_get(&st) == 0)
+			struct pon_hal_gtc_status st;
+			if (pon_hal_gtc_status_get(&st) == 0)
 				return (long)snprintf(reply, cap,
 						      "errorcode=0 ranged_delay=%u\n", st.eqd);
 			return (long)snprintf(reply, cap, "errorcode=-1\n");
 		}
 		if (cmd && strncmp(cmd, "gtctcg", 6) == 0) {
-			struct prx300_fec_counters fc;
-			if (prx300_fec_counters_get(&fc) == 0)
+			struct pon_hal_fec_counters fc;
+			if (pon_hal_fec_counters_get(&fc) == 0)
 				return (long)snprintf(reply, cap,
 						      "errorcode=0 bip=0 fec_error_corr=%llu fec_words_corr=%llu fec_words_uncorr=%llu "
 						      "hec_error_corr=0 hec_error_uncorr=0 rx_gem_frames_dropped=0\n",
@@ -231,9 +230,9 @@ int ngd_drv_open_live(int dev)
 
 int ngd_drv_typed(int fd, u32 req, void *buf, u32 len)
 {
-	int slot = ngd_prx300_slot(fd);
+	int slot = ngd_hal_slot(fd);
 	if (slot >= 0) {
-		int r = prx300_typed_ioctl((slot & 1) != 0, req, buf, len);
+		int r = pon_hal_typed_ioctl((slot & 1) != 0, req, buf, len);
 		return r == 0 ? 0 : 1;
 	}
 	struct gpon_exchange x = { 0, len, buf };
@@ -244,9 +243,9 @@ int ngd_drv_typed(int fd, u32 req, void *buf, u32 len)
 
 void ngd_drv_close(int fd)
 {
-	int slot = ngd_prx300_slot(fd);
+	int slot = ngd_hal_slot(fd);
 	if (slot >= 0)
-		g_prx300_fd[slot] = -1;
+		g_hal_fd[slot] = -1;
 	if (fd >= 0) close(fd);
 }
 

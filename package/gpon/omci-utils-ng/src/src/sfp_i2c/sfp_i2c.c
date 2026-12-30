@@ -29,7 +29,7 @@
 #include "sfp_getopt.h"
 #include "sfp_io.h"
 #include "sfp_rd.h"
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #include "sfp_chip.h"     /* the chip write's target (a0v_boot's line) */ /*@ TASKS #893 b */
 #include "gpon_keys.h"
 #include "co_pure.h"
@@ -399,7 +399,7 @@ static int load_defaults(const u8 addr[2])
  * loaded loads it first, as the boot load would. Returns the A0h request left (0..255), or -1 when it could not be read. */ /*@ W1244 (SFP-A0-SRC); W1291; W1298 */
 int sfp_a0_source_live(void)
 {
-	if (prx300_is_active())
+	if (pon_hal_is_active())
 		return -1;
 	struct sfp_census c;
 	census_get(&c);

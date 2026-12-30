@@ -31,7 +31,7 @@
 #include <unistd.h>
 #include <signal.h>
 #if defined(__mips__)
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #endif
 
 #ifndef MP_SANDBOX
@@ -139,10 +139,10 @@ static long read_netdev(u32 n)
 static long read_status(void)
 {
 #if defined(__mips__) && !defined(MP_SANDBOX)
-	if (prx300_is_active()) {
+	if (pon_hal_is_active()) {
 		u32 st = 0u;
 		strbuf sb;
-		if (prx300_ploam_state_get(&st, NULL, NULL) != 0)
+		if (pon_hal_ploam_state_get(&st, NULL, NULL) != 0)
 			return -1;
 		sb_init(&sb, status_buf, sizeof status_buf);
 		sb_printf(&sb, "current state = %u\n", st);
@@ -248,8 +248,8 @@ int main(int argc, char **argv, char **envp)
 	run.iface = MP_IFACE_DEFAULT;
 	run.device = MP_DEV_DEFAULT;
 #if defined(__mips__) && !defined(MP_SANDBOX)
-	if (prx300_is_active())
-		run.device = PRX300_MGMT_IFNAME;
+	if (pon_hal_is_active())
+		run.device = PON_HAL_MGMT_IFNAME;
 #endif
 
 	for (int i = 1; i < argc; i++) {

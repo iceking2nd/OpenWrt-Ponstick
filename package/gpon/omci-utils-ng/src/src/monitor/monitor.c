@@ -28,7 +28,7 @@
 #include "evloop/evloop.h"
 #include "slog/slog.h"
 #include "gpon/gpon.h"
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #include "ucf/ucf.h"
 #include "uenv/uenv.h"
 #include <string.h>
@@ -350,12 +350,12 @@ static void drv_ioctl_failed(bool optic, u32 req, int r)
 /* typed call through the fio_exchange envelope: 0 = OK, else the driver's error code or -errno */
 static int drv_typed(bool optic, u32 req, void *data, u32 len)
 {
-	if (prx300_is_active()) {
+	if (pon_hal_is_active()) {
 		if (!optic && req == FIO_PSM_FSM_STATE_GET) {
 			memset(data, 0, len);
 			return 0;
 		}
-		int r = prx300_typed_ioctl(optic ? GPON_OPTIC : GPON_ONU, req, data, len);
+		int r = pon_hal_typed_ioctl(optic ? GPON_OPTIC : GPON_ONU, req, data, len);
 		if (r < 0) { drv_ioctl_failed(optic, req, r); return r; }
 		/* The emulated typed API uses network byte order, including
 		 * on little-endian Saturn. Convert only at the native reader. */
@@ -389,8 +389,8 @@ static bool rx_read(void) { M.rx_ok = drv_typed(true, FIO_BOSA_RX_STATUS_GET, &M
 static bool txs_read(void) { M.txs_ok = drv_typed(true, FIO_BOSA_TX_STATUS_GET, &M.txs, sizeof M.txs) == 0; return M.txs_ok; }
 static bool ploam_read(void)
 {
-	if (prx300_is_active()) {
-		int r = prx300_typed_ioctl(GPON_ONU, GPON_FIO_PLOAM_STATE_GET, &M.ploam, sizeof M.ploam);
+	if (pon_hal_is_active()) {
+		int r = pon_hal_typed_ioctl(GPON_ONU, GPON_FIO_PLOAM_STATE_GET, &M.ploam, sizeof M.ploam);
 		if (r < 0 && r > -4096) drv_ioctl_failed(false, GPON_FIO_PLOAM_STATE_GET, r);
 		if (r == 0) {
 			M.ploam.curr_state = ntohl(M.ploam.curr_state);
@@ -413,7 +413,7 @@ static bool psm_read(void)
 }
 static long onu_cli(const char *cmd)
 {
-	if (prx300_is_active()) {
+	if (pon_hal_is_active()) {
 		(void)cmd;
 		memcpy(g_cli, "errorcode=-1\n", 14);
 		return 13;

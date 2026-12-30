@@ -4,8 +4,7 @@
 #include "sfp_io.h"
 #include "sfp_i2c.h"            /*@ ERR (W933: the daemon thread's console) */
 #include "base/base.h"
-#include "gpon/prx300.h"
-#include "gpon/saturn.h"
+#include "gpon/pon_hal.h"
 #include <string.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -47,17 +46,17 @@ static int sfp_ioctl(int minor, u32 cmd, void *buf, u32 len)
 static struct sfp_buf g_b;
 int dev_set(int minor, const u8 *data, u32 len, u32 start)
 {
-	if (saturn_is_active()) {
+	if (pon_hal_is_saturn()) {
 		if (minor != 0 || !data || start >= 96u || len > 96u - start)
 			return -1;
 		u8 cur[96], want[96];
-		if (saturn_i2c_eeprom_read(0, 0, cur, sizeof cur) != 0)
+		if (pon_hal_sfp_eeprom_read(0, 0, cur, sizeof cur) != 0)
 			return -1;
 		memcpy(want, cur, sizeof want);
 		memcpy(want + start, data, len);
-		return saturn_i2c_a0_write(want, cur, sizeof want) >= 0 ? 0 : -1;
+		return pon_hal_sfp_a0_write(want, cur, sizeof want) >= 0 ? 0 : -1;
 	}
-	if (prx300_is_active()) {
+	if (pon_hal_is_active()) {
 		int fd = dev_sfp_fd(minor);
 		if (fd < 0) return -1;
 		if (start >= 256u) return 0;
@@ -73,12 +72,12 @@ int dev_set(int minor, const u8 *data, u32 len, u32 start)
 }
 int dev_get(int minor, u8 *out, u32 len, u32 start)
 {
-	if (saturn_is_active()) {
+	if (pon_hal_is_saturn()) {
 		if (minor < 0 || minor >= 2 || !out)
 			return -1;
-		return saturn_i2c_eeprom_read(minor, start, out, len) == 0 ? 0 : -1;
+		return pon_hal_sfp_eeprom_read(minor, start, out, len) == 0 ? 0 : -1;
 	}
-	if (prx300_is_active()) {
+	if (pon_hal_is_active()) {
 		int fd = dev_sfp_fd(minor);
 		if (fd < 0) return -1;
 		if (start >= 256u) { memset(out, 0, len); return 0; }
@@ -115,7 +114,7 @@ int dev_get32(int minor, u32 off, u32 *v)
 }
 int dev_masked8(int minor, u32 off, u8 v, u8 mask)
 {
-	if (saturn_is_active()) return -1;
+	if (pon_hal_is_saturn()) return -1;
 	u8 p[4];
 	set_be16(p, off);
 	p[2] = v;
@@ -124,36 +123,36 @@ int dev_masked8(int minor, u32 off, u8 v, u8 mask)
 }
 int dev_addr_set(int minor, u8 addr)
 {
-	if (saturn_is_active()) return -1;
+	if (pon_hal_is_saturn()) return -1;
 	u8 a = addr;
 	return sfp_ioctl(minor, SFP_NR_ADDR_SET, &a, 1);
 }
 int dev_addr_get(int minor, u8 *addr)
 {
-	if (saturn_is_active()) {
+	if (pon_hal_is_saturn()) {
 		if (!addr || minor < 0 || minor >= 2) return -1;
 		*addr = (minor == 0) ? 0x50u : 0x51u;
 		return 0;
 	}
-	return sfp_ioctl(minor, SFP_NR_ADDR_GET, addr, prx300_is_active() ? 1u : 0u);
+	return sfp_ioctl(minor, SFP_NR_ADDR_GET, addr, pon_hal_is_active() ? 1u : 0u);
 }
 int dev_current_set(int minor)
 {
-	if (saturn_is_active()) return 0;
+	if (pon_hal_is_saturn()) return 0;
 	return sfp_ioctl(minor, SFP_NR_CURRENT_SET, 0, 0);
 }
 int dev_processing(int on)
 {
-	if (saturn_is_active()) return 0;
+	if (pon_hal_is_saturn()) return 0;
 	u8 v = on ? 1 : 0;
 	return sfp_ioctl(0, SFP_NR_PROCESSING, &v, 1);
 }
 int dev_wr_get(int minor, u8 flags[256])
 {
-	if (saturn_is_active()) return -1;
+	if (pon_hal_is_saturn()) return -1;
 	set_be16(g_b.cnt, 256);
 	set_be16(g_b.start, 0);
-	int r = prx300_is_active()
+	int r = pon_hal_is_active()
 		? sfp_ioctl(minor, SFP_NR_PRX_WR_GET, &g_b, 260u)
 		: sfp_ioctl(minor, SFP_NR_WR_GET, &g_b, 644u);
 	if (r == 0) memcpy(flags, g_b.data, 256);
@@ -164,7 +163,7 @@ int dev_wr_get(int minor, u8 flags[256])
  * per DDM pass, and the caller publishes a failure as a null state instead. */
 int dev_rd_get(int minor, u8 flags[256])
 {
-	if (saturn_is_active() || prx300_is_active()) return -1;
+	if (pon_hal_is_saturn() || pon_hal_is_active()) return -1;
 	int fd = dev_sfp_fd(minor);
 	if (fd < 0) return fd;
 	set_be16(g_b.cnt, 256);
@@ -179,7 +178,7 @@ int dev_rd_get(int minor, u8 flags[256])
  * 644 for 9 and 10, like the data verbs). */
 int dev_wp_range(int minor, bool set, u32 start, u32 count)
 {
-	if (saturn_is_active()) return -1;
+	if (pon_hal_is_saturn()) return -1;
 	u8 p[4];
 	set_be16(p, count);
 	set_be16(p + 2, start);
@@ -187,24 +186,24 @@ int dev_wp_range(int minor, bool set, u32 start, u32 count)
 }
 int dev_wp_mask_set(int minor, const u8 *mask, u32 count, u32 start)
 {
-	if (saturn_is_active()) return -1;
+	if (pon_hal_is_saturn()) return -1;
 	if (count > 256) count = 256;
 	memcpy(g_b.data, mask, count);
 	set_be16(g_b.cnt, count);
 	set_be16(g_b.start, start);
-	if (prx300_is_active())
+	if (pon_hal_is_active())
 		return sfp_ioctl(minor, SFP_NR_PRX_WP_MASK_SET, &g_b, 260u);
 	return sfp_ioctl(minor, SFP_NR_WP_MASK_SET, &g_b, 644);
 }
 int dev_wp_get(int minor, u8 wp[256])
 {
-	if (saturn_is_active()) return -1;
+	if (pon_hal_is_saturn()) return -1;
 	int fd = dev_sfp_fd(minor);
 	if (fd < 0) return fd;
 	set_be16(g_b.cnt, 256);
 	set_be16(g_b.start, 0);
-	struct sfp_ctrl c = { 0, prx300_is_active() ? 260u : 644u, &g_b };
-	u32 cmd = prx300_is_active() ? SFP_NR_PRX_WP_MASK_GET : SFP_NR_WP_MASK_GET;
+	struct sfp_ctrl c = { 0, pon_hal_is_active() ? 260u : 644u, &g_b };
+	u32 cmd = pon_hal_is_active() ? SFP_NR_PRX_WP_MASK_GET : SFP_NR_WP_MASK_GET;
 	if (sio_ioctl(fd, cmd, &c)) return -1;
 	if (c.rc == 0) memcpy(wp, g_b.data, 256);
 	return (int)c.rc;

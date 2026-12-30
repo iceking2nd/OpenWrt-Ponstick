@@ -30,7 +30,7 @@
 #include "omcid.h"
 #include "base/base.h"
 #include "gpon/gpon.h"
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #include <string.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -42,7 +42,7 @@
 
 #if defined(__mips__)
 
-static bool g_prx300_omci_pkt = false;
+static bool g_hal_omci_pkt = false;
 
 #define OMCID_RX_XLEN 1992u          /* DATA: the exchange length stock2 passes for the FIFO read (li v0,1992 @0x433a7a) */
 #define OMCID_RX_BUF  2048u          /* the driver copies the whole element regardless of length (gpon/gpon.h) */
@@ -86,22 +86,22 @@ int dev_ctl(u8 remote, int fd, u32 cmd, void *p_data, u32 data_sz)
 /* the seams the PURE omci_api_* layer routes through */
 static int dev_issue_onu(struct omci_ctx *ctx, u32 cmd, void *data, u32 size)
 {
-	if (prx300_is_active())
-		return prx300_omcid_ioctl(false, cmd, data, size);
+	if (pon_hal_is_active())
+		return pon_hal_omcid_ioctl(false, cmd, data, size);
 	return dev_ctl(0, ctx->onu_fd, cmd, data, size);
 }
 
 static int dev_issue_optic(struct omci_ctx *ctx, u32 cmd, void *data, u32 size)
 {
-	if (prx300_is_active())
-		return prx300_omcid_ioctl(true, cmd, data, size);
+	if (pon_hal_is_active())
+		return pon_hal_omcid_ioctl(true, cmd, data, size);
 	return dev_ctl(0, ctx->optic_fd, cmd, data, size);
 }
 
 static int dev_issue_fd(struct omci_ctx *ctx, int fd, u32 cmd, void *data, u32 size)
 {
-	if (prx300_is_active())
-		return prx300_omcid_ioctl(fd == OMCID_FD_OPTIC || fd == OMCID_FD_OPTIC_EV, cmd, data, size);
+	if (pon_hal_is_active())
+		return pon_hal_omcid_ioctl(fd == OMCID_FD_OPTIC || fd == OMCID_FD_OPTIC_EV, cmd, data, size);
 	int f = fd == OMCID_FD_ONU ? ctx->onu_fd : fd == OMCID_FD_OPTIC ? ctx->optic_fd :
 		fd == OMCID_FD_ONU_EV ? ctx->onu_fd_nfc : ctx->optic_fd_nfc;
 	return dev_ctl(0, f, cmd, data, size);
@@ -123,10 +123,10 @@ int omci_ctx_open(struct omci_ctx *ctx, struct mib *mib)
 	ctx->dev_issue_fd = dev_issue_fd;
 	omcid_run_defaults(ctx);
 
-	if (prx300_is_active()) {
+	if (pon_hal_is_active()) {
 		ctx->onu_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
 		ctx->optic_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
-		ctx->onu_fd_nfc = prx300_omci_sock_open(&g_prx300_omci_pkt);
+		ctx->onu_fd_nfc = pon_hal_omci_sock_open(&g_hal_omci_pkt);
 		ctx->optic_fd_nfc = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
 		if (ctx->onu_fd < 0 || ctx->onu_fd_nfc < 0 ||
 		    ctx->optic_fd < 0 || ctx->optic_fd_nfc < 0) {
@@ -176,11 +176,11 @@ int omci_rx_event(struct omci_ctx *ctx, u32 *id, u8 *out, u32 cap, u32 *out_len)
 	u32 len;
 	int rc;
 
-	if (prx300_is_active()) {
-		int got = prx300_omci_recv(ctx->onu_fd_nfc, g_prx300_omci_pkt, out, cap, out_len);
+	if (pon_hal_is_active()) {
+		int got = pon_hal_omci_recv(ctx->onu_fd_nfc, g_hal_omci_pkt, out, cap, out_len);
 		if (got > 0) {
 			*id = OMCID_EV_OMCI;
-			omio_prx300_recv(out, *out_len);
+			omio_hal_recv(out, *out_len);
 		}
 		return got;
 	}
@@ -221,7 +221,7 @@ int omci_rx_optic_event(struct omci_ctx *ctx, u32 *id, u8 out[8], u32 *out_len)
 {
 	u8 el[16];
 	int rc;
-	if (prx300_is_active()) {
+	if (pon_hal_is_active()) {
 		*id = 0u;
 		*out_len = 0u;
 		return 0;
@@ -243,9 +243,9 @@ int omci_tx(struct omci_ctx *ctx, const u8 *msg, u32 len)
 	if (!n)
 		return -EINVAL;
 	int rc;
-	if (prx300_is_active()) {
-		rc = prx300_omci_send(ctx->onu_fd_nfc, g_prx300_omci_pkt, msg, n);
-		omio_prx300_send(rc, msg, n);
+	if (pon_hal_is_active()) {
+		rc = pon_hal_omci_send(ctx->onu_fd_nfc, g_hal_omci_pkt, msg, n);
+		omio_hal_send(rc, msg, n);
 		if (rc >= 0)
 			omcid_det_tx(msg, n);
 		return rc;

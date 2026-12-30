@@ -33,8 +33,7 @@
 #include <string.h>
 #if defined(__mips__)
 #include "slog/slog.h"
-#include "gpon/prx300.h"
-#include "gpon/saturn.h"
+#include "gpon/pon_hal.h"
 #include <syslog.h>
 #include <unistd.h>
 #endif
@@ -1004,7 +1003,7 @@ static void doc_write(void)
 }
 
 #if defined(__mips__)
-static void prx300_svc_rule_push(struct prx300_svc_rule *rules, u32 *nr, u32 cap,
+static void pon_hal_svc_rule_push(struct pon_hal_svc_rule *rules, u32 *nr, u32 cap,
 				 u16 gid, u16 alloc_id, s32 rvid, s32 ovid, s8 rpcp, s8 opcp, bool mc)
 {
 	if (rvid == OMCID_PL_VID_NULL || ovid == OMCID_PL_VID_NULL)
@@ -1033,16 +1032,16 @@ static void prx300_svc_rule_push(struct prx300_svc_rule *rules, u32 *nr, u32 cap
 	}
 }
 
-static void prx300_push_service_map(void)
+static void pon_hal_push_service_map(void)
 {
 	const struct omcid_pl_map *m;
-	struct prx300_svc_rule rules[32];
+	struct pon_hal_svc_rule rules[32];
 	u32 nr = 0u;
 	u16 mgmt_gem_id = 0u;
 	s32 mgmt_vid = 0;
 	s32 mgmt_rvid = 0;
 
-	if (!prx300_is_active())
+	if (!pon_hal_is_active())
 		return;
 	m = omcid_place_map();
 	if (!m || !m->compiled)
@@ -1134,7 +1133,7 @@ static void prx300_push_service_map(void)
 							}
 						}
 					}
-					prx300_svc_rule_push(rules, &nr, 32u, gid, alloc_id,
+					pon_hal_svc_rule_push(rules, &nr, 32u, gid, alloc_id,
 							     s->ds[j].router_vid, s->ds[j].olt_vid,
 							     rpcp, opcp, s->mc);
 				}
@@ -1147,7 +1146,7 @@ static void prx300_push_service_map(void)
 						mgmt_rvid = s->us[0].router_vid;
 					continue;
 				}
-				prx300_svc_rule_push(rules, &nr, 32u, gid, alloc_id,
+				pon_hal_svc_rule_push(rules, &nr, 32u, gid, alloc_id,
 						     s->us[0].router_vid, s->us[0].olt_vid,
 						     -1, opcp, s->mc);
 			}
@@ -1203,20 +1202,20 @@ static void prx300_push_service_map(void)
 				if (!rules[r].mc && rules[r].olt_vid == (s32)tm->to_vid) {
 					s8 rp = (tm->from_pcp >= 0 && tm->from_pcp <= 7) ? tm->from_pcp : -1;
 					s8 op = (tm->to_pcp >= 0 && tm->to_pcp <= 7) ? tm->to_pcp : -1;
-					prx300_svc_rule_push(rules, &nr, 32u, rules[r].gem_id, rules[r].alloc_id,
+					pon_hal_svc_rule_push(rules, &nr, 32u, rules[r].gem_id, rules[r].alloc_id,
 							     (s32)tm->from_vid, (s32)tm->to_vid,
 							     rp, op, false);
 				}
 			}
 		}
 	}
-	prx300_mgmt_prepare(mgmt_gem_id, mgmt_vid, mgmt_rvid);
-	prx300_igmp_ver_set(m->intent.mc_igmp_ver);
-	prx300_nto1_mode_set(nto1_en);
-	prx300_svc_sync(rules, nr);
+	pon_hal_mgmt_prepare(mgmt_gem_id, mgmt_vid, mgmt_rvid);
+	pon_hal_igmp_ver_set(m->intent.mc_igmp_ver);
+	pon_hal_nto1_mode_set(nto1_en);
+	pon_hal_svc_sync(rules, nr);
 	if (nr)
 		g_saturn_starting = false;
-	prx300_mgmt_sync(mgmt_gem_id, mgmt_vid, mgmt_rvid);
+	pon_hal_mgmt_sync(mgmt_gem_id, mgmt_vid, mgmt_rvid);
 }
 #endif
 
@@ -1226,7 +1225,7 @@ static int compile(struct omci_ctx *ctx, u32 now_ms)
 	g_updated_s = omcid_oltreq_mono();
 	doc_write();
 #if defined(__mips__)
-	prx300_push_service_map();
+	pon_hal_push_service_map();
 #endif
 	return rc;
 }
@@ -1285,7 +1284,7 @@ int omcid_svc_intent_set(struct omci_ctx *ctx, const struct omcid_intent *in)
 void omcid_svc_line_restarted(struct omci_ctx *ctx)
 {
 #if defined(__mips__)
-	g_saturn_starting = saturn_is_active();
+	g_saturn_starting = pon_hal_is_saturn();
 #endif
 	check_arm(ctx && ctx->run.now_ms ? (u32)ctx->run.now_ms() : 0u, SVC_ARM_REREG);
 }
@@ -1454,7 +1453,7 @@ static bool un_poll(struct omci_ctx *ctx, u32 now_ms)
 void omcid_svc_init(struct omci_ctx *ctx)
 {
 #if defined(__mips__)
-	g_saturn_starting = saturn_is_active();
+	g_saturn_starting = pon_hal_is_saturn();
 #endif
 	memset(g_mc, 0, sizeof g_mc);
 	g_mc_has_gen = g_mc_read = false;
@@ -1512,7 +1511,7 @@ void omcid_svc_tick(struct omci_ctx *ctx, u32 now_ms)
 		g_has_gen = true;
 		g_gen = ctx->mib->gen;
 #if defined(__mips__)
-		g_saturn_starting = saturn_is_active();
+		g_saturn_starting = pon_hal_is_saturn();
 #endif
 		omcid_overlay_clear();
 		omcid_place_reset();
@@ -1542,7 +1541,7 @@ void omcid_svc_tick(struct omci_ctx *ctx, u32 now_ms)
 		static u32 last_up_ms;
 		if ((u32)(now_ms - last_up_ms) >= 2000u) {
 			last_up_ms = now_ms;
-			prx300_svc_ensure_up();
+			pon_hal_svc_ensure_up();
 		}
 	}
 #endif
