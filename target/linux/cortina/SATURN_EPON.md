@@ -73,9 +73,11 @@ epon_pdc_map_all_llids() 会在 EPON 初始化后统一重写 LLID 索引 0..31
   translate 与 aggregate 模式在 L2FE CLS 中编程上下行 VLAN 交换规则，
   trunk/tag 配置可查询并保存。当前 Tag 模式尚未接入硬件 PVID 打标。
 - 加密协商：`epon_enc_mode` 配置硬件加密模式，`epon_key` 写入每 LLID
-  双密钥槽，`epon_enc` 切换活动密钥；oamd 响应 CTC CHURNING 请求并仅在
-  驱动成功写入密钥后回送 3 字节 churning key。当前 10G/10G-EPON 的 XG
-  密钥表路径已实现，1G-EPON 加密路径未实现（返回不支持）。
+  双密钥槽，`epon_enc` 切换活动密钥。oamd 当前不回复 CTC CHURNING
+  请求：真机 OLT 在收到 CHURNING 响应后会启用该 LLID 加密，而原生
+  驱动尚未实现与原厂 `aal_epon_crypto_macsec_*` 等价的 RX/TX 加解密
+  使能路径，会导致 OLT 反复注销 LLID；补齐该路径前保持忽略 CHURNING。
+  10G/10G-EPON 的 XG 密钥表写入已实现，1G-EPON 加密路径未实现。
 - DPoE：CA8271S 提供多 LLID、加密、分类与组播 LLID 等底层能力，但完整
   DPoE OAM 对象栈依赖原厂 4.14 `ca-ne.ko`/`libca-oam.so`，不兼容原生
   6.18 驱动，当前未实现完整 DPoE OAM 业务。

@@ -124,32 +124,6 @@ static int ctc_read_carrier(void)
 	return atoi(buf) ? 1 : 0;
 }
 
-static void ctc_random(uint8_t *out, size_t len)
-{
-	int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-	ssize_t got = 0;
-
-	if (fd >= 0) {
-		while ((size_t)got < len) {
-			ssize_t n = read(fd, out + got, len - got);
-
-			if (n <= 0)
-				break;
-			got += n;
-		}
-		close(fd);
-	}
-	if ((size_t)got < len) {
-		uint64_t seed = (uint64_t)time(NULL) ^ ((uint64_t)getpid() << 32);
-		size_t i;
-
-		for (i = got; i < len; i++) {
-			seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
-			out[i] = seed >> 56;
-		}
-	}
-}
-
 static bool ctc_send(struct oam *o, const uint8_t *oui, uint8_t opcode,
 		     const uint8_t *data, size_t len)
 {
@@ -732,46 +706,6 @@ static void ctc_handle_set(struct oam *o, const uint8_t *oui,
 	}
 }
 
-static void ctc_handle_churning(struct oam *o, const uint8_t *oui,
-				const uint8_t *in, size_t ilen)
-{
-	uint8_t out[8] = { 0 };
-	unsigned int key_idx;
-	uint8_t new_idx;
-
-	if (ilen < 2 || in[0] != 0 || in[1] > 1)
-		return;
-	key_idx = in[1];
-	new_idx = key_idx ^ 1;
-	if (!o->ctc_state.key_ok[new_idx]) {
-		ctc_random(o->ctc_state.key[new_idx], sizeof(o->ctc_state.key[new_idx]));
-		o->ctc_state.key_ok[new_idx] = 1;
-	}
-	/* Program the hardware key without ever logging the key material. */
-	{
-		char hex[33];
-		unsigned int i;
-
-		for (i = 0; i < sizeof(o->ctc_state.key[new_idx]); i++)
-			snprintf(hex + i * 2, 3, "%02x", o->ctc_state.key[new_idx][i]);
-		hex[32] = 0;
-		if (ctc_file_write("epon_key", "0 %u %s\n", new_idx, hex) ||
-		    ctc_file_write("epon_enc", "0 %u 1\n", new_idx)) {
-			memset(hex, 0, sizeof(hex));
-			return;
-		}
-		memset(hex, 0, sizeof(hex));
-		o->ctc_state.enc_on = 1;
-	}
-	out[0] = 1;		/* new key */
-	out[1] = new_idx;
-	/* CTC churning response carries the first 3 bytes of the key seed. */
-	out[2] = o->ctc_state.key[new_idx][0];
-	out[3] = o->ctc_state.key[new_idx][1];
-	out[4] = o->ctc_state.key[new_idx][2];
-	ctc_send(o, oui, CTC_OP_CHURNING, out, 5);
-}
-
 bool ctc_rx(struct oam *o, uint64_t now, const uint8_t *f, size_t n)
 {
 	const uint8_t *oui = f + 18;
@@ -794,9 +728,11 @@ bool ctc_rx(struct oam *o, uint64_t now, const uint8_t *f, size_t n)
 		ctc_handle_set(o, oui, in, ilen);
 		return true;
 	case CTC_OP_CHURNING:
-		if (ilen < 2)
-			return false;
-		ctc_handle_churning(o, oui, in, ilen);
+		/* Do not reply until the driver implements the vendor RX/TX
+		 * LLID crypto enable path. The OLT treats a response as a
+		 * valid churning exchange, enables encryption on this LLID,
+		 * then deregisters it when no encrypted traffic follows.
+		 */
 		return true;
 	default:
 		/* Valid CTC extended OAM frames with unimplemented opcodes are

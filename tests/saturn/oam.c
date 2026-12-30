@@ -150,10 +150,13 @@ int main(void)
 		assert(wire[35] == 0x64 && wire[36] == 0x81 && wire[39] == 0x65);
 		assert(wire[43] == 0xe8);
 
+		unsigned tx_churn = o.tx;
+		unsigned rx_churn = o.rx;
+
 		n = mk_ctc(frame, 0x09, churn_req, sizeof(churn_req));
 		oam_rx(&o, 2624, frame, n);
-		assert(wire_len >= 60 && wire[21] == 0x09);
-		assert(wire[22] == 1 && wire[23] == 1 && o.ctc_state.enc_on);
+		assert(o.tx == tx_churn && o.rx == rx_churn + 1);
+		assert(!o.ctc_state.enc_on);
 	}
 	oam_tick(&o, 5250, true);
 	assert(o.auth == IDLE && !o.ctc && o.timeouts == 1 && o.state == ACTIVE_SEND_LOCAL);
