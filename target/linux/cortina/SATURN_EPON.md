@@ -75,11 +75,16 @@ epon_pdc_map_all_llids() 会在 EPON 初始化后统一重写 LLID 索引 0..31
   有效位与 VID），并在下行 PON 入向 CLS 中匹配 PVID 执行 POP 动作
   （top_vlan_cmd=2，仍待在真实 OLT 上进一步验证）；trunk 配置可查询并保存。
 - 加密协商：`epon_enc_mode` 配置硬件加密模式，`epon_key` 写入每 LLID
-  双密钥槽，`epon_enc` 切换活动密钥。oamd 当前不回复 CTC CHURNING
-  请求：真机 OLT 在收到 CHURNING 响应后会启用该 LLID 加密，而原生
-  驱动尚未实现与原厂 `aal_epon_crypto_macsec_*` 等价的 RX/TX 加解密
-  使能路径，会导致 OLT 反复注销 LLID；补齐该路径前保持忽略 CHURNING。
-  10G/10G-EPON 的 XG 密钥表写入已实现，1G-EPON 加密路径未实现。
+  双密钥槽，`epon_enc` 切换活动密钥并按原厂 `aal_epon_crypto_xg_llid_set`
+  方向0（RX）流程使能该 LLID 的 MACsec SA（从 MPCP LLID 表读取已分配
+  LLID，写 0x14ec/0x14f0），同时更新密钥槽/活动密钥元数据与有效掩码
+  （0x1484/0x1488、0x15c4/0x15c8）。oamd 处理 CTC CHURNING 请求，每次
+  生成新的随机密钥，仅在 `epon_key` 与 `epon_enc` 均写入成功后回复，响应
+  携带新密钥索引及前 9 字节（10G/10G、10G/1G）或 3 字节（1G）密钥。
+  原厂 churning 路径使能 RX 方向并关闭 TX 方向，TX 使能路径未启用。
+  10G/10G-EPON 与 10G/1G-EPON 的 XG 密钥表写入已实现，1G-EPON 加密路径
+  未实现；驱动拒绝写入时 oamd 不回复 CHURNING，避免 OLT 启用加密后注销
+  LLID。密钥材料不记录到日志或状态文件。
 - DPoE：CA8271S 提供多 LLID、加密、分类与组播 LLID 等底层能力，但完整
   DPoE OAM 对象栈依赖原厂 4.14 `ca-ne.ko`/`libca-oam.so`，不兼容原生
   6.18 驱动，当前未实现完整 DPoE OAM 业务。

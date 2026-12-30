@@ -365,7 +365,7 @@ static void epon_hw_init_10g(struct saturn_pon *p)
 }
 
 
-static void epon_nandi_cmd(struct saturn_pon *p, u8 dir, u8 idx, bool write)
+static int epon_nandi_cmd(struct saturn_pon *p, u8 dir, u8 idx, bool write)
 {
 	u32 off = dir ? 0x1578 : 0x1438;
 	u32 v = (((u32)idx & 0x3ffU) << 2) | ((write ? 1U : 0U) << 1) | 1U;
@@ -374,6 +374,58 @@ static void epon_nandi_cmd(struct saturn_pon *p, u8 dir, u8 idx, bool write)
 	pon_wr(p, off, v);
 	for (i = 0; i < 1000 && (pon_rd(p, off) & BIT(0)); i++)
 		udelay(1);
+	return i == 1000 ? -ETIMEDOUT : 0;
+}
+
+static int epon_mpcp_reg_llid_get(struct saturn_pon *p, u8 llid, u16 *value)
+{
+	int i;
+
+	for (i = 0; i < EPON_MPCP_LLID_TABLE_ENTRIES; i++) {
+		u32 e = pon_rd(p, EPON_MPCP_LLID_TABLE + i * 4);
+
+		if ((e & BIT(23)) && !(e & BIT(22)) &&
+		    (((e >> 24) & 0x1fU) == llid)) {
+			*value = e & 0xffffU;
+			return 0;
+		}
+	}
+	return -ENOENT;
+}
+
+static int epon_rx_said_cmd_wait(struct saturn_pon *p)
+{
+	int i;
+
+	for (i = 0; i < 10000 && (pon_rd(p, 0x14ec) & BIT(31)); i++)
+		udelay(1);
+	return i == 10000 ? -ETIMEDOUT : 0;
+}
+
+/*
+ * Vendor aal_epon_crypto_xg_llid_set() direction 0 /
+ * aal_epon_crypto_macsec_said_set(): enable the RX SA for the registered
+ * LLID. The TX direction remains disabled as in the vendor churning path.
+ */
+static int epon_rx_said_set(struct saturn_pon *p, u8 llid, bool enable)
+{
+	u16 said;
+	u32 data;
+	int ret;
+
+	ret = epon_mpcp_reg_llid_get(p, llid, &said);
+	if (ret)
+		return ret;
+	pon_wr(p, 0x14ec, BIT(31) | llid);
+	ret = epon_rx_said_cmd_wait(p);
+	if (ret)
+		return ret;
+	data = (u32)said | (((u32)llid & 0x3fU) << 17);
+	if (enable)
+		data |= BIT(16);
+	pon_wr(p, 0x14f0, data);
+	pon_wr(p, 0x14ec, 0xc0000000U | llid);
+	return epon_rx_said_cmd_wait(p);
 }
 
 static int epon_xg_key_set(struct saturn_pon *p, u8 llid, u8 key_idx,
@@ -390,13 +442,26 @@ static int epon_xg_key_set(struct saturn_pon *p, u8 llid, u8 key_idx,
 	for (dir = 0; dir < 2; dir++) {
 		u32 base = (dir ? 0x1588U : 0x1448U) +
 			   (key_idx ? 0x20U : 0U);
+		u32 meta_off = dir ? 0x15c4U : 0x1484U;
+		u32 mask_off = dir ? 0x15c8U : 0x1488U;
+		u32 meta, mask;
+		int ret;
 
-		epon_nandi_cmd(p, dir, llid, false);
+		ret = epon_nandi_cmd(p, dir, llid, false);
+		if (ret)
+			return ret;
+		mask = pon_rd(p, mask_off);
+		meta = pon_rd(p, meta_off);
 		pon_wr(p, base, v0);
 		pon_wr(p, base - 4, v1);
 		pon_wr(p, base - 8, v2);
 		pon_wr(p, base - 12, v3);
-		epon_nandi_cmd(p, dir, llid, true);
+		pon_wr(p, meta_off, meta);
+		mask |= key_idx ? 0x4U : 0x1U;
+		pon_wr(p, mask_off, mask);
+		ret = epon_nandi_cmd(p, dir, llid, true);
+		if (ret)
+			return ret;
 	}
 	return 0;
 }
@@ -407,13 +472,22 @@ static int epon_xg_active_key_set(struct saturn_pon *p, u8 llid, u8 key_idx)
 
 	for (dir = 0; dir < 2; dir++) {
 		u32 meta_off = dir ? 0x15c4U : 0x1484U;
-		u32 meta;
+		u32 mask_off = dir ? 0x15c8U : 0x1488U;
+		u32 meta, mask;
+		int ret;
 
-		epon_nandi_cmd(p, dir, llid, false);
+		ret = epon_nandi_cmd(p, dir, llid, false);
+		if (ret)
+			return ret;
+		mask = pon_rd(p, mask_off);
 		meta = pon_rd(p, meta_off);
 		meta = (meta & ~0x3U) | ((u32)key_idx & 0x3U);
+		mask |= 0x80U;
 		pon_wr(p, meta_off, meta);
-		epon_nandi_cmd(p, dir, llid, true);
+		pon_wr(p, mask_off, mask);
+		ret = epon_nandi_cmd(p, dir, llid, true);
+		if (ret)
+			return ret;
 	}
 	return 0;
 }
@@ -474,30 +548,51 @@ static int epon_set_enc_mode(struct saturn_pon *p, u8 mode)
 static int epon_set_enc_key(struct saturn_pon *p, u8 llid, u8 key_idx,
 			    const u8 key[16])
 {
+	int ret;
+
 	if (llid >= SATURN_MAX_LLIDS || key_idx > 1)
 		return -EINVAL;
 	memcpy(p->epon_key[key_idx], key, 16);
-	p->epon_key_valid[key_idx] = 1;
+	p->epon_key_valid[key_idx] = 0;
 	if (p->mode != SATURN_PON_MODE_EPON_BI10G &&
 	    p->mode != SATURN_PON_MODE_EPON_D10G)
 		return -EOPNOTSUPP;
-	return epon_xg_key_set(p, llid, key_idx, key);
+	ret = epon_xg_key_set(p, llid, key_idx, key);
+	if (!ret)
+		p->epon_key_valid[key_idx] = 1;
+	return ret;
 }
 
 static int epon_set_enc_enable(struct saturn_pon *p, u8 llid, u8 key_idx,
 			       bool enable)
 {
+	bool other;
+	int ret;
+
 	if (llid >= SATURN_MAX_LLIDS || key_idx > 1)
 		return -EINVAL;
-	p->epon_enc_on[key_idx] = enable;
-	if (!enable)
+	if (!enable) {
+		other = p->epon_enc_on[key_idx ^ 1];
+		p->epon_enc_on[key_idx] = 0;
+		if (!other &&
+		    (p->mode == SATURN_PON_MODE_EPON_BI10G ||
+		     p->mode == SATURN_PON_MODE_EPON_D10G))
+			epon_rx_said_set(p, llid, false);
 		return 0;
+	}
 	if (!p->epon_key_valid[key_idx])
 		return -ENOKEY;
 	if (p->mode != SATURN_PON_MODE_EPON_BI10G &&
 	    p->mode != SATURN_PON_MODE_EPON_D10G)
 		return -EOPNOTSUPP;
-	return epon_xg_active_key_set(p, llid, key_idx);
+	ret = epon_xg_active_key_set(p, llid, key_idx);
+	if (ret)
+		return ret;
+	ret = epon_rx_said_set(p, llid, true);
+	if (ret)
+		return ret;
+	p->epon_enc_on[key_idx] = 1;
+	return 0;
 }
 
 static int epon_init_legacy(struct saturn_pon *p, enum saturn_pon_mode mode)

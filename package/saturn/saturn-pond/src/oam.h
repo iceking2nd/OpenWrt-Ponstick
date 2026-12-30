@@ -53,6 +53,7 @@ struct oam {
 	bool ctc;
 	uint64_t last_rx, next_info, next_auth;
 	unsigned int rx, tx, rejected, errors, timeouts;
+	uint8_t epon_key_len;
 	int (*send)(void *, const uint8_t *, size_t);
 	void *ctx;
 	struct ctc_state ctc_state;

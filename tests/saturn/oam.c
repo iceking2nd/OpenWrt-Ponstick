@@ -2,6 +2,8 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include "oam.h"
 
 static uint8_t wire[1600];
@@ -13,6 +15,46 @@ static int send_frame(void *ctx, const uint8_t *f, size_t n)
 	memcpy(wire, f, n);
 	wire_len = n;
 	return broken;
+}
+
+static int hexval(char c)
+{
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	if (c >= 'a' && c <= 'f')
+		return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F')
+		return c - 'A' + 10;
+	return -1;
+}
+
+static void check_enc_files(unsigned int expect_idx, uint8_t key[16])
+{
+	char buf[256], hex[40] = { 0 };
+	unsigned int llid, idx, en, i;
+	size_t n;
+	FILE *f = fopen(PON "epon_key", "r");
+
+	assert(f);
+	n = fread(buf, 1, sizeof(buf) - 1, f);
+	fclose(f);
+	buf[n] = 0;
+	assert(sscanf(buf, "%u %u %39s", &llid, &idx, hex) == 3);
+	assert(llid == 0 && idx == expect_idx && strlen(hex) == 32);
+	for (i = 0; i < 16; i++) {
+		int hi = hexval(hex[i * 2]), lo = hexval(hex[i * 2 + 1]);
+
+		assert(hi >= 0 && lo >= 0);
+		key[i] = (uint8_t)((hi << 4) | lo);
+	}
+
+	f = fopen(PON "epon_enc", "r");
+	assert(f);
+	n = fread(buf, 1, sizeof(buf) - 1, f);
+	fclose(f);
+	buf[n] = 0;
+	assert(sscanf(buf, "%u %u %u", &llid, &idx, &en) == 3);
+	assert(llid == 0 && idx == expect_idx && en == 1);
 }
 
 static size_t mk_ctc(uint8_t *f, uint8_t opcode, const uint8_t *data, size_t len)
@@ -39,7 +81,7 @@ int main(void)
 {
 	struct oam o = {
 		.mac = {2,0,0,0,0,1}, .loid = "TEST", .password = "demo",
-		.send = send_frame,
+		.send = send_frame, .epon_key_len = 9,
 	};
 	uint8_t f[64], auth[64] = {0};
 
@@ -152,11 +194,52 @@ int main(void)
 
 		unsigned tx_churn = o.tx;
 		unsigned rx_churn = o.rx;
+		uint8_t key_a[16], key_b[16];
 
 		n = mk_ctc(frame, 0x09, churn_req, sizeof(churn_req));
 		oam_rx(&o, 2624, frame, n);
-		assert(o.tx == tx_churn && o.rx == rx_churn + 1);
-		assert(!o.ctc_state.enc_on);
+		assert(o.tx == tx_churn + 1 && o.rx == rx_churn + 1);
+		assert(o.ctc_state.enc_on);
+		assert(wire_len == 60 && wire[21] == 0x09);
+		assert(wire[22] == 1 && wire[23] == 1);
+		check_enc_files(1, key_a);
+		assert(!memcmp(wire + 24, key_a, 9));
+
+		const uint8_t churn_next[] = { 0, 1 };
+		tx_churn = o.tx;
+		n = mk_ctc(frame, 0x09, churn_next, sizeof(churn_next));
+		oam_rx(&o, 2625, frame, n);
+		assert(o.tx == tx_churn + 1);
+		assert(wire[21] == 0x09 && wire[22] == 1 && wire[23] == 0);
+		check_enc_files(0, key_b);
+		assert(!memcmp(wire + 24, key_b, 9));
+		assert(memcmp(key_a, key_b, sizeof(key_a)));
+
+		o.epon_key_len = 3;
+		const uint8_t churn_short[] = { 0, 0 };
+		tx_churn = o.tx;
+		n = mk_ctc(frame, 0x09, churn_short, sizeof(churn_short));
+		oam_rx(&o, 2626, frame, n);
+		assert(o.tx == tx_churn + 1);
+		assert(wire[21] == 0x09 && wire[22] == 1 && wire[23] == 1);
+		check_enc_files(1, key_a);
+		assert(!memcmp(wire + 24, key_a, 3));
+		o.epon_key_len = 9;
+
+		const uint8_t churn_bad[] = { 1, 0 };
+		tx_churn = o.tx;
+		n = mk_ctc(frame, 0x09, churn_bad, sizeof(churn_bad));
+		oam_rx(&o, 2627, frame, n);
+		assert(o.tx == tx_churn);
+
+		/* Driver rejects writes (e.g. unsupported 1G path): no reply. */
+		assert(!remove(PON "epon_key"));
+		assert(!mkdir(PON "epon_key", 0700));
+		tx_churn = o.tx;
+		n = mk_ctc(frame, 0x09, churn_req, sizeof(churn_req));
+		oam_rx(&o, 2628, frame, n);
+		assert(o.tx == tx_churn);
+		assert(!rmdir(PON "epon_key"));
 	}
 	oam_tick(&o, 5250, true);
 	assert(o.auth == IDLE && !o.ctc && o.timeouts == 1 && o.state == ACTIVE_SEND_LOCAL);

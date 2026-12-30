@@ -97,6 +97,10 @@ cc -O2 -Wall -Wextra -Werror -Itarget/linux/cortina/files-6.18/drivers/net/ether
 "$tmp/cls"
 cc -O2 -Wall -Wextra -Werror -Itarget/linux/cortina/files-6.18/drivers/net/ethernet/cortina tests/saturn/lan.c -o "$tmp/lan"
 "$tmp/lan"
+sed -n '/^static int epon_nandi_cmd(/,/^}/p; /^static int epon_mpcp_reg_llid_get(/,/^}/p; /^static int epon_rx_said_cmd_wait(/,/^}/p; /^static int epon_rx_said_set(/,/^}/p; /^static int epon_xg_key_set(/,/^}/p; /^static int epon_xg_active_key_set(/,/^}/p' \
+	target/linux/cortina/files-6.18/drivers/net/ethernet/cortina/ca_saturn_epon.c > "$tmp/enc.inc"
+cc -O2 -Wall -Wextra -Werror -I"$tmp" tests/saturn/enc.c -o "$tmp/enc"
+"$tmp/enc"
 src=package/saturn/saturn-pond/src
 : > "$tmp/epon_key"
 : > "$tmp/epon_enc"

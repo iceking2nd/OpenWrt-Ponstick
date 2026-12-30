@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-2.0+
+/* Exercise EPON crypto register programming with mocked PON registers. */
+#include <assert.h>
+#include <errno.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef uint8_t u8;
+typedef uint16_t u16;
+typedef uint32_t u32;
+#define BIT(n) (1U << (n))
+#define EPON_MPCP_LLID_TABLE		0x0064
+#define EPON_MPCP_LLID_TABLE_ENTRIES	64
+#define REG_MAX				0x2000
+
+struct saturn_pon {
+	int unused;
+};
+
+static u32 regs[REG_MAX];
+static int stuck_nandi, stuck_ec;
+static u32 ec_cmds[4], nandi_cmds[8];
+static int ec_ncmd, nandi_ncmd;
+
+static u32 pon_rd(struct saturn_pon *p, u32 off)
+{
+	(void)p;
+	assert(off < REG_MAX);
+	return regs[off];
+}
+
+static void pon_wr(struct saturn_pon *p, u32 off, u32 val)
+{
+	(void)p;
+	assert(off < REG_MAX);
+	if (off == 0x1438 || off == 0x1578) {
+		assert(nandi_ncmd < (int)(sizeof(nandi_cmds) / sizeof(nandi_cmds[0])));
+		nandi_cmds[nandi_ncmd++] = val;
+		regs[off] = stuck_nandi ? val : (val & ~1U);
+	} else if (off == 0x14ec) {
+		assert(ec_ncmd < (int)(sizeof(ec_cmds) / sizeof(ec_cmds[0])));
+		ec_cmds[ec_ncmd++] = val;
+		regs[off] = stuck_ec ? val : (val & ~BIT(31));
+	} else {
+		regs[off] = val;
+	}
+}
+
+static void udelay(unsigned int us)
+{
+	(void)us;
+}
+
+#include "enc.inc"
+
+int main(void)
+{
+	struct saturn_pon pon = { 0 };
+	u8 key[16];
+	u16 said;
+	u32 v0, v1;
+
+	for (unsigned int i = 0; i < sizeof(key); i++)
+		key[i] = (u8)i;
+	v0 = ((u32)key[5] << 24) | ((u32)key[0] << 16) |
+	     (u32)key[2] | ((u32)key[1] << 8);
+	v1 = ((u32)key[7] << 24) | ((u32)key[8] << 16) |
+	     (u32)key[4] | ((u32)key[3] << 8);
+
+	/* Registered LLID lookup skips invalid/other-index entries. */
+	memset(regs, 0, sizeof(regs));
+	regs[EPON_MPCP_LLID_TABLE + 0 * 4] = 0x00c000a9; /* bit22 set */
+	regs[EPON_MPCP_LLID_TABLE + 1 * 4] = 0x000000a9; /* bit23 clear */
+	regs[EPON_MPCP_LLID_TABLE + 2 * 4] = 0x018000a9; /* index 1 */
+	regs[EPON_MPCP_LLID_TABLE + 3 * 4] = 0x008000a9; /* index 0 */
+	regs[EPON_MPCP_LLID_TABLE + 4 * 4] = 0x03801234; /* index 3 */
+	assert(!epon_mpcp_reg_llid_get(&pon, 0, &said) && said == 0xa9);
+	assert(!epon_mpcp_reg_llid_get(&pon, 1, &said) && said == 0xa9);
+	assert(!epon_mpcp_reg_llid_get(&pon, 3, &said) && said == 0x1234);
+	assert(epon_mpcp_reg_llid_get(&pon, 2, &said) == -ENOENT);
+
+	/* RX SAID enable/disable programming for direction 0. */
+	ec_ncmd = 0;
+	assert(!epon_rx_said_set(&pon, 0, true));
+	assert(ec_ncmd == 2 && ec_cmds[0] == (BIT(31) | 0) &&
+	       ec_cmds[1] == (0xc0000000U | 0));
+	assert(regs[0x14f0] == (0xa9U | BIT(16)));
+	ec_ncmd = 0;
+	assert(!epon_rx_said_set(&pon, 0, false));
+	assert(ec_cmds[0] == BIT(31) && ec_cmds[1] == 0xc0000000U);
+	assert(regs[0x14f0] == 0xa9U);
+	ec_ncmd = 0;
+	assert(!epon_rx_said_set(&pon, 3, true));
+	assert(ec_cmds[0] == (BIT(31) | 3) && ec_cmds[1] == (0xc0000000U | 3));
+	assert(regs[0x14f0] == (0x1234U | (3U << 17) | BIT(16)));
+	ec_ncmd = 0;
+	assert(epon_rx_said_set(&pon, 2, true) == -ENOENT && ec_ncmd == 0);
+	stuck_ec = 1;
+	assert(epon_rx_said_set(&pon, 0, true) == -ETIMEDOUT);
+	stuck_ec = 0;
+	regs[0x14ec] = 0;
+
+	/* Key slot writes update key words and the metadata valid mask. */
+	memset(regs, 0, sizeof(regs));
+	regs[0x1484] = 0x12345678U;
+	regs[0x1488] = 0x80U;
+	regs[0x15c4] = 0x9abcdef0U;
+	regs[0x15c8] = 0x40U;
+	nandi_ncmd = 0;
+	assert(!epon_xg_key_set(&pon, 0, 0, key));
+	assert(regs[0x1448] == v0 && regs[0x1444] == v1 &&
+	       regs[0x1440] == key[6] && regs[0x143c] == 0);
+	assert(regs[0x1588] == v0 && regs[0x1584] == v1 &&
+	       regs[0x1580] == key[6] && regs[0x157c] == 0);
+	assert(regs[0x1484] == 0x12345678U && regs[0x1488] == 0x81U);
+	assert(regs[0x15c4] == 0x9abcdef0U && regs[0x15c8] == 0x41U);
+	assert(nandi_ncmd == 4);
+	assert(nandi_cmds[0] == 1 && nandi_cmds[1] == 3);
+	assert(nandi_cmds[2] == 1 && nandi_cmds[3] == 3);
+
+	nandi_ncmd = 0;
+	assert(!epon_xg_key_set(&pon, 0, 1, key));
+	assert(regs[0x1468] == v0 && regs[0x1464] == v1 &&
+	       regs[0x1460] == key[6] && regs[0x145c] == 0);
+	assert(regs[0x15a8] == v0 && regs[0x15a4] == v1 &&
+	       regs[0x15a0] == key[6] && regs[0x159c] == 0);
+	assert(regs[0x1488] == 0x85U && regs[0x15c8] == 0x45U);
+	assert(nandi_ncmd == 4);
+
+	/* Active key index updates both metadata words and masks. */
+	regs[0x1484] = 0x12345678U;
+	regs[0x1488] = 0x05U;
+	regs[0x15c4] = 0x9abcdef0U;
+	regs[0x15c8] = 0x05U;
+	nandi_ncmd = 0;
+	assert(!epon_xg_active_key_set(&pon, 0, 1));
+	assert(regs[0x1484] == ((0x12345678U & ~3U) | 1U));
+	assert(regs[0x15c4] == ((0x9abcdef0U & ~3U) | 1U));
+	assert(regs[0x1488] == 0x85U && regs[0x15c8] == 0x85U);
+	assert(nandi_ncmd == 4 && nandi_cmds[0] == 1 && nandi_cmds[1] == 3);
+	assert(nandi_cmds[2] == 1 && nandi_cmds[3] == 3);
+
+	stuck_nandi = 1;
+	assert(epon_xg_key_set(&pon, 0, 0, key) == -ETIMEDOUT);
+	stuck_nandi = 0;
+	puts("Saturn EPON LLID lookup, SAID and key metadata checks passed");
+	return 0;
+}
