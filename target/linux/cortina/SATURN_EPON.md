@@ -74,10 +74,13 @@ epon_pdc_map_all_llids() 会在 EPON 初始化后统一重写 LLID 索引 0..31
   trunk）、组播开关、LLID 队列配置以及多 LLID 管理；未支持的 leaf 按
   CTC 规范返回不支持状态。
 - 业务 VLAN：`epon_vlan` sysfs 接受 clear/mode/default/entry/apply；
-  translate 与 aggregate 模式在 L2FE CLS 中编程上下行 VLAN 交换规则；
+  translate、aggregate 与 trunk 模式均在 L2FE CLS 中编程上下行硬件规则：
+  translate/aggregate 执行 VLAN ID 交换，trunk 为每个配置的 VLAN 安装
+  保留标签的匹配转发规则并按默认 VLAN 配置上行 PVID 与下行 POP。
   Tag 模式通过 L2FE ILPB[6] 为上行 Port6 配置硬件 PVID 打标（PVID
   有效位与 VID），并在下行 PON 入向 CLS 中匹配 PVID 执行 POP 动作
-  （top_vlan_cmd=2，仍待在真实 OLT 上进一步验证）；trunk 配置可查询并保存。
+  （top_vlan_cmd=2，仍待在真实 OLT 上进一步验证）。规则最多 16 条，
+  trunk 与 translate/aggregate 使用独立下行槽位避免冲突。
 - 加密协商：`epon_enc_mode` 配置硬件加密模式，`epon_key` 写入每 LLID
   双密钥槽，`epon_enc` 切换活动密钥并按原厂 `aal_epon_crypto_xg_llid_set`
   方向0（RX）流程使能该 LLID 的 MACsec SA（从 MPCP LLID 表读取已分配
@@ -114,6 +117,12 @@ epon_pdc_map_all_llids() 会在 EPON 初始化后统一重写 LLID 索引 0..31
   独立 MCGID，按需编程 ARB 组播 FIB 目标项、MCGID 复制位图和 FDB
   （MAC+VLAN 到 MCGID），状态输出组信息、MCGID 与硬件位图回读值，最多
   16 组。1G FEC 写路径及部分厂商专有业务对象仍未实现。
+- 硬件/软件路径审计：10G-EPON 网桥/FDB、ARP 与 OAM 上送分类、业务
+  VLAN 转换/trunk、组播逐组复制、PDC/ARB LLID 映射、流量使能、加密、
+  FEC 与 MIB 统计均使用硬件寄存器；CTC 组播开关与 LLID 队列在原厂
+  SDK 适配层为空实现/返回不支持，仅保留管理状态；逐 LLID 环回暂使用
+  10G MAC 环回寄存器与软件掩码状态（完整逐 LLID 环路需同时重排 PDC/
+  ILPB/内部端口/ARB 路由）。
 
 ## 离线复现
 

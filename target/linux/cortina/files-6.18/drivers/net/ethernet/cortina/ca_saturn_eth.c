@@ -2841,7 +2841,7 @@ static u16 ca_saturn_epon_vlan_tag_vid(struct ca_saturn_priv *priv)
 	for (p = 0; p < SATURN_EPON_VLAN_PORTS; p++) {
 		const struct saturn_epon_vlan_cfg *cfg = &priv->epon_vlan[p];
 
-		if (cfg->mode == 1 && cfg->def_vid)
+		if ((cfg->mode == 1 || cfg->mode == 4) && cfg->def_vid)
 			return cfg->def_vid & 0x0fffU;
 	}
 	return 0;
@@ -2871,28 +2871,36 @@ static void ca_saturn_epon_vlan_clear_hw(struct ca_saturn_priv *priv)
 		ca_saturn_cls_clear_entry(priv, SATURN_EPON_VLAN_US_SLOT + i);
 		ca_saturn_cls_clear_entry(priv, SATURN_EPON_VLAN_DS_SLOT + i);
 	}
+	/* Entry DS slot is reserved for the default-VLAN pop rule. */
+	ca_saturn_cls_clear_entry(priv, SATURN_EPON_VLAN_DS_SLOT + SATURN_EPON_VLAN_ENTRIES);
 }
 
 static int ca_saturn_epon_vlan_program(struct ca_saturn_priv *priv, u8 port)
 {
 	const struct saturn_epon_vlan_cfg *cfg;
 	int i, n = 0;
+	u16 tag_vid;
 
 	if (port > SATURN_EPON_VLAN_PORTS)
 		return -EINVAL;
 	ca_saturn_epon_vlan_clear_hw(priv);
 	ca_saturn_epon_vlan_pvid_apply(priv);
 	cfg = &priv->epon_vlan[port - 1];
-	if (cfg->mode == 1) {
-		u16 vid = ca_saturn_epon_vlan_tag_vid(priv);
+	tag_vid = ca_saturn_epon_vlan_tag_vid(priv);
 
-		if (vid)
-			return ca_saturn_cls_prog_vlan_pop(priv,
+	if (cfg->mode == 1 || cfg->mode == 4) {
+		if (tag_vid) {
+			int ret = ca_saturn_cls_prog_vlan_pop(priv,
 						SATURN_EPON_VLAN_DS_SLOT,
-						vid, SATURN_PORT_XFI1);
-		return 0;
+						tag_vid, SATURN_PORT_XFI1);
+
+			if (ret)
+				return ret;
+		}
+		if (cfg->mode == 1)
+			return 0;
 	}
-	if (cfg->mode != 2 && cfg->mode != 3) /* translate / aggregate */
+	if (cfg->mode != 2 && cfg->mode != 3 && cfg->mode != 4)
 		return 0;
 	for (i = 0; i < cfg->count && i < SATURN_EPON_VLAN_ENTRIES; i++) {
 		const struct saturn_epon_vlan_entry *e = &cfg->entries[i];
@@ -2909,8 +2917,13 @@ static int ca_saturn_epon_vlan_program(struct ca_saturn_priv *priv, u8 port)
 					      swap, new_vid);
 		if (ret)
 			return ret;
-		/* EPON PON ingress (LLID0 L2FE port 24) -> LAN (Port 6). */
-		ret = ca_saturn_cls_prog_vlan(priv, SATURN_EPON_VLAN_DS_SLOT + n,
+		/*
+		 * EPON PON ingress (LLID0 L2FE port 24) -> LAN (Port 6).
+		 * Trunk entries use old_vid == new_vid, so this installs a
+		 * hardware match/forward rule that preserves the tag.
+		 */
+		ret = ca_saturn_cls_prog_vlan(priv,
+					      SATURN_EPON_VLAN_DS_SLOT + 1 + n,
 					      new_vid, SATURN_PORT_XFI1, false, 0,
 					      0, swap, old_vid);
 		if (ret)
