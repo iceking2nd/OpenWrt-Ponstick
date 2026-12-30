@@ -2160,6 +2160,23 @@ static void l2fe_ilpb_wr(struct ca_saturn_priv *priv, u8 port,
 		udelay(1);
 }
 
+static void l2fe_ilpb_rd(struct ca_saturn_priv *priv, u8 port,
+			u32 *d4, u32 *d3, u32 *d2, u32 *d1, u32 *d0)
+{
+	int i;
+
+	ne_wr(priv, L2FE_ILPB_ACCESS, BIT(31) | port);
+	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_ILPB_ACCESS) & BIT(31)); i++)
+		udelay(1);
+	*d4 = ne_rd(priv, L2FE_ILPB_DATA4);
+	*d3 = ne_rd(priv, L2FE_ILPB_DATA3);
+	*d2 = ne_rd(priv, L2FE_ILPB_DATA2);
+	*d1 = ne_rd(priv, L2FE_ILPB_DATA1);
+	*d0 = ne_rd(priv, L2FE_ILPB_DATA0);
+}
+
+static void ca_saturn_epon_vlan_pvid_apply(struct ca_saturn_priv *priv);
+
 static void ca_saturn_epon_l2fe_mcast_init(struct ca_saturn_priv *priv)
 {
 	u32 v;
@@ -2268,6 +2285,9 @@ void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable, bool epo
 		l2fe_tbl_wr(priv, 0x154c, 0x1550, (SATURN_PORT_XFI1 << 2) | i,
 			    us_ple);
 
+	if (enable && epon)
+		ca_saturn_epon_vlan_pvid_apply(priv);
+
 	netdev_info(ndev, "L2FE Port 7 (PON) <-> Port 6 (XFI1) bridge %s (%s)\n",
 		    enable ? "ENABLED" : "DISABLED", epon ? "EPON" : "GPON");
 }
@@ -2344,6 +2364,32 @@ static void ca_saturn_cls_clear_entry(struct ca_saturn_priv *priv, u8 idx)
 		udelay(1);
 }
 
+static void ca_saturn_epon_vlan_pvid_apply(struct ca_saturn_priv *priv)
+{
+	u32 d4, d3, d2, d1, d0;
+	u16 vid = 0;
+	int p;
+
+	for (p = 0; p < SATURN_EPON_VLAN_PORTS; p++) {
+		const struct saturn_epon_vlan_cfg *cfg = &priv->epon_vlan[p];
+
+		if (cfg->mode == 1 && cfg->def_vid) {
+			vid = cfg->def_vid & 0x0fffU;
+			break;
+		}
+	}
+
+	l2fe_ilpb_rd(priv, SATURN_PORT_XFI1, &d4, &d3, &d2, &d1, &d0);
+	/* ILPB DATA3 bits[12:1] = PVID, DATA2 bit27 = PVID valid. */
+	d3 &= ~0x1ffeU;
+	d2 &= ~BIT(27);
+	if (vid) {
+		d3 |= (u32)vid << 1;
+		d2 |= BIT(27);
+	}
+	l2fe_ilpb_wr(priv, SATURN_PORT_XFI1, d4, d3, d2, d1, d0);
+}
+
 static void ca_saturn_epon_vlan_clear_hw(struct ca_saturn_priv *priv)
 {
 	int i;
@@ -2362,6 +2408,7 @@ static int ca_saturn_epon_vlan_program(struct ca_saturn_priv *priv, u8 port)
 	if (port > SATURN_EPON_VLAN_PORTS)
 		return -EINVAL;
 	ca_saturn_epon_vlan_clear_hw(priv);
+	ca_saturn_epon_vlan_pvid_apply(priv);
 	cfg = &priv->epon_vlan[port - 1];
 	if (cfg->mode != 2 && cfg->mode != 3) /* translate / aggregate */
 		return 0;

@@ -70,8 +70,9 @@ epon_pdc_map_all_llids() 会在 EPON 初始化后统一重写 LLID 索引 0..31
   trunk）、组播开关、LLID 队列配置以及多 LLID 管理；未支持的 leaf 按
   CTC 规范返回不支持状态。
 - 业务 VLAN：`epon_vlan` sysfs 接受 clear/mode/default/entry/apply；
-  translate 与 aggregate 模式在 L2FE CLS 中编程上下行 VLAN 交换规则，
-  trunk/tag 配置可查询并保存。当前 Tag 模式尚未接入硬件 PVID 打标。
+  translate 与 aggregate 模式在 L2FE CLS 中编程上下行 VLAN 交换规则；
+  Tag 模式通过 L2FE ILPB[6] 为上行 Port6 配置硬件 PVID 打标（PVID
+  有效位与 VID），下行去标签规则尚未实现；trunk 配置可查询并保存。
 - 加密协商：`epon_enc_mode` 配置硬件加密模式，`epon_key` 写入每 LLID
   双密钥槽，`epon_enc` 切换活动密钥。oamd 当前不回复 CTC CHURNING
   请求：真机 OLT 在收到 CHURNING 响应后会启用该 LLID 加密，而原生
