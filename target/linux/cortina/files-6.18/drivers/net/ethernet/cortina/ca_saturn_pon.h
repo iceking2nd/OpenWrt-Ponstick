@@ -80,6 +80,11 @@ enum saturn_pon_mode {
 #define SATURN_EPON_VLAN_PORTS	8
 #define SATURN_EPON_MCAST_MAX	16
 #define SATURN_MAX_SVC_RULES	32
+/* Port 6 / Port 7 ILPB cls_length is 24 (entries 0..23 and 32..55);
+ * slots 22..23 on Port 6 are reserved for untagged MY_MAC/ARP CPU0 traps.
+ */
+#define SATURN_GPON_MYMAC_CLS_SLOT	22
+#define SATURN_GPON_ARP_CLS_SLOT	23
 #define SATURN_PKT_MAX_LEN	2048
 #define SATURN_EPON_PORT_ETH_STATS	42
 #define SATURN_EPON_PORT_MPCP_STATS	5

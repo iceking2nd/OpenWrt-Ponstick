@@ -1388,14 +1388,15 @@ void pon_hal_svc_sync(const struct pon_hal_svc_rule *rules, u32 nrules)
 			continue;
 
 		if (g_sat_native) {
-			if (r->router_vid >= 1 && r->router_vid <= 4094 &&
+			int rvid = (r->router_vid == PON_HAL_SVC_VID_UNTAGGED) ? 0 : r->router_vid;
+			if (rvid >= 0 && rvid <= 4094 &&
 			    r->olt_vid >= 1 && r->olt_vid <= 4094) {
 				u32 tcont_id = (gem_idx < 128u && g_sat_gems[gem_idx].used) ?
 					       g_sat_gems[gem_idx].tcont_id : 1u;
 				char cmd_buf[80];
 				snprintf(cmd_buf, sizeof cmd_buf, "add %u %u %d %d %u",
 					 (unsigned)gem_idx, (unsigned)tcont_id,
-					 r->router_vid, r->olt_vid, r->mc ? 1u : 0u);
+					 rvid, r->olt_vid, r->mc ? 1u : 0u);
 				int rc = sat_write_sysfs(SATURN_PON_SYS "/svc_rule", cmd_buf);
 				sat_dp_log("  native svc_rule '%s' rc=%d", cmd_buf, rc);
 			}

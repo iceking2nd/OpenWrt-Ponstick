@@ -274,6 +274,7 @@ struct ca_saturn_priv {
 	enum ca_xfi_mode xfi_mode;
 	bool hw_inited;
 	bool epon_arp_cls;
+	bool gpon_untag_cls;
 	struct saturn_epon_vlan_cfg epon_vlan[SATURN_EPON_VLAN_PORTS];
 	struct saturn_epon_mcast_entry epon_mcast[SATURN_EPON_MCAST_MAX];
 	struct saturn_epon_arb_mc_entry epon_arb_mc[SATURN_EPON_ARB_MC_MAX];
@@ -1063,8 +1064,9 @@ static void ca_saturn_init_ni_l2fe(struct ca_saturn_priv *priv)
 
 	/*
 	 * L2FE ILPB[6]: route Port 6 untagged/default ingress to CPU0 (ldpid=0x10),
-	 * with Ingress CLS range cls_start=0, cls_length=32 (DATA1 bits[20:7]) for
-	 * hardware VLAN -> PON T-CONT/GEM forwarding.
+	 * with Ingress CLS range cls_start=0, cls_length=24 (DATA1 bits[20:7]) for
+	 * hardware VLAN -> PON T-CONT/GEM forwarding (slots 0..21) and untagged
+	 * MY_MAC/ARP CPU0 traps (slots 22..23).
 	 */
 	ne_wr(priv, L2FE_ILPB_DATA4, 0x00000000U);
 	ne_wr(priv, L2FE_ILPB_DATA3, 0x00008001U);
@@ -1125,6 +1127,9 @@ static void ca_saturn_init_ni_l2fe(struct ca_saturn_priv *priv)
 	ca_saturn_init_l3fe(priv);
 }
 
+static int ca_saturn_cls_prog_mymac(struct ca_saturn_priv *priv, u8 idx,
+				    const u8 *mac);
+
 static void ca_saturn_set_mac_addr(struct ca_saturn_priv *priv, const u8 *mac)
 {
 	u32 cfg0 = ((u32)mac[0] << 24) | ((u32)mac[1] << 16) |
@@ -1141,6 +1146,9 @@ static void ca_saturn_set_mac_addr(struct ca_saturn_priv *priv, const u8 *mac)
 	ne_wr(priv, 0x4070, lo32);
 	ne_wr(priv, 0x114c, lo32);
 	ne_wr(priv, 0x1150, hi16);
+
+	if (priv->gpon_untag_cls)
+		ca_saturn_cls_prog_mymac(priv, SATURN_GPON_MYMAC_CLS_SLOT, mac);
 }
 
 static void ca_saturn_hw_init(struct ca_saturn_priv *priv)
@@ -2320,6 +2328,106 @@ void ca_saturn_eth_set_pon_bridge(struct net_device *ndev, bool enable, bool epo
  * Bit positions verified against aal_l2_cls_l2r_1st_key_set,
  * aal_l2_cls_entry_status_set, and aal_l2_cls_fib_set in ca-ne.ko.
  */
+static int ca_saturn_cls_write(struct ca_saturn_priv *priv, u8 idx,
+			       const u32 k[13], const u32 f[5])
+{
+	int i;
+
+	/* Write FIB before enabling the key */
+	for (i = 0; i < 5; i++)
+		ne_wr(priv, L2FE_CLS_FIB_DATA(i), f[i]);
+	ne_wr(priv, L2FE_CLS_FIB_ACCESS, BIT(31) | BIT(30) | (idx & 0x7fU));
+	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_FIB_ACCESS) & BIT(31)); i++)
+		udelay(1);
+	if (i == 1000)
+		return -ETIMEDOUT;
+
+	for (i = 0; i < 13; i++)
+		ne_wr(priv, L2FE_CLS_KEY_DATA(i), k[i]);
+	ne_wr(priv, L2FE_CLS_KEY_ACCESS, BIT(31) | BIT(30) | (idx & 0x7fU));
+	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_KEY_ACCESS) & BIT(31)); i++)
+		udelay(1);
+	return i == 1000 ? -ETIMEDOUT : 0;
+}
+
+static int ca_saturn_cls_prog_mymac(struct ca_saturn_priv *priv, u8 idx,
+				    const u8 *mac)
+{
+	u32 k[13] = { 0 };
+	u32 f[5] = { 0 };
+
+	/*
+	 * L2R 1st key: pri=3 (beats pri=1 untagged PON rule), exact MAC DA
+	 * range match (mac_da_max == mac_da_min == eth0 MAC, k[6] bits[11:10]=2),
+	 * ignore VID/802.1p/vlan_cnt/EtherType.
+	 */
+	k[5]  = 3U << 29;
+	k[6]  = (2U << 10) | (3U << 8) | (3U << 6) | (3U << 3) | BIT(2) | BIT(1);
+	k[8]  = (((u32)mac[4] << 8) | mac[5]) << 19;
+	k[9]  = ((u32)mac[0] << 27) | ((u32)mac[1] << 19) |
+		((u32)mac[2] << 11) | ((u32)mac[3] << 3) | ((u32)mac[4] >> 5);
+	k[10] = ((((u32)mac[2] << 24) | ((u32)mac[3] << 16) |
+		  ((u32)mac[4] << 8) | mac[5]) << 3) | ((u32)mac[0] >> 5);
+	k[11] = BIT(31) | (1U << 28) | ((u32)mac[0] << 11) |
+		((u32)mac[1] << 3) | ((u32)mac[2] >> 5);
+	k[12] = BIT(1);
+
+	f[1] = ((u32)(SATURN_LDPID_CPU0 >> 2) & 0xfU);
+	f[2] = BIT(29) | (((u32)SATURN_LDPID_CPU0 & 0x3U) << 30) |
+	       BIT(14) | BIT(13) | BIT(12) | (3U << 10);
+
+	return ca_saturn_cls_write(priv, idx, k, f);
+}
+
+static int ca_saturn_cls_prog_untag_arp(struct ca_saturn_priv *priv, u8 idx)
+{
+	u32 k[13] = { 0 };
+	u32 f[5] = { 0 };
+	int code;
+
+	code = ca_saturn_epon_ethtype_get(priv, SATURN_EPON_ARP_ETHERTYPE);
+	if (code < 0)
+		return code;
+
+	/* pri=3, vlan_cnt=0 (k[6] BIT1=0, k[7][18:17]=0) + ARP EtherType -> CPU0 */
+	k[5]  = 3U << 29;
+	k[6]  = (3U << 10) | (3U << 8) | (3U << 6) | (3U << 3);
+	k[7]  = ((u32)code & 0x1fU) << 12;
+	k[11] = BIT(31) | (1U << 28);
+	k[12] = BIT(1);
+
+	f[1] = ((u32)(SATURN_LDPID_CPU0 >> 2) & 0xfU);
+	f[2] = BIT(29) | (((u32)SATURN_LDPID_CPU0 & 0x3U) << 30) |
+	       BIT(14) | BIT(13) | BIT(12) | (3U << 10);
+
+	return ca_saturn_cls_write(priv, idx, k, f);
+}
+
+static int ca_saturn_cls_prog_untag_push(struct ca_saturn_priv *priv, u8 idx,
+					 u8 dpid, u8 gem_idx, u8 cos,
+					 u16 new_vid)
+{
+	u32 k[13] = { 0 };
+	u32 f[5] = { 0 };
+
+	/*
+	 * L2R 1st key: pri=1 (below MY_MAC/ARP CPU0 traps at pri=3),
+	 * vlan_cnt == 0 (k[6] BIT1=0, k[7][18:17]=0), ignore MAC/VID/EtherType.
+	 */
+	k[5]  = 1U << 29;
+	k[6]  = (3U << 10) | (3U << 8) | (3U << 6) | (3U << 3) | BIT(2);
+	k[11] = BIT(31) | (1U << 28);
+	k[12] = BIT(1);
+
+	/* FIB: PUSH C-TAG new_vid (top_vlan_cmd=1, top_vid_vld=1, top_sc_ind=0) */
+	f[0] = (1U << 4) | BIT(3) | (((u32)new_vid & 0xfffU) << 7);
+	f[1] = ((u32)(dpid >> 2) & 0xfU) | BIT(4) | (((u32)cos & 0x7U) << 7);
+	f[2] = BIT(29) | (((u32)dpid & 0x3U) << 30) | BIT(14) | BIT(13) |
+	       BIT(12) | (3U << 10) | BIT(16) | (((u32)gem_idx & 0xfffU) << 17);
+
+	return ca_saturn_cls_write(priv, idx, k, f);
+}
+
 static int ca_saturn_cls_prog_vlan_cmd(struct ca_saturn_priv *priv, u8 idx,
 				       u16 match_vid, u8 dpid, bool set_gem,
 				       u8 gem_idx, u8 cos, u8 vlan_cmd,
@@ -2327,7 +2435,6 @@ static int ca_saturn_cls_prog_vlan_cmd(struct ca_saturn_priv *priv, u8 idx,
 {
 	u32 k[13] = { 0 };
 	u32 f[5] = { 0 };
-	int i;
 
 	/* L2R 1st key: pri=2, top_vid == match_vid (C-TAG 0x8100: k[8] BIT(6), vlan_msk=1) */
 	k[5]  = (2U << 29);
@@ -2349,27 +2456,13 @@ static int ca_saturn_cls_prog_vlan_cmd(struct ca_saturn_priv *priv, u8 idx,
 	}
 
 	if (vlan_cmd) {
-		/* top_vlan_cmd: 3=SWAP, 2=POP; top_vid_vld gates top_vid. */
+		/* top_vlan_cmd: 3=SWAP, 2=POP, 1=PUSH; top_vid_vld gates top_vid. */
 		f[0] = (((u32)vlan_cmd & 0x3U) << 4) |
 		       (vid_vld ? BIT(3) : 0) |
 		       (((u32)new_vid & 0xfffU) << 7);
 	}
 
-	/* Write FIB before enabling the key */
-	for (i = 0; i < 5; i++)
-		ne_wr(priv, L2FE_CLS_FIB_DATA(i), f[i]);
-	ne_wr(priv, L2FE_CLS_FIB_ACCESS, BIT(31) | BIT(30) | (idx & 0x7fU));
-	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_FIB_ACCESS) & BIT(31)); i++)
-		udelay(1);
-	if (i == 1000)
-		return -ETIMEDOUT;
-
-	for (i = 0; i < 13; i++)
-		ne_wr(priv, L2FE_CLS_KEY_DATA(i), k[i]);
-	ne_wr(priv, L2FE_CLS_KEY_ACCESS, BIT(31) | BIT(30) | (idx & 0x7fU));
-	for (i = 0; i < 1000 && (ne_rd(priv, L2FE_CLS_KEY_ACCESS) & BIT(31)); i++)
-		udelay(1);
-	return i == 1000 ? -ETIMEDOUT : 0;
+	return ca_saturn_cls_write(priv, idx, k, f);
 }
 
 static int ca_saturn_cls_prog_vlan(struct ca_saturn_priv *priv, u8 idx,
@@ -3063,6 +3156,7 @@ void ca_saturn_eth_clear_svc_rules(struct net_device *ndev, bool keep_wan)
 		ca_saturn_cls_clear_entry(priv, i);
 	}
 	priv->epon_arp_cls = false;
+	priv->gpon_untag_cls = false;
 }
 
 int ca_saturn_eth_set_svc_rule(struct net_device *ndev, u8 slot, u8 gem_idx,
@@ -3071,46 +3165,82 @@ int ca_saturn_eth_set_svc_rule(struct net_device *ndev, u8 slot, u8 gem_idx,
 {
 	struct ca_saturn_priv *priv = netdev_priv(ndev);
 	u8 us_dpid;
-	bool swap;
+	bool swap, untag;
 	int ret;
 
 	if (!priv->hw_inited)
 		return -ENODEV;
-	if (slot >= SATURN_MAX_SVC_RULES || !gem_idx || gem_idx >= SATURN_MAX_GEMS ||
+	if (slot >= SATURN_GPON_MYMAC_CLS_SLOT || !gem_idx || gem_idx >= SATURN_MAX_GEMS ||
 	    (!mc && (!tcont_idx || tcont_idx > 15)))
 		return -EINVAL;
-	if (router_vid < 1 || router_vid > 4094 || olt_vid < 1 || olt_vid > 4094)
+	if (router_vid > 4094 || olt_vid < 1 || olt_vid > 4094)
 		return -EINVAL;
 
-	swap = (router_vid != olt_vid);
+	untag = (router_vid == 0);
+	swap = (!untag && router_vid != olt_vid);
 
 	/*
 	 * Upstream (Port 6 -> PON Port 7 PUC):
 	 *   T-CONT 1..15 maps to PUC PVTBL[1..15] -> VOQ (tcont-1)*8 -> ldpid 0x20 + (tcont-1).
 	 *   T-CONT 0 (OMCI) maps to VOQ 120..127 -> ldpid 0x2f.
 	 *   pol_id carries the XGEM hardware port index (gem_idx).
+	 *
+	 * For untagged router traffic (router_vid == 0, uvlan/PVID), install high-priority
+	 * CPU0 traps for eth0's own MAC and untagged ARP first so local SSH/Web management
+	 * remains reachable while untagged PPPoE/WAN frames get PUSH olt_vid to PON.
 	 */
 	if (!mc) {
 		us_dpid = 0x20U + tcont_idx - 1U;
-		ret = ca_saturn_cls_prog_vlan(priv, slot, router_vid, us_dpid,
-					      true, gem_idx, 0, swap, olt_vid);
+		if (untag) {
+			if (!priv->gpon_untag_cls) {
+				ret = ca_saturn_cls_prog_mymac(priv,
+							       SATURN_GPON_MYMAC_CLS_SLOT,
+							       ndev->dev_addr);
+				if (ret)
+					return ret;
+				ret = ca_saturn_cls_prog_untag_arp(priv,
+								   SATURN_GPON_ARP_CLS_SLOT);
+				if (ret) {
+					ca_saturn_cls_clear_entry(priv,
+								  SATURN_GPON_MYMAC_CLS_SLOT);
+					return ret;
+				}
+				priv->gpon_untag_cls = true;
+			}
+			ret = ca_saturn_cls_prog_untag_push(priv, slot, us_dpid,
+							    gem_idx, 0, olt_vid);
+		} else {
+			ret = ca_saturn_cls_prog_vlan(priv, slot, router_vid, us_dpid,
+						      true, gem_idx, 0, swap, olt_vid);
+		}
 		if (ret)
 			return ret;
 	}
 
 	/* Downstream (PON Port 7 -> Port 6 XFI1, entries 32..63) */
-	ret = ca_saturn_cls_prog_vlan(priv, SATURN_MAX_SVC_RULES + slot,
-				      olt_vid, SATURN_PORT_XFI1, false, 0, 0, swap, router_vid);
+	if (untag)
+		ret = ca_saturn_cls_prog_vlan_pop(priv, SATURN_MAX_SVC_RULES + slot,
+						  olt_vid, SATURN_PORT_XFI1);
+	else
+		ret = ca_saturn_cls_prog_vlan(priv, SATURN_MAX_SVC_RULES + slot,
+					      olt_vid, SATURN_PORT_XFI1, false,
+					      0, 0, swap, router_vid);
 	if (ret) {
 		if (!mc)
 			ca_saturn_cls_clear_entry(priv, slot);
 		return ret;
 	}
 
-	netdev_info(ndev,
-		    "L2FE svc_rule[%u]: %s rvid=%u <-> ovid=%u (gem_idx=%u tcont=%u)\n",
-		    slot, mc ? "MC-DS" : "BIDIR", router_vid, olt_vid,
-		    gem_idx, tcont_idx);
+	if (untag)
+		netdev_info(ndev,
+			    "L2FE svc_rule[%u]: %s rvid=untag <-> ovid=%u (gem_idx=%u tcont=%u)\n",
+			    slot, mc ? "MC-DS" : "BIDIR", olt_vid,
+			    gem_idx, tcont_idx);
+	else
+		netdev_info(ndev,
+			    "L2FE svc_rule[%u]: %s rvid=%u <-> ovid=%u (gem_idx=%u tcont=%u)\n",
+			    slot, mc ? "MC-DS" : "BIDIR", router_vid, olt_vid,
+			    gem_idx, tcont_idx);
 	return 0;
 }
 #endif

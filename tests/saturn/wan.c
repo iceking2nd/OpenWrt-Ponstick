@@ -49,6 +49,14 @@ int main(void)
 	pon_hal_svc_sync(r, 3);
 	assert(strstr(writes, "gem add 4 1792 2 0 0\n"));
 	assert(strstr(writes, "svc_rule add 4 2 4 111 0\n"));
+	/* Untagged router-side VLAN (uvlan / PVID) maps to rvid=0 */
+	struct pon_hal_svc_rule u = {
+		.gem_id = 1024, .alloc_id = 1024,
+		.router_vid = PON_HAL_SVC_VID_UNTAGGED, .olt_vid = 41,
+	};
+	writes[0] = 0;
+	pon_hal_svc_sync(&u, 1);
+	assert(strstr(writes, "svc_rule add 2 1 0 41 0\nsvc_rule commit\n"));
 	g_sat_tconts[1].hw_set = false;
 	assert(!saturn_find_active_tcont(1025, false));
 	for (int i = 1; i < 128; i++)

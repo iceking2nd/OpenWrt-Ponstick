@@ -1404,7 +1404,7 @@ static ssize_t svc_rule_store(struct device *dev, struct device_attribute *attr,
 
 	n = sscanf(buf, "add %u %u %u %u %u", &gem_idx, &tcont_idx, &rvid, &ovid, &mc);
 	if (n < 4 || !gem_idx || gem_idx >= SATURN_MAX_GEMS || !tcont_idx ||
-	    tcont_idx > 15 || !rvid || rvid > 4094 || !ovid || ovid > 4094 || mc > 1)
+	    tcont_idx > 15 || rvid > 4094 || !ovid || ovid > 4094 || mc > 1)
 		return -EINVAL;
 
 	mutex_lock(&p->lock);
@@ -1415,11 +1415,14 @@ static ssize_t svc_rule_store(struct device *dev, struct device_attribute *attr,
 		mutex_unlock(&p->lock);
 		return -EINVAL;
 	}
-	/* Slot zero owns the WAN's fixed downstream classifier. */
+	/* Slot zero owns the WAN's fixed downstream classifier; slots 22..23 are
+	 * reserved within Port 6's 24-entry CLS window for untagged MY_MAC/ARP
+	 * CPU0 management traps.
+	 */
 	if (gem_idx == p->wan_slot) {
 		slot = 0;
 	} else {
-		for (i = p->wan_vid ? 1 : 0; i < SATURN_MAX_SVC_RULES; i++) {
+		for (i = p->wan_vid ? 1 : 0; i < SATURN_GPON_MYMAC_CLS_SLOT; i++) {
 			if (!p->svc_rules[i].valid) {
 				slot = i;
 				break;
