@@ -77,6 +77,7 @@ enum saturn_pon_mode {
 #define SATURN_MAX_TCONTS	32
 #define SATURN_MAX_GEMS		128
 #define SATURN_MAX_LLIDS	32
+#define SATURN_EPON_VLAN_PORTS	8
 #define SATURN_MAX_SVC_RULES	32
 #define SATURN_PKT_MAX_LEN	2048
 

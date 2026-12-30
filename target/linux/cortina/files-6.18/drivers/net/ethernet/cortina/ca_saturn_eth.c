@@ -71,7 +71,6 @@
 #define SATURN_EPON_ARP_CLS_SLOT	0
 
 /* EPON service VLAN provisioned through CTC OAM (hardware CLS slots). */
-#define SATURN_EPON_VLAN_PORTS		8
 #define SATURN_EPON_VLAN_ENTRIES	16
 #define SATURN_EPON_VLAN_US_SLOT	1
 #define SATURN_EPON_VLAN_DS_SLOT	32

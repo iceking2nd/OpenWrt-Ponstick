@@ -1468,8 +1468,7 @@ static ssize_t epon_vlan_store(struct device *dev, struct device_attribute *attr
 {
 	struct saturn_pon *p = dev_get_drvdata(dev);
 	char cmd[16];
-	unsigned int port = 0, mode = 0, tpid = 0, vid = 0;
-	unsigned int otpid = 0, ovid = 0, ntpid = 0, nvid = 0;
+	unsigned int port = 0, a = 0, b = 0, c = 0, d = 0;
 	int n, ret = -EINVAL;
 
 	mutex_lock(&p->lock);
@@ -1477,26 +1476,21 @@ static ssize_t epon_vlan_store(struct device *dev, struct device_attribute *attr
 		ret = -ENODEV;
 		goto out;
 	}
-	n = sscanf(buf, "%15s %u %u %u %u %u", cmd, &port, &mode, &tpid, &vid,
-		   &otpid);
-	if (n < 2) {
-		ret = -EINVAL;
+	n = sscanf(buf, "%15s %u %u %u %u %u", cmd, &port, &a, &b, &c, &d);
+	if (n < 2 || port < 1 || port > SATURN_EPON_VLAN_PORTS)
 		goto out;
-	}
 	if (!strcmp(cmd, "clear") && n == 2) {
 		ret = ca_saturn_eth_epon_vlan_clear(p->ndev, (u8)port);
 	} else if (!strcmp(cmd, "mode") && n == 3) {
 		ret = ca_saturn_eth_epon_vlan_config(p->ndev, (u8)port,
-						     (u8)mode, 0x8100, 0);
+						     (u8)a, 0x8100, 0);
 	} else if (!strcmp(cmd, "default") && n == 4) {
 		ret = ca_saturn_eth_epon_vlan_default(p->ndev, (u8)port,
-						      (u16)tpid, (u16)vid);
-	} else if (!strcmp(cmd, "entry") &&
-		   sscanf(buf, "%15s %u %u %u %u %u", cmd, &port, &otpid,
-			  &ovid, &ntpid, &nvid) == 6) {
+						      (u16)a, (u16)b);
+	} else if (!strcmp(cmd, "entry") && n == 6) {
 		ret = ca_saturn_eth_epon_vlan_entry(p->ndev, (u8)port,
-						    (u16)otpid, (u16)ovid,
-						    (u16)ntpid, (u16)nvid);
+						    (u16)a, (u16)b,
+						    (u16)c, (u16)d);
 	} else if (!strcmp(cmd, "apply") && n == 2) {
 		ret = ca_saturn_eth_epon_vlan_apply(p->ndev, (u8)port);
 	}
