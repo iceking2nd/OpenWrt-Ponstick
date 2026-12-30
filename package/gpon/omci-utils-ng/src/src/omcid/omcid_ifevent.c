@@ -27,7 +27,7 @@
 #include "str/str.h"
 #include <string.h>
 #if defined(__mips__)
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #endif
 
 /* ============================================================================================ the event's fields */
@@ -144,7 +144,7 @@ int omcid_ifevent(struct omci_ctx *ctx, struct mib *mib, const char *ifname, boo
 		omcid_iphost_link_up(mib);
 	else if (!str_eq(ifname, OMCID_NET_IPHOST)
 #if defined(__mips__)
-		 && !(prx300_is_active() && (str_eq(ifname, "mgmt") || str_eq(ifname, PRX300_MGMT_IFNAME)))
+		 && !(pon_hal_is_active() && (str_eq(ifname, "mgmt") || str_eq(ifname, PON_HAL_MGMT_IFNAME)))
 #endif
 	)
 		return -16;                                      /* 0x40a5b8 -> 0xffff -> -16 */

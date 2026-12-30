@@ -56,7 +56,7 @@
 #include "omng_env.h"
 #include "sfp_flt.h"
 #include "sfp_io.h"
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #include "sfp_rd.h"
 #include "sfp_chip.h"     /* the board's own chip: its write and the status object */ /*@ TASKS #893 b */
 #include "ucf/ucf.h"
@@ -1302,12 +1302,12 @@ static void prx_ddm_pass(void)
 	u32 pst = 0;
 	u8 b[24];
 
-	if (prx300_ploam_state_get(&pst, NULL, NULL) == 0)
+	if (pon_hal_ploam_state_get(&pst, NULL, NULL) == 0)
 		D.ploam = pst;
 
 	int rc = prx_read_phys_a2(b, sizeof b, 96u);
 	if (rc != 0) {
-		prx300_at24_ensure_bound();
+		pon_hal_at24_ensure_bound();
 		rc = prx_read_phys_a2(b, sizeof b, 96u);
 	}
 	if (rc == 0) {
@@ -1378,7 +1378,7 @@ static int prx300_sfp_daemon(int ctl)
 	mkdir("/var/run", 0755);
 	mkdir(OMNG_STATUS_DIR, 0755);
 
-	prx300_at24_ensure_bound();
+	pon_hal_at24_ensure_bound();
 	prx_phys_a0_seeded = (prx_read_phys_a0(prx_a0_factory, sizeof prx_a0_factory, 0u) == 0);
 	prx_a0_factory_ok = prx_phys_a0_seeded;
 	if (!prx_a0_factory_ok && dev_get(0, prx_a0_factory, sizeof prx_a0_factory, 0u) >= 0)
@@ -1456,7 +1456,7 @@ static int prx300_sfp_daemon(int ctl)
 
 int sfp_daemon(int ctl)
 {
-	if (prx300_is_active())
+	if (pon_hal_is_active())
 		return prx300_sfp_daemon(ctl);
 	env_lock_wait_ms(ENV_LOCK_WAIT_CLI_MS);       /* W933: the start-up's env reads wait as the verbs do (the process's main set it) */
 	D.quiet = true;

@@ -33,7 +33,7 @@
 #include "base/base.h"
 #include "io/io.h"
 #include "gpon/gpon.h"
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -75,9 +75,9 @@ static int onu_open(void)
 /* -v / --version (vendor onu_version 0x4010c0). Returns 0 or -1 (→ exit 255). */
 static int onu_version(void)
 {
-	if (prx300_is_active()) {
+	if (pon_hal_is_active()) {
 		char fw[80];
-		if (prx300_fw_version_get(fw, sizeof fw) < 0)
+		if (pon_hal_fw_version_get(fw, sizeof fw) < 0)
 			snprintf(fw, sizeof fw, "PRX300 PON FW (unavailable)");
 		dprintf(1, "driver version: pon_mbox (Linux 6.18)\n");
 		dprintf(1, "fw version:     %s\n", fw);
@@ -253,7 +253,7 @@ static int parse_options(int argc, char **argv)
 	return 0;
 }
 
-static int prx300_onu_cli(int argc, char **argv)
+static int pon_hal_onu_cli(int argc, char **argv)
 {
 	if (argc < 2 || strcmp(argv[1], "help") == 0) {
 		dprintf(1, "errorcode=0 commands: ploamsg lanpsg lantcg gpegtcg gsw_macs ddm reg regw mbox ploamcntg\n");
@@ -263,7 +263,7 @@ static int prx300_onu_cli(int argc, char **argv)
 		u64 rxb = 0, txb = 0;
 		u32 rxp32 = 0, txp32 = 0;
 		unsigned long long rxp = 0, txp = 0;
-		if (prx300_gsw_rmon_ctp(4u, 0u, &rxb, &txb, &rxp32, &txp32) == 0) {
+		if (pon_hal_gsw_rmon_ctp(4u, 0u, &rxb, &txb, &rxp32, &txp32) == 0) {
 			rxp = rxp32;
 			txp = txp32;
 		} else {
@@ -283,7 +283,7 @@ static int prx300_onu_cli(int argc, char **argv)
 		unsigned long idx = strtoul(argv[2], NULL, 10);
 		u64 rxb = 0, txb = 0;
 		u32 rxp = 0, txp = 0;
-		if (idx >= 16ul || prx300_gsw_rmon_ctp(2u, (u32)idx, &rxb, &txb, &rxp, &txp) < 0) {
+		if (idx >= 16ul || pon_hal_gsw_rmon_ctp(2u, (u32)idx, &rxb, &txb, &rxp, &txp) < 0) {
 			dprintf(1, "errorcode=-1\n");
 			return -1;
 		}
@@ -293,8 +293,8 @@ static int prx300_onu_cli(int argc, char **argv)
 		return 0;
 	}
 	if (strcmp(argv[1], "gsw_macs") == 0) {
-		static struct prx300_mac_entry ents[512];
-		int n = prx300_gsw_mac_table(ents, (u32)(sizeof ents / sizeof ents[0]));
+		static struct pon_hal_mac_entry ents[512];
+		int n = pon_hal_gsw_mac_table(ents, (u32)(sizeof ents / sizeof ents[0]));
 		if (n < 0) {
 			dprintf(1, "errorcode=%d\n", n);
 			return -1;
@@ -302,7 +302,7 @@ static int prx300_onu_cli(int argc, char **argv)
 		if (!g_silence) {
 			dprintf(1, "errorcode=0 count=%d\n", n);
 			for (int i = 0; i < n; i++) {
-				const struct prx300_mac_entry *e = &ents[i];
+				const struct pon_hal_mac_entry *e = &ents[i];
 				dprintf(1, "mac=%02x:%02x:%02x:%02x:%02x:%02x fid=%u bp=%u static=%u age=%d hit=%u subif=%u\n",
 					e->mac[0], e->mac[1], e->mac[2], e->mac[3], e->mac[4], e->mac[5],
 					(unsigned)e->fid, (unsigned)e->bp, e->is_static ? 1u : 0u,
@@ -313,7 +313,7 @@ static int prx300_onu_cli(int argc, char **argv)
 	}
 	if (strcmp(argv[1], "ploamsg") == 0) {
 		u32 cur = 0, prev = 0, el = 0;
-		if (prx300_ploam_state_get(&cur, &prev, &el) < 0) {
+		if (pon_hal_ploam_state_get(&cur, &prev, &el) < 0) {
 			dprintf(1, "errorcode=-1\n");
 			return -1;
 		}
@@ -322,7 +322,7 @@ static int prx300_onu_cli(int argc, char **argv)
 		return 0;
 	}
 	if (strcmp(argv[1], "ploamcntg") == 0 || strcmp(argv[1], "ploam_counters_get") == 0) {
-		static const char *const ds_names[PRX300_PLOAM_DS__N] = {
+		static const char *const ds_names[PON_HAL_PLOAM_DS__N] = {
 			"ds_burst_profile", "ds_assign_onu_id", "ds_ranging_time",
 			"ds_deactivate_onu_id", "ds_disable_serial_number", "ds_request_registration",
 			"ds_assign_alloc_id", "ds_key_control", "ds_sleep_allow",
@@ -331,12 +331,12 @@ static int prx300_onu_cli(int argc, char **argv)
 			"ds_power_level", "ds_power_cons_inquire", "ds_rate_control",
 			"ds_reboot_onu", "ds_unknown", "ds_mic_errors",
 		};
-		static const char *const us_names[PRX300_PLOAM_US__N] = {
+		static const char *const us_names[PON_HAL_PLOAM_US__N] = {
 			"us_serial_number", "us_registration", "us_key_report", "us_acknowledge",
 			"us_sleep_request", "us_tuning_response", "us_power_consumption", "us_rate_response",
 		};
-		struct prx300_ploam_counters c;
-		if (prx300_ploam_counters_get(&c) < 0) {
+		struct pon_hal_ploam_counters c;
+		if (pon_hal_ploam_counters_get(&c) < 0) {
 			dprintf(1, "errorcode=-1\n");
 			return -1;
 		}
@@ -345,12 +345,12 @@ static int prx300_onu_cli(int argc, char **argv)
 			size_t off = 0;
 			int n = snprintf(out, sizeof out, "errorcode=0");
 			if (n > 0 && (size_t)n < sizeof out) off = (size_t)n;
-			for (int i = 0; i < (int)PRX300_PLOAM_DS__N && (size_t)i < sizeof ds_names / sizeof ds_names[0]; i++) {
+			for (int i = 0; i < (int)PON_HAL_PLOAM_DS__N && (size_t)i < sizeof ds_names / sizeof ds_names[0]; i++) {
 				n = snprintf(out + off, sizeof out - off, " %s=%u", ds_names[i], (unsigned)c.ds[i]);
 				if (n < 0 || (size_t)n >= sizeof out - off) { off = sizeof out - 1; break; }
 				off += (size_t)n;
 			}
-			for (int i = 0; i < (int)PRX300_PLOAM_US__N && (size_t)i < sizeof us_names / sizeof us_names[0]; i++) {
+			for (int i = 0; i < (int)PON_HAL_PLOAM_US__N && (size_t)i < sizeof us_names / sizeof us_names[0]; i++) {
 				n = snprintf(out + off, sizeof out - off, " %s=%u", us_names[i], (unsigned)c.us[i]);
 				if (n < 0 || (size_t)n >= sizeof out - off) { off = sizeof out - 1; break; }
 				off += (size_t)n;
@@ -363,7 +363,7 @@ static int prx300_onu_cli(int argc, char **argv)
 	if (strcmp(argv[1], "lanpsg") == 0) {
 		bool up = false;
 		u32 sp = 0, ls = 0;
-		prx300_lan_status(&up, &sp);
+		pon_hal_lan_status(&up, &sp);
 		if (up) {
 			if (sp >= 10000u) ls = 6u;
 			else if (sp >= 5000u) ls = 7u;
@@ -378,8 +378,8 @@ static int prx300_onu_cli(int argc, char **argv)
 		return 0;
 	}
 	if (strcmp(argv[1], "ddm") == 0) {
-		struct prx300_ddm ddm;
-		if (prx300_ddm_read(&ddm) < 0) {
+		struct pon_hal_ddm ddm;
+		if (pon_hal_ddm_read(&ddm) < 0) {
 			dprintf(1, "errorcode=-1\n");
 			return -1;
 		}
@@ -394,7 +394,7 @@ static int prx300_onu_cli(int argc, char **argv)
 		u8 req[8] = { 0, 0, 0, 1,
 			      (u8)(addr >> 24), (u8)(addr >> 16), (u8)(addr >> 8), (u8)addr };
 		u8 rep[16] = { 0 };
-		int n = prx300_mbox_send(0x00e1u, PRX300_MBOX_D_READ, req, sizeof req, rep, sizeof rep);
+		int n = pon_hal_mbox_send(0x00e1u, PON_HAL_MBOX_D_READ, req, sizeof req, rep, sizeof rep);
 		if (n < 12) {
 			dprintf(1, "errorcode=%d\n", n < 0 ? n : -1);
 			return -1;
@@ -410,7 +410,7 @@ static int prx300_onu_cli(int argc, char **argv)
 			       (u8)(addr >> 24), (u8)(addr >> 16), (u8)(addr >> 8), (u8)addr,
 			       (u8)(val >> 24), (u8)(val >> 16), (u8)(val >> 8), (u8)val };
 		u8 rep[16] = { 0 };
-		int n = prx300_mbox_send(0x00e1u, PRX300_MBOX_D_WRITE, req, sizeof req, rep, sizeof rep);
+		int n = pon_hal_mbox_send(0x00e1u, PON_HAL_MBOX_D_WRITE, req, sizeof req, rep, sizeof rep);
 		if (n < 0) {
 			dprintf(1, "errorcode=%d\n", n);
 			return -1;
@@ -446,7 +446,7 @@ static int prx300_onu_cli(int argc, char **argv)
 			}
 		}
 		u8 rep[128];
-		int n = prx300_mbox_send(cmd, is_write ? PRX300_MBOX_D_WRITE : PRX300_MBOX_D_READ,
+		int n = pon_hal_mbox_send(cmd, is_write ? PON_HAL_MBOX_D_WRITE : PON_HAL_MBOX_D_READ,
 					 in_len ? in : NULL, in_len, rep, sizeof rep);
 		if (n < 0) {
 			dprintf(1, "errorcode=%d\n", n);
@@ -462,7 +462,7 @@ static int prx300_onu_cli(int argc, char **argv)
 		u8 idx = (u8)strtoul(argv[2], NULL, 0);
 		u8 req[4] = { 0, 0, 0, idx };
 		u8 rep[64] = { 0 };
-		int n = prx300_mbox_send(0x2087u, PRX300_MBOX_D_READ, req, sizeof req, rep, sizeof rep);
+		int n = pon_hal_mbox_send(0x2087u, PON_HAL_MBOX_D_READ, req, sizeof req, rep, sizeof rep);
 		if (n < 60) {
 			dprintf(1, "errorcode=%d\n", n < 0 ? n : -1);
 			return -1;
@@ -485,7 +485,7 @@ static int prx300_onu_cli(int argc, char **argv)
 		u8 idx = (u8)strtoul(argv[2], NULL, 0);
 		u8 req[4] = { 0, 0, 0, idx };
 		u8 rep[104] = { 0 };
-		int n = prx300_mbox_send(0x008bu, PRX300_MBOX_D_READ, req, sizeof req, rep, sizeof rep);
+		int n = pon_hal_mbox_send(0x008bu, PON_HAL_MBOX_D_READ, req, sizeof req, rep, sizeof rep);
 		if (n < 100) {
 			dprintf(1, "errorcode=%d\n", n < 0 ? n : -1);
 			return -1;
@@ -507,7 +507,7 @@ static int prx300_onu_cli(int argc, char **argv)
 		u8 idx = (u8)strtoul(argv[2], NULL, 0);
 		u8 req[4] = { 0, 0, 0, idx };
 		u8 rep[80] = { 0 };
-		int n = prx300_mbox_send(0x008cu, PRX300_MBOX_D_READ, req, sizeof req, rep, sizeof rep);
+		int n = pon_hal_mbox_send(0x008cu, PON_HAL_MBOX_D_READ, req, sizeof req, rep, sizeof rep);
 		if (n < 76) {
 			dprintf(1, "errorcode=%d\n", n < 0 ? n : -1);
 			return -1;
@@ -537,7 +537,7 @@ int main(int argc, char **argv, char **envp)
 	if (g_help) { onu_usage(argv[0]); return 0; }
 	if (g_version) return onu_version();
 	if (g_daemon) return onu_daemon();
-	if (prx300_is_active()) return prx300_onu_cli(argc, argv);
+	if (pon_hal_is_active()) return pon_hal_onu_cli(argc, argv);
 
 	int fd = onu_open();
 	if (fd < 0) {

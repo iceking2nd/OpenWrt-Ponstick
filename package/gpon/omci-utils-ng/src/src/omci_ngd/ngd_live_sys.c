@@ -20,7 +20,7 @@
 #include "io/io.h"
 #include "mono/mono.h"
 #include "gpon/gpon.h"
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #include <string.h>
 #include <stdio.h>
 #include <errno.h>
@@ -644,9 +644,9 @@ static void read_raw(const struct ngd_live *X, struct ngd_live_raw *raw, u32 mas
 			break;
 		case NGD_LS_LASER_T:
 #if defined(__mips__) && !defined(NGD_SANDBOX)
-			if (prx300_is_active()) {
-				struct prx300_ddm ddm;
-				if (prx300_ddm_read(&ddm) == 0) {
+			if (pon_hal_is_active()) {
+				struct pon_hal_ddm ddm;
+				if (pon_hal_ddm_read(&ddm) == 0) {
 					a = (u64)(s64)ddm.temp_c100;
 					ok = true;
 					break;

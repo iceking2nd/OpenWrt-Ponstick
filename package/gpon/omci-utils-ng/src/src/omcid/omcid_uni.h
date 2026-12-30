@@ -30,7 +30,7 @@
 #define OMCID_IOC_ONU_PORTMAP_GET    0x400c0111u /*@ onu_portmap 12 B (common magic 1 nr 0x11); SPEC_ioctl_abi D3 */
 
 /* ours: the 10 Gb/s LAN speed, beyond the Falcon driver's enum lan_mode_speed (it ends at 5 = 2500 and 6 = UNKNOWN; Falcon
- * never reports 7). The PRX300 backend's 10GBASE-R host link (lib/gpon/prx300.h PRX300_LAN_SPEED_10000, asserted equal in
+ * never reports 7). The PRX300 backend's 10GBASE-R host link (lib/gpon/prx300.h PON_HAL_LAN_SPEED_10000, asserted equal in
  * omcid_api_uni.c) in a LAN config's speed_mode and a link-state event's speed: ME 11 Sensed type 49 (G.988 10G Ethernet,
  * what MaxLinear's own omcid reports for this port) and Configuration ind 0x04 (10 Gb/s Ethernet full duplex). */
 #define OMCID_LAN_SPEED_10000 7u

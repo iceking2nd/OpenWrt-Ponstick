@@ -8,7 +8,7 @@
 #include "io/io.h"
 #include "mono/mono.h"
 #include "gpon/gpon.h"
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -93,7 +93,7 @@ static void top_cat_proc(const struct top_ctx *c, int outfd, const char *proc)
  * open() failure and the check failure differ (gtop_device_open @0x4011ac). */
 static int top_device_open(struct top_ctx *c)
 {
-	if (prx300_is_active() && c->dev && strcmp(c->dev, "/dev/optic0") == 0) {
+	if (pon_hal_is_active() && c->dev && strcmp(c->dev, "/dev/optic0") == 0) {
 		c->fd = -2;
 		return 0;
 	}

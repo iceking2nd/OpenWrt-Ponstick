@@ -5,14 +5,14 @@
  * named by its KEY (omcid_net_ops.h): its name and its netifd type are the table's, never the builder's. */
 #include "omcid_net_cfg.h"
 #if defined(__mips__)
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #endif
 
 static inline const char *net_cfg_dev(void)
 {
 #if defined(__mips__)
-	if (prx300_is_active())
-		return PRX300_MGMT_IFNAME;
+	if (pon_hal_is_active())
+		return PON_HAL_MGMT_IFNAME;
 #endif
 	return OMCID_NET_DEVICE;
 }

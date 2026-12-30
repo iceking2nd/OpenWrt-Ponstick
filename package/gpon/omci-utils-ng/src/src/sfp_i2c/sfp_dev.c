@@ -4,7 +4,7 @@
 #include "sfp_io.h"
 #include "sfp_i2c.h"            /*@ ERR (W933: the daemon thread's console) */
 #include "base/base.h"
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #include <string.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -46,7 +46,7 @@ static int sfp_ioctl(int minor, u32 cmd, void *buf, u32 len)
 static struct sfp_buf g_b;
 int dev_set(int minor, const u8 *data, u32 len, u32 start)
 {
-	if (prx300_is_active()) {
+	if (pon_hal_is_active()) {
 		int fd = dev_sfp_fd(minor);
 		if (fd < 0) return -1;
 		if (start >= 256u) return 0;
@@ -62,7 +62,7 @@ int dev_set(int minor, const u8 *data, u32 len, u32 start)
 }
 int dev_get(int minor, u8 *out, u32 len, u32 start)
 {
-	if (prx300_is_active()) {
+	if (pon_hal_is_active()) {
 		int fd = dev_sfp_fd(minor);
 		if (fd < 0) return -1;
 		if (start >= 256u) { memset(out, 0, len); return 0; }
@@ -106,14 +106,14 @@ int dev_masked8(int minor, u32 off, u8 v, u8 mask)
 	return sfp_ioctl(minor, SFP_NR_MASKED_SET, p, 4);
 }
 int dev_addr_set(int minor, u8 addr) { u8 a = addr; return sfp_ioctl(minor, SFP_NR_ADDR_SET, &a, 1); }
-int dev_addr_get(int minor, u8 *addr) { return sfp_ioctl(minor, SFP_NR_ADDR_GET, addr, prx300_is_active() ? 1u : 0u); }
+int dev_addr_get(int minor, u8 *addr) { return sfp_ioctl(minor, SFP_NR_ADDR_GET, addr, pon_hal_is_active() ? 1u : 0u); }
 int dev_current_set(int minor) { return sfp_ioctl(minor, SFP_NR_CURRENT_SET, 0, 0); }
 int dev_processing(int on) { u8 v = on ? 1 : 0; return sfp_ioctl(0, SFP_NR_PROCESSING, &v, 1); }
 int dev_wr_get(int minor, u8 flags[256])
 {
 	set_be16(g_b.cnt, 256);
 	set_be16(g_b.start, 0);
-	int r = prx300_is_active()
+	int r = pon_hal_is_active()
 		? sfp_ioctl(minor, SFP_NR_PRX_WR_GET, &g_b, 260u)
 		: sfp_ioctl(minor, SFP_NR_WR_GET, &g_b, 644u);
 	if (r == 0) memcpy(flags, g_b.data, 256);
@@ -124,7 +124,7 @@ int dev_wr_get(int minor, u8 flags[256])
  * per DDM pass, and the caller publishes a failure as a null state instead. */
 int dev_rd_get(int minor, u8 flags[256])
 {
-	if (prx300_is_active()) return -1;
+	if (pon_hal_is_active()) return -1;
 	int fd = dev_sfp_fd(minor);
 	if (fd < 0) return fd;
 	set_be16(g_b.cnt, 256);
@@ -150,7 +150,7 @@ int dev_wp_mask_set(int minor, const u8 *mask, u32 count, u32 start)
 	memcpy(g_b.data, mask, count);
 	set_be16(g_b.cnt, count);
 	set_be16(g_b.start, start);
-	if (prx300_is_active())
+	if (pon_hal_is_active())
 		return sfp_ioctl(minor, SFP_NR_PRX_WP_MASK_SET, &g_b, 260u);
 	return sfp_ioctl(minor, SFP_NR_WP_MASK_SET, &g_b, 644);
 }
@@ -160,8 +160,8 @@ int dev_wp_get(int minor, u8 wp[256])
 	if (fd < 0) return fd;
 	set_be16(g_b.cnt, 256);
 	set_be16(g_b.start, 0);
-	struct sfp_ctrl c = { 0, prx300_is_active() ? 260u : 644u, &g_b };
-	u32 cmd = prx300_is_active() ? SFP_NR_PRX_WP_MASK_GET : SFP_NR_WP_MASK_GET;
+	struct sfp_ctrl c = { 0, pon_hal_is_active() ? 260u : 644u, &g_b };
+	u32 cmd = pon_hal_is_active() ? SFP_NR_PRX_WP_MASK_GET : SFP_NR_WP_MASK_GET;
 	if (sio_ioctl(fd, cmd, &c)) return -1;
 	if (c.rc == 0) memcpy(wp, g_b.data, 256);
 	return (int)c.rc;

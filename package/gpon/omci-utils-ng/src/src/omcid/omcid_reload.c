@@ -14,7 +14,7 @@
 #include <string.h>
 #include <stdio.h>
 #if defined(__mips__)
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #endif
 
 /* ============================================================================================== the plan */
@@ -448,7 +448,7 @@ void omcid_cred_plan(struct omci_ctx *ctx, const struct omcid_cfg_io *io, struct
 			strlcpy(v, words, sizeof v);
 		else if (cenv(io, "nPassword", v, sizeof v) != 0 || !v[0]) {
 #if defined(__mips__)
-			if (prx300_is_active())
+			if (pon_hal_is_active())
 				strlcpy(v, "0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00", sizeof v);
 			else
 #endif

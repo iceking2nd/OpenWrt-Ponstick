@@ -70,7 +70,7 @@
 #include "ngd.h"
 #include "ngd_ev.h"
 #include "ngd_drv.h"
-#include "gpon/prx300.h"
+#include "gpon/pon_hal.h"
 #include "ngd_live.h"
 #include "ngd_ubus.h"              /*@ TASKS #632 N2.7: omcid's events (libubus) */
 #include "ngd_api.h"               /*@ TASKS #657 C1 + C3 (W895): the object omci_ngd — versions and events */
@@ -269,7 +269,7 @@ static void mods_start(void)
 {
 #ifdef NGD_MODULES
 	ngd_mod_process_init();
-	if (prx300_is_active()) {
+	if (pon_hal_is_active()) {
 		mod_start(MOD_SFP); /* PRX300 runs SFP EEPROM monitor; PMD calibration is in hardware */
 		return;
 	}
@@ -540,7 +540,7 @@ static void subscribe(u64 now)
 			if (ngd_drv_ploam_state(fd, ps) == 0) {
 				ngd_ev_seed_state(&evm, now, ps[0], ps[1], ps[2]);
 #ifndef NGD_SANDBOX
-				if (prx300_is_active()) {
+				if (pon_hal_is_active()) {
 					prx_ploam_cur = ps[0];
 					prx_ploam_known = true;
 				}
@@ -923,13 +923,13 @@ static void drain_dev(int d, u64 now)
 		__atomic_store_n(&guard->drained, __atomic_load_n(&guard->drained, __ATOMIC_RELAXED) + 1u, __ATOMIC_RELEASE);
 }
 
-static void prx300_ev_poll(u64 now)
+static void pon_hal_ev_poll(u64 now)
 {
 #ifndef NGD_SANDBOX
 	u32 pst = 0;
-	if (!prx300_is_active() || !evm.onu.subscribed)
+	if (!pon_hal_is_active() || !evm.onu.subscribed)
 		return;
-	if (prx300_ploam_state_get(&pst, NULL, NULL) != 0)
+	if (pon_hal_ploam_state_get(&pst, NULL, NULL) != 0)
 		return;
 	if (!prx_ploam_known) {
 		ngd_ev_seed_state(&evm, now, pst, 0u, 0u);
@@ -1516,13 +1516,13 @@ static int run(void)
 		if (force || now >= next_check) {
 			cfg_refresh(force);
 #ifdef NGD_MODULES
-			if (force && prx300_is_active())
+			if (force && pon_hal_is_active())
 				(void)ngd_mod_signal(&mods[MOD_SFP], SIGHUP);
 #endif
 			ngd_ub_retry_obj();                       /* W895: the object, when this connection could not add it */
 			next_check = now + NGD_CHECK_MS;
 			if (st_lazy) st_dirty = true;
-			prx300_ev_poll(now);
+			pon_hal_ev_poll(now);
 			ngd_ev_tick(&evm, now);
 #ifdef NGD_SANDBOX
 			{	/*@ TEST BUILD ONLY: ./looks counts the 2-s looks (integ.py looks_after; the stats page's clock word,

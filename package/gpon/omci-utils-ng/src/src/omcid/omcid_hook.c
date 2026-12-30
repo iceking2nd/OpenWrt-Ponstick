@@ -274,7 +274,7 @@ void omio_inproc_record_held(const u8 *msg, u32 len)
 	(void)omio_record(OMIO_DIR_UP, OMIO_TRF_DROPPED | OMIO_TRF_INTERNAL, msg, len);
 }
 
-void omio_prx300_recv(const u8 *msg, u32 len)
+void omio_hal_recv(const u8 *msg, u32 len)
 {
 	if (!msg || !len)
 		return;
@@ -283,7 +283,7 @@ void omio_prx300_recv(const u8 *msg, u32 len)
 	(void)omio_record(OMIO_DIR_DOWN, 0, msg, len);
 }
 
-void omio_prx300_send(int rc, const u8 *msg, u32 len)
+void omio_hal_send(int rc, const u8 *msg, u32 len)
 {
 	if (rc < 0) {
 		g_counts.send_fail++;

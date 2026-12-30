@@ -15,8 +15,8 @@
 #include "omcid_misc.h"   /* omci_api_dotx_port_ext_pkg_pptp_eth_uni_update (one copy) */
 #include "omcid_qos.h"   /* omci_api_uni2lan / omci_api_lport2port (one copy) */
 #include "../common/omng_host_lane.h"   /*@ the 0x00 lane's six values: THE host lane (W1441 LP) */
-#include "gpon/prx300.h"   /* PRX300_LAN_SPEED_10000: the backend's 10G, the same number as ours */
-_Static_assert(OMCID_LAN_SPEED_10000 == PRX300_LAN_SPEED_10000, "the 10G LAN speed: omcid's and the PRX300 backend's");
+#include "gpon/pon_hal.h"   /* PON_HAL_LAN_SPEED_10000: the backend's 10G, the same number as ours */
+_Static_assert(OMCID_LAN_SPEED_10000 == PON_HAL_LAN_SPEED_10000, "the 10G LAN speed: omcid's and the PRX300 backend's");
 #include "base/base.h"
 #include <string.h>
 
@@ -327,7 +327,7 @@ int omci_api_pptp_ethernet_uni_destroy(struct omci_ctx *ctx, u16 me_id)
 		return rc;
 	rc = omci_api_lport2port(ctx, (u8)idx, &port);
 	if (rc != 0) {
-		if (prx300_is_active())
+		if (pon_hal_is_active())
 			return omci_map_id_remove(ctx, OMCI_MAP_PPTPETHUNI, me_id);
 		return rc;
 	}
@@ -384,7 +384,7 @@ static int pptp_config(struct omci_ctx *ctx, u8 lan, u8 expected, u8 auto_detect
 	bool ok, host;
 	int rc = omci_api_lport2port(ctx, lan, &port);
 	if (rc != 0)
-		return prx300_is_active() ? 0 : rc;
+		return pon_hal_is_active() ? 0 : rc;
 	memset(&cap_old, 0, sizeof cap_old);
 	cap_old.index = port;
 	rc = omci_api_issue(ctx, OMCID_IOC_LAN_PORT_CAP_GET, &cap_old, (u32)sizeof cap_old);
@@ -527,7 +527,7 @@ int omci_api_pptp_ethernet_uni_enabled(struct omci_ctx *ctx, u16 me_id)
 		return rc;
 	rc = omci_api_lport2port(ctx, (u8)idx, &port);
 	if (rc != 0)
-		return prx300_is_active() ? 0 : rc;
+		return pon_hal_is_active() ? 0 : rc;
 	rc = lan_status_get(ctx, port, &st);
 	if (rc != 0)
 		return rc;
@@ -561,7 +561,7 @@ int omci_api_pptp_ethernet_uni_disabled(struct omci_ctx *ctx, u16 me_id)
 		return omci_api_lan_port_w5b27_set(ctx, (u16)idx, 1);
 	rc = omci_api_lport2port(ctx, (u8)idx, &port);
 	if (rc != 0)
-		return prx300_is_active() ? 0 : rc;
+		return pon_hal_is_active() ? 0 : rc;
 	rc = lan_status_get(ctx, port, &st);
 	if (rc != 0)
 		return rc;
@@ -588,7 +588,7 @@ int omci_api_pptp_ethernet_uni_oper_state_get(struct omci_ctx *ctx, u16 me_id, u
 		return rc;
 	rc = omci_api_lport2port(ctx, (u8)idx, &port);
 	if (rc != 0)
-		return prx300_is_active() ? 0 : rc;
+		return pon_hal_is_active() ? 0 : rc;
 	rc = lan_cfg_get(ctx, port, &c);
 	if (rc != 0)
 		return rc == -6012 ? 0 : -1;
@@ -613,7 +613,7 @@ int omci_api_pptp_ethernet_uni_sensed_type_get(struct omci_ctx *ctx, u16 me_id, 
 		return rc;
 	rc = omci_api_lport2port(ctx, (u8)idx, &port);
 	if (rc != 0)
-		return prx300_is_active() ? 0 : rc;
+		return pon_hal_is_active() ? 0 : rc;
 	rc = lan_cfg_get(ctx, port, &c);
 	if (rc != 0)
 		return rc == -6012 ? 0 : rc;
