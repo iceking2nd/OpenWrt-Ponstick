@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Host-side tests. Redirect sysfs writes to a recorder, never to a device. */
-#include "gpon/saturn.c"
+#include "gpon/backend_saturn.c"
 #include <assert.h>
 
 static char path[64], writes[4096];
 int __wrap_open(const char *file, int flags, ...)
 {
-	assert(flags == O_WRONLY);
+	assert((flags & O_ACCMODE) == O_WRONLY);
 	snprintf(path, sizeof path, "%s", strrchr(file, '/') + 1);
 	return 200;
 }
@@ -28,7 +28,7 @@ int __wrap_close(int fd)
 int main(void)
 {
 	g_sat_checked = g_sat_native = 1;
-	struct prx300_svc_rule r[] = {
+	struct pon_hal_svc_rule r[] = {
 		{ .gem_id = 1024, .alloc_id = 1024, .router_vid = 45, .olt_vid = 45 },
 		{ .gem_id = 1536, .alloc_id = 1024, .router_vid = 43, .olt_vid = 43 },
 		{ .gem_id = 1792, .alloc_id = 1024, .router_vid = 4, .olt_vid = 111 },
@@ -37,7 +37,7 @@ int main(void)
 	g_sat_tconts[0] = (struct sat_tcont_ent){ .used=true, .hw_set=true, .alloc_id=1024 };
 	assert(saturn_find_active_tcont(0, false) == 1);
 	g_sat_gems[1] = (struct sat_gem_ent){ .used=true, .gem_id=65534 };
-	saturn_svc_sync(r, 3);
+	pon_hal_svc_sync(r, 3);
 	assert(strstr(writes, "svc_rule add 2 1 45 45 0\n"));
 	assert(strstr(writes, "svc_rule add 3 1 43 43 0\n"));
 	assert(strstr(writes, "svc_rule add 4 1 4 111 0\nsvc_rule commit\n"));
@@ -46,7 +46,7 @@ int main(void)
 	assert(!saturn_find_active_tcont(1026, false));
 	r[2].alloc_id = 1025;
 	writes[0] = 0;
-	saturn_svc_sync(r, 3);
+	pon_hal_svc_sync(r, 3);
 	assert(strstr(writes, "gem add 4 1792 2 0 0\n"));
 	assert(strstr(writes, "svc_rule add 4 2 4 111 0\n"));
 	g_sat_tconts[1].hw_set = false;
