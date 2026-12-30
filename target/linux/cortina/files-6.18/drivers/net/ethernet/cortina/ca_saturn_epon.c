@@ -363,6 +363,142 @@ static void epon_hw_init_10g(struct saturn_pon *p)
 	pon_wr(p, EPON_TOP_INT_ENABLE, 0x0000000aU);
 }
 
+
+static void epon_nandi_cmd(struct saturn_pon *p, u8 dir, u8 idx, bool write)
+{
+	u32 off = dir ? 0x1578 : 0x1438;
+	u32 v = (((u32)idx & 0x3ffU) << 2) | ((write ? 1U : 0U) << 1) | 1U;
+	int i;
+
+	pon_wr(p, off, v);
+	for (i = 0; i < 1000 && (pon_rd(p, off) & BIT(0)); i++)
+		udelay(1);
+}
+
+static int epon_xg_key_set(struct saturn_pon *p, u8 llid, u8 key_idx,
+			   const u8 key[16])
+{
+	u32 v0 = ((u32)key[5] << 24) | ((u32)key[0] << 16) |
+		 ((u32)key[2]) | ((u32)key[1] << 8);
+	u32 v1 = ((u32)key[7] << 24) | ((u32)key[8] << 16) |
+		 ((u32)key[4]) | ((u32)key[3] << 8);
+	u32 v2 = key[6];
+	u32 v3 = 0;
+	u8 dir;
+
+	for (dir = 0; dir < 2; dir++) {
+		u32 base = (dir ? 0x1588U : 0x1448U) +
+			   (key_idx ? 0x20U : 0U);
+
+		epon_nandi_cmd(p, dir, llid, false);
+		pon_wr(p, base, v0);
+		pon_wr(p, base - 4, v1);
+		pon_wr(p, base - 8, v2);
+		pon_wr(p, base - 12, v3);
+		epon_nandi_cmd(p, dir, llid, true);
+	}
+	return 0;
+}
+
+static int epon_xg_active_key_set(struct saturn_pon *p, u8 llid, u8 key_idx)
+{
+	u8 dir;
+
+	for (dir = 0; dir < 2; dir++) {
+		u32 meta_off = dir ? 0x15c4U : 0x1484U;
+		u32 meta;
+
+		epon_nandi_cmd(p, dir, llid, false);
+		meta = pon_rd(p, meta_off);
+		meta = (meta & ~0x3U) | ((u32)key_idx & 0x3U);
+		pon_wr(p, meta_off, meta);
+		epon_nandi_cmd(p, dir, llid, true);
+	}
+	return 0;
+}
+
+static int epon_crypto_mode_apply(struct saturn_pon *p, u8 mode)
+{
+	u32 out1, out2;
+
+	if (p->mode != SATURN_PON_MODE_EPON_BI10G &&
+	    p->mode != SATURN_PON_MODE_EPON_D10G)
+		return 0;
+	switch (mode) {
+	case 0:
+		out1 = 3;
+		out2 = 0;
+		break;
+	case 1:
+		out1 = 1;
+		out2 = 0;
+		break;
+	case 3:
+		out1 = 0;
+		out2 = 0;
+		break;
+	case 4:
+		out1 = 2;
+		out2 = 0;
+		break;
+	case 5:
+		out1 = 2;
+		out2 = 1;
+		break;
+	default:
+		return -EINVAL;
+	}
+	pon_wr(p, 0x0020, (pon_rd(p, 0x0020) & ~0x0fU) |
+			   ((out1 & 0x3U) << 2) | (out1 & 0x3U));
+	if (out2) {
+		pon_wr(p, 0x1250, pon_rd(p, 0x1250) | BIT(28));
+		pon_wr(p, 0x1610, pon_rd(p, 0x1610) | BIT(1));
+		pon_wr(p, 0x14d0, pon_rd(p, 0x14d0) | BIT(1));
+	} else {
+		pon_wr(p, 0x1250, pon_rd(p, 0x1250) & ~BIT(28));
+		pon_wr(p, 0x1610, pon_rd(p, 0x1610) & ~BIT(1));
+		pon_wr(p, 0x14d0, pon_rd(p, 0x14d0) & ~BIT(1));
+	}
+	return 0;
+}
+
+static int epon_set_enc_mode(struct saturn_pon *p, u8 mode)
+{
+	if (mode > 5)
+		return -EINVAL;
+	p->epon_enc_mode = mode;
+	return epon_crypto_mode_apply(p, mode);
+}
+
+static int epon_set_enc_key(struct saturn_pon *p, u8 llid, u8 key_idx,
+			    const u8 key[16])
+{
+	if (llid >= SATURN_MAX_LLIDS || key_idx > 1)
+		return -EINVAL;
+	memcpy(p->epon_key[key_idx], key, 16);
+	p->epon_key_valid[key_idx] = 1;
+	if (p->mode != SATURN_PON_MODE_EPON_BI10G &&
+	    p->mode != SATURN_PON_MODE_EPON_D10G)
+		return 0;
+	return epon_xg_key_set(p, llid, key_idx, key);
+}
+
+static int epon_set_enc_enable(struct saturn_pon *p, u8 llid, u8 key_idx,
+			       bool enable)
+{
+	if (llid >= SATURN_MAX_LLIDS || key_idx > 1)
+		return -EINVAL;
+	p->epon_enc_on[key_idx] = enable;
+	if (!enable)
+		return 0;
+	if (!p->epon_key_valid[key_idx])
+		return -ENOKEY;
+	if (p->mode != SATURN_PON_MODE_EPON_BI10G &&
+	    p->mode != SATURN_PON_MODE_EPON_D10G)
+		return 0;
+	return epon_xg_active_key_set(p, llid, key_idx);
+}
+
 static int epon_init_legacy(struct saturn_pon *p, enum saturn_pon_mode mode)
 {
 	u32 r1g_tx, r1g_rx, r10g_tx, r10g_rx;
@@ -422,6 +558,7 @@ static int epon_init_legacy(struct saturn_pon *p, enum saturn_pon_mode mode)
 
 	/* 6. Enable laser burst TX */
 	saturn_psds_burst_enable(p, true);
+	epon_crypto_mode_apply(p, p->epon_enc_mode);
 
 	epon_refresh_state(p);
 	schedule_delayed_work(&p->epon_reg_work, HZ);
@@ -439,6 +576,7 @@ static int epon_init(struct saturn_pon *p, enum saturn_pon_mode mode)
 
 	epon_apply_identity(p);
 	epon_hw_init_10g(p);
+	epon_crypto_mode_apply(p, p->epon_enc_mode);
 	if (!p->llid_en_mask)
 		p->llid_en_mask = BIT(0);
 	epon_pdc_map_all_llids(p);
@@ -579,5 +717,8 @@ const struct saturn_pon_ops saturn_epon_ops = {
 	.refresh_state	= epon_refresh_state,
 	.apply_identity	= epon_apply_identity,
 	.set_llid	= epon_set_llid,
+	.set_enc_mode	= epon_set_enc_mode,
+	.set_enc_key	= epon_set_enc_key,
+	.set_enc_enable	= epon_set_enc_enable,
 	.dump_regs	= epon_dump_regs,
 };

@@ -734,10 +734,10 @@ static void ctc_handle_churning(struct oam *o, const uint8_t *oui,
 	}
 	out[0] = 1;		/* new key */
 	out[1] = new_idx;
-	/* CTC triple churning uses the most-significant 3 bytes of key word 3. */
-	out[2] = o->ctc_state.key[new_idx][12];
-	out[3] = o->ctc_state.key[new_idx][13];
-	out[4] = o->ctc_state.key[new_idx][14];
+	/* CTC churning response carries the first 3 bytes of the key seed. */
+	out[2] = o->ctc_state.key[new_idx][0];
+	out[3] = o->ctc_state.key[new_idx][1];
+	out[4] = o->ctc_state.key[new_idx][2];
 	ctc_send(o, oui, CTC_OP_CHURNING, out, 5);
 }
 
