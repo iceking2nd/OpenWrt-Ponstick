@@ -55,6 +55,21 @@ die() {
 	exit 1
 }
 
+have_cmd() {
+	case "$1" in
+		*/*) [ -x "$1" ] && [ ! -d "$1" ]; return $? ;;
+	esac
+	(
+		IFS=:
+		for d in ${PATH:-}; do
+			[ -n "$d" ] || d=.
+			[ -x "$d/$1" ] && [ ! -d "$d/$1" ] && exit 0
+		done
+		exit 1
+	) && return 0
+	(command -v "$1" || type "$1") >/dev/null 2>&1
+}
+
 cleanup() {
 	[ -n "$work" ] && rm -rf "$work" || true
 }
@@ -85,7 +100,7 @@ if [ "$do_dtb" = 0 ] && [ "$do_enable" = 0 ] && [ "$do_disable" = 0 ] && [ -z "$
 fi
 
 for tool in awk cut dd grep head hexdump mtd sha256sum sync tail tr wc zcat fw_printenv fw_setenv; do
-	command -v "$tool" >/dev/null || die "Missing required tool: $tool"
+	have_cmd "$tool" || die "Missing required tool: $tool"
 done
 
 work=$(mktemp -d /tmp/saturn-uboot2.XXXXXX) || die "Cannot create temp dir"

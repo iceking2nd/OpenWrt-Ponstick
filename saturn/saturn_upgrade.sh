@@ -22,6 +22,20 @@ EOF
 }
 
 die() { echo "ERROR: $*" >&2; exit 1; }
+have_cmd() {
+	case "$1" in
+		*/*) [ -x "$1" ] && [ ! -d "$1" ]; return $? ;;
+	esac
+	(
+		IFS=:
+		for d in ${PATH:-}; do
+			[ -n "$d" ] || d=.
+			[ -x "$d/$1" ] && [ ! -d "$d/$1" ] && exit 0
+		done
+		exit 1
+	) && return 0
+	(command -v "$1" || type "$1") >/dev/null 2>&1
+}
 cleanup() { [ -z "$work" ] || rm -rf "$work"; }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
@@ -40,7 +54,7 @@ while [ "$#" -gt 0 ]; do
 done
 [ -f "$image" ] || { usage >&2; exit 1; }
 for cmd in awk cat cut dd df grep hexdump id mktemp rm sha256sum stat sync tar tr zcat flash_erase nandwrite; do
-	command -v "$cmd" >/dev/null || die "Missing $cmd"
+	have_cmd "$cmd" || die "Missing $cmd"
 done
 [ "$(id -u)" = 0 ] || die "Run as root"
 work=$(mktemp -d /tmp/saturn-upgrade.XXXXXX) || die "Cannot create staging directory"
@@ -107,7 +121,7 @@ check_ubi() {
 				[ "$(cat /sys/class/ubi/${dev}_0/name)" = squashfs_ubi ] ||
 					die "Unknown UBI at mtd$num"
 				standby=$dev
-				command -v ubidetach >/dev/null || die "Missing ubidetach" ;;
+				have_cmd ubidetach || die "Missing ubidetach" ;;
 		esac
 	done
 	# Include emulated MTD and ubiblock mounts; UBI also rejects a busy detach.
@@ -229,7 +243,7 @@ stage_dtb() {
 # Persisting a direct bootcmd is optional. Do not change img_* flags, more_args,
 # original process scripts, partition identities or the stock fallback command.
 check_env() {
-	command -v fw_printenv >/dev/null && command -v fw_setenv >/dev/null ||
+	have_cmd fw_printenv && have_cmd fw_setenv ||
 		die "Missing U-Boot environment tools"
 	awk '!/^[[:space:]]*(#|$)/ {
 		n++; if (NF!=5 || $1!=(n==1 ? "/dev/mtd1" : "/dev/mtd11") ||
