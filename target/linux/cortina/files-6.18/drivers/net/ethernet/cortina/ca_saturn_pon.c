@@ -1688,7 +1688,7 @@ static ssize_t epon_mpcp_status_show(struct device *dev,
 		if (!(st.llid_en_mask & BIT(i)) && !(st.reg_mask & BIT(i)) &&
 		    st.llid_val[i] == 0xffff)
 			continue;
-		len += sysfs_emit(buf + len, "llid%u=0x%04x en=%u reg=%u\n", i,
+		len += sysfs_emit_at(buf, len, "llid%u=0x%04x en=%u reg=%u\n", i,
 				  st.llid_val[i],
 				  !!(st.llid_en_mask & BIT(i)),
 				  !!(st.reg_mask & BIT(i)));
@@ -1753,8 +1753,8 @@ static ssize_t epon_fec_show(struct device *dev, struct device_attribute *attr,
 	len = sysfs_emit(buf, "enabled=%u mode=%u\nstats",
 			 st.enabled, st.mode);
 	for (i = 0; i < SATURN_EPON_FEC_STATS; i++)
-		len += sysfs_emit(buf + len, " %08x", st.stats[i]);
-	len += sysfs_emit(buf + len, "\n");
+		len += sysfs_emit_at(buf, len, " %08x", st.stats[i]);
+	len += sysfs_emit_at(buf, len, "\n");
 	return len;
 }
 
@@ -1804,23 +1804,23 @@ static ssize_t epon_stats_show(struct device *dev, struct device_attribute *attr
 		return ret;
 	len += sysfs_emit(buf, "llid=%u\nmpcp_mib", llid);
 	for (i = 0; i < SATURN_EPON_MPCP_MIB_STATS; i++)
-		len += sysfs_emit(buf + len, " %08x", st.mpcp_mib[i]);
-	len += sysfs_emit(buf + len, "\nfec %u %u", fs.enabled, fs.mode);
+		len += sysfs_emit_at(buf, len, " %08x", st.mpcp_mib[i]);
+	len += sysfs_emit_at(buf, len, "\nfec %u %u", fs.enabled, fs.mode);
 	for (i = 0; i < SATURN_EPON_FEC_STATS; i++)
-		len += sysfs_emit(buf + len, " %08x", fs.stats[i]);
-	len += sysfs_emit(buf + len, "\nport_eth");
+		len += sysfs_emit_at(buf, len, " %08x", fs.stats[i]);
+	len += sysfs_emit_at(buf, len, "\nport_eth");
 	for (i = 0; i < SATURN_EPON_PORT_ETH_STATS && len < PAGE_SIZE - 16; i++)
-		len += sysfs_emit(buf + len, " %08x", st.port_eth[i]);
-	len += sysfs_emit(buf + len, "\nport_mpcp");
+		len += sysfs_emit_at(buf, len, " %08x", st.port_eth[i]);
+	len += sysfs_emit_at(buf, len, "\nport_mpcp");
 	for (i = 0; i < SATURN_EPON_PORT_MPCP_STATS && len < PAGE_SIZE - 16; i++)
-		len += sysfs_emit(buf + len, " %08x", st.port_mpcp[i]);
-	len += sysfs_emit(buf + len, "\nllid_eth");
+		len += sysfs_emit_at(buf, len, " %08x", st.port_mpcp[i]);
+	len += sysfs_emit_at(buf, len, "\nllid_eth");
 	for (i = 0; i < SATURN_EPON_LLID_ETH_STATS && len < PAGE_SIZE - 16; i++)
-		len += sysfs_emit(buf + len, " %08x", st.llid_eth[i]);
-	len += sysfs_emit(buf + len, "\nllid_mpcp");
+		len += sysfs_emit_at(buf, len, " %08x", st.llid_eth[i]);
+	len += sysfs_emit_at(buf, len, "\nllid_mpcp");
 	for (i = 0; i < SATURN_EPON_LLID_MPCP_STATS && len < PAGE_SIZE - 16; i++)
-		len += sysfs_emit(buf + len, " %08x", st.llid_mpcp[i]);
-	len += sysfs_emit(buf + len, "\n");
+		len += sysfs_emit_at(buf, len, " %08x", st.llid_mpcp[i]);
+	len += sysfs_emit_at(buf, len, "\n");
 	return len;
 }
 
