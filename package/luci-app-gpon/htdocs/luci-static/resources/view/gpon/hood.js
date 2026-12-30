@@ -3,6 +3,7 @@
 'require ui';
 'require rpc';
 'require tools.gpon as gpon';
+'require tools.pp_epon as epon';
 'require tools.gpon_svg as gsvg';
 'require tools.pp_live as live';
 'require tools.pp_metrics as ppm';
@@ -318,7 +319,14 @@ return view.extend({
 			L.resolveDefault(gpon.callStatus(), {}),
 			L.resolveDefault(ppg.callSoftware(), {}),
 			gpon.release()
-		]);
+		]).then(function(r) {
+			const info = r[0] || {}, st = r[1] || {};
+			const isSaturn = (st.platform === 'saturn') || (info.platform === 'saturn');
+			const mode = String(st.pon_mode || info.pon_mode || '').toLowerCase();
+			if (isSaturn && (epon.isEponStatus(st) || epon.isEponMode(mode)))
+				return L.resolveDefault(epon.callEponStatus(), null).then(function(es) { return r.concat([ es || null ]); });
+			return r;
+		});
 	},
 
 	/* ---------------------------------------------------------------- helpers bound to the page's poller */
@@ -377,7 +385,9 @@ return view.extend({
 					E('div', { 'class': 'ppg-grid' }, [
 						ppg.box(_('CPU Utilisation'), [ E('div', { 'class': 'ppw-gauges' }, [
 							ppw.gauge({ live: P, id: 'cpu.util_pm', size: 140, title: 'CPU0' }).node ]) ]),
-						ppg.box(_('Who runs where'), [ mt, E('p', { 'class': 'ppg-note' }, [ _('Linux runs ca_saturn_pon, ca_saturn_eth, omcid, omci_ngd, saturn-pond, and web UI on CPU0 while the CA8271S switch forwards data-plane frames in hardware.') ]) ]),
+						ppg.box(_('Who runs where'), [ mt, E('p', { 'class': 'ppg-note' }, [ this.isEpon
+							? _('Linux runs ca_saturn_pon, ca_saturn_eth, oamd, saturn-pond, and web UI on CPU0 while the CA8271S switch forwards data-plane frames in hardware.')
+							: _('Linux runs ca_saturn_pon, ca_saturn_eth, omcid, omci_ngd, saturn-pond, and web UI on CPU0 while the CA8271S switch forwards data-plane frames in hardware.') ]) ]),
 						ppg.box(_('SFP EEPROM'), [
 							E('p', { 'class': 'ppg-note' }, [ _('Hardware I2C chip (i2c-0 0x50 / 0x51)') ]),
 							E('p', { 'class': 'ppg-note' }, [ _('No CPU thread is reserved for EEPROM emulation on Saturn.') ])
@@ -538,6 +548,8 @@ return view.extend({
 	 * latched it since this page opened (its count moved); the count is since the GTC last started. The PLOAM ones are the
 	 * state machine's own flags (no count). Built once, then only classes and texts change. */
 	paintAlarms: function() {
+		if (this.isEpon || !this.alBox)
+			return;
 		const self = this;
 		const ids = ppm.ids().filter(function(id) { return /^alarm\.[a-z_]+$/.test(id) && id !== 'alarm.any' && id !== 'alarm.sets' && id !== 'alarm.latch_resets'; });
 		if (!this.alCells) {
@@ -583,13 +595,22 @@ return view.extend({
 		if (this.isSaturn) {
 			const sat = (this.st && this.st.saturn) || {};
 			const eth = sat.eth || {};
-			ppt.content(this.peKv, ppg.kv([
+			const mpcp = (this.epon && this.epon.mpcp) || {};
+			const rows = [
 				[ _('Hardware switch'), 'Cortina CA8271S L2FE / L2TM / L3QM (Port 7 PON ↔ Port 6 SFP+)' ],
 				[ _('Host interface'), eth.port6_if_name || 'SXGMII / XFI (10G)' ],
 				[ _('PON MAC'), this.ponMode ? String(this.ponMode).toUpperCase() + ' · ca_saturn_pon (Linux 6.18)' : 'ca_saturn_pon (Linux 6.18)' ],
-				[ _('Management datapath'), 'DMA-LSO TX + L3QM EPP0 RX (eth0)' ],
-				[ _('Active GEM ports'), Array.isArray(inv.gem_in_use) ? String(inv.gem_in_use.length) : null ]
-			]));
+				[ _('Management datapath'), 'DMA-LSO TX + L3QM EPP0 RX (eth0)' ]
+			];
+			if (this.isEpon) {
+				const en = this.epon && this.epon.llid || {};
+				rows.push([ _('EPON link'), (sat.pon && sat.pon.epon_link) ? _('Registered') : _('Not registered') ]);
+				rows.push([ _('LLID registration'), '0x' + epon.hex8(mpcp.reg_mask != null ? mpcp.reg_mask : en.reg_mask) ]);
+				rows.push([ _('LLID enabled'), '0x' + epon.hex8(mpcp.en_mask != null ? mpcp.en_mask : en.en_mask) ]);
+			} else {
+				rows.push([ _('Active GEM ports'), Array.isArray(inv.gem_in_use) ? String(inv.gem_in_use.length) : null ]);
+			}
+			ppt.content(this.peKv, ppg.kv(rows));
 			return;
 		}
 		if (this.isPrx) {
@@ -658,11 +679,34 @@ return view.extend({
 		case 'xgspon': return 'XGS-PON';
 		case 'xgpon': return 'XG-PON';
 		case 'ngpon2': return 'NG-PON2';
+		case '10g-epon': return '10G-EPON';
+		case '10g1g-epon': return '10G/1G-EPON';
+		case '1g-epon': return '1G-EPON';
 		default: return _('GPON');
 		}
 	},
 
+	secEpon: function() {
+		this.eponBox = E('div', { 'class': 'epp-grid' }, [ E('p', { 'class': 'ppg-empty' }, [ _('Reading the EPON state…') ]) ]);
+		return ppg.section({ id: 'gpon', icon: 'globe', title: this.ponLabel(),
+			rt: [ 'uni.rx_kbps', 'uni.tx_kbps' ],
+			lead: _('EPON MAC control (MPCP), LLID registration, OAM, hardware encryption/FEC, L2 VLAN/multicast rules and counters from the Saturn driver.'),
+			body: [ this.eponBox ] });
+	},
+
+	paintEpon: function() {
+		if (!this.isEpon || !this.eponBox)
+			return;
+		if (!this.epon || !this.epon.ok) {
+			ppt.content(this.eponBox, E('p', { 'class': 'ppg-empty' }, [ _('EPON details unavailable.') ]));
+			return;
+		}
+		ppt.content(this.eponBox, epon.grid(this.st || {}, this.epon));
+	},
+
 	secGpon: function() {
+		if (this.isEpon)
+			return this.secEpon();
 		const P = this.P;
 		this.stepBox = E('div');
 		this.tlBox = E('div', {}, [ E('p', { 'class': 'ppg-empty' }, [ _('Reading the events…') ]) ]);
@@ -700,6 +744,8 @@ return view.extend({
 	},
 
 	paintStepper: function() {
+		if (this.isEpon || !this.stepBox)
+			return;
 		const st = this.v('pon.state');
 		if (st === this.lastState && this.stepBox.firstChild)
 			return;
@@ -720,6 +766,8 @@ return view.extend({
 	},
 
 	paintEvents: function() {
+		if (this.isEpon)
+			return;
 		const P = this.P, ev = this.events, sec = ev && ev.ngd_events;
 		const at = function(ms) { return typeof ms === 'number' && P.stats().offset !== null ? clockOf(P.wall(ms)) : '—'; };
 		if (!sec) {
@@ -807,6 +855,8 @@ return view.extend({
 	},
 
 	paintModel: function() {
+		if (this.isEpon)
+			return;
 		const m = this.svc;
 		/* #531: the ONU-ID (inventory, gtcsg) lets the panel name the OMCI channel's default T-CONT instead of counting it */
 		const inv = this.P.inventory() || {};
@@ -861,6 +911,8 @@ return view.extend({
 
 	/* the per-service bars: the sampler's GEM indices named through qos_hw (index ↔ GEM port ID) and the Service Map's services */
 	paintServices: function() {
+		if (this.isEpon)
+			return;
 		const m = this.svc, hw = this.hw, inv = this.P.inventory() || {};
 		const inUse = Array.isArray(inv.gem_in_use) ? inv.gem_in_use : null;
 		const map = ppq.gemMap(m, hw, inUse);
@@ -888,9 +940,15 @@ return view.extend({
 		this.optKv = E('div');
 		const leadText = (this.ponMode === 'ngpon2')
 			? _('The BOSA: a photodiode for the light coming down at 1596 nm and a laser sending up at 1524 nm, on the same fibre.')
-			: (this.isXpon
-				? _('The BOSA: a photodiode for the light coming down at 1577 nm and a laser sending up at 1270 nm, on the same fibre.')
-				: _('The BOSA: a photodiode for the light coming down at 1490 nm and a laser sending up at 1310 nm, on the same fibre.'));
+			: this.isEpon
+				? (this.ponMode === '10g-epon'
+					? _('The BOSA: a photodiode for the light coming down at 1577 nm and a laser sending up at 1270 nm, on the same fibre.')
+					: this.ponMode === '10g1g-epon'
+						? _('The BOSA: a photodiode for the light coming down at 1577 nm and a laser sending up at 1310 nm, on the same fibre.')
+						: _('The BOSA: a photodiode for the light coming down at 1490 nm and a laser sending up at 1310 nm, on the same fibre.'))
+				: (this.isXpon
+					? _('The BOSA: a photodiode for the light coming down at 1577 nm and a laser sending up at 1270 nm, on the same fibre.')
+					: _('The BOSA: a photodiode for the light coming down at 1490 nm and a laser sending up at 1310 nm, on the same fibre.'));
 		const topRow = this.isPrx
 			? E('div', { 'class': 'pph-opt-prx' }, [
 				ppg.box(_('Optical RX Power'), [ this.lightIn().node, this.lightLeg, this.lightLevels ]),
@@ -941,7 +999,10 @@ return view.extend({
 		const isNgpon2 = (pm === 'ngpon2');
 		const isXpon = (pm === 'xgspon' || pm === 'xgpon' || isNgpon2) || this.isXpon;
 		const wl = isNgpon2 ? _('1596 nm down · 1524 nm up')
-			: (isXpon ? _('1577 nm down · 1270 nm up') : _('1490 nm down · 1310 nm up'));
+			: this.isEpon
+				? (pm === '10g-epon' ? _('1577 nm down · 1270 nm up')
+					: pm === '10g1g-epon' ? _('1577 nm down · 1310 nm up') : _('1490 nm down · 1310 nm up'))
+				: (isXpon ? _('1577 nm down · 1270 nm up') : _('1490 nm down · 1310 nm up'));
 		const txLabel = (pm === 'xgpon') ? _('Transmitter window (N1/N2a)')
 			: (isXpon ? _('Transmitter window (N1/N2)') : _('Transmitter window (class B+)'));
 		const txRange = (pm === 'xgspon' || isNgpon2) ? '+4 … +9 dBm'
@@ -1144,18 +1205,19 @@ return view.extend({
 		const c = chart.create({ live: P, title: _('The last 5 minutes'), window: '5m', windows: [ '5m' ], height: 220,
 			series: [ { id: 'uni.tx_kbps', axis: 'left' }, { id: 'uni.rx_kbps', axis: 'left' } ] });
 		this.charts.push(c);
+		const body = [
+			E('div', { 'class': 'pph-big' }, [
+				E('div', {}, [ E('b', {}, [ _('Down, to the router') ]), this.bigDs, E('div', {}, [ this.bigDsP ]) ]),
+				E('div', {}, [ E('b', {}, [ _('Up, to the OLT') ]), this.bigUs, E('div', {}, [ this.bigUsP ]) ])
+			]),
+			c.node
+		];
+		if (!this.isEpon)
+			body.push(ppg.box(_('Per service'), [ this.svcBox ]));
+		body.push(ppg.box(_('Devices the module has learned'), [ this.macBox ]), this.tiles([ 'net.conntrack' ]));
 		return ppg.section({ id: 'traffic', icon: 'traffic', title: _('Traffic'), rt: [ 'uni.tx_kbps', 'uni.rx_kbps', 'uni.tx_pps', 'uni.rx_pps' ],
 			lead: _('Everything between the operator and the router, counted by the port to the router.'),
-			body: [
-				E('div', { 'class': 'pph-big' }, [
-					E('div', {}, [ E('b', {}, [ _('Down, to the router') ]), this.bigDs, E('div', {}, [ this.bigDsP ]) ]),
-					E('div', {}, [ E('b', {}, [ _('Up, to the OLT') ]), this.bigUs, E('div', {}, [ this.bigUsP ]) ])
-				]),
-				c.node,
-				ppg.box(_('Per service'), [ this.svcBox ]),
-				ppg.box(_('Devices the module has learned'), [ this.macBox ]),
-				this.tiles([ 'net.conntrack' ])
-			] });
+			body: body });
 	},
 
 	paintTraffic: function() {
@@ -1226,6 +1288,8 @@ return view.extend({
 	 * holding the upload back? Only the shapers that can limit anything are listed (capped below the hardware maximum, or on an
 	 * upstream queue); none listed = the stick sets no upload limit and the cap, if any, is the upstream time the provider grants. */
 	paintShapers: function() {
+		if (this.isEpon || !this.shBox)
+			return;
 		const ss = this.shState;
 		const P_ = function(t) { return E('p', { 'class': 'ppg-note' }, [ t ]); };
 		if (ss === undefined) return;
@@ -1665,26 +1729,41 @@ return view.extend({
 	/* ---------------------------------------------------------------- Identity (GPON → Module Info, retired) */
 	secIdentity: function(info, st) {
 		this.info = info;
+		const ident = [
+			[ _('PON Mode'), info.pon_mode ? String(info.pon_mode).toUpperCase() : (this.ponMode ? this.ponMode.toUpperCase() : null), this.isSaturn ? _('Active optical PON standard running on the Cortina Saturn PON MAC.') : _('Active optical PON standard running on the PRX300 PON IP.') ]
+		];
+		const debug = [ [ _('Last Reboot Cause'), rebootWords(info), _('Why the module last restarted, as U-Boot recorded it at this boot: power-on, the reset pin, the watchdog, the operator, or a restart by software (with the reason the monitor wrote down).') ],
+			[ _('Automatic Reboots'), gpon.rebootText(st), _('Consecutive reboots triggered by "Reboot When Not Registered" (Auto Maintenance tab, off by default). Resets to 0 once O5 is reached.') ] ];
+		if (this.isEpon) {
+			const oam = (st.saturn && st.saturn.oam) || {};
+			const es = (st.saturn && st.saturn.epon) || {};
+			ident.push(
+				[ _('OAM profile'), oam.profile || null ],
+				[ _('LLID mask'), es.llid_reg_mask != null ? '0x' + epon.hex8(es.llid_reg_mask) : null ],
+				[ _('Firmware'), info.firmware ],
+				[ _('Active Partition'), info.active_bank, _('The flash partition the module booted from ("ram" when booted from RAM).') ]
+			);
+		} else {
+			ident.push(
+				[ _('GPON SN'), info.gpon_sn, _('The serial number stored in this module\'s U-Boot environment (what the OLT receives).') ],
+				[ _('LOID'), info.loid, _('The LOID the module sends: the one saved on the ONU Configuration page, else the one stored in the module.') ],
+				[ _('LOID Password'), gpon.secret(info.loid_pwd), null ],
+				[ _('PLOAM Password'), gpon.secret((info.ploam_pwd != null && info.ploam_pwd_fmt === 'hex') ? _('%s (hex)').format(info.ploam_pwd) : info.ploam_pwd),
+				  _('The PLOAM password stored in the module.') ],
+				[ _('Firmware'), info.firmware, _('The firmware image running on this module.') ],
+				[ _('Active Partition'), info.active_bank, _('The flash partition the module booted from ("ram" when booted from RAM).') ]
+			);
+			debug.unshift(
+				[ _('OLT Vendor'), gpon.oltText(info), _('Vendor of the OLT, detected from the OMCI traffic (HWTC = Huawei, ALCL = Nokia/Alcatel-Lucent, ZTEG = ZTE). Empty until OMCI has started.') ],
+				[ _('VLANs in Use'), info.vlan_info, this.isSaturn ? _('Active VLAN rules programmed in Saturn L2FE / OMCI.') : (this.isPrx ? _('Active VLANs and bridges currently programmed in Linux / GSWIP switchdev.') : _('VLAN IDs currently programmed in the packet engine (GPE).')) ]
+			);
+		}
 		return ppg.section({ id: 'identity', icon: 'key', title: _('Identity', 'stick identity'),
 			lead: _('Module identity and runtime diagnostics read from U-Boot environment and system state.'),
 			body: [
 				E('div', { 'class': 'ppg-grid' }, [
-					ppg.box(_('Module Identity'), [ ppg.kv([
-						[ _('PON Mode'), info.pon_mode ? String(info.pon_mode).toUpperCase() : null, this.isSaturn ? _('Active optical PON standard running on the Cortina Saturn PON MAC.') : _('Active optical PON standard running on the PRX300 PON IP.') ],
-						[ _('GPON SN'), info.gpon_sn, _('The serial number stored in this module\'s U-Boot environment (what the OLT receives).') ],
-						[ _('LOID'), info.loid, _('The LOID the module sends: the one saved on the ONU Configuration page, else the one stored in the module.') ],
-						[ _('LOID Password'), gpon.secret(info.loid_pwd), null ],
-						[ _('PLOAM Password'), gpon.secret((info.ploam_pwd != null && info.ploam_pwd_fmt === 'hex') ? _('%s (hex)').format(info.ploam_pwd) : info.ploam_pwd),
-						  _('The PLOAM password stored in the module.') ],
-						[ _('Firmware'), info.firmware, _('The firmware image running on this module.') ],
-							[ _('Active Partition'), info.active_bank, _('The flash partition the module booted from ("ram" when booted from RAM).') ]
-					]) ]),
-					ppg.box(_('Debug Information'), [ ppg.kv([
-						[ _('OLT Vendor'), gpon.oltText(info), _('Vendor of the OLT, detected from the OMCI traffic (HWTC = Huawei, ALCL = Nokia/Alcatel-Lucent, ZTEG = ZTE). Empty until OMCI has started.') ],
-						[ _('VLANs in Use'), info.vlan_info, this.isSaturn ? _('Active VLAN rules programmed in Saturn L2FE / OMCI.') : (this.isPrx ? _('Active VLANs and bridges currently programmed in Linux / GSWIP switchdev.') : _('VLAN IDs currently programmed in the packet engine (GPE).')) ],
-						[ _('Last Reboot Cause'), rebootWords(info), _('Why the module last restarted, as U-Boot recorded it at this boot: power-on, the reset pin, the watchdog, the operator, or a restart by software (with the reason the monitor wrote down).') ],
-						[ _('Automatic Reboots'), gpon.rebootText(st), _('Consecutive reboots triggered by "Reboot When Not Registered" (Auto Maintenance tab, off by default). Resets to 0 once O5 is reached.') ]
-					]) ])
+					ppg.box(_('Module Identity'), [ ppg.kv(ident) ]),
+					ppg.box(_('Debug Information'), [ ppg.kv(debug) ])
 				])
 			] });
 	},
@@ -1755,8 +1834,18 @@ return view.extend({
 			return Promise.resolve();
 		const slowDue = !(this.refreshN++ % 4);       /* every 4th refresh = 60 s, and the first */
 		const sfpOff = this.folds && this.folds.isFolded('sfp');
-		return Promise.all([ L.resolveDefault(callEvents(slowDue), null), sfpOff ? Promise.resolve(null) : ppg.readJson(SFP_JSON) ]).then(function(q) {
+		const eponJob = this.isEpon
+			? Promise.all([ L.resolveDefault(gpon.callStatus(), null), L.resolveDefault(epon.callEponStatus(), null) ])
+			: Promise.resolve(null);
+		return Promise.all([ L.resolveDefault(callEvents(slowDue), null), sfpOff ? Promise.resolve(null) : ppg.readJson(SFP_JSON), eponJob ]).then(function(q) {
 			const ev = q[0] || {};
+			const er = q[2];
+			if (er) {
+				if (er[0]) self.st = er[0];
+				if (er[1]) self.epon = er[1];
+				self.paintEpon();
+				self.paintPe();
+			}
 			const r = [ parseDoc(ev.events), q[1], slowDue ? parseDoc(ev.slow) : null ];
 			self.events = (r[0] && r[0].schema === 'omci-ng/1' && r[0].ngd_events) ? r[0] : false;
 			if (!sfpOff)
@@ -1767,7 +1856,7 @@ return view.extend({
 				self.paintShapers();
 				if (self.svc)
 					self.paintModel();
-				if (!(self.folds && self.folds.isFolded('traffic')))
+				if (!self.isEpon && !(self.folds && self.folds.isFolded('traffic')))
 					L.resolveDefault(callMacTable(), null).then(function(t) { self.macs = t; self.paintMacs(); });
 			}
 			self.paintEvents();
@@ -1786,7 +1875,9 @@ return view.extend({
 		this.isPrx = (st.platform === 'prx300') || (info.platform === 'prx300');
 		this.isSaturn = (st.platform === 'saturn') || (info.platform === 'saturn');
 		this.ponMode = String(st.pon_mode || info.pon_mode || '').toLowerCase();
-		this.isXpon = (this.ponMode === 'xgspon' || this.ponMode === 'xgpon' || this.ponMode === '10g-epon' || this.ponMode === '10g1g-epon' || this.ponMode === 'ngpon2');
+		this.isEpon = this.isSaturn && (epon.isEponStatus(st) || epon.isEponMode(this.ponMode));
+		this.epon = data[4] || null;
+		this.isXpon = (this.ponMode === 'xgspon' || this.ponMode === 'xgpon' || this.ponMode === 'ngpon2');
 		if (typeof ppm.setPonMode === 'function')
 			ppm.setPonMode(this.ponMode);
 		this.st = st;
@@ -1840,11 +1931,15 @@ return view.extend({
 			}
 		});
 		this.pill = ppg.livePill(this.P);
-		this.bar = ppg.chipBar(SECTIONS.map(function(s) {
+		this.bar = ppg.chipBar(SECTIONS.filter(function(s) {
+			return !(self.isEpon && s[0] === 'qos');
+		}).map(function(s) {
 			return { id: s[0], icon: s[1], label: ((self.isPrx || self.isSaturn) && s[0] === 'pe') ? _('Datapath & switch') : (s[0] === 'gpon') ? self.ponLabel() : s[2] };
 		}), { label: _('Sections of this page') });
-		const secs = [ this.secCpu(), this.secPe(), this.secGpon(), this.secOptics(), this.secSfp(), this.secTraffic(), this.secQos(), this.secFlash(),
-			this.secMemory(), this.secSoftware(sw, rel, st), this.secIdentity(info, st) ];
+		const secs = [ this.secCpu(), this.secPe(), this.secGpon(), this.secOptics(), this.secSfp(), this.secTraffic() ];
+		if (!this.isEpon)
+			secs.push(this.secQos());
+		secs.push(this.secFlash(), this.secMemory(), this.secSoftware(sw, rel, st), this.secIdentity(info, st));
 		this.root = E('div', { 'class': 'pph' }, [
 			E('div', { 'class': 'pph-hero' }, [
 				E('div', {}, [ E('h2', {}, [ _('PON Status') ]), E('p', { 'class': 'cbi-map-descr' }, [ _('Real-time SoC, PON datapath, optical DDM, QoS, and hardware telemetry.') ]) ]),
@@ -1875,20 +1970,23 @@ return view.extend({
 		this.paintFlash();
 		this.paintSfp();
 		this.paintModel();
+		this.paintEpon();
 		this.paintProcs();
 		this.paint();
 		/* after the first render: the slow reads, each once */
 		window.setTimeout(function() {
 			L.resolveDefault(callUbootState(), { error: 'rpc' }).then(function(u) { self.uboot = u || { error: 'rpc' }; self.paintFlash(); });
-			L.resolveDefault(gpon.callServices(), { error: 'rpc' }).then(function(m) { self.svc = m || { error: 'rpc' }; self.paintModel(); });
-			L.resolveDefault(ppq.callHw(), { error: 'rpc' }).then(function(h) { self.hw = h || { error: 'rpc' }; self.paintModel(); self.paintShapers(); });
+			if (!self.isEpon) {
+				L.resolveDefault(gpon.callServices(), { error: 'rpc' }).then(function(m) { self.svc = m || { error: 'rpc' }; self.paintModel(); });
+				L.resolveDefault(ppq.callHw(), { error: 'rpc' }).then(function(h) { self.hw = h || { error: 'rpc' }; self.paintModel(); self.paintShapers(); });
+			}
 			self.refresh();
 		}, 0);
 		this.timer = window.setInterval(function() { self.refresh(); }, REFRESH_MS);
 		/* (W1448 USR, LUCI-6: a timer is ended by no event of its own — let it go with the page, as the observer below) */
 		ppt.own(function() { window.clearInterval(self.timer); }, { node: this.root });
 		/* the process list: only while the Memory section is on screen (checked every second, read every PROC_MS) */
-		const memSec = secs[8];
+		const memSec = secs[this.isEpon ? 7 : 8];
 		if (typeof IntersectionObserver !== 'undefined') {
 			const io = new IntersectionObserver(function(es) {
 				es.forEach(function(e) { self.procSeen = e.isIntersecting; });

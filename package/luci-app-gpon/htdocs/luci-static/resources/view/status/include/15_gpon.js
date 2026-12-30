@@ -4,6 +4,7 @@
 'require tools.pp_saturn as saturn';
 'require tools.gpon_svg as gsvg';
 'require tools.pp_live as live';
+'require tools.pp_epon as eponmod';
 'require tools.pp_metrics as ppm';
 'require tools.pp_theme as ppt';
 'require tools.pp_widgets as ppw';
@@ -314,7 +315,11 @@ const card = {
 		};
 		const raw = S && S.saturn, pon = raw && raw.pon;
 		const epon = pon && pon.family === 'epon';
+		const eponDetail = epon && raw && raw.epon;
 		const R = this.rows, st = epon ? S.ploam_state : v['pon.state'];
+		const stateLabel = R.state.node.querySelector('.ppo-l');
+		if (stateLabel)
+			stateLabel.textContent = epon ? _('EPON Registration') : _('PON PLOAM Status');
 		const held = (this.status && this.status.settings_held) || null;            /* the settings file could not be used at the start */
 		const fs = (!held && this.status && this.status.failsafe_held) || null;    /* the delay before registering runs (or did, when status was read) */
 		const wait = fs ? Math.ceil(fs.left_s - (Date.now() - this.statusAt) / 1000) : 0;
@@ -350,7 +355,8 @@ const card = {
 				_('▼ Module thresholds, ▲ Host SFP+ thresholds.'));
 		}
 		const on = v['optic.tx_on'] !== null ? v['optic.tx_on'] === 1 : (typeof st === 'number' ? st >= 2 && st <= 6 : null);
-		const usSub = isNgpon2 ? _('1524 nm, upstream') : (isXpon ? _('1270 nm, upstream') : _('1310 nm, upstream'));
+		const eponUs = pm === '1g-epon' || pm === '10g1g-epon' ? _('1310 nm, upstream') : _('1270 nm, upstream');
+		const usSub = isNgpon2 ? _('1524 nm, upstream') : (epon ? eponUs : (isXpon ? _('1270 nm, upstream') : _('1310 nm, upstream')));
 		put(R.laser, on === false ? null : H('optic.tx_nw'), on === false ? _('Off') : ppm.format('optic.tx_nw', v['optic.tx_nw']),
 			on === false ? _('waits for the operator') : usSub);
 		const hasDie1 = v['soc.die1_c100'] !== null && v['soc.die1_c100'] !== undefined;
@@ -388,6 +394,17 @@ const card = {
 				this.det.appendChild(E('span', {}, [ oam
 					? _('OAM %s · RX %d / TX %d · LOID %s').format(oam.oam_state, oam.rx_frames, oam.tx_frames, oam.loid_auth)
 					: _('OAM status unavailable') ]));
+				if (eponDetail) {
+					const parts = [];
+					if (eponDetail.llid_reg_mask != null)
+						parts.push(_('LLID 0x%s').format(eponmod.hex8(eponDetail.llid_reg_mask)));
+					if (eponDetail.enc_mode != null)
+						parts.push(_('Encryption %s').format(eponmod.encName(eponDetail.enc_mode)));
+					if (eponDetail.fec)
+						parts.push(eponDetail.fec.enabled ? _('FEC mode %d').format(eponDetail.fec.mode) : _('FEC off'));
+					if (parts.length)
+						this.det.appendChild(E('span', {}, [ parts.join(' · ') ]));
+				}
 			}
 			if (held && held.state !== 'restart') this.det.appendChild(E('span', {}, [ E('a', { 'href': L.url('admin/gpon/config_onu') }, [ _('The PON line is held down: what to do') ]) ]));
 			const bs = gpon.bootSettings(S.boot_settings);

@@ -7,6 +7,8 @@
 'require poll';
 'require network';
 'require tools.gpon as gpon';
+'require tools.pp_saturn as saturn';
+'require tools.pp_epon as epon';
 'require tools.gpon_svg as gsvg';
 'require tools.pp_models as ppm';
 'require tools.pp_fidelity as ppfid';
@@ -269,33 +271,158 @@ function simpleHide(mapEl) {
 
 return view.extend({
 	load: function() {
-		const sfpJson = L.resolveDefault(fs.read('/var/run/omci-ng/sfp_i2c.json').then(JSON.parse), null);
-		return Promise.all([
-			/* both files before the form is drawn: Simple mode asks each option of either whether it is at its default (onuDefault) */
-			Promise.all([ gpon.loadSettings(), L.resolveDefault(uci.load('sfp_eeprom'), null) ]).then(function(r) { return r[0]; }),
-			L.resolveDefault(gpon.callIpHost(), null),
-			L.resolveDefault(gpon.callApplyCaps(), {}),
-			sfpJson,                                                    /* IO4: what the router reads */
-			L.resolveDefault(network.getNetwork('mgmt'), null),   /* #604: the managed mgmt interface, to show its live address */
-			L.resolveDefault(gpon.callServices(), null),               /* W1010: whether each local VLAN setting is in force */
-			gpon.loadKeyForms(),                                        /* W1025: the registry's forms every field validates by */
-			gpon.profileGet(null),              /* W1189: what the OLT sees — omcid.json persona, version 2 */
-			L.resolveDefault(gpon.callOmcidState(), null),              /* W1227: the PLOAM state (the route strip's Authentication) */
-			L.resolveDefault(gpon.callAgentPage(), null),               /* W1206: an imported profile on trial (the journal's open one) */
-			sfpJson.then(function(j) {
-				const ea = (j && j.sfp_i2c && Array.isArray(j.sfp_i2c.eeprom_addr)) ? j.sfp_i2c.eeprom_addr : null;
-				return (ea && ea[0] !== 0xFF) ? null : gpon.stickId();
-			}),
-			gpon.board(),
-			L.resolveDefault(gpon.callStatus(), {}),
-			L.resolveDefault(gpon.callMibTemplates(), {}),
-			L.resolveDefault(network.getNetwork('lct_vlan'), null),
-			L.resolveDefault(network.getNetwork('lan'), null),
-			L.resolveDefault(fs.read('/var/run/omci-ng/monitor.json').then(JSON.parse), null)
+		return L.resolveDefault(gpon.callStatus(), {}).then(function(st) {
+			if (epon.isEponStatus(st)) {
+				return Promise.all([
+					gpon.loadSettings(),
+					gpon.loadKeyForms(),
+					st,
+					L.resolveDefault(epon.callEponStatus(), null)
+				]).then(function(r) {
+					return { epon: true, settings: r[0], forms: r[1], status: r[2], eponStatus: r[3] };
+				});
+			}
+			const sfpJson = L.resolveDefault(fs.read('/var/run/omci-ng/sfp_i2c.json').then(JSON.parse), null);
+			return Promise.all([
+				/* both files before the form is drawn: Simple mode asks each option of either whether it is at its default (onuDefault) */
+				Promise.all([ gpon.loadSettings(), L.resolveDefault(uci.load('sfp_eeprom'), null) ]).then(function(r) { return r[0]; }),
+				L.resolveDefault(gpon.callIpHost(), null),
+				L.resolveDefault(gpon.callApplyCaps(), {}),
+				sfpJson,                                                    /* IO4: what the router reads */
+				L.resolveDefault(network.getNetwork('mgmt'), null),   /* #604: the managed mgmt interface, to show its live address */
+				L.resolveDefault(gpon.callServices(), null),               /* W1010: whether each local VLAN setting is in force */
+				gpon.loadKeyForms(),                                        /* W1025: the registry's forms every field validates by */
+				gpon.profileGet(null),              /* W1189: what the OLT sees — omcid.json persona, version 2 */
+				L.resolveDefault(gpon.callOmcidState(), null),              /* W1227: the PLOAM state (the route strip's Authentication) */
+				L.resolveDefault(gpon.callAgentPage(), null),               /* W1206: an imported profile on trial (the journal's open one) */
+				sfpJson.then(function(j) {
+					const ea = (j && j.sfp_i2c && Array.isArray(j.sfp_i2c.eeprom_addr)) ? j.sfp_i2c.eeprom_addr : null;
+					return (ea && ea[0] !== 0xFF) ? null : gpon.stickId();
+				}),
+				gpon.board(),
+				st,
+				L.resolveDefault(gpon.callMibTemplates(), {}),
+				L.resolveDefault(network.getNetwork('lct_vlan'), null),
+				L.resolveDefault(network.getNetwork('lan'), null),
+				L.resolveDefault(fs.read('/var/run/omci-ng/monitor.json').then(JSON.parse), null)
+			]);
+		});
+	},
+
+	/* EPON has its own UCI fields and no OMCI identity: only create the fields the EPON stack reads. */
+	renderEpon: function(data) {
+		if (!data.settings)
+			return gpon.settingsNotice(this);
+		ppt.css('config_onu_epon', [
+			'.gpon-epon-status { margin:0 0 1.5em }',
+			'.gpon-epon-status h3 { margin:0 0 .6em; font-size:1.15em }'
 		]);
+		const st = data.status || {}, es = data.eponStatus || {};
+		const live = st.pon_mode ? String(st.pon_mode).toLowerCase() : '10g-epon';
+		const pmRaw = live;
+		const ponTag = (pmRaw === '10g-epon') ? '10G-EPON'
+			: (pmRaw === '10g1g-epon') ? '10G/1G-EPON'
+			: (pmRaw === '1g-epon') ? '1G-EPON'
+			: (pmRaw === 'xgspon') ? 'XGS-PON'
+			: (pmRaw === 'xgpon') ? 'XG-PON' : null;
+		const m = new form.Map('gpon', ponTag ? _('%s ONU Configuration').format(ponTag) : _('GPON ONU Configuration'),
+			_('Configure EPON authentication, PON mode, LLID registration, hardware encryption and SFP+ host interface. Save & Apply reloads saturn-pond.'));
+		const s = m.section(form.NamedSection, 'onu', 'gpon');
+		s.anonymous = true;
+		s.addremove = false;
+		s.tab('basic', _('EPON Settings'));
+		let o;
+
+		o = s.taboption('basic', form.ListValue, 'pon_mode', _('PON Mode'),
+			_('Optical PON standard used by Saturn CA8271S (live switch on Linux 6.18 without reboot). Active now: %s.').format(live.toUpperCase()));
+		o.value('xgspon', _('XGS-PON (10G / 10G)'));
+		o.value('xgpon', _('XG-PON (10G / 2.5G)'));
+		o.value('gpon', _('GPON (2.5G / 1.25G)'));
+		o.value('10g-epon', _('10G-EPON Symmetric (10G / 10G)'));
+		o.value('10g1g-epon', _('10G-EPON Asymmetric (10G / 1G)'));
+		o.value('1g-epon', _('1G-EPON (1.25G / 1.25G)'));
+		o.default = 'xgpon';
+		o.rmempty = false;
+
+		o = s.taboption('basic', form.Value, 'pon_mac', _('PON Interface MAC (PON0)'),
+			_('Custom MAC for PON0 (xx:xx:xx:xx:xx:xx). Leave empty to use U-Boot ethaddr.'));
+		o.placeholder = '10:39:4e:b5:dc:82';
+		o.validate = gpon.vKey('gpon.onu.pon_mac');
+
+		o = s.taboption('basic', form.ListValue, 'saturn_phy6', _('SFP+ Electrical Interface (Port 6)'),
+			_('Match the host switch / router SFP+ port speed (e.g. XFI 10G or SGMII 1G).'));
+		o.value('8', _('SXGMII / XFI (10G) [0x08]'));
+		o.value('17', _('XFI-2500BASE-X (2.5G) [0x11]'));
+		o.value('10', _('HSGMII (2.5G) [0x0a]'));
+		o.value('9', _('SGMII (1G) [0x09]'));
+		o.value('13', _('AUTO-XFI [0x0d]'));
+		o.default = '8';
+		o.rmempty = false;
+
+		o = s.taboption('basic', form.ListValue, 'saturn_epon_mode', _('EPON ONU Mode'),
+			_('0 = SIEPON-A (DPoE), 2 = SIEPON-C (CTC 10G-EPON), 3 = SIEPON-C (KT).'));
+		for (const mode of [ '10g-epon', '10g1g-epon', '1g-epon' ])
+			o.depends('pon_mode', mode);
+		o.value('2', _('2 — SIEPON-C (CTC 10G-EPON)'));
+		o.value('0', _('0 — SIEPON-A (DPoE)'));
+		o.value('3', _('3 — SIEPON-C (KT)'));
+		o.default = '2';
+
+		for (const field of [
+			['epon_loid', _('EPON LOID'), 24],
+			['epon_password', _('EPON LOID password'), 12]
+		]) {
+			o = s.taboption('basic', form.Value, field[0], field[1],
+				_('CTC OAM only. Up to %d printable ASCII characters. Leave the EPON LOID empty to disable authentication.').format(field[2]));
+			for (const mode of [ '10g-epon', '10g1g-epon', '1g-epon' ])
+				o.depends({ pon_mode: mode, saturn_epon_mode: '2' });
+			o.retain = true;
+			o.password = field[0] === 'epon_password';
+			o.validate = function(section, value) {
+				return !value || (value.length <= field[2] && /^[ -~]+$/.test(value)) ||
+					_('Use at most %d printable ASCII characters.').format(field[2]);
+			};
+		}
+
+		o = s.taboption('basic', form.ListValue, 'saturn_epon_enc', _('EPON Encryption Mode'),
+			_('5 = HW CTC Triple Churning (default), 1 = AES-CTR (DPoE).'));
+		for (const mode of [ '10g-epon', '10g1g-epon', '1g-epon' ])
+			o.depends('pon_mode', mode);
+		o.value('5', _('5 — HW CTC Churning (Default)'));
+		o.value('0', _('0 — Disabled'));
+		o.value('1', _('1 — AES-CTR (DPoE)'));
+		o.value('2', _('2 — AES-CFB (DPoE)'));
+		o.value('4', _('4 — SW CTC Churning'));
+		o.default = '5';
+
+		const satBox = E('div', {}, [ saturn.connection(st) ]);
+		const gridBox = E('div', {}, [ es && es.ok ? epon.grid(st, es, { counters: false }) : E('p', {}, [ _('EPON details unavailable') ]) ]);
+		let llidBox = null;
+		const refresh = function() {
+			return Promise.all([ L.resolveDefault(gpon.callStatus(), null), L.resolveDefault(epon.callEponStatus(), null) ]).then(function(r) {
+				if (r[0]) ppt.content(satBox, saturn.connection(r[0]));
+				if (r[1]) ppt.content(gridBox, r[1].ok ? epon.grid(r[0] || st, r[1], { counters: false }) : E('p', {}, [ _('EPON details unavailable') ]));
+				if (r[1] && llidBox) ppt.content(llidBox, r[1].ok ? epon.llidControls(r[0] || st, r[1], refresh) : '');
+			});
+		};
+		llidBox = E('div', {}, [ es && es.ok ? epon.llidControls(st, es, refresh) : '' ]);
+		const statusBox = E('div', { 'class': 'gpon-epon-status' }, [
+			E('h3', {}, [ _('EPON status') ]),
+			satBox, gridBox, llidBox
+		]);
+		poll.add(function() {
+			if (!statusBox.isConnected)
+				return Promise.resolve();
+			return refresh();
+		}, 10);
+		return m.render().then(function(node) {
+			return E('div', {}, [ statusBox, node ]);
+		});
 	},
 
 	render: function(data) {
+		if (data && data.epon)
+			return this.renderEpon(data);
 		if (!data[0])
 			return gpon.settingsNotice(this);
 		const caps = data[2] || {};
