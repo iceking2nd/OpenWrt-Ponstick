@@ -16,6 +16,9 @@ typedef uint64_t u64;
 #define SATURN_EPON_VLAN_US_SLOT	1
 #define SATURN_EPON_VLAN_DS_SLOT	32
 #define SATURN_PORT_XFI1	6
+#define ETH_P_8021Q		0x8100
+#define VLAN_ETH_HLEN		18
+#define VLAN_VID_MASK		0x0fff
 
 struct saturn_epon_vlan_entry {
 	u16 old_tpid;
@@ -33,6 +36,7 @@ struct saturn_epon_vlan_cfg {
 };
 
 struct ca_saturn_priv {
+	u8 epon_vlan_port;
 	struct saturn_epon_vlan_cfg epon_vlan[SATURN_EPON_VLAN_PORTS];
 };
 
@@ -180,6 +184,8 @@ int main(void)
 	check(cleared[ncleared - 1] ==
 	      SATURN_EPON_VLAN_DS_SLOT + SATURN_EPON_VLAN_ENTRIES,
 	      "trunk clears reserved DS slot");
+	check(priv.epon_vlan_port == 1,
+	      "program records applied port for bridge replay");
 
 	/* Trunk without a default VLAN still programs all trunk entries. */
 	memset(&priv, 0, sizeof(priv));
@@ -222,6 +228,39 @@ int main(void)
 	check(nrules == 1 && npop == 1 &&
 	      has_rule(32, 400, SATURN_PORT_XFI1, 1, false, 0),
 	      "tag only pop rule");
+
+	/* The L2FE PVID stage inserts the PVID tag into untagged Port 6
+	 * ingress frames, including frames trapped to CPU0; the RX path must
+	 * strip exactly those PVID-tagged frames before the Linux stack sees
+	 * them (no VLAN subinterface exists for the PVID).
+	 */
+	{
+		u8 frame[] = {
+			0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+			0x48, 0xa9, 0x8a, 0x34, 0x54, 0x6f,
+			0x81, 0x00, 0x0f, 0xfc, 0x08, 0x06,
+			0x00, 0x01,
+		};
+
+		check(!ca_saturn_epon_pvid_tagged(frame, sizeof(frame), 0),
+		      "no PVID configured never strips");
+		check(ca_saturn_epon_pvid_tagged(frame, sizeof(frame), 4092),
+		      "matching PVID tag detected");
+		check(!ca_saturn_epon_pvid_tagged(frame, sizeof(frame), 100),
+		      "other VID not stripped");
+		frame[14] = 0x2f; /* PCP=2, VID unchanged */
+		check(ca_saturn_epon_pvid_tagged(frame, sizeof(frame), 4092),
+		      "priority bits ignored when matching PVID");
+		frame[14] = 0x0f;
+		frame[12] = 0x88;
+		frame[13] = 0xa8;
+		check(!ca_saturn_epon_pvid_tagged(frame, sizeof(frame), 4092),
+		      "non 802.1Q TPID not stripped");
+		frame[12] = 0x81;
+		frame[13] = 0x00;
+		check(!ca_saturn_epon_pvid_tagged(frame, 17, 4092),
+		      "short tagged frame not stripped");
+	}
 
 	puts("Saturn EPON VLAN hardware programming checks passed");
 	return 0;

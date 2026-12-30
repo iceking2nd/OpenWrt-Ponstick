@@ -81,6 +81,16 @@ epon_pdc_map_all_llids() 会在 EPON 初始化后统一重写 LLID 索引 0..31
   有效位与 VID），并在下行 PON 入向 CLS 中匹配 PVID 执行 POP 动作
   （top_vlan_cmd=2，仍待在真实 OLT 上进一步验证）。规则最多 16 条，
   trunk 与 translate/aggregate 使用独立下行槽位避免冲突。
+  PVID 打标同时作用于被 L2FE ingress CLS 的 ARP trap（slot 0）重定向到
+  CPU0 的未打标签 LAN 帧，使其带上 PVID 802.1Q 标签到达 Linux；管理接口
+  没有对应的 VLAN 子接口，内核会将这类帧判为 PACKET_OTHERHOST 丢弃，
+  导致广播 ARP 无应答。驱动 RX 按 `epon_pvid` 识别并剥离该 PVID 标签
+  后再上交协议栈（与 ponwan 路径的 VLAN 剥离共用同一逻辑），单播
+  MY_MAC 上送给 CPU0 的帧不受 PVID 影响。
+  模式切换会清空 L2FE CLS slot 0..63（含 ARP trap 与 EPON VLAN 槽位）；
+  新模式初始化完成后按 `bridge_enabled` 重新应用桥接配置，重装 ARP trap、
+  PVID 并重放最近一次应用的 `epon_vlan` 规则，避免运行中改 mode 后
+  ARP trap 或业务 VLAN 规则丢失。
 - 加密协商：`epon_enc_mode` 配置硬件加密模式，`epon_key` 写入每 LLID
   双密钥槽，`epon_enc` 切换活动密钥并按原厂 `aal_epon_crypto_xg_llid_set`
   方向0（RX）流程使能该 LLID 的 MACsec SA（从 MPCP LLID 表读取已分配
