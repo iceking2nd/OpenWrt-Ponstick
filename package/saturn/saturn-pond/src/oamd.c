@@ -29,7 +29,7 @@ static int config(struct oam *o)
 	struct uci_context *u = uci_alloc_context();
 	struct uci_package *pkg = NULL;
 	struct uci_section *s;
-	const char *id, *pw, *mode;
+	const char *id, *pw, *mode, *pon_mode;
 	int ret = -1;
 
 	if (!u)
@@ -43,6 +43,11 @@ static int config(struct oam *o)
 	mode = uci_lookup_option_string(u, s, "saturn_epon_mode");
 	if (mode && strcmp(mode, "2"))
 		goto out;
+	pon_mode = uci_lookup_option_string(u, s, "pon_mode");
+	if (pon_mode && !strcmp(pon_mode, "1g-epon"))
+		o->epon_key_len = 3;
+	else
+		o->epon_key_len = 9;
 	id = uci_lookup_option_string(u, s, "epon_loid");
 	pw = uci_lookup_option_string(u, s, "epon_password");
 	if ((id && strlen(id) >= sizeof(o->loid)) ||
@@ -78,7 +83,7 @@ static int link_state(void)
 		return -1;
 	int ok = fscanf(f, "reg_mask=0x%x", &mask);
 	fclose(f);
-	return ok == 1 ? mask == 1 : -1;
+	return ok == 1 ? !!(mask & 1) : -1;
 }
 
 static int identity(struct oam *o)
@@ -118,7 +123,7 @@ static int publish(const struct oam *o)
 
 int main(void)
 {
-	struct oam o = { .send = transmit };
+	struct oam o = { .send = transmit, .epon_key_len = 9 };
 	uint64_t next = 0, status = 0;
 	int fd, lock, registered = 0, rc = 1;
 	uint8_t frame[2048];

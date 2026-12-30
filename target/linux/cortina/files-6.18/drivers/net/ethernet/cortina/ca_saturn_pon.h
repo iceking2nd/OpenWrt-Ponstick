@@ -77,6 +77,7 @@ enum saturn_pon_mode {
 #define SATURN_MAX_TCONTS	32
 #define SATURN_MAX_GEMS		128
 #define SATURN_MAX_LLIDS	32
+#define SATURN_EPON_VLAN_PORTS	8
 #define SATURN_MAX_SVC_RULES	32
 #define SATURN_PKT_MAX_LEN	2048
 
@@ -103,6 +104,17 @@ struct saturn_pon_gem {
 	bool aes;
 };
 
+struct saturn_epon_mpcp_status {
+	u32 llid_mode;
+	u32 reg_mask;
+	u32 llid_en_mask;
+	u16 sync_time;
+	u16 retry_times;
+	u8 reg_flag;
+	u8 olt_mac[6];
+	u16 llid_val[SATURN_MAX_LLIDS];
+};
+
 struct saturn_pon_ops {
 	const char *name;
 	int (*init)(struct saturn_pon *p, enum saturn_pon_mode mode);
@@ -116,6 +128,19 @@ struct saturn_pon_ops {
 	int (*set_gem)(struct saturn_pon *p, u8 idx, u16 gem_id, u8 tcont_idx,
 		       bool valid, bool mc, bool aes);
 	int (*set_llid)(struct saturn_pon *p, u8 idx, bool enable);
+	int (*set_enc_mode)(struct saturn_pon *p, u8 mode);
+	int (*set_enc_key)(struct saturn_pon *p, u8 llid, u8 key_idx,
+			   const u8 key[16]);
+	int (*set_enc_enable)(struct saturn_pon *p, u8 llid, u8 key_idx,
+			      bool enable);
+	int (*set_mpcp_timer)(struct saturn_pon *p, u16 timeout, u8 id);
+	int (*get_mpcp_timer)(struct saturn_pon *p, u16 *timeout, u8 *id);
+	int (*set_queue_thresholds)(struct saturn_pon *p, const u16 t[4]);
+	int (*get_queue_thresholds)(struct saturn_pon *p, u16 t[4]);
+	int (*get_mpcp_status)(struct saturn_pon *p,
+			       struct saturn_epon_mpcp_status *st);
+	int (*set_laser_mode)(struct saturn_pon *p, u8 mode);
+	int (*get_laser_mode)(struct saturn_pon *p, u8 *mode);
 	int (*dump_regs)(struct saturn_pon *p, char *buf, size_t max_len);
 };
 
@@ -136,6 +161,7 @@ struct saturn_pon {
 	const struct saturn_pon_ops *ops;
 	bool psds_synced;
 	u8 burst_polarity;
+	u8 laser_mode;
 	bool laser_enabled;
 	bool bridge_enabled;
 	u16 wan_gem_id;
@@ -157,6 +183,11 @@ struct saturn_pon {
 	u32 usbg_omci_reg;	/* Read-back of XGPN_USBG_XGEM[6] (US OMCI slot) */
 	u8 onu_state;		/* 0=O1/UNREG, 1=O2-3, 2=O4, 3=O5, 4=O6, 5=O7 */
 	u32 llid_reg_mask;	/* EPON registered LLID bitmask (bits 0..31) */
+	u32 llid_en_mask;	/* EPON LLID indices enabled for registration */
+	u8 epon_enc_mode;	/* 0/1/2/4/5: EPON encryption mode */
+	u8 epon_key[2][16];	/* per-key-index EPON key material (never logged) */
+	u8 epon_key_valid[2];
+	u8 epon_enc_on[2];
 	u16 llid_val[SATURN_MAX_LLIDS];
 
 	/* Software shadow tables */
@@ -233,6 +264,17 @@ void ca_saturn_eth_clear_svc_rules(struct net_device *ndev, bool keep_wan);
 int ca_saturn_eth_set_svc_rule(struct net_device *ndev, u8 slot, u8 gem_idx,
 			       u8 tcont_idx, u16 router_vid, u16 olt_vid,
 			       bool mc);
+int ca_saturn_eth_epon_vlan_clear(struct net_device *ndev, u8 port);
+int ca_saturn_eth_epon_vlan_config(struct net_device *ndev, u8 port, u8 mode,
+				   u16 tpid, u16 vid);
+int ca_saturn_eth_epon_vlan_default(struct net_device *ndev, u8 port,
+				    u16 tpid, u16 vid);
+int ca_saturn_eth_epon_vlan_entry(struct net_device *ndev, u8 port,
+				  u16 old_tpid, u16 old_vid,
+				  u16 new_tpid, u16 new_vid);
+int ca_saturn_eth_epon_vlan_apply(struct net_device *ndev, u8 port);
+ssize_t ca_saturn_eth_epon_vlan_status(struct net_device *ndev, char *buf,
+				       size_t size);
 #else
 static inline int ca_saturn_pon_probe(struct platform_device *pdev,
 				      struct net_device *ndev)
@@ -245,6 +287,36 @@ static inline void ca_saturn_pon_remove(struct platform_device *pdev)
 static inline bool ca_saturn_pon_rx_pkt(const u8 *data, u32 len, u8 lspid, u8 cos)
 {
 	return false;
+}
+static inline int ca_saturn_eth_epon_vlan_clear(struct net_device *ndev, u8 port)
+{
+	return -EOPNOTSUPP;
+}
+static inline int ca_saturn_eth_epon_vlan_config(struct net_device *ndev,
+						 u8 port, u8 mode, u16 tpid, u16 vid)
+{
+	return -EOPNOTSUPP;
+}
+static inline int ca_saturn_eth_epon_vlan_default(struct net_device *ndev,
+						  u8 port, u16 tpid, u16 vid)
+{
+	return -EOPNOTSUPP;
+}
+static inline int ca_saturn_eth_epon_vlan_entry(struct net_device *ndev,
+						u8 port, u16 old_tpid,
+						u16 old_vid, u16 new_tpid,
+						u16 new_vid)
+{
+	return -EOPNOTSUPP;
+}
+static inline int ca_saturn_eth_epon_vlan_apply(struct net_device *ndev, u8 port)
+{
+	return -EOPNOTSUPP;
+}
+static inline ssize_t ca_saturn_eth_epon_vlan_status(struct net_device *ndev,
+						     char *buf, size_t size)
+{
+	return 0;
 }
 #endif
 

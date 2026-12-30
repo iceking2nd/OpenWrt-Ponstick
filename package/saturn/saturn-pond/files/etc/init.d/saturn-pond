@@ -67,6 +67,12 @@ apply_uci_native() {
 			logger -t saturn-pond "EPON requires native oamd and matching kernel"
 			return 1
 		}
+		config_get enc onu saturn_epon_enc
+		case "${enc:-5}" in
+			0|1|2|3|4|5) ;;
+			*) return 1 ;;
+		esac
+		[ ! -e "$sys/epon_enc_mode" ] || printf '%s' "${enc:-5}" > "$sys/epon_enc_mode" || return 1
 		config_get mac onu pon_mac
 		if [ -n "$mac" ]; then
 			printf '%s\n' "$mac" | grep -Eq '^[[:xdigit:]][02468AaCcEe](:[[:xdigit:]]{2}){5}$' &&

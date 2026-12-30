@@ -22,7 +22,7 @@ endef
 
 define Build/Compile
 	$(TARGET_CC) $(TARGET_CFLAGS) -Wall -Wextra $(TARGET_LDFLAGS) \
-		$(PKG_BUILD_DIR)/oamd.c $(PKG_BUILD_DIR)/oam.c \
+		$(PKG_BUILD_DIR)/oamd.c $(PKG_BUILD_DIR)/oam.c $(PKG_BUILD_DIR)/ctc.c \
 		-luci -o $(PKG_BUILD_DIR)/oamd
 	$(TARGET_CC) $(TARGET_CFLAGS) -Wall -Wextra -pthread \
 		$(PKG_BUILD_DIR)/saturn_pond.c \
