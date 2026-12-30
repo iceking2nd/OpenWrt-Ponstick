@@ -72,7 +72,8 @@ epon_pdc_map_all_llids() 会在 EPON 初始化后统一重写 LLID 索引 0..31
 - 业务 VLAN：`epon_vlan` sysfs 接受 clear/mode/default/entry/apply；
   translate 与 aggregate 模式在 L2FE CLS 中编程上下行 VLAN 交换规则；
   Tag 模式通过 L2FE ILPB[6] 为上行 Port6 配置硬件 PVID 打标（PVID
-  有效位与 VID），下行去标签规则尚未实现；trunk 配置可查询并保存。
+  有效位与 VID），并在下行 PON 入向 CLS 中匹配 PVID 执行 POP 动作
+  （top_vlan_cmd=2，仍待在真实 OLT 上进一步验证）；trunk 配置可查询并保存。
 - 加密协商：`epon_enc_mode` 配置硬件加密模式，`epon_key` 写入每 LLID
   双密钥槽，`epon_enc` 切换活动密钥。oamd 当前不回复 CTC CHURNING
   请求：真机 OLT 在收到 CHURNING 响应后会启用该 LLID 加密，而原生
