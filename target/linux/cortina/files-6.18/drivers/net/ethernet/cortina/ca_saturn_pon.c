@@ -1264,7 +1264,8 @@ static ssize_t llid_show(struct device *dev, struct device_attribute *attr, char
 	if (p->ops && p->ops->refresh_state)
 		p->ops->refresh_state(p);
 	mutex_unlock(&p->lock);
-	return sysfs_emit(buf, "reg_mask=0x%08x\n", p->llid_reg_mask);
+	return sysfs_emit(buf, "reg_mask=0x%08x\nen_mask=0x%08x\n",
+			  p->llid_reg_mask, p->llid_en_mask);
 }
 
 static ssize_t llid_store(struct device *dev, struct device_attribute *attr,
@@ -1619,6 +1620,8 @@ int ca_saturn_pon_probe(struct platform_device *pdev, struct net_device *ndev)
 	p->mode = SATURN_PON_MODE_OFF;
 	p->burst_polarity = 1;
 	p->onu_id = 0xffff;
+	p->llid_en_mask = BIT(0);
+	p->epon_enc_mode = 5;
 	memcpy(p->serial, "ALCL\x00\x00\x00\x01", 8);
 	if (ndev)
 		memcpy(p->mac_addr, ndev->dev_addr, ETH_ALEN);

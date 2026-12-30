@@ -181,6 +181,20 @@ static void epon_pdc_map_all_llids(struct saturn_pon *p)
 		epon_pdc_map_llid(p, i);
 }
 
+static void epon_reg_start_llid(struct saturn_pon *p, u8 idx)
+{
+	u32 start = pon_rd(p, EPON_MPCP_REG_START);
+
+	/* aal_mpcp_reg_start_set(): index in bits[13:8] and value in bits[4:0]. */
+	start &= ~(0x3f00U | 0x1fU);
+	start |= ((u32)(idx & 0x3fU) << 8) | (idx & 0x1fU);
+	pon_wr(p, EPON_MPCP_REG_START, start);
+	pon_wr(p, EPON_MPCP_REG_WAIT,
+	       pon_rd(p, EPON_MPCP_REG_WAIT) & ~BIT(idx));
+	pon_wr(p, EPON_MPCP_REG_CTRL,
+	       pon_rd(p, EPON_MPCP_REG_CTRL) | BIT(0));
+}
+
 static int epon_set_llid(struct saturn_pon *p, u8 idx, bool enable)
 {
 	u32 reg;
@@ -188,15 +202,26 @@ static int epon_set_llid(struct saturn_pon *p, u8 idx, bool enable)
 	if (idx >= SATURN_MAX_LLIDS)
 		return -EINVAL;
 
-	reg = pon_rd(p, EPON_MPCP_LLID_EN);
-	if (enable)
-		reg |= BIT(idx);
-	else
-		reg &= ~BIT(idx);
-	pon_wr(p, EPON_MPCP_LLID_EN, reg);
-
-	if (enable)
+	if (enable) {
+		p->llid_en_mask |= BIT(idx);
 		epon_pdc_map_llid(p, idx);
+	} else {
+		p->llid_en_mask &= ~BIT(idx);
+	}
+
+	/*
+	 * Bit 0 of EPON_MPCP_LLID_EN gates the registered LLID 0 data path.
+	 * Other LLID indices are selected by epon_reg_start_llid() through
+	 * EPON_MPCP_REG_START; 0x2024 bits 13..18,30,31 are MPCP control bits.
+	 */
+	if (idx == 0) {
+		reg = pon_rd(p, EPON_MPCP_LLID_EN);
+		if (enable)
+			reg |= BIT(0);
+		else
+			reg &= ~BIT(0);
+		pon_wr(p, EPON_MPCP_LLID_EN, reg);
+	}
 
 	epon_refresh_state(p);
 	return 0;
@@ -377,6 +402,8 @@ static int epon_init_legacy(struct saturn_pon *p, enum saturn_pon_mode mode)
 
 	/* 4. Enable LLID 0 registration in MPCP */
 	epon_set_bc_llid_index(p);
+	if (!p->llid_en_mask)
+		p->llid_en_mask = BIT(0);
 	epon_set_llid(p, 0, true);
 	epon_add_bc_llids(p);
 	epon_pdc_map_all_llids(p);
@@ -412,6 +439,8 @@ static int epon_init(struct saturn_pon *p, enum saturn_pon_mode mode)
 
 	epon_apply_identity(p);
 	epon_hw_init_10g(p);
+	if (!p->llid_en_mask)
+		p->llid_en_mask = BIT(0);
 	epon_pdc_map_all_llids(p);
 	epon_add_bc_llids(p);
 	epon_refresh_state(p);
@@ -437,13 +466,14 @@ static void epon_stop(struct saturn_pon *p)
 
 /*
  * Periodic MPCP registration poll, equivalent to vendor ca_mpcp timer
- * (aal_mpcp_reg_handler, 1 s circle timer): while LLID 0 is not registered and
- * the link is up, start registration via 0x2008 / 0x200c.
+ * (aal_mpcp_reg_handler, 1 s circle timer): while an enabled LLID is not
+ * registered and the link is up, start registration via 0x2008 / 0x200c.
  */
 static void epon_registration_poll(struct saturn_pon *p)
 {
 	u32 status = pon_rd(p, 0x0010);
-	u32 sts, ctrl;
+	u32 pending, ctrl;
+	int idx;
 
 	/* aal_mpcp_reg_handler link status gate */
 	if (status & BIT(1)) {
@@ -454,21 +484,22 @@ static void epon_registration_poll(struct saturn_pon *p)
 			return;
 	}
 
-	sts = pon_rd(p, EPON_MPCP_REG_STS_LO);
 	epon_refresh_state(p);
-	if ((sts & 0x3U) == 0x3U)
+	pending = p->llid_en_mask & ~p->llid_reg_mask;
+	if (!pending)
+		return;
+	idx = ffs(pending) - 1;
+	if (idx < 0 || idx >= SATURN_MAX_LLIDS)
 		return;
 
 	ctrl = pon_rd(p, EPON_MPCP_REG_CTRL);
 	if (ctrl & BIT(0))
 		return;
 
-	pon_wr(p, EPON_MPCP_REG_WAIT,
-	       pon_rd(p, EPON_MPCP_REG_WAIT) & ~BIT(0));
-	pon_wr(p, EPON_MPCP_REG_START, 0x00000000U);
-	pon_wr(p, EPON_MPCP_REG_CTRL, ctrl | BIT(0));
+	epon_reg_start_llid(p, (u8)idx);
 	dev_info(p->parent_dev,
-		 "saturn-pon: EPON MPCP registration started for LLID 0\n");
+		 "saturn-pon: EPON MPCP registration started for LLID %d\n",
+		 idx);
 }
 
 void saturn_epon_reg_work(struct work_struct *work)

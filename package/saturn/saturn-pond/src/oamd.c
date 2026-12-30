@@ -78,7 +78,7 @@ static int link_state(void)
 		return -1;
 	int ok = fscanf(f, "reg_mask=0x%x", &mask);
 	fclose(f);
-	return ok == 1 ? mask == 1 : -1;
+	return ok == 1 ? !!(mask & 1) : -1;
 }
 
 static int identity(struct oam *o)

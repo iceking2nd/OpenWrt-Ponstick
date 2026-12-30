@@ -116,6 +116,11 @@ struct saturn_pon_ops {
 	int (*set_gem)(struct saturn_pon *p, u8 idx, u16 gem_id, u8 tcont_idx,
 		       bool valid, bool mc, bool aes);
 	int (*set_llid)(struct saturn_pon *p, u8 idx, bool enable);
+	int (*set_enc_mode)(struct saturn_pon *p, u8 mode);
+	int (*set_enc_key)(struct saturn_pon *p, u8 llid, u8 key_idx,
+			   const u8 key[16]);
+	int (*set_enc_enable)(struct saturn_pon *p, u8 llid, u8 key_idx,
+			      bool enable);
 	int (*dump_regs)(struct saturn_pon *p, char *buf, size_t max_len);
 };
 
@@ -157,6 +162,11 @@ struct saturn_pon {
 	u32 usbg_omci_reg;	/* Read-back of XGPN_USBG_XGEM[6] (US OMCI slot) */
 	u8 onu_state;		/* 0=O1/UNREG, 1=O2-3, 2=O4, 3=O5, 4=O6, 5=O7 */
 	u32 llid_reg_mask;	/* EPON registered LLID bitmask (bits 0..31) */
+	u32 llid_en_mask;	/* EPON LLID indices enabled for registration */
+	u8 epon_enc_mode;	/* 0/1/2/4/5: EPON encryption mode */
+	u8 epon_key[2][16];	/* per-key-index EPON key material (never logged) */
+	u8 epon_key_valid[2];
+	u8 epon_enc_on[2];
 	u16 llid_val[SATURN_MAX_LLIDS];
 
 	/* Software shadow tables */
