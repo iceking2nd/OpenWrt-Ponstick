@@ -40,6 +40,10 @@ ploam_password 或 PPPoE 配置取值。认证帧明文承载 LOID 和密码，
 ```sh
 cat /sys/class/saturn-pon/pon0/mode
 cat /sys/class/saturn-pon/pon0/llid
+cat /sys/class/saturn-pon/pon0/epon_mpcp_status
+cat /sys/class/saturn-pon/pon0/epon_mpcp_timer
+cat /sys/class/saturn-pon/pon0/epon_queue
+cat /sys/class/saturn-pon/pon0/epon_laser_mode
 cat /var/run/saturn-pon/daemon.json
 ```
 
@@ -90,6 +94,13 @@ epon_pdc_map_all_llids() 会在 EPON 初始化后统一重写 LLID 索引 0..31
 - DPoE：CA8271S 提供多 LLID、加密、分类与组播 LLID 等底层能力，但完整
   DPoE OAM 对象栈依赖原厂 4.14 `ca-ne.ko`/`libca-oam.so`，不兼容原生
   6.18 驱动，当前未实现完整 DPoE OAM 业务。
+- EPON 管理与诊断接口：`epon_mpcp_timer` 读写 MPCP 定时器值（500..16383）
+  与定时器选择（0/1，对应 0x204c 低 14 位和 0x2024 bit16）；
+  `epon_queue` 读写四组 PUC 队列阈值（0x8078/0x807c）；`epon_mpcp_status`
+  只读输出 LLID 模式、注册/使能掩码、同步时间、重试次数、注册标志、OLT
+  MAC 及已注册 LLID 的分配值；`epon_laser_mode` 读写激光发送模式 0/1/2
+  （控制 PSDS A218 bit15 与 burst 使能）。FEC 使能/统计、LLID 环回与
+  流量使能、完整端口/LLID/MPCP 计数器及 L2 分类/组播业务接口尚未补齐。
 
 ## 离线复现
 

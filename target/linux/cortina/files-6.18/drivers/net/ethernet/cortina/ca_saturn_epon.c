@@ -731,6 +731,118 @@ static int epon_set_enc_enable(struct saturn_pon *p, u8 llid, u8 key_idx,
 	return 0;
 }
 
+/*
+ * Vendor ca_epon_mpcp_timer_set/get(): timeout is stored in 0x204c
+ * bits[13:0] (valid 500..16383); timer id is 0x2024 bit16.
+ */
+static int epon_set_mpcp_timer(struct saturn_pon *p, u16 timeout, u8 id)
+{
+	if (id > 1 || timeout < 500 || timeout > 16383)
+		return -EINVAL;
+	pon_wr(p, 0x204c, (pon_rd(p, 0x204c) & ~0x3fffU) |
+			   ((u32)timeout & 0x3fffU));
+	pon_wr(p, EPON_MPCP_LLID_EN,
+	       (pon_rd(p, EPON_MPCP_LLID_EN) & ~BIT(16)) |
+	       ((u32)(id & 1U) << 16));
+	return 0;
+}
+
+static int epon_get_mpcp_timer(struct saturn_pon *p, u16 *timeout, u8 *id)
+{
+	*timeout = pon_rd(p, 0x204c) & 0x3fffU;
+	*id = (pon_rd(p, EPON_MPCP_LLID_EN) >> 16) & 1U;
+	return 0;
+}
+
+/*
+ * Vendor aal_puc_epon_queue_thrshld{12,34}_set/get(): each register
+ * holds two 16-bit queue thresholds (low word first).
+ */
+static int epon_set_queue_thresholds(struct saturn_pon *p, const u16 t[4])
+{
+	pon_wr(p, 0x8078, (u32)t[0] | ((u32)t[1] << 16));
+	pon_wr(p, 0x807c, (u32)t[2] | ((u32)t[3] << 16));
+	return 0;
+}
+
+static int epon_get_queue_thresholds(struct saturn_pon *p, u16 t[4])
+{
+	u32 r12 = pon_rd(p, 0x8078);
+	u32 r34 = pon_rd(p, 0x807c);
+
+	t[0] = r12 & 0xffffU;
+	t[1] = r12 >> 16;
+	t[2] = r34 & 0xffffU;
+	t[3] = r34 >> 16;
+	return 0;
+}
+
+static int epon_get_mpcp_status(struct saturn_pon *p,
+				struct saturn_epon_mpcp_status *st)
+{
+	u32 lo, hi, r;
+	int i;
+
+	memset(st, 0, sizeof(*st));
+	st->llid_mode = (pon_rd(p, 0x2020) >> 29) & 1U;
+	st->sync_time = pon_rd(p, 0x20c8) & 0xffffU;
+	st->retry_times = (pon_rd(p, 0x20f0) >> 16) & 0xffffU;
+	st->reg_flag = (pon_rd(p, 0x20d8) >> 16) & 0xffU;
+	r = pon_rd(p, 0x20a0);
+	st->olt_mac[0] = (r >> 16) & 0xffU;
+	st->olt_mac[1] = (r >> 8) & 0xffU;
+	st->olt_mac[2] = r & 0xffU;
+	r = pon_rd(p, 0x20a4);
+	st->olt_mac[3] = (r >> 16) & 0xffU;
+	st->olt_mac[4] = (r >> 8) & 0xffU;
+	st->olt_mac[5] = r & 0xffU;
+
+	lo = pon_rd(p, EPON_MPCP_REG_STS_LO);
+	hi = pon_rd(p, EPON_MPCP_REG_STS_HI);
+	for (i = 0; i < 16; i++) {
+		if (((lo >> (i * 2)) & 0x3U) == 0x3U)
+			st->reg_mask |= BIT(i);
+		if (((hi >> (i * 2)) & 0x3U) == 0x3U)
+			st->reg_mask |= BIT(i + 16);
+	}
+	st->llid_en_mask = p->llid_en_mask;
+	for (i = 0; i < SATURN_MAX_LLIDS; i++) {
+		u16 val;
+
+		if (!epon_mpcp_reg_llid_get(p, (u8)i, &val))
+			st->llid_val[i] = val;
+		else
+			st->llid_val[i] = 0xffff;
+	}
+	return 0;
+}
+
+/*
+ * Vendor ca_epon_port_laser_mode_set/get(): mode 0/1 enable burst
+ * transmission, mode 2 disables it; mode 1 also sets PSDS A218 bit15.
+ */
+static int epon_set_laser_mode(struct saturn_pon *p, u8 mode)
+{
+	u32 v;
+
+	if (mode > 2)
+		return -EINVAL;
+	v = pon_rd(p, SATURN_PSDS_OFF + 0x0218);
+	v &= ~BIT(15);
+	if (mode == 1)
+		v |= BIT(15);
+	pon_wr(p, SATURN_PSDS_OFF + 0x0218, v);
+	saturn_psds_burst_enable(p, mode != 2);
+	p->laser_mode = mode;
+	return 0;
+}
+
+static int epon_get_laser_mode(struct saturn_pon *p, u8 *mode)
+{
+	*mode = p->laser_mode;
+	return 0;
+}
+
 static int epon_init_legacy(struct saturn_pon *p, enum saturn_pon_mode mode)
 {
 	u32 r1g_tx, r1g_rx, r10g_tx, r10g_rx;
@@ -952,5 +1064,12 @@ const struct saturn_pon_ops saturn_epon_ops = {
 	.set_enc_mode	= epon_set_enc_mode,
 	.set_enc_key	= epon_set_enc_key,
 	.set_enc_enable	= epon_set_enc_enable,
+	.set_mpcp_timer	= epon_set_mpcp_timer,
+	.get_mpcp_timer	= epon_get_mpcp_timer,
+	.set_queue_thresholds = epon_set_queue_thresholds,
+	.get_queue_thresholds = epon_get_queue_thresholds,
+	.get_mpcp_status = epon_get_mpcp_status,
+	.set_laser_mode = epon_set_laser_mode,
+	.get_laser_mode = epon_get_laser_mode,
 	.dump_regs	= epon_dump_regs,
 };

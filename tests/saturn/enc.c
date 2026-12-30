@@ -13,10 +13,30 @@ typedef uint32_t u32;
 #define BIT(n) (1U << (n))
 #define EPON_MPCP_LLID_TABLE		0x0064
 #define EPON_MPCP_LLID_TABLE_ENTRIES	64
-#define REG_MAX				0x2000
+#define EPON_MPCP_LLID_EN		0x2024
+#define EPON_MPCP_REG_STS_HI		0x2018
+#define EPON_MPCP_REG_STS_LO		0x201c
+#define SATURN_MAX_LLIDS		32
+#define SATURN_PSDS_OFF			0xa000
+#define REG_MAX				0xb000
 
 struct saturn_pon {
 	int unused;
+	u32 llid_en_mask;
+	u8 laser_mode;
+};
+
+static int burst_enable_last;
+
+struct saturn_epon_mpcp_status {
+	u32 llid_mode;
+	u32 reg_mask;
+	u32 llid_en_mask;
+	u16 sync_time;
+	u16 retry_times;
+	u8 reg_flag;
+	u8 olt_mac[6];
+	u16 llid_val[SATURN_MAX_LLIDS];
 };
 
 static u32 regs[REG_MAX];
@@ -55,6 +75,12 @@ static void pon_wr(struct saturn_pon *p, u32 off, u32 val)
 static void udelay(unsigned int us)
 {
 	(void)us;
+}
+
+void saturn_psds_burst_enable(struct saturn_pon *p, bool enable)
+{
+	(void)p;
+	burst_enable_last = enable ? 1 : 0;
 }
 
 #include "enc.inc"
@@ -205,6 +231,85 @@ int main(void)
 	assert(regs[0x0f5c] == 0xa9U);
 	assert(!epon_1g_llid_enable_set(&pon, 3, true));
 	assert(regs[0x0f5c + 12] == (0x1234U | (3U << 16) | BIT(19)));
+
+	/* MPCP timer value and selector registers. */
+	{
+		u16 timeout = 0;
+		u8 id = 0;
+
+		memset(regs, 0, sizeof(regs));
+		regs[0x204c] = 0xdeadc000U;
+		regs[EPON_MPCP_LLID_EN] = 0xffff0000U;
+		assert(!epon_set_mpcp_timer(&pon, 500, 0));
+		assert(regs[0x204c] == 0xdeadc1f4U);
+		assert(regs[EPON_MPCP_LLID_EN] == 0xfffe0000U);
+		assert(!epon_get_mpcp_timer(&pon, &timeout, &id));
+		assert(timeout == 500 && id == 0);
+		assert(!epon_set_mpcp_timer(&pon, 16383, 1));
+		assert((regs[0x204c] & 0x3fffU) == 16383);
+		assert(regs[EPON_MPCP_LLID_EN] & BIT(16));
+		assert(!epon_get_mpcp_timer(&pon, &timeout, &id));
+		assert(timeout == 16383 && id == 1);
+		assert(epon_set_mpcp_timer(&pon, 499, 0) == -EINVAL);
+		assert(epon_set_mpcp_timer(&pon, 16384, 0) == -EINVAL);
+		assert(epon_set_mpcp_timer(&pon, 500, 2) == -EINVAL);
+	}
+
+	/* PUC EPON queue thresholds packed into 0x8078/0x807c. */
+	{
+		const u16 q[4] = { 10, 20, 30, 65535 };
+		u16 out[4] = { 0 };
+
+		memset(regs, 0, sizeof(regs));
+		assert(!epon_set_queue_thresholds(&pon, q));
+		assert(regs[0x8078] == (10U | (20U << 16)));
+		assert(regs[0x807c] == (30U | (65535U << 16)));
+		assert(!epon_get_queue_thresholds(&pon, out));
+		assert(!memcmp(q, out, sizeof(q)));
+	}
+
+	/* MPCP status fields and per-LLID assigned LLID values. */
+	{
+		struct saturn_epon_mpcp_status st;
+		const u8 mac[6] = { 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff };
+
+		memset(regs, 0, sizeof(regs));
+		pon.llid_en_mask = 0x3;
+		regs[0x2020] = BIT(29);
+		regs[0x20c8] = 0x1234;
+		regs[0x20f0] = 0x5678U << 16;
+		regs[0x20d8] = 0x9aU << 16;
+		regs[0x20a0] = 0x00aabbccU;
+		regs[0x20a4] = 0x00ddeeffU;
+		regs[EPON_MPCP_REG_STS_LO] = 0x3;
+		regs[EPON_MPCP_LLID_TABLE + 3 * 4] = 0x008000a9;
+		assert(!epon_get_mpcp_status(&pon, &st));
+		assert(st.llid_mode == 1 && st.reg_mask == 1);
+		assert(st.llid_en_mask == 3);
+		assert(st.sync_time == 0x1234 && st.retry_times == 0x5678);
+		assert(st.reg_flag == 0x9a && !memcmp(st.olt_mac, mac, 6));
+		assert(st.llid_val[0] == 0xa9 && st.llid_val[1] == 0xffff);
+		pon.llid_en_mask = 0;
+	}
+
+	/* Laser TX mode updates PSDS A218 bit15 and burst enable. */
+	{
+		u8 lmode = 9;
+
+		memset(regs, 0, sizeof(regs));
+		regs[0xa218] = BIT(15);
+		burst_enable_last = -1;
+		assert(!epon_set_laser_mode(&pon, 1));
+		assert(regs[0xa218] & BIT(15));
+		assert(burst_enable_last == 1);
+		assert(!epon_get_laser_mode(&pon, &lmode) && lmode == 1);
+		assert(!epon_set_laser_mode(&pon, 2));
+		assert(!(regs[0xa218] & BIT(15)));
+		assert(burst_enable_last == 0);
+		assert(!epon_set_laser_mode(&pon, 0));
+		assert(burst_enable_last == 1);
+		assert(epon_set_laser_mode(&pon, 3) == -EINVAL);
+	}
 
 	stuck_nandi = 1;
 	assert(epon_xg_key_set(&pon, 0, 0, key) == -ETIMEDOUT);

@@ -104,6 +104,17 @@ struct saturn_pon_gem {
 	bool aes;
 };
 
+struct saturn_epon_mpcp_status {
+	u32 llid_mode;
+	u32 reg_mask;
+	u32 llid_en_mask;
+	u16 sync_time;
+	u16 retry_times;
+	u8 reg_flag;
+	u8 olt_mac[6];
+	u16 llid_val[SATURN_MAX_LLIDS];
+};
+
 struct saturn_pon_ops {
 	const char *name;
 	int (*init)(struct saturn_pon *p, enum saturn_pon_mode mode);
@@ -122,6 +133,14 @@ struct saturn_pon_ops {
 			   const u8 key[16]);
 	int (*set_enc_enable)(struct saturn_pon *p, u8 llid, u8 key_idx,
 			      bool enable);
+	int (*set_mpcp_timer)(struct saturn_pon *p, u16 timeout, u8 id);
+	int (*get_mpcp_timer)(struct saturn_pon *p, u16 *timeout, u8 *id);
+	int (*set_queue_thresholds)(struct saturn_pon *p, const u16 t[4]);
+	int (*get_queue_thresholds)(struct saturn_pon *p, u16 t[4]);
+	int (*get_mpcp_status)(struct saturn_pon *p,
+			       struct saturn_epon_mpcp_status *st);
+	int (*set_laser_mode)(struct saturn_pon *p, u8 mode);
+	int (*get_laser_mode)(struct saturn_pon *p, u8 *mode);
 	int (*dump_regs)(struct saturn_pon *p, char *buf, size_t max_len);
 };
 
@@ -142,6 +161,7 @@ struct saturn_pon {
 	const struct saturn_pon_ops *ops;
 	bool psds_synced;
 	u8 burst_polarity;
+	u8 laser_mode;
 	bool laser_enabled;
 	bool bridge_enabled;
 	u16 wan_gem_id;
