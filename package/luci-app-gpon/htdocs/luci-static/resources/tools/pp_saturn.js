@@ -48,6 +48,19 @@ function mode(status) {
 	const s = status.saturn || {};
 	return (s.pon && s.pon.mode_name) || (status.pon_mode || '').toUpperCase() || '—';
 }
+function hex8(n) {
+	return ('00000000' + ((n || 0) >>> 0).toString(16)).slice(-8);
+}
+function encName(m) {
+	switch (m) {
+	case 0: return _('Disabled');
+	case 1: return _('AES-CTR');
+	case 2: return _('AES-CFB');
+	case 4: return _('SW CTC churning');
+	case 5: return _('HW CTC churning');
+	default: return m == null ? '—' : String(m);
+	}
+}
 function bank(name) {
 	return name === 'bankA' ? 'A' : name === 'bankB' ? 'B' : '—';
 }
@@ -56,12 +69,23 @@ function connection(status) {
 	styles();
 	const s = status.saturn || {}, pon = s.pon || {}, opt = s.optic || {}, eth = s.eth || {}, wan = s.wan;
 	const epon = pon.family === 'epon', registered = status.ploam_state === 5;
+	const oam = s.oam || {}, e = s.epon || {};
 	const state = epon ? (registered ? _('Registered') : _('Not registered')) :
 		(status.ploam_state != null ? 'O' + status.ploam_state : '—');
 	const speed = s.speed_mbps;
+	const secCard = epon
+		? el('sat-card', [ note(_('EPON LLID & security')),
+			el('sat-big', [ e.llid_reg_mask != null ? _('LLID mask 0x%s').format(hex8(e.llid_reg_mask)) : _('LLID status') ]),
+			pair(_('LLID enabled'), e.llid_en_mask != null ? '0x' + hex8(e.llid_en_mask) : '—'),
+			pair(_('Encryption'), e.enc_mode != null ? encName(e.enc_mode) +
+				(e.enc_on && (e.enc_on[0] || e.enc_on[1]) ? ' · ' + _('keys active') : '') : '—'),
+			pair(_('FEC'), e.fec ? (e.fec.enabled ? _('enabled, mode %d').format(e.fec.mode) : _('disabled')) : '—') ])
+		: el('sat-card', [ note(_('Local PON WAN')), el('sat-big', [ !wan ? '—' : wan.active ? _('Mapped') : _('Not mapped') ]),
+			pair('VLAN', wan && wan.active ? String(wan.vid) : '—'),
+			pair(_('GEM slot / T-CONT'), wan && wan.active ? String(wan.gem_slot) + ' / ' + wan.tcont : '—') ]);
 	return el('sat-panel sat-grid', [
 		el('sat-card', [ note(_('Optical link')), el('sat-big', [ mode(status) + ' · ' + state ]),
-			epon ? pair('OAM', s.oam && s.oam.profile || '—') :
+			epon ? pair('OAM', oam.profile && oam.oam_state ? oam.profile + ' · ' + oam.oam_state : (oam.profile || '—')) :
 				pair('ONU ID', registered && pon.onu_id != null ? String(pon.onu_id) : '—'),
 			pair(_('Receive power'), status.signal === 'false' ? _('No light') : format(opt.rx_power_dbm, 'dBm', 2)) ]),
 		el('sat-card', [ note(_('Optical diagnostics')), el('sat-big', [ opt.i2c_ok ? format(opt.temp_c, '°C', 1) : '—' ]),
@@ -71,9 +95,7 @@ function connection(status) {
 			(speed >= 1000 ? format(speed / 1000, 'Gb/s', speed % 1000 ? 1 : 0) : format(speed, 'Mb/s', 0)) ]),
 			pair(_('Device'), 'eth0'), pair(_('Duplex'), eth.port6_link && eth.port6_duplex ?
 				(eth.port6_duplex === 'Full' ? _('Full duplex') : _('Half duplex')) : '—') ]),
-		el('sat-card', [ note(_('Local PON WAN')), el('sat-big', [ !wan ? '—' : wan.active ? _('Mapped') : _('Not mapped') ]),
-			pair('VLAN', wan && wan.active ? String(wan.vid) : '—'),
-			pair(_('GEM slot / T-CONT'), wan && wan.active ? String(wan.gem_slot) + ' / ' + wan.tcont : '—') ])
+		secCard
 	]);
 }
 

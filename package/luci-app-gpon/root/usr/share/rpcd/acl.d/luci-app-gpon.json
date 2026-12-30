@@ -23,7 +23,7 @@
 			"ubus": {
 				"omci.agent": [ "page", "model_report" ],
 				"system": [ "board" ],
-				"luci.gpon": [ "status", "voip_registration", "info", "goi", "slot", "logger_status", "apply_caps", "key_forms", "omcid_state",
+				"luci.gpon": [ "status", "epon_status", "voip_registration", "info", "goi", "slot", "logger_status", "apply_caps", "key_forms", "omcid_state",
 					"assist_get", "rescue_get", "assist_rescue_get", "services", "tv", "olt_asked", "trace_get", "trace_pcap",
 					"profile_get", "profile_library", "profile_export", "profile_import_plan", "profile_preview", "identity_notice", "iphost",
 					"profile_schema", "profile_doc_get",
@@ -42,7 +42,7 @@
 		"write": {
 			"ubus": {
 				"omci.agent": [ "confirm", "revert", "page_keys" ],
-				"luci.gpon": [ "goi_store", "slot_switch", "logger_control", "logger_pack", "uboot_value",
+				"luci.gpon": [ "epon_set", "goi_store", "slot_switch", "logger_control", "logger_pack", "uboot_value",
 					"omcid_restart", "reboot",
 					"assist_apply", "assist_undo", "guard_set", "rescue_try", "rescue_undo",
 					"uboot_apply", "uboot_undo", "ui_mode_set", "tx_disable_set", "mib_refresh", "clock_sync", "olt_fw_forget", "olt_fw_image_delete", "profile_doc_put",

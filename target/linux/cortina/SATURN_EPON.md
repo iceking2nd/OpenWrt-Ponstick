@@ -74,10 +74,13 @@ epon_pdc_map_all_llids() 会在 EPON 初始化后统一重写 LLID 索引 0..31
   trunk）、组播开关、LLID 队列配置以及多 LLID 管理；未支持的 leaf 按
   CTC 规范返回不支持状态。
 - 业务 VLAN：`epon_vlan` sysfs 接受 clear/mode/default/entry/apply；
-  translate 与 aggregate 模式在 L2FE CLS 中编程上下行 VLAN 交换规则；
+  translate、aggregate 与 trunk 模式均在 L2FE CLS 中编程上下行硬件规则：
+  translate/aggregate 执行 VLAN ID 交换，trunk 为每个配置的 VLAN 安装
+  保留标签的匹配转发规则并按默认 VLAN 配置上行 PVID 与下行 POP。
   Tag 模式通过 L2FE ILPB[6] 为上行 Port6 配置硬件 PVID 打标（PVID
   有效位与 VID），并在下行 PON 入向 CLS 中匹配 PVID 执行 POP 动作
-  （top_vlan_cmd=2，仍待在真实 OLT 上进一步验证）；trunk 配置可查询并保存。
+  （top_vlan_cmd=2，仍待在真实 OLT 上进一步验证）。规则最多 16 条，
+  trunk 与 translate/aggregate 使用独立下行槽位避免冲突。
 - 加密协商：`epon_enc_mode` 配置硬件加密模式，`epon_key` 写入每 LLID
   双密钥槽，`epon_enc` 切换活动密钥并按原厂 `aal_epon_crypto_xg_llid_set`
   方向0（RX）流程使能该 LLID 的 MACsec SA（从 MPCP LLID 表读取已分配
@@ -91,16 +94,35 @@ epon_pdc_map_all_llids() 会在 EPON 初始化后统一重写 LLID 索引 0..31
   使能路径，但尚未在真实 1G-EPON 线路上验证。驱动拒绝写入时 oamd 不
   回复 CHURNING，避免 OLT 启用加密后注销 LLID。密钥材料不记录到日志或
   状态文件。
-- DPoE：CA8271S 提供多 LLID、加密、分类与组播 LLID 等底层能力，但完整
-  DPoE OAM 对象栈依赖原厂 4.14 `ca-ne.ko`/`libca-oam.so`，不兼容原生
-  6.18 驱动，当前未实现完整 DPoE OAM 业务。
-- EPON 管理与诊断接口：`epon_mpcp_timer` 读写 MPCP 定时器值（500..16383）
+- DPoE：原生 oamd 增加 DPoE OAM（OUI 00:10:00）核心处理，按扩展 OAM
+  操作码分发 GET(1)/SET(3)/MC_CTRL(5)/MC_REG(6)/KEY_EXCHANGE(8)/FILE_TRANS(9)，
+  并处理 1/3/5/6 的响应（2/4/10/7）。管理对象采用 0xd6 标签、大端 16 位
+  对象号、长度和负载的 TLV 格式；核心对象提供设备 MAC、LLID 注册/使能
+  掩码、固件标识、能力位、OAM 统计和状态，SET 返回逐对象状态，MC 控制与
+  注册请求返回确认，密钥交换和文件传输操作码可接收。完整 DPoE 专有业务
+  对象仍可按同一分发框架扩展。
+- 管理与诊断接口：`epon_mpcp_timer` 读写 MPCP 定时器值（500..16383）
   与定时器选择（0/1，对应 0x204c 低 14 位和 0x2024 bit16）；
   `epon_queue` 读写四组 PUC 队列阈值（0x8078/0x807c）；`epon_mpcp_status`
   只读输出 LLID 模式、注册/使能掩码、同步时间、重试次数、注册标志、OLT
   MAC 及已注册 LLID 的分配值；`epon_laser_mode` 读写激光发送模式 0/1/2
-  （控制 PSDS A218 bit15 与 burst 使能）。FEC 使能/统计、LLID 环回与
-  流量使能、完整端口/LLID/MPCP 计数器及 L2 分类/组播业务接口尚未补齐。
+  （控制 PSDS A218 bit15 与 burst 使能）；`epon_fec` 读写 10G FEC 模式/
+  使能并输出 FEC 统计；`epon_stats` 通过 MIB 间接访问读取 MPCP/端口/LLID
+  完整计数并支持 `llid <n>` 选择和 `clear <0|1>`；`epon_llid_ctrl` 控制
+  LLID traffic 与 loopback 掩码；`epon_cls`、`epon_vlan_action` 编程 L2FE
+  CLS 分类与 VLAN forward/drop/pop/swap 动作；`epon_mcast` 通过
+  `add <mac> <vid> <portmask>` / `del <mac> <vid> <portmask>` 管理硬件
+  逐组复制，`portmask` 为十六进制 64 位目标逻辑端口位图（bit6 为 XFI1/
+  LAN，bit16 为 CPU0，bit32..63 为 PON LLID0..31 虚拟 ldpid）。每组分配
+  独立 MCGID，按需编程 ARB 组播 FIB 目标项、MCGID 复制位图和 FDB
+  （MAC+VLAN 到 MCGID），状态输出组信息、MCGID 与硬件位图回读值，最多
+  16 组。1G FEC 写路径及部分厂商专有业务对象仍未实现。
+- 硬件/软件路径审计：10G-EPON 网桥/FDB、ARP 与 OAM 上送分类、业务
+  VLAN 转换/trunk、组播逐组复制、PDC/ARB LLID 映射、流量使能、加密、
+  FEC 与 MIB 统计均使用硬件寄存器；CTC 组播开关与 LLID 队列在原厂
+  SDK 适配层为空实现/返回不支持，仅保留管理状态；逐 LLID 环回暂使用
+  10G MAC 环回寄存器与软件掩码状态（完整逐 LLID 环路需同时重排 PDC/
+  ILPB/内部端口/ARB 路由）。
 
 ## 离线复现
 

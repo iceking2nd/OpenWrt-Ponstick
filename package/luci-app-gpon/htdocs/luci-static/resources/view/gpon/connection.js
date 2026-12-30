@@ -7,6 +7,7 @@
 'require fs';
 'require tools.gpon as gpon';
 'require tools.pp_saturn as saturn';
+'require tools.pp_epon as epon';
 'require tools.gpon_svg as gsvg';
 'require tools.pp_qos as ppq';
 'require tools.pp_live as live';
@@ -1412,14 +1413,19 @@ function diagnosis(force) {
 
 return view.extend({
 	load: function() {
-		/* the "What the OLT requested" ledger (the largest document of the poll) is drawn in Expert mode only: asked for there only */
-		const mode = gpon.loadMode(), diag = diagnosis(false);
-		return Promise.all([ diag.then(function(d) { return d[0]; }), L.resolveDefault(gpon.callServices(), { error: 'failed' }),
-			mode, L.resolveDefault(callOltReq(), null), gpon.loadKeyForms(), gpon.profileGet(null),
-			L.resolveDefault(uci.load('gpon').then(function() { return true; }), false), L.resolveDefault(callTv(), null),
-			mode.then(function(expert) { return (expert === true) ? L.resolveDefault(gpon.callOltAsked(), null) : null; }),
-			diag.then(function(d) { return d[1]; }),
-			L.resolveDefault(gpon.callStatus(), null) ]);
+		return L.resolveDefault(gpon.callStatus(), null).then(function(st) {
+			if (epon.isEponStatus(st))
+				return Promise.all([ gpon.loadMode(), L.resolveDefault(epon.callEponStatus(), null) ]).then(function(r) {
+					return { epon: true, expert: r[0] === true, status: st, eponStatus: r[1] };
+				});
+			/* the "What the OLT requested" ledger (the largest document of the poll) is drawn in Expert mode only: asked for there only */
+			const mode = gpon.loadMode(), diag = diagnosis(false);
+			return Promise.all([ diag.then(function(d) { return d[0]; }), L.resolveDefault(gpon.callServices(), { error: 'failed' }),
+				mode, L.resolveDefault(callOltReq(), null), gpon.loadKeyForms(), gpon.profileGet(null),
+				L.resolveDefault(uci.load('gpon').then(function() { return true; }), false), L.resolveDefault(callTv(), null),
+				mode.then(function(expert) { return (expert === true) ? L.resolveDefault(gpon.callOltAsked(), null) : null; }),
+				diag.then(function(d) { return d[1]; }), st ]);
+		});
 	},
 
 	/* ---------------------------------------------------------------- state */
@@ -3277,7 +3283,43 @@ return view.extend({
 		});
 	},
 
+	/* EPON has no OMCI/PLOAM journey: show the Saturn link cards and the EPON-specific panels instead. */
+	renderEpon: function(st, es) {
+		injectStyle();
+		this.isEpon = true;
+		this.satStatus = st;
+		this.ponMode = (st && st.pon_mode) || '';
+		this.eponData = es;
+		this.satPanel = E('div', {}, [ st ? saturn.connection(st) : E('p', {}, [ _('Live status unavailable') ]) ]);
+		this.eponPanel = E('div', {}, [ es && es.ok ? epon.grid(st || {}, es) : E('p', {}, [ _('EPON details unavailable') ]) ]);
+		this.root = E('div', { 'class': 'gpc-page' }, [ this.satPanel, this.eponPanel ]);
+		const page = E('div', {}, [
+			E('h2', {}, [ _('%s Link & Services').format(saturn.mode(st || {})) ]),
+			E('div', { 'class': 'cbi-map-descr' }, [ _('EPON registration, OAM state, encryption and FEC, hardware VLAN/multicast rules and counters.') ]),
+			this.root
+		]);
+		gpon.pollShown(L.bind(this.refreshEpon, this), 10, this.root);
+		return page;
+	},
+
+	refreshEpon: function() {
+		const self = this;
+		return Promise.all([ L.resolveDefault(gpon.callStatus(), null), L.resolveDefault(epon.callEponStatus(), null) ]).then(function(r) {
+			if (r[0]) {
+				self.satStatus = r[0];
+				self.ponMode = r[0].pon_mode || '';
+				ppt.content(self.satPanel, saturn.connection(r[0]));
+			}
+			if (r[1]) {
+				self.eponData = r[1];
+				ppt.content(self.eponPanel, r[1].ok ? epon.grid(r[0] || self.satStatus || {}, r[1]) : E('p', {}, [ _('EPON details unavailable') ]));
+			}
+		});
+	},
+
 	render: function(data) {
+		if (data && data.epon)
+			return this.renderEpon(data.status, data.eponStatus);
 		injectStyle();
 		this.doc = data[0];
 		this.map = data[1];

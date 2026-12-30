@@ -196,6 +196,7 @@ return view.extend({
 			ppm.setPonMode((st && st.pon_mode) || '');
 		const self = this;
 		this.isPrx300 = !!(st && (st.platform === 'prx300' || st.platform === 'saturn'));
+		this.isEpon = !!(st && /^(10g-epon|10g1g-epon|1g-epon)$/i.test(String(st.pon_mode || '')));
 		this.P = live.page();
 		this.win = '5m';
 		this.paused = false;
@@ -275,9 +276,18 @@ return view.extend({
 		this.charts = [];
 		this.strip = null;
 		const kids = [];
-		const specs = b.id === 'custom' ? customCharts(this.custom) : b.charts.filter(function(s) {
-			return !self.isPrx300 || !s.series.some(function(x) { return x[0] === 'pon.tree_ds_pm'; });
-		});
+		let specs;
+		if (b.id === 'custom')
+			specs = customCharts(this.custom);
+		else if (this.isEpon)
+			specs = b.charts.map(function(s) {
+				const series = s.series.filter(function(x) { return !/^(gtc|psm)\.|^pon\.tree_/.test(x[0]); });
+				return series.length ? { title: s.title, series: series } : null;
+			}).filter(function(s) { return !!s; });
+		else
+			specs = b.charts.filter(function(s) {
+				return !self.isPrx300 || !s.series.some(function(x) { return x[0] === 'pon.tree_ds_pm'; });
+			});
 		if (b.id === 'custom')
 			kids.push(this.picker());
 		specs.forEach(function(s, i) {
@@ -286,20 +296,23 @@ return view.extend({
 			if (self.paused) c.pause(true);
 			self.charts.push(c);
 			kids.push(c.node);
-			if (i === 0 && b.strip) {
+			if (i === 0 && b.strip && !self.isEpon) {
 				self.strip = ppw.stateStrip({ live: P, id: 'pon.state', window: self.win });
 				kids.push(self.strip.node);
 			}
 		});
 		if (!specs.length)
-			kids.push(E('div', { 'class': 'pprt-empty' }, [ _('Pick one or more metrics above.') ]));
-		if (b.id === 'traffic')
+			kids.push(E('div', { 'class': 'pprt-empty' }, [ b.id === 'custom' ? _('Pick one or more metrics above.')
+				: self.isEpon ? _('This board has no GPON GTC counters in EPON mode.') : _('No chart is available for this mode.') ]));
+		if (b.id === 'traffic' && !this.isEpon)
 			kids.push(this.serviceChart());
 		ppt.content(this.boardBox, kids);
 	},
 
 	/* the Traffic board's third chart: one series per service and direction (the GEM counters), or a sentence why there is none */
 	serviceChart: function() {
+		if (this.isEpon)
+			return '';
 		const self = this, inv = this.P.inventory();
 		if (!inv) {
 			if (!this.invWait)

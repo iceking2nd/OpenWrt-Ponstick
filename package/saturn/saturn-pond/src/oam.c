@@ -201,11 +201,15 @@ void oam_rx(struct oam *o, uint64_t now, const uint8_t *f, size_t n)
 	}
 	if (f[17] == 0x00) {
 		ok = discover(o, now, f, n);
-	} else if (f[17] == 0xfe && n >= 22 && !memcmp(f + 18, oui, 3)) {
-		if (f[21] == 5)
-			ok = authenticate(o, now, f, n);
-		else
-			ok = ctc_rx(o, now, f, n);
+	} else if (f[17] == 0xfe && n >= 22) {
+		if (!memcmp(f + 18, oui, 3)) {
+			if (f[21] == 5)
+				ok = authenticate(o, now, f, n);
+			else
+				ok = ctc_rx(o, now, f, n);
+		} else if (!memcmp(f + 18, "\x00\x10\x00", 3)) {
+			ok = dpoe_rx(o, now, f, n);
+		}
 	}
 	if (!ok) {
 		o->rejected++;

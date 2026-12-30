@@ -471,6 +471,275 @@ function saturn_mode_str(m) {
 	return null;
 }
 
+const EPON_SYS = '/sys/class/saturn-pon/pon0/';
+
+function epon_hexlist(s) {
+	let out = [];
+	for (let t in split(trim(s ?? ''), /\s+/)) {
+		if (t != '')
+			push(out, hex(t));
+	}
+	return out;
+}
+
+function epon_summary() {
+	let out = {};
+	const rd = function(f) { return readfile(EPON_SYS + f) ?? ''; };
+	let m = match(rd('llid'), /reg_mask=0x([0-9a-fA-F]+)\s+en_mask=0x([0-9a-fA-F]+)/);
+	if (m) {
+		out.llid_reg_mask = hex(m[1]);
+		out.llid_en_mask = hex(m[2]);
+	}
+	m = match(rd('epon_enc'), /key0=(\d+)\s+key1=(\d+)/);
+	if (m)
+		out.enc_on = [ +m[1], +m[2] ];
+	m = match(rd('epon_enc_mode'), /^(\d+)/);
+	if (m)
+		out.enc_mode = +m[1];
+	m = match(rd('epon_fec'), /enabled=(\d+)\s+mode=(\d+)/);
+	if (m)
+		out.fec = { enabled: +m[1], mode: +m[2] };
+	m = match(rd('epon_llid_ctrl'), /traffic=0x([0-9a-fA-F]+)\s+loopback=0x([0-9a-fA-F]+)/);
+	if (m) {
+		out.traffic_mask = hex(m[1]);
+		out.loopback_mask = hex(m[2]);
+	}
+	m = match(rd('epon_laser_mode'), /^(\d+)/);
+	if (m)
+		out.laser_mode = +m[1];
+	return out;
+}
+
+function epon_status() {
+	if (stat(EPON_SYS + 'mode') == null)
+		return { ok: false, error: 'not_available' };
+	const rd = function(f) { return readfile(EPON_SYS + f) ?? ''; };
+	const mode_raw = trim(rd('mode'));
+	const mode_name = first(/^([a-z0-9-]+)/, mode_raw);
+	const mode_s = (mode_name && mode_name != 'off') ? mode_name : saturn_mode_str(num(/\((\d+)\)/, mode_raw));
+	let out = { ok: true, mode: mode_s, pon_mode: mode_s };
+
+	let m = match(rd('llid'), /reg_mask=0x([0-9a-fA-F]+)\s+en_mask=0x([0-9a-fA-F]+)/);
+	out.llid = m ? { reg_mask: hex(m[1]), en_mask: hex(m[2]) } : { reg_mask: 0, en_mask: 0 };
+
+	let mpcp = { llid_mode: null, reg_mask: 0, en_mask: 0, sync_time: null, retry_times: null,
+		reg_flag: null, olt_mac: null, llids: [] };
+	for (let line in split(rd('epon_mpcp_status'), '\n')) {
+		line = trim(line);
+		if (line == '')
+			continue;
+		let mm = match(line, /^llid_mode=(\d+)\s+reg_mask=0x([0-9a-fA-F]+)\s+en_mask=0x([0-9a-fA-F]+)/);
+		if (mm) {
+			mpcp.llid_mode = +mm[1];
+			mpcp.reg_mask = hex(mm[2]);
+			mpcp.en_mask = hex(mm[3]);
+			continue;
+		}
+		mm = match(line, /^sync_time=(\d+)\s+retry_times=(\d+)\s+reg_flag=0x([0-9a-fA-F]+)\s+olt_mac=([0-9a-fA-F:]+)/);
+		if (mm) {
+			mpcp.sync_time = +mm[1];
+			mpcp.retry_times = +mm[2];
+			mpcp.reg_flag = hex(mm[3]);
+			mpcp.olt_mac = mm[4];
+			continue;
+		}
+		mm = match(line, /^llid(\d+)=0x([0-9a-fA-F]+)\s+en=(\d+)\s+reg=(\d+)/);
+		if (mm) {
+			push(mpcp.llids, { index: +mm[1], value: hex(mm[2]),
+				enabled: +mm[3], registered: +mm[4] });
+			continue;
+		}
+	}
+	out.mpcp = mpcp;
+
+	m = match(trim(rd('epon_mpcp_timer')), /^(\d+)\s+(\d+)/);
+	out.timer = m ? { timeout: +m[1], id: +m[2] } : null;
+	out.queue = [];
+	for (let tok in split(trim(rd('epon_queue')), /\s+/)) {
+		if (tok != '')
+			push(out.queue, +tok);
+	}
+	m = match(trim(rd('epon_laser_mode')), /^(\d+)/);
+	out.laser_mode = m ? +m[1] : null;
+
+	let fec = { enabled: 0, mode: 0, stats: [] };
+	let fl = split(trim(rd('epon_fec')), '\n');
+	if (fl[0]) {
+		let fm = match(fl[0], /enabled=(\d+)\s+mode=(\d+)/);
+		if (fm) {
+			fec.enabled = +fm[1];
+			fec.mode = +fm[2];
+		}
+	}
+	if (fl[1]) {
+		let toks = split(trim(fl[1]), /\s+/);
+		for (let i = 1; i < length(toks); i++) {
+			if (toks[i] != '')
+				push(fec.stats, hex(toks[i]));
+		}
+	}
+	out.fec = fec;
+
+	let em = match(trim(rd('epon_enc')), /key0=(\d+)\s+key1=(\d+)/);
+	let mmode = match(trim(rd('epon_enc_mode')), /^(\d+)/);
+	out.enc = { mode: mmode ? +mmode[1] : null,
+		key_on: em ? [ +em[1], +em[2] ] : [ 0, 0 ] };
+
+	let cm = match(trim(rd('epon_llid_ctrl')), /traffic=0x([0-9a-fA-F]+)\s+loopback=0x([0-9a-fA-F]+)/);
+	out.llid_ctrl = cm ? { traffic: hex(cm[1]), loopback: hex(cm[2]) } : { traffic: 0, loopback: 0 };
+
+	let vlan = [], cur = null;
+	for (let line in split(rd('epon_vlan'), '\n')) {
+		line = trim(line);
+		if (line == '')
+			continue;
+		let vm = match(line, /^port\s+(\d+)\s+mode\s+(\d+)\s+def\s+([0-9a-fA-F]+)\/(\d+)\s+entries\s+(\d+)/);
+		if (vm) {
+			cur = { port: +vm[1], mode: +vm[2], def_tpid: hex(vm[3]), def_vid: +vm[4], entries: [] };
+			push(vlan, cur);
+			continue;
+		}
+		vm = match(line, /^([0-9a-fA-F]+)\/(\d+)\s+->\s+([0-9a-fA-F]+)\/(\d+)/);
+		if (vm && cur)
+			push(cur.entries, { old_tpid: hex(vm[1]), old_vid: +vm[2],
+				new_tpid: hex(vm[3]), new_vid: +vm[4] });
+	}
+	out.vlan = vlan;
+
+	let groups = [], arbs = [];
+	for (let line in split(rd('epon_mcast'), '\n')) {
+		line = trim(line);
+		if (line == '')
+			continue;
+		let gm = match(line, /^group\s+([0-9a-fA-F:]+)\s+vid\s+(\d+)\s+ports\s+0x([0-9a-fA-F]+)\s+mcgid\s+(\d+)\s+hw\s+0x([0-9a-fA-F]+)/);
+		if (gm) {
+			push(groups, { mac: gm[1], vid: +gm[2], ports: '0x' + gm[3],
+				mcgid: +gm[4], hw: '0x' + gm[5] });
+			continue;
+		}
+		gm = match(line, /^arb\s+(\d+)\s+dst\s+(\d+)\s+w0\s+0x([0-9a-fA-F]+)/);
+		if (gm)
+			push(arbs, { index: +gm[1], dst: +gm[2], w0: '0x' + gm[3] });
+	}
+	out.mcast = { groups: groups, arbs: arbs };
+
+	let stats = { llid: 0, mpcp_mib: [], fec: [], port_eth: [], port_mpcp: [],
+		llid_eth: [], llid_mpcp: [] };
+	for (let line in split(rd('epon_stats'), '\n')) {
+		line = trim(line);
+		if (line == '')
+			continue;
+		let sm = match(line, /^llid=(\d+)/);
+		if (sm) {
+			stats.llid = +sm[1];
+			continue;
+		}
+		sm = match(line, /^mpcp_mib\s+(.*)$/);
+		if (sm) {
+			stats.mpcp_mib = epon_hexlist(sm[1]);
+			continue;
+		}
+		sm = match(line, /^fec\s+(\d+)\s+(\d+)\s+(.*)$/);
+		if (sm) {
+			stats.fec = epon_hexlist(sm[3]);
+			continue;
+		}
+		sm = match(line, /^port_eth\s+(.*)$/);
+		if (sm) {
+			stats.port_eth = epon_hexlist(sm[1]);
+			continue;
+		}
+		sm = match(line, /^port_mpcp\s+(.*)$/);
+		if (sm) {
+			stats.port_mpcp = epon_hexlist(sm[1]);
+			continue;
+		}
+		sm = match(line, /^llid_eth\s+(.*)$/);
+		if (sm) {
+			stats.llid_eth = epon_hexlist(sm[1]);
+			continue;
+		}
+		sm = match(line, /^llid_mpcp\s+(.*)$/);
+		if (sm) {
+			stats.llid_mpcp = epon_hexlist(sm[1]);
+			continue;
+		}
+	}
+	out.stats = stats;
+
+	let agent = jparse(readfile('/var/run/saturn-pon/daemon.json') ?? '');
+	if (type(agent) == 'object')
+		out.oam = agent;
+	return out;
+}
+
+function epon_control(a) {
+	if (stat(EPON_SYS + 'mode') == null)
+		return { ok: false, error: 'not_available' };
+	const action = a.action ?? '';
+	const to_int = function(v, min, max) {
+		if (v == null || !match('' + v, /^-?\d+$/))
+			return null;
+		const n = +v;
+		return (n >= min && n <= max) ? n : null;
+	};
+	const wr = function(name, text) {
+		const r = writefile(EPON_SYS + name, text);
+		return r ? { ok: true } : { ok: false, error: 'write_failed' };
+	};
+	if (action == 'llid') {
+		const idx = to_int(a.llid, 0, 31), en = to_int(a.enable, 0, 1);
+		if (idx == null || en == null)
+			return { ok: false, error: 'bad_args' };
+		return wr('llid', sprintf('%d %d\n', idx, en));
+	}
+	if (action == 'llid_traffic' || action == 'llid_loopback') {
+		const idx = to_int(a.llid, 0, 31), en = to_int(a.enable, 0, 1);
+		if (idx == null || en == null)
+			return { ok: false, error: 'bad_args' };
+		if (action == 'llid_traffic')
+			return wr('epon_llid_ctrl', sprintf('traffic %d %d\n', idx, en));
+		const mode = to_int(a.mode, 0, 2);
+		if (mode == null)
+			return { ok: false, error: 'bad_args' };
+		return wr('epon_llid_ctrl', sprintf('loopback %d %d %d\n', idx, en, mode));
+	}
+	if (action == 'mcast_add' || action == 'mcast_del') {
+		const mac = '' + (a.mac ?? '');
+		const vid = to_int(a.vid, 0, 4095);
+		if (!match(mac, /^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$/) || vid == null)
+			return { ok: false, error: 'bad_args' };
+		if (action == 'mcast_del')
+			return wr('epon_mcast', sprintf('del %s %d 0\n', mac, vid));
+		const ports = '' + (a.ports ?? '');
+		if (!match(ports, /^(0x)?[0-9a-fA-F]{1,16}$/) || ports == '0' || ports == '0x0')
+			return { ok: false, error: 'bad_args' };
+		return wr('epon_mcast', sprintf('add %s %d %s\n', mac, vid, ports));
+	}
+	if (action == 'stats_llid') {
+		const idx = to_int(a.llid, 0, 31);
+		return idx == null ? { ok: false, error: 'bad_args' } : wr('epon_stats', sprintf('llid %d\n', idx));
+	}
+	if (action == 'stats_clear') {
+		const clear = to_int(a.clear, 0, 1);
+		return clear == null ? { ok: false, error: 'bad_args' } : wr('epon_stats', sprintf('clear %d\n', clear));
+	}
+	if (action == 'fec') {
+		const en = to_int(a.enable, 0, 1);
+		if (en == null)
+			return { ok: false, error: 'bad_args' };
+		const mode = a.mode == null || a.mode === '' ? null : to_int(a.mode, 0, 2);
+		if (mode == null && a.mode != null && a.mode !== '')
+			return { ok: false, error: 'bad_args' };
+		return wr('epon_fec', mode == null ? sprintf('%d\n', en) : sprintf('%d %d\n', en, mode));
+	}
+	if (action == 'laser_mode') {
+		const mode = to_int(a.mode, 0, 2);
+		return mode == null ? { ok: false, error: 'bad_args' } : wr('epon_laser_mode', sprintf('%d\n', mode));
+	}
+	return { ok: false, error: 'unsupported_action' };
+}
+
 function saturn_pon_status() {
 	if (stat('/sys/class/saturn-pon/pon0/mode') == null && stat('/dev/ca-sdk-dev') == null)
 		return { is_saturn: false };
@@ -538,7 +807,8 @@ function saturn_pon_status() {
 		tx_disable: tdv,
 		gpon_sn: (sn_s != '') ? sn_s : null,
 		raw: { driver: d.driver, pon: pon, eth: d.eth, optic: opt, oam: d.oam, wan: link,
-			speed_mbps: speed > 0 ? speed : null }
+			speed_mbps: speed > 0 ? speed : null,
+			epon: pon.family == 'epon' ? epon_summary() : null }
 	};
 	saturn_ts = now;
 	return saturn_cache;
@@ -3365,6 +3635,13 @@ function voip_registration() {
 
 const methods = {
 	status: { call: function() { return status(); } },
+
+	// 10G-EPON native driver state and controlled management actions (read ACL = epon_status, write ACL = epon_set)
+	epon_status: { call: function() { return epon_status(); } },
+	epon_set: {
+		args: { action: '', llid: 0, enable: 0, mode: 0, mac: '', vid: 0, ports: '', clear: 0 },
+		call: function(req) { return epon_control(req.args ?? {}); }
+	},
 
 	voip_registration: { call: function() { return voip_registration(); } },
 

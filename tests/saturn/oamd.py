@@ -22,7 +22,8 @@ with tempfile.TemporaryDirectory() as name:
     subprocess.run([compiler, '-Wall', '-Wextra', '-Werror', '-O2',
                     f'-DOAM_TEST={stub.fileno()}', f'-DPON="{name}/"', f'-DRUN="{name}/"',
                     '-I', src, '-I', stage/'usr/include', '-L', stage/'usr/lib',
-                    src/'oamd.c', src/'oam.c', src/'ctc.c', '-luci', '-lubox', '-o', exe], check=True)
+                    src/'oamd.c', src/'oam.c', src/'ctc.c', src/'dpoe.c',
+                    '-luci', '-lubox', '-o', exe], check=True)
     (tmp/'epon_mac').write_text('02:00:00:00:00:01\n')
     (tmp/'epon_key').write_text('')
     (tmp/'epon_enc').write_text('')

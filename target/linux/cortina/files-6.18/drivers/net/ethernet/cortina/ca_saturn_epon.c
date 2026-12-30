@@ -817,6 +817,252 @@ static int epon_get_mpcp_status(struct saturn_pon *p,
 	return 0;
 }
 
+static int epon_mib_read(struct saturn_pon *p, u32 cmd_off, u32 data_off,
+			 u32 cmd, u32 *val)
+{
+	int i;
+
+	pon_wr(p, cmd_off, cmd);
+	for (i = 0; i < 10000 && (pon_rd(p, cmd_off) & BIT(31)); i++)
+		udelay(1);
+	if (i == 10000)
+		return -ETIMEDOUT;
+	*val = pon_rd(p, data_off);
+	return 0;
+}
+
+static int epon_get_fec(struct saturn_pon *p, struct saturn_epon_fec_status *st)
+{
+	u32 mode;
+
+	memset(st, 0, sizeof(*st));
+	if (p->mode == SATURN_PON_MODE_EPON_BI10G ||
+	    p->mode == SATURN_PON_MODE_EPON_D10G) {
+		mode = (pon_rd(p, 0x0024) >> 4) & 0x3U;
+		st->mode = mode;
+		st->enabled = mode != 1;
+		st->stats[0] = pon_rd(p, 0x1384);
+		st->stats[1] = pon_rd(p, 0x1388);
+		st->stats[2] = pon_rd(p, 0x1398);
+		st->stats[3] = pon_rd(p, 0x139c);
+		st->stats[4] = pon_rd(p, 0x138c);
+		st->stats[5] = pon_rd(p, 0x1390);
+		st->stats[6] = pon_rd(p, 0x13d4);
+		st->stats[7] = pon_rd(p, 0x13d8);
+		st->stats[8] = pon_rd(p, 0x13bc);
+		return 0;
+	}
+	if (p->mode == SATURN_PON_MODE_EPON_1G) {
+		u32 r808 = pon_rd(p, 0x0808);
+		u32 r810 = pon_rd(p, 0x0810);
+
+		st->mode = (r810 >> 14) & 0x7U;
+		st->enabled = !!(r808 & BIT(8));
+		st->stats[0] = r808;
+		st->stats[1] = r810;
+		st->stats[2] = pon_rd(p, 0x081c);
+		st->stats[3] = pon_rd(p, 0x0820);
+		st->stats[4] = pon_rd(p, 0x0824);
+		st->stats[5] = pon_rd(p, 0x0828);
+		st->stats[6] = pon_rd(p, 0x082c);
+		st->stats[7] = pon_rd(p, 0x0830);
+		st->stats[8] = 0;
+		return 0;
+	}
+	return -EOPNOTSUPP;
+}
+
+static int epon_set_fec(struct saturn_pon *p, bool enable, u8 mode)
+{
+	u32 r;
+
+	if (p->mode == SATURN_PON_MODE_EPON_1G)
+		return -EOPNOTSUPP;
+	if (p->mode != SATURN_PON_MODE_EPON_BI10G &&
+	    p->mode != SATURN_PON_MODE_EPON_D10G)
+		return -EOPNOTSUPP;
+	if (mode > 2)
+		mode = enable ? 2 : 1;
+	r = pon_rd(p, 0x0024);
+	r = (r & ~0x30U) | (((u32)mode & 0x3U) << 4);
+	r &= ~BIT(0);
+	if (enable) {
+		r |= BIT(0);
+		pon_wr(p, 0x0034, 0x1b1a27d5U);
+		pon_wr(p, 0x0030, 0xd61f1b48U);
+		pon_wr(p, 0x002c, 0x00000001U);
+	}
+	pon_wr(p, 0x0024, r);
+	r = pon_rd(p, 0x13bc);
+	if (enable)
+		r |= BIT(19);
+	else
+		r &= ~BIT(19);
+	pon_wr(p, 0x13bc, r);
+	return 0;
+}
+
+static const u16 epon_llid_eth_idx[SATURN_EPON_LLID_ETH_STATS] = {
+	0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x0, 0x1, 0x2, 0x3,
+	0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xa, 0x10, 0x11, 0x12,
+	0x13, 0x2, 0x3, 0x4, 0x5, 0x0, 0x1, 0x2, 0x3, 0x4,
+	0x5, 0x6, 0x7, 0x8, 0x9, 0xa,
+};
+
+static int epon_get_stats(struct saturn_pon *p, u8 llid,
+			  struct saturn_epon_stats *st)
+{
+	static const u32 port_mpcp_cmd[SATURN_EPON_PORT_MPCP_STATS] = {
+		0x80000401U, 0x80000403U, 0x80000404U,
+		0x80000405U, 0x80000400U,
+	};
+	u32 base, cmd0, cmd1, v, r;
+	int i, ret;
+
+	if (llid >= SATURN_MAX_LLIDS)
+		return -EINVAL;
+	memset(st, 0, sizeof(*st));
+	st->mpcp_mib[0] = pon_rd(p, 0x2104);
+	st->mpcp_mib[1] = pon_rd(p, 0x2100);
+	st->mpcp_mib[2] = pon_rd(p, 0x20bc);
+	st->mpcp_mib[3] = pon_rd(p, 0x20c0);
+	st->mpcp_mib[4] = pon_rd(p, 0x20d8);
+	st->mpcp_mib[5] = pon_rd(p, 0x20f0);
+	st->mpcp_mib[6] = pon_rd(p, 0x20c8);
+	st->mpcp_mib[7] = pon_rd(p, 0x2020);
+	st->mpcp_mib[8] = pon_rd(p, 0x2024);
+	st->mpcp_mib[9] = pon_rd(p, 0x201c);
+
+	for (i = 0; i < 21; i++) {
+		ret = epon_mib_read(p, 0x0618, 0x061c,
+				    0x80000000U | (u32)i, &v);
+		if (ret)
+			return ret;
+		st->port_eth[i] = v;
+		ret = epon_mib_read(p, 0x0630, 0x0634,
+				    0x80000000U | (u32)i, &v);
+		if (ret)
+			return ret;
+		st->port_eth[21 + i] = v;
+	}
+	for (i = 0; i < SATURN_EPON_PORT_MPCP_STATS; i++) {
+		ret = epon_mib_read(p, 0x0608, 0x060c, port_mpcp_cmd[i], &v);
+		if (ret)
+			return ret;
+		st->port_mpcp[i] = v;
+	}
+	base = ((u32)llid << 5) & 0xffffU;
+	for (i = 0; i < SATURN_EPON_LLID_ETH_STATS; i++) {
+		u32 cmd_off, data_off;
+
+		if (i >= 25)
+			cmd_off = 0x0628, data_off = 0x062c;
+		else if (i >= 21)
+			cmd_off = 0x0620, data_off = 0x0624;
+		else if (i >= 17)
+			cmd_off = 0x0608, data_off = 0x060c;
+		else if (i >= 6)
+			cmd_off = 0x0610, data_off = 0x0614;
+		else
+			cmd_off = 0x0608, data_off = 0x060c;
+		ret = epon_mib_read(p, cmd_off, data_off,
+				    0x80000000U | base | epon_llid_eth_idx[i],
+				    &v);
+		if (ret)
+			return ret;
+		st->llid_eth[i] = v;
+	}
+	cmd0 = 0x80000000U | base;
+	cmd1 = 0x80000000U | base | 1U;
+	ret = epon_mib_read(p, 0x0608, 0x060c, cmd0, &r);
+	if (ret)
+		return ret;
+	st->llid_mpcp[0] = (r >> 16) & 0xffU;
+	st->llid_mpcp[1] = r & 0xffffU;
+	ret = epon_mib_read(p, 0x0608, 0x060c, cmd1, &r);
+	if (ret)
+		return ret;
+	st->llid_mpcp[2] = (r >> 16) & 0xffffU;
+	st->llid_mpcp[3] = r & 0xffffU;
+	ret = epon_mib_read(p, 0x0620, 0x0624, cmd0, &r);
+	if (ret)
+		return ret;
+	st->llid_mpcp[4] = (r >> 24) & 0xffU;
+	st->llid_mpcp[5] = (r >> 16) & 0xffU;
+	st->llid_mpcp[6] = r & 0xffffU;
+	ret = epon_mib_read(p, 0x0620, 0x0624, cmd1, &r);
+	if (ret)
+		return ret;
+	st->llid_mpcp[7] = (r >> 16) & 0xffffU;
+	st->llid_mpcp[8] = r & 0xffffU;
+	return 0;
+}
+
+static int epon_set_mib_clear(struct saturn_pon *p, bool clear)
+{
+	u32 r = pon_rd(p, 0x0604);
+
+	if (clear)
+		r |= BIT(0);
+	else
+		r &= ~BIT(0);
+	pon_wr(p, 0x0604, r);
+	return 0;
+}
+
+/*
+ * Mode 0 = normal data path, mode 1 = loopback enabled. The 10G MAC
+ * loopback control bit is 0x1004 bit4 with mode in 0x1258[26:20].
+ */
+static int epon_set_llid_loopback(struct saturn_pon *p, u8 llid, bool enable,
+				  u8 mode)
+{
+	u32 v;
+
+	if (llid >= SATURN_MAX_LLIDS || mode > 2)
+		return -EINVAL;
+	if (enable)
+		p->epon_loopback_mask |= BIT(llid);
+	else
+		p->epon_loopback_mask &= ~BIT(llid);
+	p->epon_loopback_mode = mode;
+	if (p->mode == SATURN_PON_MODE_EPON_BI10G ||
+	    p->mode == SATURN_PON_MODE_EPON_D10G) {
+		v = pon_rd(p, 0x1004);
+		if (p->epon_loopback_mask)
+			v |= BIT(4);
+		else
+			v &= ~BIT(4);
+		pon_wr(p, 0x1004, v);
+		v = pon_rd(p, 0x1258);
+		v = (v & ~(0x7fU << 20)) | (((u32)mode & 0x7fU) << 20);
+		pon_wr(p, 0x1258, v);
+	}
+	return 0;
+}
+
+static int epon_set_llid_traffic(struct saturn_pon *p, u8 llid, bool enable)
+{
+	if (llid >= SATURN_MAX_LLIDS)
+		return -EINVAL;
+	if (enable) {
+		p->epon_traffic_mask |= BIT(llid);
+		epon_pdc_map_llid(p, llid);
+		if (llid == 0)
+			pon_wr(p, EPON_MPCP_LLID_EN,
+			       pon_rd(p, EPON_MPCP_LLID_EN) | BIT(0));
+	} else {
+		p->epon_traffic_mask &= ~BIT(llid);
+		saturn_pdc_map_set_raw(p, llid, 0, 0);
+		if (llid < 32)
+			saturn_pdc_map_set_raw(p, llid + 64, 0, 0);
+		if (llid == 0)
+			pon_wr(p, EPON_MPCP_LLID_EN,
+			       pon_rd(p, EPON_MPCP_LLID_EN) & ~BIT(0));
+	}
+	return 0;
+}
+
 /*
  * Vendor ca_epon_port_laser_mode_set/get(): mode 0/1 enable burst
  * transmission, mode 2 disables it; mode 1 also sets PSDS A218 bit15.
@@ -1071,5 +1317,11 @@ const struct saturn_pon_ops saturn_epon_ops = {
 	.get_mpcp_status = epon_get_mpcp_status,
 	.set_laser_mode = epon_set_laser_mode,
 	.get_laser_mode = epon_get_laser_mode,
+	.get_fec	= epon_get_fec,
+	.set_fec	= epon_set_fec,
+	.get_stats	= epon_get_stats,
+	.set_mib_clear	= epon_set_mib_clear,
+	.set_llid_loopback = epon_set_llid_loopback,
+	.set_llid_traffic = epon_set_llid_traffic,
 	.dump_regs	= epon_dump_regs,
 };
