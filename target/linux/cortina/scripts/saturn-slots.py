@@ -12,8 +12,6 @@ import tarfile
 import tempfile
 import zlib
 
-board = "nokia_xs-010s-q"
-prefix = f"sysupgrade-{board}/"
 block = 131072
 marker = b"SATURN_MTDROOT=?"
 image, encoder = sys.argv[1:]
@@ -26,6 +24,15 @@ def padded(data, limit):
 
 
 with tarfile.open(image) as archive:
+    prefixes = sorted({
+        m.name.split("/", 1)[0]
+        for m in archive.getmembers()
+        if m.name.startswith("sysupgrade-") and "/" in m.name
+    })
+    if len(prefixes) != 1:
+        raise ValueError(f"expected one sysupgrade-<board> prefix, got {prefixes}")
+    prefix = prefixes[0] + "/"
+    board = prefixes[0].removeprefix("sysupgrade-")
     kernel = archive.extractfile(prefix + "kernel").read()
     root = archive.extractfile(prefix + "root").read()
 header = bytearray(kernel[:64])

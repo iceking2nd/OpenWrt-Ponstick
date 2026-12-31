@@ -20,7 +20,7 @@ saturn_mtd() {
 saturn_target() {
 	local root rom
 	case "$(cat /tmp/sysinfo/board_name)" in
-		nokia,xs-010s-q|rtk,sheipa) ;;
+		nokia,xs-010s-q|nokia,xs-010x-q|rtk,sheipa) ;;
 		*) return 1 ;;
 	esac
 	root="$(tr ' ' '\n' </proc/cmdline | grep '^root=')"
@@ -195,15 +195,27 @@ saturn_member() {
 }
 
 saturn_validate() {
-	local image="$1" name size hash magic limit control digit suffix
+	local image="$1" name size hash magic limit control digit suffix board expected_board
 	fwtool -q -i /dev/null "$image" || return 1
+	case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
+		nokia,xs-010x-q) expected_board=nokia_xs-010x-q ;;
+		nokia,xs-010s-q) expected_board=nokia_xs-010s-q ;;
+		*) expected_board= ;;
+	esac
+	case "$(tar -tf "$image" | head -n 1)" in
+		sysupgrade-nokia_xs-010s-q/*) board=nokia_xs-010s-q ;;
+		sysupgrade-nokia_xs-010x-q/*) board=nokia_xs-010x-q ;;
+		*) return 1 ;;
+	esac
+	[ -z "$expected_board" ] || [ "$board" = "$expected_board" ] || return 1
+	SATURN_DIR="sysupgrade-$board"
 	[ "$(tar -tf "$image")" = "$SATURN_DIR/CONTROL
 $SATURN_DIR/kernelA
 $SATURN_DIR/kernelB
 $SATURN_DIR/root" ] || return 1
 	control="$(saturn_member "$image" CONTROL | head -c 512)" || return 1
-	printf '%s\n' "$control" | awk '
-		NR==1 {if ($0!="BOARD=nokia_xs-010s-q") exit 1; next}
+	printf '%s\n' "$control" | awk -v b="$board" '
+		NR==1 {if ($0!="BOARD=" b) exit 1; next}
 		NR==2 {if ($0!="SATURN_AB=1") exit 1; next}
 		{if (NF!=3 || $1!=(NR==3 ? "kernelA" : NR==4 ? "kernelB" : "root") ||
 		     $2!~/^[1-9][0-9]*$/ || length($2)>8 || $2%131072 ||

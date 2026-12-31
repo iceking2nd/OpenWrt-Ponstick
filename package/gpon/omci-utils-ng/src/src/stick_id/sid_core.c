@@ -414,6 +414,9 @@ static bool saturn_match_text(const char *vend, const char *pn,
 	if (ci_has(pn, "HT801-XSFP")) {
 		*model = "Raisecom ISCOM HT801-XSFP"; *maker_vendor = "RSCM"; *maker_name = "Raisecom"; return true;
 	}
+	if (ci_has(pn, "3FE49337") || ci_has(pn, "XS-010X-Q") || ci_has(pn, "XS010XQ")) {
+		*model = "Nokia XS-010X-Q"; *maker_vendor = "ALCL"; *maker_name = NULL; return true;
+	}
 	if (ci_has(pn, "3FE49327") || ci_has(pn, "XS-010S-Q") || ci_has(pn, "XS010SQ")) {
 		*model = "Nokia XS-010S-Q"; *maker_vendor = "ALCL"; *maker_name = NULL; return true;
 	}
@@ -452,6 +455,9 @@ static bool saturn_match_mfginfo(const u8 *mfg, u32 len,
 {
 	if (!mfg || len < 0x80) return false;
 	const char *s = (const char *)mfg;
+	if (ci_has_mem(s, len, "3FE49337") || ci_has_mem(s, len, "XS010XQ") || ci_has_mem(s, len, "XS-010X-Q")) {
+		*model = "Nokia XS-010X-Q"; *maker_vendor = "ALCL"; *maker_name = NULL; return true;
+	}
 	if (ci_has_mem(s, len, "3FE49327") || ci_has_mem(s, len, "XS010SQ") || ci_has_mem(s, len, "XS-010S-Q")) {
 		*model = "Nokia XS-010S-Q"; *maker_vendor = "ALCL"; *maker_name = NULL; return true;
 	}
@@ -530,7 +536,13 @@ static void eval_saturn(const struct sid_in *in, struct sid_out *o)
 	}
 
 	const char *model = NULL, *mvendor = NULL, *mname = NULL;
-	if (o->chip_text && saturn_match_text(o->chip_vendor, o->chip_pn, &model, &mvendor, &mname)) {
+	if ((in->dt_model && ci_has_mem(in->dt_model, in->dt_model_len, "XS-010X-Q")) ||
+	    (in->cmdline && ci_has_mem(in->cmdline, in->cmdline_len, "3FE49337"))) {
+		o->model = "Nokia XS-010X-Q";
+		o->model_basis = (in->dt_model && ci_has_mem(in->dt_model, in->dt_model_len, "XS-010X-Q")) ? "board" : "cmdline";
+		o->maker_verdict = "factory";
+		o->maker_vendor = "ALCL";
+	} else if (o->chip_text && saturn_match_text(o->chip_vendor, o->chip_pn, &model, &mvendor, &mname)) {
 		o->model = model;
 		o->model_basis = "eeprom";
 		o->maker_verdict = "factory";

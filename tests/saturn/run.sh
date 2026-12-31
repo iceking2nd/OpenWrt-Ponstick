@@ -120,5 +120,8 @@ sed -n '/^static bool ca_saturn_epon_pvid_tagged(/,/^}/p; /^static u16 ca_saturn
 	target/linux/cortina/files-6.18/drivers/net/ethernet/cortina/ca_saturn_eth.c > "$tmp/vlan.inc"
 cc -O2 -Wall -Wextra -Werror -I"$tmp" tests/saturn/vlan.c -o "$tmp/vlan"
 "$tmp/vlan"
+cc -O2 -Wall -Wextra -Werror -Itarget/linux/cortina/files-6.18/drivers/net/ethernet/cortina \
+	tests/saturn/mvl88x3310.c -o "$tmp/mvl88x3310"
+"$tmp/mvl88x3310"
 if grep -En "sysfs_emit\(buf *\+" target/linux/cortina/files-6.18/drivers/net/ethernet/cortina/*.c; then exit 1; fi
 echo "Saturn sysfs buffer usage checks passed"

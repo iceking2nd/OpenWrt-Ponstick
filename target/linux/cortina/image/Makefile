@@ -44,4 +44,16 @@ define Device/nokia_xs-010s-q
 endef
 TARGET_DEVICES += nokia_xs-010s-q
 
+define Device/nokia_xs-010x-q
+  DEVICE_VENDOR := Nokia
+  DEVICE_MODEL := XS-010X-Q (Cortina Saturn CA8271S + Marvell 88X3310 10G RJ45)
+  SUPPORTED_DEVICES := nokia,xs-010x-q rtk,sheipa
+  DEVICE_PACKAGES := omci-utils-ng omci-utils-ng-assist gpon-pon-watch \
+	luci-app-gpon luci-theme-footstrap libustream-mbedtls px5g-mbedtls \
+	uboot-envtools saturn-pon-ctl saturn-pond \
+	tr069d msd_lite saturn-epon-oam \
+	ppp ppp-mod-pppoe odhcp6c kmod-ipt-offload kmod-ip6tables kmod-saturn-offload
+endef
+TARGET_DEVICES += nokia_xs-010x-q
+
 $(eval $(call BuildImage))

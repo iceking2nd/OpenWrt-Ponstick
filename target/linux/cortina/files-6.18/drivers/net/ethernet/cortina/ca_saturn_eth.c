@@ -28,6 +28,7 @@
 #include <linux/workqueue.h>
 
 #include "ca_saturn_xfi_tbl.h"
+#include "ca_saturn_mvl88x3310.h"
 #include "ca_saturn_pon.h"
 #include "ca_saturn_hl_key.h"
 #include "ca_saturn_hl_profile.h"
@@ -272,6 +273,7 @@ struct ca_saturn_priv {
 	int rx_irq;
 	bool link_up;
 	enum ca_xfi_mode xfi_mode;
+	struct ca_saturn_mvl mvl;
 	bool hw_inited;
 	bool epon_arp_cls;
 	bool gpon_untag_cls;
@@ -1177,23 +1179,50 @@ static void ca_saturn_link_poll(struct work_struct *work)
 {
 	struct ca_saturn_priv *priv =
 		container_of(work, struct ca_saturn_priv, link_work.work);
-	bool up = ca_saturn_xfi_link_up(priv);
+	bool up;
 
-	if (up) {
-		priv->down_ticks = 0;
+	if (priv->mvl.present) {
+		struct ca_mvl_status st;
+
+		if (!priv->mvl.fw_loaded) {
+			if (priv->down_ticks == 0)
+				ca_saturn_mvl_bringup(priv->dev, &priv->mvl);
+			priv->down_ticks = (priv->down_ticks + 1) % 5;
+		}
+		if (priv->mvl.fw_loaded &&
+		    !ca_saturn_mvl_read_status(&priv->mvl, &st) &&
+		    st.link_up) {
+			up = true;
+			priv->mvl.speed_mbps = st.speed_mbps;
+			priv->mvl.full_duplex = st.full_duplex;
+			if (!priv->link_up || !priv->mvl.usxgmii_synced ||
+			    st.usxgmii_code != priv->mvl.active_code)
+				ca_saturn_usxgmii_sw_an(priv->dev, priv->ne,
+							&priv->mvl,
+							st.usxgmii_code);
+		} else {
+			up = false;
+			priv->mvl.usxgmii_synced = false;
+			priv->mvl.speed_mbps = -1;
+		}
 	} else {
-		priv->down_ticks++;
-		if (priv->down_ticks >= 3) {
-			enum ca_xfi_mode next = (priv->xfi_mode + 1) % XFI_MODE_MAX;
-
+		up = ca_saturn_xfi_link_up(priv);
+		if (up) {
 			priv->down_ticks = 0;
-			ca_saturn_xfi_init(priv, next);
-			up = ca_saturn_xfi_link_up(priv);
-			netdev_info(priv->ndev,
-				    "XFI1 auto-switch to %s (mode=0x%x link=%s)\n",
-				    ca_xfi_mode_name(priv->xfi_mode),
-				    ne_rd(priv, XFI1_OFF + XFI_MODE_REG),
-				    up ? "UP" : "DOWN");
+		} else {
+			priv->down_ticks++;
+			if (priv->down_ticks >= 3) {
+				enum ca_xfi_mode next = (priv->xfi_mode + 1) % XFI_MODE_MAX;
+
+				priv->down_ticks = 0;
+				ca_saturn_xfi_init(priv, next);
+				up = ca_saturn_xfi_link_up(priv);
+				netdev_info(priv->ndev,
+					    "XFI1 auto-switch to %s (mode=0x%x link=%s)\n",
+					    ca_xfi_mode_name(priv->xfi_mode),
+					    ne_rd(priv, XFI1_OFF + XFI_MODE_REG),
+					    up ? "UP" : "DOWN");
+			}
 		}
 	}
 
@@ -1201,8 +1230,14 @@ static void ca_saturn_link_poll(struct work_struct *work)
 		priv->link_up = up;
 		if (up) {
 			netif_carrier_on(priv->ndev);
-			netdev_info(priv->ndev, "Link is Up (XFI1 Port 6 %s)\n",
-				    ca_xfi_mode_name(priv->xfi_mode));
+			if (priv->mvl.present)
+				netdev_info(priv->ndev,
+					    "Link is Up (88X3310 USXGMII %d Mbps/%s)\n",
+					    priv->mvl.speed_mbps,
+					    priv->mvl.full_duplex ? "Full" : "Half");
+			else
+				netdev_info(priv->ndev, "Link is Up (XFI1 Port 6 %s)\n",
+					    ca_xfi_mode_name(priv->xfi_mode));
 		} else {
 			netif_carrier_off(priv->ndev);
 			netdev_info(priv->ndev, "Link is Down\n");
@@ -3294,7 +3329,24 @@ static int ca_saturn_open(struct net_device *ndev)
 	for (voq = 0; voq < EPP_VOQ_COUNT; voq++)
 		priv->rx_rdptr[voq] = ne_rd(priv, QM_CPUEPP64_RDPTR0 + voq * 4) & 0x00ffffffU;
 
-	priv->link_up = ca_saturn_xfi_link_up(priv);
+	if (priv->mvl.present) {
+		struct ca_mvl_status st;
+
+		priv->down_ticks = 0;
+		if (!ca_saturn_mvl_bringup(priv->dev, &priv->mvl) &&
+		    !ca_saturn_mvl_read_status(&priv->mvl, &st) &&
+		    st.link_up) {
+			priv->mvl.speed_mbps = st.speed_mbps;
+			priv->mvl.full_duplex = st.full_duplex;
+			ca_saturn_usxgmii_sw_an(priv->dev, priv->ne,
+						&priv->mvl, st.usxgmii_code);
+			priv->link_up = true;
+		} else {
+			priv->link_up = false;
+		}
+	} else {
+		priv->link_up = ca_saturn_xfi_link_up(priv);
+	}
 	if (priv->link_up)
 		netif_carrier_on(ndev);
 	else
@@ -3354,6 +3406,31 @@ static int ca_saturn_get_link_ksettings(struct net_device *ndev,
 
 	ethtool_link_ksettings_zero_link_mode(cmd, supported);
 	ethtool_link_ksettings_zero_link_mode(cmd, advertising);
+
+	if (priv->mvl.present) {
+		ethtool_link_ksettings_add_link_mode(cmd, supported, 10baseT_Full);
+		ethtool_link_ksettings_add_link_mode(cmd, supported, 100baseT_Full);
+		ethtool_link_ksettings_add_link_mode(cmd, supported, 1000baseT_Full);
+		ethtool_link_ksettings_add_link_mode(cmd, supported, 2500baseT_Full);
+		ethtool_link_ksettings_add_link_mode(cmd, supported, 5000baseT_Full);
+		ethtool_link_ksettings_add_link_mode(cmd, supported, 10000baseT_Full);
+		ethtool_link_ksettings_add_link_mode(cmd, supported, Autoneg);
+		ethtool_link_ksettings_add_link_mode(cmd, supported, TP);
+		linkmode_copy(cmd->link_modes.advertising,
+			      cmd->link_modes.supported);
+
+		cmd->base.port = PORT_TP;
+		cmd->base.autoneg = AUTONEG_ENABLE;
+		if (priv->link_up && priv->mvl.speed_mbps > 0) {
+			cmd->base.speed = priv->mvl.speed_mbps;
+			cmd->base.duplex = priv->mvl.full_duplex ?
+					   DUPLEX_FULL : DUPLEX_HALF;
+		} else {
+			cmd->base.speed = SPEED_UNKNOWN;
+			cmd->base.duplex = DUPLEX_UNKNOWN;
+		}
+		return 0;
+	}
 
 	ethtool_link_ksettings_add_link_mode(cmd, supported, 10000baseT_Full);
 	ethtool_link_ksettings_add_link_mode(cmd, supported, 2500baseX_Full);
@@ -3477,6 +3554,14 @@ static int ca_saturn_probe(struct platform_device *pdev)
 				 priv->rx_irq, ret);
 			priv->rx_irq = 0;
 		}
+	}
+
+	{
+		u32 phy_addr = SATURN_MVL88X3310_PHY_ADDR;
+
+		of_property_read_u32(pdev->dev.of_node, "cortina,phy-addr",
+				     &phy_addr);
+		ca_saturn_mvl_probe(&pdev->dev, &priv->mvl, (u8)phy_addr);
 	}
 
 	ret = register_netdev(ndev);
